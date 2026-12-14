@@ -7,12 +7,12 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // Start restores file watchers, then builds missing schemas and refreshes tracked branches in the background.

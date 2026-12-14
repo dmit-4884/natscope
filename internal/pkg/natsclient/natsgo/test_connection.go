@@ -15,7 +15,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	corectx "github.com/altessa-s/go-atlas/core/context"
+	corectx "github.com/altessa-s/go-atlas-core/context"
 )
 
 // maxTestConnectionTimeout caps a single TestConnection call regardless of ctx, connect timeout or URL count.

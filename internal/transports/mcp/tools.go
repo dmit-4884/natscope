@@ -13,7 +13,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-normalize"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/status"
@@ -34,7 +34,7 @@ func AddTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, O
 	t.OutputSchema = mustSchema[Out]()
 	mcp.AddTool(s, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var zero Out
-		if err := normalizer.Normalize(&in); err != nil {
+		if err := normalize.Normalize(&in); err != nil {
 			return nil, zero, toolError(ctx, err)
 		}
 		res, out, err := h(ctx, req, in)

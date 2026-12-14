@@ -11,7 +11,7 @@ import (
 
 	"go.uber.org/fx"
 
-	"github.com/altessa-s/go-atlas/core/errors"
+	"github.com/altessa-s/go-atlas-core/errors"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"

@@ -7,7 +7,7 @@ package bbolt
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -49,7 +49,7 @@ func (s *Storage) Save(ctx context.Context, in *entities.ProtoDescriptor) error 
 				return err
 			}
 		}
-		return s.store.Save(ctx, converter.Convert(in, &descriptorDoc{}, bbstore.Opts()...))
+		return s.store.Save(ctx, convert.Convert(in, &descriptorDoc{}, bbstore.Opts()...))
 	})
 }
 

@@ -13,7 +13,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // permissionViolationSubstr matches NATS async permission errors that arrive as

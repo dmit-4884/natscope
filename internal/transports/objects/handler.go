@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 )

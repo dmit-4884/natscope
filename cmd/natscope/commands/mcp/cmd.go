@@ -17,8 +17,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
-	"github.com/altessa-s/go-atlas/core/errors"
-	"github.com/altessa-s/go-atlas/core/runtime/appinfo"
+	"github.com/altessa-s/go-atlas-core/errors"
+	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 

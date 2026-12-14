@@ -9,8 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -64,10 +64,10 @@ func (h *Handler) ListPublishHistory(
 
 	return connect.NewResponse(&historypb.ListPublishHistoryResponse{
 		Entries: slices.To(list.Items, func(item *entities.PublishHistory) *historytypespb.PublishHistory {
-			return converter.Convert(
+			return convert.Convert(
 				item,
 				&historytypespb.PublishHistory{},
-				converter.WithHandleEmbeddedStructs(true),
+				convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 				grpchelpers.ProtoCodecs,
 			)
 		}),

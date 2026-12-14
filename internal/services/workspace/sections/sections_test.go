@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -414,7 +414,7 @@ func TestConnectionsExport_KeepsReadOnlyAndLabel(t *testing.T) {
 		Label:    &entities.ConnectionLabel{Text: "PROD", Color: entities.LabelColorRed},
 	})
 
-	create := converter.Convert(item, &entities.SavedConnectionCreate{})
+	create := convert.Convert(item, &entities.SavedConnectionCreate{})
 	assert.True(t, create.ReadOnly)
 	require.NotNil(t, create.Label)
 	assert.Equal(t, entities.ConnectionLabel{Text: "PROD", Color: entities.LabelColorRed}, *create.Label)
@@ -476,7 +476,7 @@ func TestRedactConnection_ConverterRoundTrip(t *testing.T) {
 
 	// Import side: the same shape must rebuild the create DTO without inventing
 	// credentials the export never carried.
-	create := converter.Convert(item, &entities.SavedConnectionCreate{})
+	create := convert.Convert(item, &entities.SavedConnectionCreate{})
 	assert.Equal(t, "full", create.Name)
 	assert.Equal(t, []string{"nats://h1:4222", "nats://h2:4222"}, create.URLs)
 	require.NotNil(t, create.Auth)
@@ -504,7 +504,7 @@ func TestRedactConnection_NoAuthOrTLS(t *testing.T) {
 
 	assert.Nil(t, item.Auth)
 	assert.Nil(t, item.TLS)
-	assert.Nil(t, converter.Convert(item, &entities.SavedConnectionCreate{}).Auth)
+	assert.Nil(t, convert.Convert(item, &entities.SavedConnectionCreate{}).Auth)
 }
 
 type fakeConnections struct {

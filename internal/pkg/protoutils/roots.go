@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )

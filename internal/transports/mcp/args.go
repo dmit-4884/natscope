@@ -10,7 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
@@ -22,7 +22,7 @@ const (
 )
 
 // ViewCodecs renders durations and NATS enums as readable strings when converting entities to tool views.
-var ViewCodecs = converter.WithCodecs(
+var ViewCodecs = convert.WithCodecs(
 	convcodecs.DurationString,
 	convcodecs.EnumNames(map[reflect.Type][]string{
 		reflect.TypeFor[entities.RetentionPolicy]():    {"limits", "interest", "workqueue"},

@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 const (

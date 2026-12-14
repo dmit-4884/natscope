@@ -106,7 +106,7 @@ func TestUpdate_PartialUpdate(t *testing.T) {
 	require.NotNil(t, result.Messages.DefaultPageSize)
 	assert.Equal(t, int32(100), *result.Messages.DefaultPageSize)
 
-	// Messages.FetchMethod preserved (WithIgnoreNilValues)
+	// Messages.FetchMethod preserved (IgnoreNilValues)
 	require.NotNil(t, result.Messages.FetchMethod)
 	assert.Equal(t, "direct", *result.Messages.FetchMethod)
 
@@ -171,7 +171,7 @@ func TestUpdate_BehaviorPartialUpdate(t *testing.T) {
 	require.NotNil(t, result.Behavior.SecureDeleteDefault)
 	assert.True(t, *result.Behavior.SecureDeleteDefault)
 
-	// Previously-set behavior toggle preserved (WithIgnoreNilValues).
+	// Previously-set behavior toggle preserved (IgnoreNilValues).
 	require.NotNil(t, result.Behavior.ConfirmDeleteConsumer)
 	assert.False(t, *result.Behavior.ConfirmDeleteConsumer)
 

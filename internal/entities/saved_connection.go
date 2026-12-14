@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 )
 
 // AuthMethod is the auth method; values match proto enum
@@ -294,9 +294,9 @@ func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) {
 		return
 	}
 
-	converter.Convert(req, c,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("etag"))
+	convert.Convert(req, c,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("etag"))
 
 	if c.Auth.IsEmpty() {
 		c.Auth = nil

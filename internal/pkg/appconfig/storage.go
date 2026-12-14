@@ -6,7 +6,7 @@ package appconfig
 import (
 	"github.com/go-ozzo/ozzo-validation/v4"
 
-	"github.com/altessa-s/go-atlas/config/validation"
+	"github.com/altessa-s/go-nomos/validation"
 )
 
 // StorageConfig is the storage backend configuration.

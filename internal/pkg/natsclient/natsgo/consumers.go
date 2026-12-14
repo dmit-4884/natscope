@@ -14,16 +14,16 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/runtime/concurrency"
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/runtime/concurrency"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Name prefixes of the short-lived consumers natscope creates to read streams.
@@ -198,7 +198,7 @@ func (c *Client) CreateConsumer(
 	streamName string,
 	config entities.ConsumerCreateRequest,
 ) (*entities.ConsumerInfo, error) {
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := validateConsumerRequestLengths(streamName, config.Name, config.FilterSubject, config.FilterSubjects); err != nil {
 		return nil, wrapErr(err)
@@ -235,7 +235,7 @@ func (c *Client) UpdateConsumer(
 	streamName, consumerName string,
 	config entities.ConsumerUpdateRequest,
 ) (*entities.ConsumerInfo, error) {
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if config.FilterSubject != nil && len(config.FilterSubjects) > 0 {
 		return nil, wrapErr(&errs.NATSValidationError{Description: "filter_subject and filter_subjects are mutually exclusive"})
@@ -447,9 +447,9 @@ func (c *Client) ResetConsumer(
 // applyConsumerUpdate merges the set fields of update onto the server's
 // current config.
 func applyConsumerUpdate(current jetstream.ConsumerConfig, update entities.ConsumerUpdateRequest) jetstream.ConsumerConfig {
-	converter.Convert(update, &current,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("FilterSubject", "FilterSubjects"),
+	convert.Convert(update, &current,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("FilterSubject", "FilterSubjects"),
 	)
 	if update.FilterSubject != nil {
 		current.FilterSubject = *update.FilterSubject

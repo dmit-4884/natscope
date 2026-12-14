@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/altessa-s/go-atlas/core/collections/maps"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/maps"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	atlasslices "github.com/altessa-s/go-atlas/core/collections/slices"
+	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
 
@@ -170,7 +170,7 @@ func (s *ProtoSourcesSection) Import(
 }
 
 func (s *ProtoSourcesSection) create(ctx context.Context, it protoSourceItem, res *entities.WorkspaceSectionResult) error {
-	src, err := s.svc.CreateSource(ctx, converter.Convert(&it, &entities.ProtoSourceCreate{}))
+	src, err := s.svc.CreateSource(ctx, convert.Convert(&it, &entities.ProtoSourceCreate{}))
 	if err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func (s *ProtoSourcesSection) create(ctx context.Context, it protoSourceItem, re
 }
 
 func redactProtoSource(src *entities.ProtoSource) protoSourceItem {
-	item := converter.Convert(src, &protoSourceItem{})
+	item := convert.Convert(src, &protoSourceItem{})
 	if src.SelectedRef != nil {
 		item.Ref = src.SelectedRef.Name
 	}

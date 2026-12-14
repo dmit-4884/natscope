@@ -10,8 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -43,8 +43,8 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 }
 
 func (h *Handler) sourceToProto(s *entities.ProtoSource) *protopb.ProtoSource {
-	pb := converter.Convert(s, &protopb.ProtoSource{},
-		converter.WithHandleEmbeddedStructs(true), grpchelpers.ProtoCodecs, converter.WithIgnoreFields("SelectedRef"))
+	pb := convert.Convert(s, &protopb.ProtoSource{},
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("SelectedRef"))
 	pb.SourceType = sourceTypeToProto(s.SourceType)
 	if s.SelectedRef != nil {
 		pb.SelectedRef = refToProto(*s.SelectedRef)
@@ -111,7 +111,7 @@ func sourceTypeFromProto(st protopb.SourceType) (_ entities.SourceType, ok bool)
 }
 
 func diagnosticToProto(d entities.CompileDiagnostic) *protopb.CompileDiagnostic {
-	return converter.Convert(d, &protopb.CompileDiagnostic{})
+	return convert.Convert(d, &protopb.CompileDiagnostic{})
 }
 
 func diagnosticsToProto(diags []entities.CompileDiagnostic) []*protopb.CompileDiagnostic {
@@ -128,8 +128,8 @@ func (h *Handler) CreateSource(
 	if !ok {
 		return nil, fmt.Errorf("%w: unrecognized source_type", errs.ErrInvalidRequest)
 	}
-	createReq := converter.Convert(in, &entities.ProtoSourceCreate{},
-		converter.WithIgnoreFields("SourceType"),
+	createReq := convert.Convert(in, &entities.ProtoSourceCreate{},
+		convert.WithIgnoreFields("SourceType"),
 	)
 	createReq.SourceType = sourceType
 
@@ -180,7 +180,7 @@ func (h *Handler) UpdateSource(
 	ctx context.Context,
 	req *connect.Request[sourcespb.UpdateSourceRequest],
 ) (*connect.Response[sourcespb.UpdateSourceResponse], error) {
-	updateReq := converter.Convert(req.Msg, &entities.ProtoSourceUpdate{})
+	updateReq := convert.Convert(req.Msg, &entities.ProtoSourceUpdate{})
 
 	source, err := h.protoService.UpdateSource(ctx, updateReq)
 	if err != nil {
@@ -288,7 +288,7 @@ func (h *Handler) ListRevisions(
 		return nil, err
 	}
 	return connect.NewResponse(&sourcespb.ListRevisionsResponse{
-		Revisions: *converter.Convert(revisions, &[]*protopb.SchemaRevision{}),
+		Revisions: *convert.Convert(revisions, &[]*protopb.SchemaRevision{}),
 	}), nil
 }
 

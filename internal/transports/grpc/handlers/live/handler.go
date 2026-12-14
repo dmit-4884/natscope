@@ -12,8 +12,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
@@ -28,15 +28,15 @@ import (
 )
 
 // liveMessageOpts converts entities.NatsMessage to natspb.NatsMessage.
-// WithIgnoreZeroValues keeps empty Stream nil: codecs bypass the primitive registry.
-var liveMessageOpts = []converter.Option{
+// IgnoreZeroValues keeps empty Stream nil: codecs bypass the primitive registry.
+var liveMessageOpts = []convert.Option{
 	grpchelpers.ProtoCodecs,
-	converter.WithCodecs(convcodecs.BytesBase64, convcodecs.StringSliceJoin),
-	converter.WithFieldMappings(map[string]string{
+	convert.WithCodecs(convcodecs.BytesBase64, convcodecs.StringSliceJoin),
+	convert.WithFieldMappings(map[string]string{
 		"Data":   "DataBase64",
 		"Header": "Headers",
 	}),
-	converter.WithIgnoreZeroValues(),
+	convert.WithValueMode(convert.IgnoreZeroValues),
 }
 
 // Handler is the Connect adapter for the live service.
@@ -65,16 +65,16 @@ func (h *Handler) Subscribe(
 	req *connect.Request[livepb.SubscribeRequest],
 	stream *connect.ServerStream[livepb.LiveEvent],
 ) error {
-	entReq := converter.Convert(req.Msg, &entities.LiveSubscribeRequest{})
+	entReq := convert.Convert(req.Msg, &entities.LiveSubscribeRequest{})
 	return h.service.Subscribe(ctx, entReq, func(ev *entities.LiveEvent) error {
 		return stream.Send(toProtoLiveEvent(ev))
 	})
 }
 
 // kvChangeOpts converts entities.KVChange to natspb.KVChange: Value bytes go out base64-encoded.
-var kvChangeOpts = []converter.Option{
+var kvChangeOpts = []convert.Option{
 	grpchelpers.ProtoCodecs,
-	converter.WithCodecs(convcodecs.BytesBase64),
+	convert.WithCodecs(convcodecs.BytesBase64),
 }
 
 // WatchKV is the server-streaming endpoint for the changes of a KeyValue bucket.
@@ -91,7 +91,7 @@ func (h *Handler) WatchKV(
 	}, func(ev entities.KVWatchEvent) error {
 		return stream.Send(&livepb.WatchKVEvent{
 			Changes: slices.To(ev.Changes, func(c entities.KVChange) *natspb.KVChange {
-				return converter.Convert(&c, &natspb.KVChange{}, kvChangeOpts...)
+				return convert.Convert(&c, &natspb.KVChange{}, kvChangeOpts...)
 			}),
 			Offline: ev.Offline,
 		})
@@ -123,7 +123,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 			Message: ev.Error.Message,
 		}
 		if ev.Error.Access != nil {
-			liveErr.Access = converter.Convert(ev.Error.Access, &natspb.AccessCheck{}, grpchelpers.ProtoCodecs)
+			liveErr.Access = convert.Convert(ev.Error.Access, &natspb.AccessCheck{}, grpchelpers.ProtoCodecs)
 		}
 		out.Event = &livepb.LiveEvent_Error{Error: liveErr}
 	case ev.ProtoReload != nil:
@@ -143,7 +143,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 // toProtoLiveMessage converts a raw NatsMessage to proto; kept distinct from
 // the batch variant for isolated testing.
 func toProtoLiveMessage(msg *entities.NatsMessage) *natspb.NatsMessage {
-	pb := converter.Convert(msg, &natspb.NatsMessage{}, liveMessageOpts...)
+	pb := convert.Convert(msg, &natspb.NatsMessage{}, liveMessageOpts...)
 	pb.DataSize = int32(len(msg.Data))
 	pb.ContentType = string(msg.DetectContentType())
 	if pb.Timestamp == nil {

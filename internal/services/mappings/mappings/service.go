@@ -11,14 +11,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	mappingsvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	storage "github.com/dmit-4884/natscope/internal/storages/mappings"
 )
@@ -49,7 +49,7 @@ func (s *Service) Create(
 	ctx context.Context,
 	in *entities.SubjectMappingCreate,
 ) (*entities.SubjectMapping, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if in.SourceID == "" {
 		return nil, errs.ErrMappingSourceIDRequired
@@ -58,7 +58,7 @@ func (s *Service) Create(
 		return nil, err
 	}
 
-	mapping := converter.Convert(in, entities.SubjectMappingNew())
+	mapping := convert.Convert(in, entities.SubjectMappingNew())
 
 	if err := s.storage.Save(ctx, mapping); err != nil {
 		s.logger.ErrorContext(ctx, "failed to save mapping",
@@ -88,7 +88,7 @@ func (s *Service) Update(
 	ctx context.Context,
 	in *entities.SubjectMappingUpdate,
 ) (*entities.SubjectMapping, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	existing, err := s.storage.Get(ctx, in.Id)
 	if err != nil {
@@ -96,7 +96,7 @@ func (s *Service) Update(
 	}
 
 	existing.ApplyUpdate(in)
-	_ = normalizer.Normalize(existing) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
+	_ = normalize.Normalize(existing) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
 
 	// Validate the merged result.
 	if existing.SourceID == "" {
@@ -158,7 +158,7 @@ func (s *Service) BulkSave(
 	prepared := make(entities.SubjectMappings, len(mappings))
 	for i, m := range mappings {
 		cp := *m
-		_ = normalizer.Normalize(&cp) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
+		_ = normalize.Normalize(&cp) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
 
 		if cp.SourceID == "" {
 			return nil, errs.ErrMappingSourceIDRequired

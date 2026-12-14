@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -30,7 +30,7 @@ func TestStreamViewRendersEnumsAndDurations(t *testing.T) {
 		State: &entities.StreamState{Msgs: 12, LastSeq: 40},
 	}
 
-	v := converter.Convert(info, &streamView{}, mcptransport.ViewCodecs)
+	v := convert.Convert(info, &streamView{}, mcptransport.ViewCodecs)
 
 	assert.Equal(t, "workqueue", v.Config.Retention)
 	assert.Equal(t, "memory", v.Config.Storage)
@@ -42,7 +42,7 @@ func TestStreamViewRendersEnumsAndDurations(t *testing.T) {
 	require.NotNil(t, v.State)
 	assert.Equal(t, uint64(12), v.State.Msgs)
 
-	summary := converter.Convert(info, &streamSummary{}, mcptransport.ViewCodecs)
+	summary := convert.Convert(info, &streamSummary{}, mcptransport.ViewCodecs)
 	assert.Equal(t, "workqueue", summary.Config.Retention)
 	assert.Equal(t, []string{"orders.>"}, summary.Config.Subjects)
 }
@@ -54,7 +54,7 @@ func TestStreamViewRendersFeatureFlags(t *testing.T) {
 		SubjectDeleteMarkerTTL: 90 * time.Second, PersistMode: entities.PersistAsync, AllowBatchPublish: true,
 	}}
 
-	v := converter.Convert(info, &streamView{}, mcptransport.ViewCodecs)
+	v := convert.Convert(info, &streamView{}, mcptransport.ViewCodecs)
 
 	assert.True(t, v.Config.AllowMsgCounter)
 	assert.True(t, v.Config.AllowMsgSchedules)
@@ -63,7 +63,7 @@ func TestStreamViewRendersFeatureFlags(t *testing.T) {
 	assert.Equal(t, "async", v.Config.PersistMode)
 	assert.True(t, v.Config.AllowBatchPublish)
 
-	plain := converter.Convert(&entities.StreamInfo{Config: entities.StreamConfig{Name: "PLAIN"}}, &streamView{}, mcptransport.ViewCodecs)
+	plain := convert.Convert(&entities.StreamInfo{Config: entities.StreamConfig{Name: "PLAIN"}}, &streamView{}, mcptransport.ViewCodecs)
 	assert.Equal(t, "default", plain.Config.PersistMode)
 	assert.Empty(t, plain.Config.SubjectDeleteMarkerTTL)
 }
@@ -76,8 +76,8 @@ func TestConsumerViewMergesConfig(t *testing.T) {
 			DeliverPolicy: entities.DeliverLastPerSubject, AckWait: 30 * time.Second, FilterSubject: "orders.eu.>"},
 	}
 
-	v := converter.Convert(&info, &consumerView{}, mcptransport.ViewCodecs)
-	v = converter.Convert(info.Config, v, mcptransport.ViewCodecs, converter.WithIgnoreFields("Name"))
+	v := convert.Convert(&info, &consumerView{}, mcptransport.ViewCodecs)
+	v = convert.Convert(info.Config, v, mcptransport.ViewCodecs, convert.WithIgnoreFields("Name"))
 
 	assert.Equal(t, "worker", v.Name)
 	assert.Equal(t, "ORDERS", v.Stream)

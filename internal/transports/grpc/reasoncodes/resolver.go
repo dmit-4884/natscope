@@ -6,7 +6,7 @@ package reasoncodes
 import (
 	"strings"
 
-	corestrings "github.com/altessa-s/go-atlas/core/text/strings"
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 )
 
 // Canonical reason codes for standard protovalidate rules. go-atlas no longer

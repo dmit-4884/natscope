@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
@@ -46,5 +46,5 @@ func (h *Handler) ListServices(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(converter.Convert(discovery, &discoverypb.ListServicesResponse{}, grpchelpers.ProtoCodecs)), nil
+	return connect.NewResponse(convert.Convert(discovery, &discoverypb.ListServicesResponse{}, grpchelpers.ProtoCodecs)), nil
 }

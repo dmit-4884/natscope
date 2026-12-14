@@ -20,8 +20,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // Handler registers a Connect handler onto the shared mux, returning its route

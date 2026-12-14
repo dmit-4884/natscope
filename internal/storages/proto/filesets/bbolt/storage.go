@@ -7,7 +7,7 @@ package bbolt
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -46,7 +46,7 @@ func (s *Storage) Save(ctx context.Context, in *entities.ProtoFileSet) error {
 				return err
 			}
 		}
-		return s.store.Save(ctx, converter.Convert(in, &fileSetDoc{}, bbstore.Opts()...))
+		return s.store.Save(ctx, convert.Convert(in, &fileSetDoc{}, bbstore.Opts()...))
 	})
 }
 
@@ -59,7 +59,7 @@ func (s *Storage) GetBySourceRevision(ctx context.Context, sourceID, revision st
 	if d == nil {
 		return nil, errs.ErrProtoFileSetNotFound
 	}
-	return converter.Convert(d, &entities.ProtoFileSet{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.ProtoFileSet{}, bbstore.Opts()...), nil
 }
 
 // DeleteBySourceRevision deletes one file set; a missing one is not an error.

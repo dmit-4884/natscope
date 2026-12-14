@@ -10,7 +10,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 const (

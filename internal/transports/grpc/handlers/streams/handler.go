@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
@@ -48,7 +48,7 @@ func (h *Handler) ListStreams(
 		return nil, err
 	}
 	return connect.NewResponse(&streamspb.ListStreamsResponse{
-		Streams: *converter.Convert(streamList, &[]*natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
+		Streams: *convert.Convert(streamList, &[]*natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
 	}), nil
 }
 
@@ -74,7 +74,7 @@ func (h *Handler) GetStream(
 		return nil, err
 	}
 	return connect.NewResponse(&streamspb.GetStreamResponse{
-		Stream: converter.Convert(stream, &natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
+		Stream: convert.Convert(stream, &natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
 	}), nil
 }
 
@@ -87,5 +87,5 @@ func (h *Handler) GetStreamRelations(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(converter.Convert(relations, &streamspb.GetStreamRelationsResponse{}, grpchelpers.ProtoCodecs)), nil
+	return connect.NewResponse(convert.Convert(relations, &streamspb.GetStreamRelationsResponse{}, grpchelpers.ProtoCodecs)), nil
 }

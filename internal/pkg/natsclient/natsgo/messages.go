@@ -9,11 +9,11 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/errors"
+	"github.com/altessa-s/go-atlas-core/errors"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 // GetMessages picks a fetch strategy: "consumer" → ephemeral consumer

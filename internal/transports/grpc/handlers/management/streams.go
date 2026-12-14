@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -22,9 +22,9 @@ func (h *Handler) CreateStream(
 	req *connect.Request[managementpb.CreateStreamRequest],
 ) (*connect.Response[managementpb.CreateStreamResponse], error) {
 	in := req.Msg
-	cr := converter.Convert(in, &entities.StreamCreateRequest{},
+	cr := convert.Convert(in, &entities.StreamCreateRequest{},
 		protoCodecs,
-		converter.WithIgnoreFields("Mirror", "Sources"),
+		convert.WithIgnoreFields("Mirror", "Sources"),
 	)
 
 	if in.GetMirror() != nil {
@@ -45,7 +45,7 @@ func (h *Handler) CreateStream(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.CreateStreamResponse{
-		Stream: converter.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
+		Stream: convert.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -57,9 +57,9 @@ func (h *Handler) UpdateStream(
 	in := req.Msg
 	// MaxConsumers/Discard/Compression map natively via converter's primitive
 	// registry (matching numeric layout); no manual unwrapping.
-	ur := converter.Convert(in, &entities.StreamUpdateRequest{},
+	ur := convert.Convert(in, &entities.StreamUpdateRequest{},
 		protoCodecs,
-		converter.WithIgnoreFields("Sources"),
+		convert.WithIgnoreFields("Sources"),
 	)
 
 	sources, err := protoStreamSourcesToEntity(in.GetSources())
@@ -73,7 +73,7 @@ func (h *Handler) UpdateStream(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.UpdateStreamResponse{
-		Stream: converter.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
+		Stream: convert.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -95,7 +95,7 @@ func (h *Handler) PurgeStream(
 	req *connect.Request[managementpb.PurgeStreamRequest],
 ) (*connect.Response[managementpb.PurgeStreamResponse], error) {
 	in := req.Msg
-	pr := *converter.Convert(in, &entities.StreamPurgeRequest{})
+	pr := *convert.Convert(in, &entities.StreamPurgeRequest{})
 	purged, err := h.natsService.PurgeStream(ctx, in.GetConnectionId(), in.GetStreamName(), pr)
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func (h *Handler) SealStream(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.SealStreamResponse{
-		Stream: converter.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
+		Stream: convert.Convert(stream, &natspb.StreamInfo{}, protoCodecs),
 	}), nil
 }
 

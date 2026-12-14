@@ -18,7 +18,7 @@ import (
 	"strings"
 	"sync"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (

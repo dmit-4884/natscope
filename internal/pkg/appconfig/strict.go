@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/altessa-s/go-atlas/core/runtime/appinfo"
+	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 )
 
 // validateConfigPath rejects a single config file whose extension the yaml3 loader would skip.
@@ -47,7 +47,7 @@ var emptyOverridableEnvKeys = []string{
 // clearEmptyEnvOverrides unsets every prefixed emptyOverridableEnvKeys entry set to "".
 func clearEmptyEnvOverrides() {
 	for _, key := range emptyOverridableEnvKeys {
-		name := EnvPrefix() + key
+		name := appinfo.EnvKeyPrefix() + key
 		if v, ok := os.LookupEnv(name); ok && v == "" {
 			_ = os.Unsetenv(name)
 		}
@@ -60,7 +60,7 @@ var boolEnvKeys = []string{"ALLOW_REMOTE", "ALLOW_INSECURE", "LOGGER__COLORIZED"
 // normalizeBoolEnv rewrites yes/no, on/off and y/n in boolEnvKeys to true/false, as the config file accepts them.
 func normalizeBoolEnv() {
 	for _, key := range boolEnvKeys {
-		name := EnvPrefix() + key
+		name := appinfo.EnvKeyPrefix() + key
 		v, ok := os.LookupEnv(name)
 		if !ok {
 			continue
@@ -72,12 +72,4 @@ func normalizeBoolEnv() {
 			_ = os.Setenv(name, "false")
 		}
 	}
-}
-
-// EnvPrefix returns the build's env var prefix followed by "_", or "" for an unprefixed build.
-func EnvPrefix() string {
-	if appinfo.EnvPrefix == "" {
-		return ""
-	}
-	return strings.TrimRight(appinfo.EnvPrefix, "_") + "_"
 }

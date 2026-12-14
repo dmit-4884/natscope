@@ -7,10 +7,10 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // onFileWatcherChange is the debounced local-source change handler; the

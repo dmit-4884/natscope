@@ -16,9 +16,9 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 )
 

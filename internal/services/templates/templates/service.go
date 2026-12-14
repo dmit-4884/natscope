@@ -9,13 +9,13 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	storage "github.com/dmit-4884/natscope/internal/storages/templates"
 )
@@ -39,14 +39,14 @@ func (s *Service) Create(
 	ctx context.Context,
 	in *entities.MessageTemplateCreate,
 ) (*entities.MessageTemplate, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	// Re-check after the trim normalizer; min_len only sees the raw name.
 	if strings.TrimSpace(in.Name) == "" {
 		return nil, errs.ErrMessageTemplateNameRequired
 	}
 
-	t := converter.Convert(in, entities.MessageTemplateNew())
+	t := convert.Convert(in, entities.MessageTemplateNew())
 
 	if err := s.storage.Save(ctx, t); err != nil {
 		s.logger.ErrorContext(ctx, "failed to save template",
@@ -70,7 +70,7 @@ func (s *Service) Update(
 	ctx context.Context,
 	in *entities.MessageTemplateUpdate,
 ) (*entities.MessageTemplate, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	// UpdateTemplate has no min_len on name, so this is the only guard.
 	if in.Name != nil && strings.TrimSpace(*in.Name) == "" {
@@ -117,11 +117,11 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 func (s *Service) BulkCreate(ctx context.Context, in []*entities.MessageTemplateCreate) (int, error) {
 	created := 0
 	for _, c := range in {
-		_ = normalizer.Normalize(c) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+		_ = normalize.Normalize(c) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 		if strings.TrimSpace(c.Name) == "" {
 			return created, errs.ErrMessageTemplateNameRequired
 		}
-		t := converter.Convert(c, entities.MessageTemplateNew())
+		t := convert.Convert(c, entities.MessageTemplateNew())
 		if err := s.storage.Save(ctx, t); err != nil {
 			s.logger.ErrorContext(ctx, "bulk create: failed to save template",
 				slog.Int("created", created),

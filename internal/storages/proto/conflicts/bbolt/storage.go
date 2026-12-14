@@ -9,7 +9,7 @@ package bbolt
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
@@ -41,7 +41,7 @@ func (s *Storage) ReplaceAll(ctx context.Context, conflicts entities.SchemaConfl
 			return err
 		}
 		for _, c := range conflicts {
-			if err := s.store.Save(ctx, converter.Convert(c, &conflictDoc{}, bbstore.Opts()...)); err != nil {
+			if err := s.store.Save(ctx, convert.Convert(c, &conflictDoc{}, bbstore.Opts()...)); err != nil {
 				return err
 			}
 		}

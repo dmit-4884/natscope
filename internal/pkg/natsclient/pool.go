@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sync/singleflight"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // maxStaleDials bounds the re-dials when connections keep being disconnected mid-dial.

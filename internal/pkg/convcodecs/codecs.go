@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-// Package convcodecs holds custom go-atlas converter codecs. Each handles one
+// Package convcodecs holds custom go-convert codecs. Each handles one
 // type pair the converter lacks built-in support for, delegating to the next
 // codec via CodecHandler when it doesn't match.
 package convcodecs
@@ -15,7 +15,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	convcodec "github.com/altessa-s/go-atlas/domain/converter/codec"
+	convcodec "github.com/altessa-s/go-convert/codec"
 )
 
 // BytesBase64 encodes []byte to base64 string, else falls through. Don't

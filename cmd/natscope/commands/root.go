@@ -11,7 +11,7 @@ import (
 	"github.com/MakeNowJust/heredoc"
 	"github.com/spf13/cobra"
 
-	"github.com/altessa-s/go-atlas/core/runtime/appinfo"
+	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 
 	"github.com/dmit-4884/natscope/cmd/natscope/commands/mcp"
 	"github.com/dmit-4884/natscope/cmd/natscope/commands/server"

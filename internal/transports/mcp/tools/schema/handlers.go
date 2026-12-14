@@ -12,8 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -34,7 +34,7 @@ func (t *Toolset) listTypes(ctx context.Context, _ *mcp.CallToolRequest, in list
 	}
 	shown := matched[:min(len(matched), mcptransport.Limit(in.Limit, defaultTypesLimit, maxTypesLimit))]
 	return nil, listTypesOutput{
-		Types: mcptransport.Items(slices.To(shown, func(m entities.SchemaType) typeView { return *converter.Convert(&m, &typeView{}) })),
+		Types: mcptransport.Items(slices.To(shown, func(m entities.SchemaType) typeView { return *convert.Convert(&m, &typeView{}) })),
 		Total: len(matched),
 	}, nil
 }
@@ -48,13 +48,13 @@ func (t *Toolset) describeType(ctx context.Context, _ *mcp.CallToolRequest, in t
 	if err != nil {
 		return nil, describeOutput{}, err
 	}
-	root := converter.Convert(desc.Messages[0], &messageView{})
+	root := convert.Convert(desc.Messages[0], &messageView{})
 	out := describeOutput{
-		typeView: *converter.Convert(&info, &typeView{}),
+		typeView: *convert.Convert(&info, &typeView{}),
 		Package:  info.Package,
 		Fields:   root.Fields,
-		Related:  slices.To(desc.Messages[1:], func(m *entities.SchemaMessage) messageView { return *converter.Convert(m, &messageView{}) }),
-		Enums:    slices.To(desc.Enums, func(e *entities.SchemaEnum) enumView { return *converter.Convert(e, &enumView{}) }),
+		Related:  slices.To(desc.Messages[1:], func(m *entities.SchemaMessage) messageView { return *convert.Convert(m, &messageView{}) }),
+		Enums:    slices.To(desc.Enums, func(e *entities.SchemaEnum) enumView { return *convert.Convert(e, &enumView{}) }),
 	}
 	out.Comment = root.Comment
 	if example, exErr := t.registry.GenerateExample(ctx, info.SourceID, "", info.FullName); exErr == nil {
@@ -129,7 +129,7 @@ func (t *Toolset) decode(ctx context.Context, _ *mcp.CallToolRequest, in decodeI
 		Error:       res.Error,
 		ValidBytes:  res.ValidBytes,
 		UnknownFields: slices.To(res.UnknownFields, func(f entities.UnknownField) unknownFieldView {
-			return *converter.Convert(&f, &unknownFieldView{})
+			return *convert.Convert(&f, &unknownFieldView{})
 		}),
 	}
 	return nil, out, nil
@@ -152,13 +152,13 @@ func (t *Toolset) detect(ctx context.Context, _ *mcp.CallToolRequest, in detectI
 		return nil, detectOutput{}, err
 	}
 	return nil, detectOutput{Candidates: mcptransport.Items(slices.To(candidates, func(c entities.TypeCandidate) candidateView {
-		return *converter.Convert(&c, &candidateView{})
+		return *convert.Convert(&c, &candidateView{})
 	}))}, nil
 }
 
 func wireViews(fields []*entities.WireField) []wireFieldView {
 	return slices.To(fields, func(f *entities.WireField) wireFieldView {
-		v := *converter.Convert(f, &wireFieldView{}, converter.WithIgnoreFields("Message"))
+		v := *convert.Convert(f, &wireFieldView{}, convert.WithIgnoreFields("Message"))
 		if len(f.Message) > 0 {
 			v.Message, _ = json.Marshal(wireViews(f.Message)) //nolint:errcheck // plain structs always marshal
 		}
@@ -182,7 +182,7 @@ func (t *Toolset) validate(ctx context.Context, _ *mcp.CallToolRequest, in valid
 	if err != nil {
 		return nil, validateOutput{}, err
 	}
-	return nil, *converter.Convert(res, &validateOutput{}), nil
+	return nil, *convert.Convert(res, &validateOutput{}), nil
 }
 
 func (t *Toolset) status(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, statusOutput, error) {
@@ -192,12 +192,12 @@ func (t *Toolset) status(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}
 	}
 	return nil, statusOutput{
 		MessageTypes: status.MessageTypes,
-		Conflicts:    slices.To(status.Conflicts, func(c *entities.SchemaConflict) conflictView { return *converter.Convert(c, &conflictView{}) }),
+		Conflicts:    slices.To(status.Conflicts, func(c *entities.SchemaConflict) conflictView { return *convert.Convert(c, &conflictView{}) }),
 	}, nil
 }
 
 func toMappingView(m *entities.SubjectMapping) *mappingView {
-	v := converter.Convert(m, &mappingView{})
+	v := convert.Convert(m, &mappingView{})
 	v.FramingKind = string(m.Framing.Kind)
 	return v
 }

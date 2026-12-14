@@ -3,7 +3,7 @@
 
 package entities
 
-import "github.com/altessa-s/go-atlas/domain/converter"
+import "github.com/altessa-s/go-convert"
 
 // MessageSettings holds user preferences for message fetching. Concurrency
 // now derives from runtime.NumCPU(), not a stored field.
@@ -115,31 +115,31 @@ func (s *UserSettings) ApplyUpdate(req *UserSettingsUpdate) {
 		if s.Messages == nil {
 			s.Messages = &MessageSettings{}
 		}
-		converter.Convert(req.Messages, s.Messages, converter.WithIgnoreNilValues())
+		convert.Convert(req.Messages, s.Messages, convert.WithValueMode(convert.IgnoreNilValues))
 	}
 	if req.Live != nil {
 		if s.Live == nil {
 			s.Live = &LiveSettings{}
 		}
-		converter.Convert(req.Live, s.Live, converter.WithIgnoreNilValues())
+		convert.Convert(req.Live, s.Live, convert.WithValueMode(convert.IgnoreNilValues))
 	}
 	if req.Display != nil {
 		if s.Display == nil {
 			s.Display = &DisplaySettings{}
 		}
-		converter.Convert(req.Display, s.Display, converter.WithIgnoreNilValues())
+		convert.Convert(req.Display, s.Display, convert.WithValueMode(convert.IgnoreNilValues))
 	}
 	if req.Publish != nil {
 		if s.Publish == nil {
 			s.Publish = &PublishSettings{}
 		}
-		converter.Convert(req.Publish, s.Publish, converter.WithIgnoreNilValues())
+		convert.Convert(req.Publish, s.Publish, convert.WithValueMode(convert.IgnoreNilValues))
 	}
 	if req.Behavior != nil {
 		if s.Behavior == nil {
 			s.Behavior = &BehaviorSettings{}
 		}
-		converter.Convert(req.Behavior, s.Behavior, converter.WithIgnoreNilValues())
+		convert.Convert(req.Behavior, s.Behavior, convert.WithValueMode(convert.IgnoreNilValues))
 	}
 	s.BeforeUpdate()
 }

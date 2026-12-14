@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -49,10 +49,10 @@ func (h *Handler) GetSettings(
 		return nil, err
 	}
 	return connect.NewResponse(&settingspb.GetSettingsResponse{
-		Settings: converter.Convert(
+		Settings: convert.Convert(
 			result,
 			&settingstypespb.UserSettings{},
-			converter.WithHandleEmbeddedStructs(true),
+			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			grpchelpers.ProtoCodecs,
 		),
 	}), nil
@@ -63,17 +63,17 @@ func (h *Handler) UpdateSettings(
 	ctx context.Context,
 	req *connect.Request[settingspb.UpdateSettingsRequest],
 ) (*connect.Response[settingspb.UpdateSettingsResponse], error) {
-	updateReq := converter.Convert(req.Msg, &entities.UserSettingsUpdate{})
+	updateReq := convert.Convert(req.Msg, &entities.UserSettingsUpdate{})
 
 	result, err := h.settingsService.Update(ctx, updateReq)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&settingspb.UpdateSettingsResponse{
-		Settings: converter.Convert(
+		Settings: convert.Convert(
 			result,
 			&settingstypespb.UserSettings{},
-			converter.WithHandleEmbeddedStructs(true),
+			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			grpchelpers.ProtoCodecs,
 		),
 	}), nil
@@ -89,10 +89,10 @@ func (h *Handler) ResetSettings(
 		return nil, err
 	}
 	return connect.NewResponse(&settingspb.ResetSettingsResponse{
-		Settings: converter.Convert(
+		Settings: convert.Convert(
 			result,
 			&settingstypespb.UserSettings{},
-			converter.WithHandleEmbeddedStructs(true),
+			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			grpchelpers.ProtoCodecs,
 		),
 	}), nil

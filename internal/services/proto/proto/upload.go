@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/encoding/hash"
+	"github.com/altessa-s/go-atlas-core/encoding/hash"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (

@@ -9,10 +9,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/proto/fieldbehavior"
+	"github.com/altessa-s/go-aip/fieldbehavior"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -49,7 +49,7 @@ func (h *Handler) CreateConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.CreateConnectionRequest],
 ) (*connect.Response[connectionspb.CreateConnectionResponse], error) {
-	createReq := converter.Convert(req.Msg, &entities.SavedConnectionCreate{}, grpchelpers.ProtoCodecs)
+	createReq := convert.Convert(req.Msg, &entities.SavedConnectionCreate{}, grpchelpers.ProtoCodecs)
 
 	conn, err := h.connService.Create(ctx, createReq)
 	if err != nil {
@@ -89,7 +89,7 @@ func (h *Handler) UpdateConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.UpdateConnectionRequest],
 ) (*connect.Response[connectionspb.UpdateConnectionResponse], error) {
-	updateReq := converter.Convert(req.Msg, &entities.SavedConnectionUpdate{}, grpchelpers.ProtoCodecs)
+	updateReq := convert.Convert(req.Msg, &entities.SavedConnectionUpdate{}, grpchelpers.ProtoCodecs)
 
 	conn, err := h.connService.Update(ctx, updateReq)
 	if err != nil {
@@ -117,12 +117,12 @@ func (h *Handler) TestConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.TestConnectionRequest],
 ) (*connect.Response[connectionspb.TestConnectionResponse], error) {
-	testReq := converter.Convert(req.Msg, &entities.TestConnectionRequest{}, grpchelpers.ProtoCodecs)
+	testReq := convert.Convert(req.Msg, &entities.TestConnectionRequest{}, grpchelpers.ProtoCodecs)
 	result, err := h.connService.TestConnection(ctx, testReq)
 	if err != nil {
 		return nil, err
 	}
-	resp := converter.Convert(result, &connectionspb.TestConnectionResponse{})
+	resp := convert.Convert(result, &connectionspb.TestConnectionResponse{})
 	if !result.Success {
 		return connect.NewResponse(&connectionspb.TestConnectionResponse{Error: &result.Error, Checks: resp.Checks}), nil
 	}
@@ -156,7 +156,7 @@ func (h *Handler) GetSidebarLayout(
 	}
 
 	return connect.NewResponse(&connectionspb.GetSidebarLayoutResponse{
-		Layout: converter.Convert(layout, &connectionspb.SidebarLayout{}),
+		Layout: convert.Convert(layout, &connectionspb.SidebarLayout{}),
 	}), nil
 }
 
@@ -165,13 +165,13 @@ func (h *Handler) UpdateSidebarLayout(
 	ctx context.Context,
 	req *connect.Request[connectionspb.UpdateSidebarLayoutRequest],
 ) (*connect.Response[connectionspb.UpdateSidebarLayoutResponse], error) {
-	layout, err := h.connService.UpdateSidebarLayout(ctx, converter.Convert(req.Msg, &entities.SidebarLayoutUpdate{}))
+	layout, err := h.connService.UpdateSidebarLayout(ctx, convert.Convert(req.Msg, &entities.SidebarLayoutUpdate{}))
 	if err != nil {
 		return nil, err
 	}
 
 	return connect.NewResponse(&connectionspb.UpdateSidebarLayoutResponse{
-		Layout: converter.Convert(layout, &connectionspb.SidebarLayout{}),
+		Layout: convert.Convert(layout, &connectionspb.SidebarLayout{}),
 	}), nil
 }
 
@@ -180,10 +180,10 @@ func (h *Handler) UpdateSidebarLayout(
 // never echoed back — only boolean has_* presence flags are exposed so the UI
 // can tell that a secret is stored.
 func toProtoConnection(conn *entities.SavedConnection) *natspb.SavedConnection {
-	pb := converter.Convert(
+	pb := convert.Convert(
 		conn,
 		&natspb.SavedConnection{},
-		converter.WithHandleEmbeddedStructs(true),
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 		grpchelpers.ProtoCodecs,
 	)
 	redactSecrets(pb)

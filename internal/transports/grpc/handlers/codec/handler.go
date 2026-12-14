@@ -10,9 +10,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -91,7 +91,7 @@ func (h *Handler) DetectMessageType(
 	}
 	return connect.NewResponse(&codecpb.DetectMessageTypeResponse{
 		Candidates: slices.To(candidates, func(c entities.TypeCandidate) *protopb.TypeCandidate {
-			pb := converter.Convert(c, &protopb.TypeCandidate{}, converter.WithIgnoreFields("Decoded"))
+			pb := convert.Convert(c, &protopb.TypeCandidate{}, convert.WithIgnoreFields("Decoded"))
 			pb.Decoded = string(c.Decoded)
 			return pb
 		}),
@@ -102,7 +102,7 @@ const defaultDetectLimit = 5
 
 func wireFieldsToProto(fields []*entities.WireField) []*protopb.WireField {
 	return slices.To(fields, func(f *entities.WireField) *protopb.WireField {
-		pb := converter.Convert(f, &protopb.WireField{}, converter.WithIgnoreFields("WireType", "Message"))
+		pb := convert.Convert(f, &protopb.WireField{}, convert.WithIgnoreFields("WireType", "Message"))
 		pb.WireType = grpchelpers.WireTypeToProto(f.WireType)
 		pb.Message = wireFieldsToProto(f.Message)
 		return pb
@@ -160,7 +160,7 @@ func (h *Handler) ValidateMessage(
 	pbResult.Violations = slices.To(
 		result.Violations,
 		func(v *entities.ValidationViolation) *protopb.ValidationViolation {
-			return converter.Convert(v, &protopb.ValidationViolation{})
+			return convert.Convert(v, &protopb.ValidationViolation{})
 		},
 	)
 	return connect.NewResponse(&codecpb.ValidateMessageResponse{Result: pbResult}), nil

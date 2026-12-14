@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
-	"github.com/altessa-s/go-atlas/data/cache/lru"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"github.com/altessa-s/go-atlas/cache/lru"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )

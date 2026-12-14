@@ -8,8 +8,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
@@ -26,7 +26,7 @@ func (t *Toolset) listConnections(ctx context.Context, _ *mcp.CallToolRequest, _
 }
 
 func redact(c *entities.SavedConnection) connectionView {
-	v := converter.Convert(c, &connectionView{}, mcptransport.ViewCodecs, converter.WithHandleEmbeddedStructs(true))
+	v := convert.Convert(c, &connectionView{}, mcptransport.ViewCodecs, convert.WithEmbeddedStructs(convert.EmbeddedFillAlways))
 	v.URLs = slices.To(natsutil.StripCredentials(c.URLs), natsutil.MaskURL)
 	if v.Meta != nil && v.Meta.LastError != nil {
 		v.Meta.LastError = new(natsutil.MaskURL(*v.Meta.LastError))
@@ -43,5 +43,5 @@ func (t *Toolset) serverInfo(ctx context.Context, _ *mcp.CallToolRequest, in mcp
 	if err != nil {
 		return nil, serverView{}, err
 	}
-	return nil, *converter.Convert(info, &serverView{}), nil
+	return nil, *convert.Convert(info, &serverView{}), nil
 }

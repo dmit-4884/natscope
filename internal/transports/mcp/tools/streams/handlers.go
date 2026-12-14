@@ -9,8 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -28,7 +28,7 @@ func (t *Toolset) listStreams(ctx context.Context, _ *mcp.CallToolRequest, in mc
 		return nil, listStreamsOutput{}, err
 	}
 	return nil, listStreamsOutput{Streams: mcptransport.Items(slices.To(list, func(s entities.StreamInfo) streamSummary {
-		return *converter.Convert(&s, &streamSummary{}, mcptransport.ViewCodecs)
+		return *convert.Convert(&s, &streamSummary{}, mcptransport.ViewCodecs)
 	}))}, nil
 }
 
@@ -41,7 +41,7 @@ func (t *Toolset) getStream(ctx context.Context, _ *mcp.CallToolRequest, in stre
 	if err != nil {
 		return nil, streamView{}, err
 	}
-	return nil, *converter.Convert(info, &streamView{}, mcptransport.ViewCodecs), nil
+	return nil, *convert.Convert(info, &streamView{}, mcptransport.ViewCodecs), nil
 }
 
 func (t *Toolset) getStreamRelations(
@@ -73,12 +73,12 @@ func relationsView(relations *entities.StreamRelations, stream string) relations
 		Nodes: mcptransport.Items(slices.ToWithFilter(relations.Nodes,
 			func(n entities.StreamRelationNode) bool { return reached[n.ID] },
 			func(n entities.StreamRelationNode) relationNodeView {
-				return *converter.Convert(&n, &relationNodeView{}, mcptransport.ViewCodecs)
+				return *convert.Convert(&n, &relationNodeView{}, mcptransport.ViewCodecs)
 			},
 		)),
 		Relations: mcptransport.Items(slices.ToWithFilter(relations.Edges, touches,
 			func(e entities.StreamRelationEdge) relationView {
-				return *converter.Convert(&e, &relationView{}, mcptransport.ViewCodecs)
+				return *convert.Convert(&e, &relationView{}, mcptransport.ViewCodecs)
 			},
 		)),
 	}
@@ -130,13 +130,13 @@ func unreadableStreamViewOf(ctx context.Context, u entities.UnreadableStream) un
 
 // consumerViewOf merges a consumer's state and config into one view.
 func consumerViewOf(c entities.ConsumerInfo) consumerView {
-	v := converter.Convert(&c, &consumerView{}, mcptransport.ViewCodecs, converter.WithIgnoreFields("PriorityGroups"))
+	v := convert.Convert(&c, &consumerView{}, mcptransport.ViewCodecs, convert.WithIgnoreFields("PriorityGroups"))
 	if c.Config != nil {
-		v = converter.Convert(c.Config, v, mcptransport.ViewCodecs, converter.WithIgnoreFields("Name"))
+		v = convert.Convert(c.Config, v, mcptransport.ViewCodecs, convert.WithIgnoreFields("Name"))
 	}
 	for _, state := range c.PriorityGroups {
 		if state.PinnedClientID != "" {
-			v.Pinned = append(v.Pinned, *converter.Convert(&state, &priorityGroupView{}))
+			v.Pinned = append(v.Pinned, *convert.Convert(&state, &priorityGroupView{}))
 		}
 	}
 	return *v

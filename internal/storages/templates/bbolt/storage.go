@@ -8,8 +8,8 @@ package bbolt
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -37,7 +37,7 @@ func New(ctx context.Context, db *bbstore.DB) (*Storage, error) {
 }
 
 func (s *Storage) Save(ctx context.Context, in *entities.MessageTemplate) error {
-	return s.store.Save(ctx, converter.Convert(in, &templateDoc{}, bbstore.Opts()...))
+	return s.store.Save(ctx, convert.Convert(in, &templateDoc{}, bbstore.Opts()...))
 }
 
 // Update loads the template by id, applies mutate and persists the result in one transaction.
@@ -55,7 +55,7 @@ func (s *Storage) Update(
 
 		mutate(existing)
 
-		if err := s.store.Update(ctx, converter.Convert(existing, &templateDoc{}, bbstore.Opts()...)); err != nil {
+		if err := s.store.Update(ctx, convert.Convert(existing, &templateDoc{}, bbstore.Opts()...)); err != nil {
 			return err
 		}
 		result = existing
@@ -72,7 +72,7 @@ func (s *Storage) Get(ctx context.Context, id string) (*entities.MessageTemplate
 	if err != nil {
 		return nil, err
 	}
-	return converter.Convert(d, &entities.MessageTemplate{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.MessageTemplate{}, bbstore.Opts()...), nil
 }
 
 func (s *Storage) List(

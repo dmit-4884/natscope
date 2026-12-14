@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/altessa-s/go-atlas/core/collections/maps"
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/maps"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -139,7 +139,7 @@ func (s *ConnectionsSection) Import(
 			res.Deleted++
 		}
 		for _, it := range items {
-			if _, cErr := s.svc.Create(ctx, converter.Convert(it, &entities.SavedConnectionCreate{})); cErr != nil {
+			if _, cErr := s.svc.Create(ctx, convert.Convert(it, &entities.SavedConnectionCreate{})); cErr != nil {
 				return res, cErr
 			}
 			res.Created++
@@ -155,7 +155,7 @@ func (s *ConnectionsSection) Import(
 		if _, ok := existing[it.Name]; ok {
 			continue // keep the local one (with its credentials)
 		}
-		if _, cErr := s.svc.Create(ctx, converter.Convert(it, &entities.SavedConnectionCreate{})); cErr != nil {
+		if _, cErr := s.svc.Create(ctx, convert.Convert(it, &entities.SavedConnectionCreate{})); cErr != nil {
 			return res, cErr
 		}
 		res.Created++
@@ -178,7 +178,7 @@ func (s *ConnectionsSection) checkCreates(items []connectionItem, keep map[strin
 			return fmt.Errorf("%w: %q", errs.ErrConnectionNameAlreadyInUse, it.Name)
 		}
 		seen[it.Name] = struct{}{}
-		if err := s.svc.ValidateCreate(converter.Convert(it, &entities.SavedConnectionCreate{})); err != nil {
+		if err := s.svc.ValidateCreate(convert.Convert(it, &entities.SavedConnectionCreate{})); err != nil {
 			return fmt.Errorf("%w: %q", err, it.Name)
 		}
 	}
@@ -195,7 +195,7 @@ func kept(existing map[string]struct{}, strategy entities.WorkspaceStrategy) map
 
 // redactConnection projects only the non-secret fields of a saved connection.
 func redactConnection(c *entities.SavedConnection) connectionItem {
-	item := converter.Convert(c, &connectionItem{})
+	item := convert.Convert(c, &connectionItem{})
 	item.URLs = natsutil.StripCredentials(c.URLs)
 	return *item
 }

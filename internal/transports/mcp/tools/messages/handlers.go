@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -20,7 +20,7 @@ import (
 )
 
 func newMessageView(m *entities.Message, limit int) messageView {
-	v := converter.Convert(m, &messageView{})
+	v := convert.Convert(m, &messageView{})
 	switch {
 	case len(v.Decoded) == 0:
 		v.Body, v.Truncated = mcptransport.NewBodyFromBase64(m.DataBase64, limit, m.Truncated)

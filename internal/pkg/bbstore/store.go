@@ -14,7 +14,7 @@ import (
 
 	"go.etcd.io/bbolt"
 
-	"github.com/altessa-s/go-atlas/core/errors"
+	"github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Store is a JSON-document store over one bbolt bucket. It gives a storage

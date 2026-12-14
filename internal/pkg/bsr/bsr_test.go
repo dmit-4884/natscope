@@ -23,7 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	coreio "github.com/altessa-s/go-atlas/core/io"
+	coreio "github.com/altessa-s/go-atlas-core/io"
 )
 
 const commit = "0123456789abcdef0123456789abcdef"

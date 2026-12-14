@@ -92,7 +92,7 @@ func TestUpdate_PartialPreservesSiblings(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Patch only Name; Subject and Data must survive (WithIgnoreNilValues).
+	// Patch only Name; Subject and Data must survive (IgnoreNilValues).
 	updated, err := svc.Update(t.Context(), &entities.MessageTemplateUpdate{
 		Id:   created.Id,
 		Name: new("renamed"),

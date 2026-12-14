@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 )
 
 // importRe matches a proto import statement on comment-stripped source.

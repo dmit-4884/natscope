@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -41,7 +41,7 @@ func (s *Storage) Get(ctx context.Context, connectionID string) (*entities.Sideb
 	if err != nil {
 		return nil, err
 	}
-	out := converter.Convert(d, &entities.SidebarLayout{}, bbstore.Opts()...)
+	out := convert.Convert(d, &entities.SidebarLayout{}, bbstore.Opts()...)
 	out.ConnectionID = d.ID
 	return out, nil
 }
@@ -65,7 +65,7 @@ func (s *Storage) Update(
 
 		mutate(existing)
 
-		d := converter.Convert(existing, &layoutDoc{}, bbstore.Opts()...)
+		d := convert.Convert(existing, &layoutDoc{}, bbstore.Opts()...)
 		d.ID = connectionID
 		if err := s.store.Upsert(ctx, d); err != nil {
 			return err

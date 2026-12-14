@@ -15,7 +15,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
-	atlasslices "github.com/altessa-s/go-atlas/core/collections/slices"
+	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 )
 
 // Validate checks wire bytes of type md against its buf.validate rules.

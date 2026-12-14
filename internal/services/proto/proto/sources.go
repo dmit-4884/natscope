@@ -9,14 +9,14 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // listAllSourcesLimit pulls every source in one List call; bbolt holds the whole
@@ -58,14 +58,14 @@ func (s *Service) RestoreWatchers(ctx context.Context) {
 
 // CreateSource creates a new proto source for a user.
 func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 	if in.SourceType == entities.SourceTypeBSR {
 		if _, err := bsr.ParseModule(in.Repository); err != nil {
 			return nil, err
 		}
 	}
 
-	source := converter.Convert(in, entities.ProtoSourceNew())
+	source := convert.Convert(in, entities.ProtoSourceNew())
 
 	if err := s.sourcesStorage.Save(ctx, source); err != nil {
 		return nil, err
@@ -98,7 +98,7 @@ func (s *Service) ListSources(
 
 // UpdateSource updates a proto source.
 func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	current, err := s.sourcesStorage.Get(ctx, in.Id, false)
 	if err != nil {

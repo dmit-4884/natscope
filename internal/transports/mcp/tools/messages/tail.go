@@ -14,11 +14,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	corectx "github.com/altessa-s/go-atlas/core/context"
+	corectx "github.com/altessa-s/go-atlas-core/context"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 

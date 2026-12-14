@@ -11,7 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -56,7 +56,7 @@ func (h *Handler) ListSections(
 		return nil, err
 	}
 	return connect.NewResponse(&workspacepb.ListSectionsResponse{
-		Sections: *converter.Convert(infos, &[]*workspacepb.SectionInfo{}),
+		Sections: *convert.Convert(infos, &[]*workspacepb.SectionInfo{}),
 	}), nil
 }
 
@@ -87,7 +87,7 @@ func (h *Handler) ValidateWorkspace(
 		return nil, err
 	}
 	return connect.NewResponse(&workspacepb.ValidateWorkspaceResponse{
-		Reports: *converter.Convert(reports, &[]*workspacepb.SectionReport{}),
+		Reports: *convert.Convert(reports, &[]*workspacepb.SectionReport{}),
 	}), nil
 }
 
@@ -106,7 +106,7 @@ func (h *Handler) ImportWorkspace(
 		return nil, err
 	}
 	return connect.NewResponse(&workspacepb.ImportWorkspaceResponse{
-		Results: *converter.Convert(results, &[]*workspacepb.SectionResult{}),
+		Results: *convert.Convert(results, &[]*workspacepb.SectionResult{}),
 	}), nil
 }
 

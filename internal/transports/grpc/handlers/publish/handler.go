@@ -10,8 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -53,13 +53,13 @@ func (h *Handler) PublishMessage(
 	req *connect.Request[publishpb.PublishMessageRequest],
 ) (*connect.Response[publishpb.PublishMessageResponse], error) {
 	in := req.Msg
-	pr := converter.Convert(in, &entities.PublishRequest{}, converter.WithIgnoreFields("Framing"))
+	pr := convert.Convert(in, &entities.PublishRequest{}, convert.WithIgnoreFields("Framing"))
 	pr.Framing = grpchelpers.FramingFromProto(in.Framing)
 	result, err := h.publishService.Publish(ctx, pr)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(converter.Convert(result, &publishpb.PublishMessageResponse{}, grpchelpers.ProtoCodecs)), nil
+	return connect.NewResponse(convert.Convert(result, &publishpb.PublishMessageResponse{}, grpchelpers.ProtoCodecs)), nil
 }
 
 // RequestMessage sends a core NATS request and returns the first reply; no
@@ -68,19 +68,19 @@ func (h *Handler) RequestMessage(
 	ctx context.Context,
 	req *connect.Request[publishpb.RequestMessageRequest],
 ) (*connect.Response[publishpb.RequestMessageResponse], error) {
-	in := converter.Convert(
+	in := convert.Convert(
 		req.Msg,
 		&entities.RequestMessage{},
-		converter.WithHandleEmbeddedStructs(true),
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 		grpchelpers.ProtoCodecs,
-		converter.WithIgnoreFields("Framing"),
+		convert.WithIgnoreFields("Framing"),
 	)
 	in.Framing = grpchelpers.FramingFromProto(req.Msg.Framing)
 	reply, err := h.publishService.Request(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(converter.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs)), nil
+	return connect.NewResponse(convert.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs)), nil
 }
 
 // EncodeMessage encodes a JSON message to protobuf (for validation/preview).
@@ -134,6 +134,6 @@ func (h *Handler) ValidateJson(
 		return nil, err
 	}
 	return connect.NewResponse(&publishpb.ValidateJsonResponse{
-		Result: converter.Convert(result, &protopb.ValidationResult{}),
+		Result: convert.Convert(result, &protopb.ValidationResult{}),
 	}), nil
 }

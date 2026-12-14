@@ -48,6 +48,12 @@ linters:
             - $gostd
             - github.com/spf13/cobra
             - github.com/altessa-s/go-atlas
+            - github.com/altessa-s/go-aip
+            - github.com/altessa-s/go-convert
+            - github.com/altessa-s/go-nomos
+            - github.com/altessa-s/go-normalize
+            - github.com/altessa-s/go-slogx
+            - github.com/altessa-s/go-tlsutils
             - github.com/google/jsonschema-go
             - github.com/modelcontextprotocol/go-sdk
             - github.com/go-ozzo/ozzo-validation/v4
@@ -141,7 +147,7 @@ formatters:
         - default
         - prefix(google.golang.org)
         - prefix(golang.org)
-        - prefix(github.com/altessa-s/go-atlas)
+        - prefix(github.com/altessa-s)
         - prefix(github.com/dmit-4884/natscope)
         - blank
         - alias

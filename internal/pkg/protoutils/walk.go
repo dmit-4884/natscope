@@ -13,7 +13,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // DefaultMaxProtoSize caps a single .proto file read during tree walks.
