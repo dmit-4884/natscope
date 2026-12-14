@@ -12,7 +12,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/retry"
+	"github.com/altessa-s/go-atlas-core/retry"
 )
 
 // pullRetries is how many times a pull that found no responder is repeated.
@@ -27,7 +27,7 @@ const pullRetryFactor = 2
 // pullRetry repeats a pull while JetStream has no responder for it yet.
 var pullRetry = retry.NewPolicy(
 	retry.WithMaxAttempts(pullRetries),
-	retry.WithNextDelay(retry.Exponential(retry.ExponentialConfig{BaseDelay: pullRetryDelay, Factor: pullRetryFactor})),
+	retry.WithNextDelay(retry.Exponential(pullRetryDelay, retry.WithExponentialFactor(pullRetryFactor))),
 	retry.WithShouldRetry(func(err error) bool { return errors.Is(err, nats.ErrNoResponders) }),
 )
 

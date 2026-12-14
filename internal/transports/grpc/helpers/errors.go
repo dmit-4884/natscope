@@ -19,8 +19,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // errorMapping holds the gRPC status fields for one logical error case.

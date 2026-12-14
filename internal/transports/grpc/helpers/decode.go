@@ -4,9 +4,9 @@
 package grpchelpers
 
 import (
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -38,7 +38,7 @@ func DecodeResultToProto(r *entities.DecodeResult) *protopb.DecodeResult {
 		Auto:        r.Auto,
 		SourceId:    r.SourceID,
 		UnknownFields: slices.To(r.UnknownFields, func(f entities.UnknownField) *protopb.UnknownField {
-			pb := converter.Convert(f, &protopb.UnknownField{}, converter.WithIgnoreFields("WireType"))
+			pb := convert.Convert(f, &protopb.UnknownField{}, convert.WithIgnoreFields("WireType"))
 			pb.WireType = wireTypes[f.WireType]
 			return pb
 		}),

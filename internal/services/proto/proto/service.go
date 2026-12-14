@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
-	"github.com/altessa-s/go-atlas/data/cache/lru"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"github.com/altessa-s/go-atlas/cache/lru"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"

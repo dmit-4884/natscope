@@ -31,12 +31,12 @@ APP_BUILD_TIME ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # appinfo -X flags shared by every build target. Without BuildTime, appinfo reports the HEAD commit time.
 LDFLAGS_X = \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.Name=${APP_NAME} \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.Project=${APP_PROJECT} \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.EnvPrefix=${APP_ENV_PREFIX} \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.BuildTime=${APP_BUILD_TIME} \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.Version=${APP_VERSION} \
-	-X github.com/altessa-s/go-atlas/core/runtime/appinfo.Commit=${APP_VERSION_COMMIT}
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.Name=${APP_NAME} \
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.Project=${APP_PROJECT} \
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.EnvPrefix=${APP_ENV_PREFIX} \
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.BuildTime=${APP_BUILD_TIME} \
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.Version=${APP_VERSION} \
+	-X github.com/altessa-s/go-atlas-core/runtime/appinfo.Commit=${APP_VERSION_COMMIT}
 
 DOCKER_IMAGE ?= "natscope"
 DOCKER_IMAGE_LATEST_TAG = "latest"

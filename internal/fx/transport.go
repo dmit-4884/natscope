@@ -12,8 +12,8 @@ import (
 	"connectrpc.com/connect"
 	"go.uber.org/fx"
 
-	"github.com/altessa-s/go-atlas/core/errors"
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
+	"github.com/altessa-s/go-atlas-core/errors"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/codec"
@@ -32,9 +32,9 @@ import (
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/streams"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/templates"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	httpfactory "github.com/altessa-s/go-atlas/factory/transport/http/server"
 	httpserver "github.com/altessa-s/go-atlas/transport/http/server"
-	httpfactory "github.com/altessa-s/go-atlas/transport/http/server/factory"
+	slogx "github.com/altessa-s/go-slogx"
 	livesvc "github.com/dmit-4884/natscope/internal/services/live"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	protoService "github.com/dmit-4884/natscope/internal/services/proto/proto"

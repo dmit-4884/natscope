@@ -9,9 +9,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -49,8 +49,8 @@ func (h *Handler) ListMessages(
 	in := req.Msg
 	// StartTime (*timestamppb.Timestamp <-> *time.Time) is handled by the tspb
 	// codec; Direction is an enum -> domain string with no codec, mapped below.
-	listReq := converter.Convert(in, &entities.MessageListRequest{},
-		grpchelpers.ProtoCodecs, converter.WithIgnoreFields("Direction"))
+	listReq := convert.Convert(in, &entities.MessageListRequest{},
+		grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Direction"))
 	listReq.Direction = directionFromProto(in.Direction)
 
 	resp, err := h.service.List(ctx, listReq)
@@ -70,7 +70,7 @@ func (h *Handler) GetMessage(
 	ctx context.Context,
 	req *connect.Request[messagespb.GetMessageRequest],
 ) (*connect.Response[messagespb.GetMessageResponse], error) {
-	msg, err := h.service.Get(ctx, converter.Convert(req.Msg, &entities.MessageGetRequest{}))
+	msg, err := h.service.Get(ctx, convert.Convert(req.Msg, &entities.MessageGetRequest{}))
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (h *Handler) GetNextMessage(
 	ctx context.Context,
 	req *connect.Request[messagespb.GetNextMessageRequest],
 ) (*connect.Response[messagespb.GetNextMessageResponse], error) {
-	msg, err := h.service.Next(ctx, converter.Convert(req.Msg, &entities.MessageNextRequest{}))
+	msg, err := h.service.Next(ctx, convert.Convert(req.Msg, &entities.MessageNextRequest{}))
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +111,8 @@ func directionFromProto(d messagespb.Direction) string {
 // messageToProto converts a Message to proto; Decoded ([]byte → *string) is set
 // manually (no converter codec).
 func messageToProto(m *entities.Message) *natspb.NatsMessage {
-	pb := converter.Convert(m, &natspb.NatsMessage{}, grpchelpers.ProtoCodecs,
-		converter.WithIgnoreFields("Decoded", "DecodedSourceID"))
+	pb := convert.Convert(m, &natspb.NatsMessage{}, grpchelpers.ProtoCodecs,
+		convert.WithIgnoreFields("Decoded", "DecodedSourceID"))
 	if m.Decoded != nil {
 		decoded := string(m.Decoded)
 		pb.Decoded = &decoded
@@ -129,7 +129,7 @@ func (h *Handler) SearchMessages(
 	req *connect.Request[messagespb.SearchMessagesRequest],
 	stream *connect.ServerStream[messagespb.SearchMessagesResponse],
 ) error {
-	in := converter.Convert(req.Msg, &entities.MessageSearchRequest{}, grpchelpers.ProtoCodecs, converter.WithIgnoreFields("Direction"))
+	in := convert.Convert(req.Msg, &entities.MessageSearchRequest{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Direction"))
 	in.Direction = directionFromProto(req.Msg.GetDirection())
 	return h.service.Search(ctx, in, func(event *entities.MessageSearchEvent) error {
 		return stream.Send(searchEventToProto(event))
@@ -140,12 +140,12 @@ func (h *Handler) SearchMessages(
 func searchEventToProto(event *entities.MessageSearchEvent) *messagespb.SearchMessagesResponse {
 	switch {
 	case event.Done != nil:
-		done := converter.Convert(event.Done, &messagespb.SearchDone{}, converter.WithIgnoreFields("NextSeq"))
+		done := convert.Convert(event.Done, &messagespb.SearchDone{}, convert.WithIgnoreFields("NextSeq"))
 		done.RangeFirstSeq, done.RangeLastSeq = event.Done.RangeFirst, event.Done.RangeLast
 		done.NextSeq = ptr.WrapNonZero(event.Done.NextSeq)
 		return &messagespb.SearchMessagesResponse{Event: &messagespb.SearchMessagesResponse_Done{Done: done}}
 	case event.Progress != nil:
-		progress := converter.Convert(event.Progress, &messagespb.SearchProgress{}, converter.WithIgnoreFields("ResumeSeq"))
+		progress := convert.Convert(event.Progress, &messagespb.SearchProgress{}, convert.WithIgnoreFields("ResumeSeq"))
 		progress.RangeFirstSeq, progress.RangeLastSeq = event.Progress.RangeFirst, event.Progress.RangeLast
 		progress.ResumeSeq = ptr.WrapNonZero(event.Progress.ResumeSeq)
 		return &messagespb.SearchMessagesResponse{Event: &messagespb.SearchMessagesResponse_Progress{Progress: progress}}

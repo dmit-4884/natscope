@@ -9,9 +9,9 @@
 # pprof stays off on a non-loopback bind regardless of pprof.enabled.
 
 # http:
-#   # Bind to loopback: the endpoints expose runtime internals and are
-#   # unauthenticated. go-atlas defaults this to 0.0.0.0:9080 — override it.
-#   listenAddress: "127.0.0.1:9080"   # (go-atlas default: 0.0.0.0:9080)
+#   # Keep the listener on loopback: the endpoints expose runtime internals
+#   # and are unauthenticated.
+#   listenAddress: "127.0.0.1:9080"   # (default: 127.0.0.1:9080)
 #
 #   pprof:
 #     # Exposes net/http/pprof under /internal/pprof/* (heap, goroutine, CPU,

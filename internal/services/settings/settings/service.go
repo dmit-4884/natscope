@@ -9,12 +9,12 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 	storage "github.com/dmit-4884/natscope/internal/storages/settings"
 )
@@ -58,7 +58,7 @@ func (s *Service) Get(ctx context.Context) (*entities.UserSettings, error) {
 
 // Update partially updates settings (creates if not exists).
 func (s *Service) Update(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	// Fold export-range-limit 0 back to nil: 0 means "use default", never
 	// "unlimited".

@@ -6,7 +6,7 @@ package proto
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"

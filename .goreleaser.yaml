@@ -28,10 +28,10 @@ builds:
       - cse
     ldflags:
       - -s -w
-      - -X github.com/altessa-s/go-atlas/core/runtime/appinfo.Name=natscope
-      - -X github.com/altessa-s/go-atlas/core/runtime/appinfo.Version={{ .Version }}
-      - -X github.com/altessa-s/go-atlas/core/runtime/appinfo.Commit={{ .ShortCommit }}
-      - -X github.com/altessa-s/go-atlas/core/runtime/appinfo.BuildTime={{ .Date }}
+      - -X github.com/altessa-s/go-atlas-core/runtime/appinfo.Name=natscope
+      - -X github.com/altessa-s/go-atlas-core/runtime/appinfo.Version={{ .Version }}
+      - -X github.com/altessa-s/go-atlas-core/runtime/appinfo.Commit={{ .ShortCommit }}
+      - -X github.com/altessa-s/go-atlas-core/runtime/appinfo.BuildTime={{ .Date }}
 
 archives:
   - id: natscope

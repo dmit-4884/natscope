@@ -14,12 +14,13 @@ import (
 
 	"github.com/go-ozzo/ozzo-validation/v4"
 
+	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 	"github.com/altessa-s/go-atlas/config/http"
-	"github.com/altessa-s/go-atlas/config/loader"
-	"github.com/altessa-s/go-atlas/config/loader/backend/yaml3"
 	"github.com/altessa-s/go-atlas/config/node"
 	"github.com/altessa-s/go-atlas/config/observability"
-	"github.com/altessa-s/go-atlas/config/validation"
+	"github.com/altessa-s/go-nomos/loader"
+	"github.com/altessa-s/go-nomos/loader/backend/yaml3"
+	"github.com/altessa-s/go-nomos/validation"
 
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
 )
@@ -116,7 +117,7 @@ func Load(filePath string, logger *observabilityconfig.Logger) (*Config, error) 
 	normalizeBoolEnv()
 
 	opts := []loader.Option{
-		loader.WithEnvPrefix(EnvPrefix()),
+		loader.WithEnvPrefix(appinfo.EnvKeyPrefix()),
 		// Strict mode fails the load on an undefined $VAR instead of truncating the value.
 		loader.WithStrict(),
 	}

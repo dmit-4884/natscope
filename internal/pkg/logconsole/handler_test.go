@@ -17,8 +17,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
-	slogfactory "github.com/altessa-s/go-atlas/observability/slog/factory"
+	slogfactory "github.com/altessa-s/go-atlas/factory/ext/slogx"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 var recordTime = time.Date(2026, time.September, 4, 18, 0, 15, 0, time.UTC)
@@ -41,10 +41,10 @@ func TestHandlerWritesCompactLine(t *testing.T) {
 	err := h.Handle(t.Context(), record(slog.LevelWarn, "OS keychain unavailable", slog.String("dir", "/tmp/x")))
 
 	require.NoError(t, err)
-	require.Equal(t, "18:00:15 WARN OS keychain unavailable dir=/tmp/x\n", buf.String())
+	require.Equal(t, "18:00:15 WARN  OS keychain unavailable dir=/tmp/x\n", buf.String())
 }
 
-func TestHandlerRendersSubsystemAsPrefix(t *testing.T) {
+func TestHandlerRendersSubsystem(t *testing.T) {
 	var buf bytes.Buffer
 	h := newHandler(t, &buf)
 
@@ -52,7 +52,7 @@ func TestHandlerRendersSubsystemAsPrefix(t *testing.T) {
 		slogx.Module("infra:secrets"), slog.String("dir", "/tmp/x")))
 
 	require.NoError(t, err)
-	require.Equal(t, "18:00:15 WARN infra:secrets vault fallback dir=/tmp/x\n", buf.String())
+	require.Equal(t, "18:00:15 WARN  vault fallback subsystem=infra:secrets dir=/tmp/x\n", buf.String())
 }
 
 func TestHandlerDropsAppGroup(t *testing.T) {
@@ -65,7 +65,7 @@ func TestHandlerDropsAppGroup(t *testing.T) {
 	err := h.Handle(t.Context(), record(slog.LevelError, "boom"))
 
 	require.NoError(t, err)
-	require.Equal(t, "18:00:15 ERR boom conn=local\n", buf.String())
+	require.Equal(t, "18:00:15 ERROR boom conn=local\n", buf.String())
 }
 
 func TestHandlerHonorsAppGroupName(t *testing.T) {

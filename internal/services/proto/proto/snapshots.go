@@ -12,7 +12,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 func (s *Service) mappingSource(ctx context.Context, sourceID string) (*entities.ProtoSource, error) {

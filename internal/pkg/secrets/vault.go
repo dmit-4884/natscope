@@ -12,8 +12,8 @@ import (
 
 	"github.com/zalando/go-keyring"
 
-	atlasmaps "github.com/altessa-s/go-atlas/core/collections/maps"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	atlasmaps "github.com/altessa-s/go-atlas-core/collections/maps"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Vault stores per-entity secret values outside the database. A namespace plus

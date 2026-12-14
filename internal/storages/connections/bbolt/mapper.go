@@ -4,7 +4,7 @@
 package bbolt
 
 import (
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
@@ -14,7 +14,7 @@ import (
 // toDoc converts the entity to its document and lifts the secret fields (NATS
 // auth, TLS client key) out for the vault; they are blanked on the document.
 func toDoc(in *entities.SavedConnection) (*connectionDoc, map[string]string, error) {
-	d := converter.Convert(in, &connectionDoc{}, bbstore.Opts()...)
+	d := convert.Convert(in, &connectionDoc{}, bbstore.Opts()...)
 	secs, err := secretsplit.Split(d)
 	if err != nil {
 		return nil, nil, err
@@ -28,5 +28,5 @@ func fromDoc(d *connectionDoc, secs map[string]string) (*entities.SavedConnectio
 	if err := secretsplit.Merge(d, secs); err != nil {
 		return nil, err
 	}
-	return converter.Convert(d, &entities.SavedConnection{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.SavedConnection{}, bbstore.Opts()...), nil
 }

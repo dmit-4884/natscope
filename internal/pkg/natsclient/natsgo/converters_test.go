@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -48,7 +48,7 @@ func TestStreamCreateConversion(t *testing.T) {
 		SubjectTransform:     &entities.SubjectTransformConfig{Source: "src.>", Destination: "dst.>"},
 	}
 
-	jsConfig := converter.Convert(entity, &jetstream.StreamConfig{})
+	jsConfig := convert.Convert(entity, &jetstream.StreamConfig{})
 
 	assert.Equal(t, "test-stream", jsConfig.Name)
 	assert.Equal(t, "test description", jsConfig.Description)
@@ -107,7 +107,7 @@ func TestStreamCreateConversion_Mirror(t *testing.T) {
 		},
 	}
 
-	jsConfig := converter.Convert(entity, &jetstream.StreamConfig{})
+	jsConfig := convert.Convert(entity, &jetstream.StreamConfig{})
 
 	require.NotNil(t, jsConfig.Mirror)
 	assert.Equal(t, "origin", jsConfig.Mirror.Name)
@@ -127,7 +127,7 @@ func TestStreamCreateConversion_Mirror(t *testing.T) {
 }
 
 func TestStreamCreateConversion_Republish(t *testing.T) {
-	jsConfig := converter.Convert(entities.StreamCreateRequest{
+	jsConfig := convert.Convert(entities.StreamCreateRequest{
 		Name:     "republish-stream",
 		Subjects: []string{"qa.complex.>"},
 		Republish: &entities.StreamRePublish{
@@ -444,8 +444,8 @@ func TestConsumerInfoConversion(t *testing.T) {
 
 	// toConsumerInfo sets the pointer timestamps explicitly (the converter can't
 	// bridge time.Time → *time.Time), so replicate that here after the convert.
-	result := converter.Convert(jsInfo, &entities.ConsumerInfo{}, consumerConvertOpts...)
-	result.Config = converter.Convert(&jsInfo.Config, &entities.ConsumerConfig{}, consumerConvertOpts...)
+	result := convert.Convert(jsInfo, &entities.ConsumerInfo{}, consumerConvertOpts...)
+	result.Config = convert.Convert(&jsInfo.Config, &entities.ConsumerConfig{}, consumerConvertOpts...)
 	result.Created = &jsInfo.Created
 	result.TimeStamp = &jsInfo.TimeStamp
 
@@ -639,7 +639,7 @@ func TestStreamConversion_FeatureFlags(t *testing.T) {
 			PersistMode:            entities.PersistAsync,
 			AllowBatchPublish:      true,
 		}
-		js := converter.Convert(req, &jetstream.StreamConfig{}, srcDestToJetStream)
+		js := convert.Convert(req, &jetstream.StreamConfig{}, srcDestToJetStream)
 		assert.True(t, js.AllowMsgCounter)
 		assert.True(t, js.AllowMsgSchedules)
 		assert.Equal(t, 5*time.Minute, js.SubjectDeleteMarkerTTL)

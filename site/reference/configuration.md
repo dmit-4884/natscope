@@ -117,9 +117,10 @@ http:
     enabled: true
 ```
 
-Keep it on loopback (`127.0.0.1:port` or `[::1]:port`). These endpoints expose runtime internals and carry
-no authentication. A non-loopback bind here, including a bare `:port`, needs both `ALLOW_REMOTE=true` and
-`ALLOW_INSECURE=true`, and pprof stays off on it regardless of configuration.
+Without `listenAddress` it binds `127.0.0.1:9080`. Keep it on loopback (`127.0.0.1:port` or `[::1]:port`).
+These endpoints expose runtime internals and carry no authentication. A non-loopback bind here, including
+a bare `:port`, needs both `ALLOW_REMOTE=true` and `ALLOW_INSECURE=true`, and pprof stays off on it
+regardless of configuration.
 
 ### Memory
 

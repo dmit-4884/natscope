@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/converter/codec/durpb"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-convert/proto/codec/durpb"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -29,8 +29,8 @@ func TestDurationSaturating_Overflow(t *testing.T) {
 
 	huge := &durationpb.Duration{Seconds: 18446744074}
 
-	result := converter.Convert(&src{MaxAge: huge}, &dst{},
-		converter.WithCodecs(DurationSaturating, durpb.New()),
+	result := convert.Convert(&src{MaxAge: huge}, &dst{},
+		convert.WithCodecs(DurationSaturating, durpb.New()),
 	)
 
 	assert.Equal(t, time.Duration(math.MaxInt64), result.MaxAge)
@@ -45,8 +45,8 @@ func TestDurationSaturating_PointerPreservesExplicitZero(t *testing.T) {
 		MaxAge *durationpb.Duration
 	}
 
-	result := converter.Convert(&src{MaxAge: &durationpb.Duration{}}, &dst{},
-		converter.WithCodecs(DurationSaturating, durpb.New(durpb.WithIgnoreZero())),
+	result := convert.Convert(&src{MaxAge: &durationpb.Duration{}}, &dst{},
+		convert.WithCodecs(DurationSaturating, durpb.New(durpb.WithIgnoreZero())),
 	)
 
 	require.NotNil(t, result.MaxAge)
@@ -61,8 +61,8 @@ func TestDurationSaturating_NormalValuePassesThrough(t *testing.T) {
 		AckWait *durationpb.Duration
 	}
 
-	result := converter.Convert(&src{AckWait: durationpb.New(30 * time.Second)}, &dst{},
-		converter.WithCodecs(DurationSaturating, durpb.New()),
+	result := convert.Convert(&src{AckWait: durationpb.New(30 * time.Second)}, &dst{},
+		convert.WithCodecs(DurationSaturating, durpb.New()),
 	)
 
 	assert.Equal(t, 30*time.Second, result.AckWait)
@@ -78,7 +78,7 @@ func TestDurationString(t *testing.T) {
 		AckWait string
 	}
 
-	result := converter.Convert(&src{MaxAge: 90 * time.Minute}, &dst{}, converter.WithCodecs(DurationString))
+	result := convert.Convert(&src{MaxAge: 90 * time.Minute}, &dst{}, convert.WithCodecs(DurationString))
 
 	assert.Equal(t, "1h30m0s", result.MaxAge)
 	assert.Empty(t, result.AckWait)
@@ -98,7 +98,7 @@ func TestEnumNames(t *testing.T) {
 	}
 
 	codec := EnumNames(map[reflect.Type][]string{reflect.TypeFor[level](): {"low", "high"}})
-	result := converter.Convert(&src{Level: 1, Unknown: 7, Count: 3}, &dst{}, converter.WithCodecs(codec))
+	result := convert.Convert(&src{Level: 1, Unknown: 7, Count: 3}, &dst{}, convert.WithCodecs(codec))
 
 	assert.Equal(t, "high", result.Level)
 	assert.Equal(t, "7", result.Unknown)

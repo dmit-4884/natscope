@@ -7,9 +7,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/altessa-s/go-atlas/core/collections/maps"
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/maps"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -39,14 +39,14 @@ func exportFraming(f entities.Framing) *framingItem {
 	if f.Kind == entities.FramingNone {
 		return nil
 	}
-	return converter.Convert(&f, &framingItem{})
+	return convert.Convert(&f, &framingItem{})
 }
 
 func (it mappingItem) framing() entities.Framing {
 	if it.Framing == nil {
 		return entities.Framing{}
 	}
-	return *converter.Convert(it.Framing, &entities.Framing{})
+	return *convert.Convert(it.Framing, &entities.Framing{})
 }
 
 // MappingsSection exports/imports subject→message-type mappings, keyed by

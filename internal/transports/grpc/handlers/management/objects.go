@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -26,7 +26,7 @@ func (h *Handler) ListObjectBuckets(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.ListObjectBucketsResponse{
-		Buckets: *converter.Convert(buckets, &[]*natspb.ObjectBucketInfo{}, replicasMapping),
+		Buckets: *convert.Convert(buckets, &[]*natspb.ObjectBucketInfo{}, replicasMapping),
 	}), nil
 }
 
@@ -38,7 +38,7 @@ func (h *Handler) CreateObjectBucket(
 	in := req.Msg
 	cfg := in.GetConfig()
 
-	cr := converter.Convert(cfg, &entities.ObjectBucketConfig{},
+	cr := convert.Convert(cfg, &entities.ObjectBucketConfig{},
 		protoCodecs,
 		replicasMappingToEntity,
 	)
@@ -48,7 +48,7 @@ func (h *Handler) CreateObjectBucket(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.CreateObjectBucketResponse{
-		Bucket: converter.Convert(bucket, &natspb.ObjectBucketInfo{}, replicasMapping),
+		Bucket: convert.Convert(bucket, &natspb.ObjectBucketInfo{}, replicasMapping),
 	}), nil
 }
 
@@ -63,7 +63,7 @@ func (h *Handler) GetObjectBucket(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.GetObjectBucketResponse{
-		Bucket: converter.Convert(info, &natspb.ObjectBucketInfo{}, replicasMapping),
+		Bucket: convert.Convert(info, &natspb.ObjectBucketInfo{}, replicasMapping),
 	}), nil
 }
 
@@ -102,7 +102,7 @@ func (h *Handler) ListObjects(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.ListObjectsResponse{
-		Objects: *converter.Convert(objects, &[]*natspb.ObjectInfo{}, protoCodecs),
+		Objects: *convert.Convert(objects, &[]*natspb.ObjectInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -117,7 +117,7 @@ func (h *Handler) GetObject(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.GetObjectResponse{
-		Info: converter.Convert(info, &natspb.ObjectInfo{}, protoCodecs),
+		Info: convert.Convert(info, &natspb.ObjectInfo{}, protoCodecs),
 		Data: data,
 	}), nil
 }
@@ -128,13 +128,13 @@ func (h *Handler) PutObject(
 	req *connect.Request[managementpb.PutObjectRequest],
 ) (*connect.Response[managementpb.PutObjectResponse], error) {
 	in := req.Msg
-	meta := *converter.Convert(in, &entities.ObjectMeta{})
+	meta := *convert.Convert(in, &entities.ObjectMeta{})
 	info, err := h.natsService.PutObject(ctx, in.GetConnectionId(), in.GetBucket(), meta, in.GetData())
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.PutObjectResponse{
-		Info: converter.Convert(info, &natspb.ObjectInfo{}, protoCodecs),
+		Info: convert.Convert(info, &natspb.ObjectInfo{}, protoCodecs),
 	}), nil
 }
 

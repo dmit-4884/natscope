@@ -16,16 +16,16 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // kvKeyPattern mirrors nats.go's key charset (jetstream/kv.go validKeyRe).
@@ -121,10 +121,10 @@ func (c *Client) CreateKVBucket(ctx context.Context, config entities.KVBucketCon
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	kvConfig := converter.Convert(config, &jetstream.KeyValueConfig{},
-		converter.WithIgnoreFields("TTL", "LimitMarkerTTL", "Mirror", "Sources", "Republish"),
+	kvConfig := convert.Convert(config, &jetstream.KeyValueConfig{},
+		convert.WithIgnoreFields("TTL", "LimitMarkerTTL", "Mirror", "Sources", "Republish"),
 	)
 	kvConfig.TTL = config.TTL
 	kvConfig.LimitMarkerTTL = config.LimitMarkerTTL
@@ -134,13 +134,13 @@ func (c *Client) CreateKVBucket(ctx context.Context, config entities.KVBucketCon
 		}
 	}
 	if config.Mirror != nil {
-		kvConfig.Mirror = converter.Convert(config.Mirror, &jetstream.StreamSource{})
+		kvConfig.Mirror = convert.Convert(config.Mirror, &jetstream.StreamSource{})
 	}
 	for _, src := range config.Sources {
-		kvConfig.Sources = append(kvConfig.Sources, converter.Convert(src, &jetstream.StreamSource{}))
+		kvConfig.Sources = append(kvConfig.Sources, convert.Convert(src, &jetstream.StreamSource{}))
 	}
 	if config.Republish != nil {
-		kvConfig.RePublish = converter.Convert(config.Republish, &jetstream.RePublish{}, srcDestToJetStream)
+		kvConfig.RePublish = convert.Convert(config.Republish, &jetstream.RePublish{}, srcDestToJetStream)
 	}
 	kv, err := c.jetStream.CreateKeyValue(ctx, *kvConfig)
 	if err != nil {
@@ -666,7 +666,7 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, settings ent
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	_ = normalizer.Normalize(&settings) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&settings) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	kv, err := c.jetStream.KeyValue(ctx, bucket)
 	if err != nil {

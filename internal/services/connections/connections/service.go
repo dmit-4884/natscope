@@ -12,15 +12,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	connectionsvc "github.com/dmit-4884/natscope/internal/services/connections"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	storage "github.com/dmit-4884/natscope/internal/storages/connections"
@@ -56,7 +56,7 @@ func (s *Service) Create(
 		return nil, err
 	}
 
-	conn := converter.Convert(in, entities.SavedConnectionNew())
+	conn := convert.Convert(in, entities.SavedConnectionNew())
 	if conn.Label.IsEmpty() {
 		conn.Label = nil
 	}
@@ -82,7 +82,7 @@ func (s *Service) ValidateCreate(in *entities.SavedConnectionCreate) error {
 
 // prepareCreate normalizes and checks a new connection and moves the credentials in its URLs into its auth config.
 func prepareCreate(in *entities.SavedConnectionCreate) error {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	// buf.validate min_len=1 runs on the raw request; re-check after the trim
 	// normalizer so a whitespace-only name can't persist as an empty name.
@@ -119,7 +119,7 @@ func (s *Service) Update(
 	ctx context.Context,
 	in *entities.SavedConnectionUpdate,
 ) (*entities.SavedConnection, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	// A provided name that trims to empty must be rejected (UpdateConnection has
 	// no buf.validate min_len on name, so this is the only guard).
@@ -206,7 +206,7 @@ func (s *Service) Duplicate(
 
 	conn := entities.SavedConnectionNew()
 	base := conn.BaseEntity
-	converter.Convert(existing, conn, converter.WithIgnoreFields("Name", "Meta"))
+	convert.Convert(existing, conn, convert.WithIgnoreFields("Name", "Meta"))
 	conn.BaseEntity = base
 	conn.Name = strings.TrimSpace(newName)
 

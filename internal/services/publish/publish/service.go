@@ -10,15 +10,15 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	slogx "github.com/altessa-s/go-slogx"
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -69,7 +69,7 @@ func New(
 // Publish runs the full pipeline; every user-actionable failure becomes a PublishResult.Error (see package doc).
 // A malformed subject or header name fails first with a transport error.
 func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*entities.PublishResult, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := natsutil.ValidateLiteralSubject(in.Subject); err != nil {
 		return nil, err

@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/altessa-s/go-atlas/domain/behavior"
+	"github.com/altessa-s/go-atlas/mapping/behavior"
 )
 
 // secretTag is the struct tag holding a field's vault key.

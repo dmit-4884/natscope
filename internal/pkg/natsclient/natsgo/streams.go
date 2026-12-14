@@ -13,14 +13,14 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // ListStreams returns all JetStream streams via one paged STREAM.LIST call.
@@ -141,9 +141,9 @@ func toSourceInfo(link *streamLinkInfo) *entities.StreamSourceInfo {
 	if link == nil {
 		return nil
 	}
-	info := converter.Convert(&link.StreamSourceInfo, &entities.StreamSourceInfo{})
+	info := convert.Convert(&link.StreamSourceInfo, &entities.StreamSourceInfo{})
 	if link.External != nil {
-		info.External = converter.Convert(link.External, &entities.ExternalStreamRef{})
+		info.External = convert.Convert(link.External, &entities.ExternalStreamRef{})
 	}
 	if link.Error != nil {
 		info.Error = link.Error.Description
@@ -272,7 +272,7 @@ func (c *Client) GetStreamStats(ctx context.Context, streamName string) (*entiti
 // CreateStream creates a new JetStream stream with the given configuration.
 func (c *Client) CreateStream(ctx context.Context, config entities.StreamCreateRequest) (*entities.StreamInfo, error) {
 	rawName := config.Name
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := validateNATSNameLength("stream name", config.Name); err != nil {
 		return nil, wrapErr(err)
@@ -290,7 +290,7 @@ func (c *Client) CreateStream(ctx context.Context, config entities.StreamCreateR
 		})
 	}
 
-	jsConfig := converter.Convert(config, &jetstream.StreamConfig{}, srcDestToJetStream)
+	jsConfig := convert.Convert(config, &jetstream.StreamConfig{}, srcDestToJetStream)
 	if err := c.requireFeatures(ctx, streamConfigFeatures(*jsConfig)...); err != nil {
 		return nil, err
 	}
@@ -309,7 +309,7 @@ func (c *Client) UpdateStream(
 	name string,
 	config entities.StreamUpdateRequest,
 ) (*entities.StreamInfo, error) {
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := validateNATSNameLength("stream name", name); err != nil {
 		return nil, wrapErr(err)
@@ -471,16 +471,16 @@ func (c *Client) mergeStreamUpdate(
 	update entities.StreamUpdateRequest,
 ) jetstream.StreamConfig {
 	// Republish/Sources need custom handling below; the rest maps directly.
-	converter.Convert(update, &current,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("Sources", "Republish"),
+	convert.Convert(update, &current,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("Sources", "Republish"),
 		srcDestToJetStream,
 	)
 
 	// Replace, not append: the UI sends back the current sources on every save; nil leaves them unchanged.
 	if len(update.Sources) > 0 {
 		current.Sources = slices.To(update.Sources, func(src *entities.StreamSource) *jetstream.StreamSource {
-			return converter.Convert(src, &jetstream.StreamSource{})
+			return convert.Convert(src, &jetstream.StreamSource{})
 		})
 	}
 
@@ -489,7 +489,7 @@ func (c *Client) mergeStreamUpdate(
 		if update.Republish.Src == "" && update.Republish.Dest == "" {
 			current.RePublish = nil
 		} else {
-			current.RePublish = converter.Convert(update.Republish, &jetstream.RePublish{}, srcDestToJetStream)
+			current.RePublish = convert.Convert(update.Republish, &jetstream.RePublish{}, srcDestToJetStream)
 		}
 	}
 

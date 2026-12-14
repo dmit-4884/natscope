@@ -6,7 +6,7 @@ package secretsplit
 import (
 	"testing"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 )
 
 type auth struct {

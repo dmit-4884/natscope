@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -30,7 +30,7 @@ func (h *Handler) ListConsumers(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.ListConsumersResponse{
-		Consumers: *converter.Convert(consumers, &[]*natspb.ConsumerInfo{}, protoCodecs),
+		Consumers: *convert.Convert(consumers, &[]*natspb.ConsumerInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -40,13 +40,13 @@ func (h *Handler) CreateConsumer(
 	req *connect.Request[managementpb.CreateConsumerRequest],
 ) (*connect.Response[managementpb.CreateConsumerResponse], error) {
 	in := req.Msg
-	cr := converter.Convert(in, &entities.ConsumerCreateRequest{}, protoCodecs)
+	cr := convert.Convert(in, &entities.ConsumerCreateRequest{}, protoCodecs)
 	consumer, err := h.natsService.CreateConsumer(ctx, in.GetConnectionId(), in.GetStreamName(), *cr)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.CreateConsumerResponse{
-		Consumer: converter.Convert(consumer, &natspb.ConsumerInfo{}, protoCodecs),
+		Consumer: convert.Convert(consumer, &natspb.ConsumerInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -56,8 +56,8 @@ func (h *Handler) UpdateConsumer(
 	req *connect.Request[managementpb.UpdateConsumerRequest],
 ) (*connect.Response[managementpb.UpdateConsumerResponse], error) {
 	in := req.Msg
-	ur := converter.Convert(in, &entities.ConsumerUpdateRequest{}, protoCodecs)
-	// An absent back_off must stay nil so WithIgnoreNilValues keeps the existing backoff.
+	ur := convert.Convert(in, &entities.ConsumerUpdateRequest{}, protoCodecs)
+	// An absent back_off must stay nil so IgnoreNilValues keeps the existing backoff.
 	if len(in.GetBackOff()) == 0 {
 		ur.BackOff = nil
 	}
@@ -66,7 +66,7 @@ func (h *Handler) UpdateConsumer(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.UpdateConsumerResponse{
-		Consumer: converter.Convert(consumer, &natspb.ConsumerInfo{}, protoCodecs),
+		Consumer: convert.Convert(consumer, &natspb.ConsumerInfo{}, protoCodecs),
 	}), nil
 }
 
@@ -151,7 +151,7 @@ func (h *Handler) ResetConsumer(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.ResetConsumerResponse{
-		Consumer: converter.Convert(resp.Consumer, &natspb.ConsumerInfo{}, protoCodecs),
+		Consumer: convert.Convert(resp.Consumer, &natspb.ConsumerInfo{}, protoCodecs),
 		ResetSeq: resp.ResetSeq,
 	}), nil
 }

@@ -4,7 +4,7 @@
 package bbolt
 
 import (
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
@@ -14,7 +14,7 @@ import (
 // toDoc converts the entity to its document and lifts the git token out for the
 // vault; it is blanked on the document.
 func toDoc(in *entities.ProtoSource) (*sourceDoc, map[string]string, error) {
-	d := converter.Convert(in, &sourceDoc{}, bbstore.Opts()...)
+	d := convert.Convert(in, &sourceDoc{}, bbstore.Opts()...)
 	secs, err := secretsplit.Split(d)
 	if err != nil {
 		return nil, nil, err
@@ -27,5 +27,5 @@ func fromDoc(d *sourceDoc, secs map[string]string) (*entities.ProtoSource, error
 	if err := secretsplit.Merge(d, secs); err != nil {
 		return nil, err
 	}
-	return converter.Convert(d, &entities.ProtoSource{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.ProtoSource{}, bbstore.Opts()...), nil
 }

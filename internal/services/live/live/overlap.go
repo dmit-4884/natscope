@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/runtime/panics"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )

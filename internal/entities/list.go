@@ -6,7 +6,7 @@ package entities
 import (
 	"time"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 )
 
 // DefaultListLimit is the default number of items per page.

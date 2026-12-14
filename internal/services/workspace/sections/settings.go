@@ -7,7 +7,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -56,7 +56,7 @@ func (s *SettingsSection) Export(ctx context.Context) (json.RawMessage, error) {
 	}
 	upd := &entities.UserSettingsUpdate{}
 	if cur != nil {
-		upd = converter.Convert(cur, &entities.UserSettingsUpdate{})
+		upd = convert.Convert(cur, &entities.UserSettingsUpdate{})
 	}
 	return json.Marshal(settingsPayload{Version: sectionVersion, Settings: upd})
 }

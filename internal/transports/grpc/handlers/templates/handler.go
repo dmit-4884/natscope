@@ -9,8 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -44,10 +44,10 @@ func toProto(t *entities.MessageTemplate) *templatestypespb.MessageTemplate {
 	if t == nil {
 		return nil
 	}
-	return converter.Convert(
+	return convert.Convert(
 		t,
 		&templatestypespb.MessageTemplate{},
-		converter.WithHandleEmbeddedStructs(true),
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 		grpchelpers.ProtoCodecs,
 	)
 }
@@ -58,7 +58,7 @@ func (h *Handler) CreateTemplate(
 	req *connect.Request[templatespb.CreateTemplateRequest],
 ) (*connect.Response[templatespb.CreateTemplateResponse], error) {
 	in := req.Msg
-	createReq := converter.Convert(in, &entities.MessageTemplateCreate{})
+	createReq := convert.Convert(in, &entities.MessageTemplateCreate{})
 	t, err := h.service.Create(ctx, createReq)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (h *Handler) UpdateTemplate(
 	req *connect.Request[templatespb.UpdateTemplateRequest],
 ) (*connect.Response[templatespb.UpdateTemplateResponse], error) {
 	in := req.Msg
-	updateReq := converter.Convert(in, &entities.MessageTemplateUpdate{}, converter.WithIgnoreFields("Headers", "Wildcards"))
+	updateReq := convert.Convert(in, &entities.MessageTemplateUpdate{}, convert.WithIgnoreFields("Headers", "Wildcards"))
 	if in.Headers != nil {
 		if in.Headers.Values == nil {
 			updateReq.Headers = map[string]string{}
@@ -149,7 +149,7 @@ func (h *Handler) BatchCreateTemplates(
 	req *connect.Request[templatespb.BatchCreateTemplatesRequest],
 ) (*connect.Response[templatespb.BatchCreateTemplatesResponse], error) {
 	in := req.Msg
-	items := converter.Convert(in.Templates, &[]*entities.MessageTemplateCreate{})
+	items := convert.Convert(in.Templates, &[]*entities.MessageTemplateCreate{})
 	created, err := h.service.BulkCreate(ctx, *items)
 	if err != nil {
 		return nil, err

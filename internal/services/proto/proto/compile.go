@@ -28,9 +28,9 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	atlasslices "github.com/altessa-s/go-atlas/core/collections/slices"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
-	coreio "github.com/altessa-s/go-atlas/core/io"
+	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	coreio "github.com/altessa-s/go-atlas-core/io"
 )
 
 // compileOutput is everything one compile pass produced.

@@ -3,7 +3,7 @@
 
 package entities
 
-import "github.com/altessa-s/go-atlas/domain/converter"
+import "github.com/altessa-s/go-convert"
 
 // MappingHealth is a mapping's resolvability state against current proto
 // sources/selections/descriptors.
@@ -77,9 +77,9 @@ func (m *SubjectMapping) ApplyUpdate(req *SubjectMappingUpdate) {
 		return
 	}
 
-	converter.Convert(req, m,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("etag", "Framing"))
+	convert.Convert(req, m,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("etag", "Framing"))
 	if req.Framing != nil {
 		m.Framing = *req.Framing
 	}

@@ -13,14 +13,14 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 const (
@@ -84,10 +84,10 @@ func (c *Client) CreateObjectBucket(ctx context.Context, config entities.ObjectB
 	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
 	defer cancel()
 
-	_ = normalizer.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	objConfig := converter.Convert(config, &jetstream.ObjectStoreConfig{},
-		converter.WithIgnoreFields("TTL"),
+	objConfig := convert.Convert(config, &jetstream.ObjectStoreConfig{},
+		convert.WithIgnoreFields("TTL"),
 	)
 	objConfig.TTL = config.TTL
 	obj, err := c.jetStream.CreateObjectStore(ctx, *objConfig)
@@ -264,7 +264,7 @@ func (c *Client) PutObject(
 		return nil, capErr
 	}
 
-	objMeta := converter.Convert(meta, &jetstream.ObjectMeta{})
+	objMeta := convert.Convert(meta, &jetstream.ObjectMeta{})
 
 	info, err := obj.Put(ctx, *objMeta, bytes.NewReader(data))
 	if err != nil {
@@ -330,7 +330,7 @@ func (c *Client) PutObjectStream(
 		}
 	}
 
-	info, err := obj.Put(ctx, *converter.Convert(meta, &jetstream.ObjectMeta{}), r)
+	info, err := obj.Put(ctx, *convert.Convert(meta, &jetstream.ObjectMeta{}), r)
 	if err != nil {
 		return nil, wrapErr(err)
 	}
@@ -442,7 +442,7 @@ func toObjectBucketInfo(status jetstream.ObjectStoreStatus, objectCount uint64) 
 
 // toObjectInfo maps a jetstream object entry, including the link nested under Opts.
 func toObjectInfo(info *jetstream.ObjectInfo) *entities.ObjectInfo {
-	out := converter.Convert(info, &entities.ObjectInfo{})
+	out := convert.Convert(info, &entities.ObjectInfo{})
 	if info.Opts != nil && info.Opts.Link != nil {
 		out.Link = &entities.ObjectLink{
 			Bucket: info.Opts.Link.Bucket,

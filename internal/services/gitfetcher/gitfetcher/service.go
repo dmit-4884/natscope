@@ -27,9 +27,9 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	slogx "github.com/altessa-s/go-slogx"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
 	gitconfig "github.com/go-git/go-git/v5/config"
 )

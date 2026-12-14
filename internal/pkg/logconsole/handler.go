@@ -9,10 +9,9 @@ import (
 	"log/slog"
 
 	"github.com/altessa-s/go-atlas/config/observability"
-	"github.com/altessa-s/go-atlas/observability/slog/handler/colorized"
+	"github.com/altessa-s/go-slogx/console"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
-	slogfactory "github.com/altessa-s/go-atlas/observability/slog/factory"
+	slogfactory "github.com/altessa-s/go-atlas/factory/ext/slogx"
 )
 
 // Format is the logger outputFormat value that selects this handler.
@@ -30,21 +29,24 @@ func Register() {
 
 // NewHandler is a slogfactory.HandlerFactory for the console format.
 func NewHandler(w io.Writer, cfg *observabilityconfig.Logger, opts *slog.HandlerOptions) slog.Handler {
-	colorOpts := []colorized.Option{
-		colorized.WithTimeFormat(timeFormat),
-		colorized.WithPrefixAttributeKey(slogx.ModuleKey),
+	consoleOpts := []console.Option{
+		console.WithFormat(console.FormatText),
+		console.WithTimeFormat(timeFormat),
+		console.WithColor(IsTerminal(w) && (cfg == nil || cfg.Colorized)),
 	}
 	if opts != nil {
 		if opts.Level != nil {
-			colorOpts = append(colorOpts, colorized.WithLevel(opts.Level))
+			consoleOpts = append(consoleOpts, console.WithLevel(opts.Level))
 		}
-		colorOpts = append(colorOpts, colorized.WithReplaceAttr(opts.ReplaceAttr))
-		if opts.AddSource {
-			colorOpts = append(colorOpts, colorized.WithAddSource())
-		}
+		consoleOpts = append(consoleOpts,
+			console.WithReplaceAttr(opts.ReplaceAttr),
+			console.WithAddSource(opts.AddSource))
 	}
-	if !IsTerminal(w) || (cfg != nil && !cfg.Colorized) {
-		colorOpts = append(colorOpts, colorized.WithNoColor())
+
+	sink, err := console.New(w, consoleOpts...)
+	if err != nil {
+		// console.New fails only on a nil writer, which has nowhere to write to.
+		return slog.DiscardHandler
 	}
 
 	appGroup := defaultAppGroup
@@ -52,7 +54,7 @@ func NewHandler(w io.Writer, cfg *observabilityconfig.Logger, opts *slog.Handler
 		appGroup = cmp.Or(cfg.AppGroupName, defaultAppGroup)
 	}
 
-	return &handler{Handler: colorized.NewHandler(w, colorOpts...), appGroup: appGroup}
+	return &handler{Handler: sink, appGroup: appGroup}
 }
 
 type handler struct {

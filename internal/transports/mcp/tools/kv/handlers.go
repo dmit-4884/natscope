@@ -9,8 +9,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -27,7 +27,7 @@ func (t *Toolset) listBuckets(ctx context.Context, _ *mcp.CallToolRequest, in mc
 		return nil, listBucketsOutput{}, err
 	}
 	return nil, listBucketsOutput{Buckets: mcptransport.Items(slices.To(buckets, func(b entities.KVBucketInfo) bucketView {
-		return *converter.Convert(&b, &bucketView{}, mcptransport.ViewCodecs)
+		return *convert.Convert(&b, &bucketView{}, mcptransport.ViewCodecs)
 	}))}, nil
 }
 
@@ -47,7 +47,7 @@ func (t *Toolset) listKeys(ctx context.Context, _ *mcp.CallToolRequest, in listK
 }
 
 func newEntryView(e *entities.KVEntry, limit int, r *entities.DecodeResult) entryView {
-	v := converter.Convert(e, &entryView{}, mcptransport.ViewCodecs, converter.WithIgnoreFields("Value"))
+	v := convert.Convert(e, &entryView{}, mcptransport.ViewCodecs, convert.WithIgnoreFields("Value"))
 	if r != nil {
 		v.DecodedType, v.DecodedAuto, v.DecodeError = r.MessageType, r.Auto, r.Error
 		if r.Success && len(r.Decoded) <= limit {

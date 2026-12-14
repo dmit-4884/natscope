@@ -10,7 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -18,37 +18,37 @@ import (
 )
 
 // srcDestToEntity maps jetstream Source/Destination onto entity Src/Dest.
-var srcDestToEntity = converter.WithFieldMappings(map[string]string{
+var srcDestToEntity = convert.WithFieldMappings(map[string]string{
 	"Source":      "Src",
 	"Destination": "Dest",
 })
 
 // srcDestToJetStream maps entity Src/Dest onto jetstream Source/Destination.
-var srcDestToJetStream = converter.WithFieldMappings(map[string]string{
+var srcDestToJetStream = convert.WithFieldMappings(map[string]string{
 	"Src":  "Source",
 	"Dest": "Destination",
 })
 
 // streamConvertOpts maps jetstream.StreamInfo → entities.StreamInfo. TimeStamp is set by toStreamInfo.
 // RePublish is converted separately: its Src/Dest mapping would also hit SubjectTransformConfig.
-var streamConvertOpts = []converter.Option{
-	converter.WithIgnoreFields("TimeStamp"),
+var streamConvertOpts = []convert.Option{
+	convert.WithIgnoreFields("TimeStamp"),
 }
 
 // consumerConvertOpts ignores time fields the converter can't bridge, so
 // Created/TimeStamp/OptStartTime are handled explicitly, and renames the
 // sequence Last onto LastActive.
-var consumerConvertOpts = []converter.Option{
-	converter.WithIgnoreFields("OptStartTime", "Created", "TimeStamp"),
-	converter.WithFieldMappings(map[string]string{"Last": "LastActive"}),
+var consumerConvertOpts = []convert.Option{
+	convert.WithIgnoreFields("OptStartTime", "Created", "TimeStamp"),
+	convert.WithFieldMappings(map[string]string{"Last": "LastActive"}),
 }
 
 // toStreamInfo converts info and sets TimeStamp and Republish (see streamConvertOpts); lists use it as is, so the
 // server's JSON is left out of them.
 func toStreamInfo(info *jetstream.StreamInfo) *entities.StreamInfo {
-	result := converter.Convert(info, &entities.StreamInfo{}, streamConvertOpts...)
+	result := convert.Convert(info, &entities.StreamInfo{}, streamConvertOpts...)
 	if info.Config.RePublish != nil {
-		result.Config.Republish = converter.Convert(info.Config.RePublish, &entities.StreamRePublish{}, srcDestToEntity)
+		result.Config.Republish = convert.Convert(info.Config.RePublish, &entities.StreamRePublish{}, srcDestToEntity)
 	}
 	result.TimeStamp = new(time.Now().UTC())
 	return result
@@ -63,8 +63,8 @@ func toStreamDetail(info *jetstream.StreamInfo) *entities.StreamInfo {
 }
 
 func toJetStreamConsumerConfig(config entities.ConsumerCreateRequest) (*jetstream.ConsumerConfig, error) {
-	jsConfig := converter.Convert(config, &jetstream.ConsumerConfig{},
-		converter.WithIgnoreFields("OptStartTime"),
+	jsConfig := convert.Convert(config, &jetstream.ConsumerConfig{},
+		convert.WithIgnoreFields("OptStartTime"),
 	)
 	if !config.Ephemeral {
 		jsConfig.Durable = jsConfig.Name
@@ -87,7 +87,7 @@ func toJetStreamConsumerConfig(config entities.ConsumerCreateRequest) (*jetstrea
 // toConsumerInfo uses a caller-supplied Stream since the SDK doesn't always carry
 // the parent stream name.
 func toConsumerInfo(info *jetstream.ConsumerInfo, streamName string) *entities.ConsumerInfo {
-	result := converter.Convert(info, &entities.ConsumerInfo{}, consumerConvertOpts...)
+	result := convert.Convert(info, &entities.ConsumerInfo{}, consumerConvertOpts...)
 	rawJSON, _ := json.Marshal(info) //nolint:errcheck // jetstream.ConsumerInfo marshals deterministically
 	result.Raw = string(rawJSON)
 	result.Stream = streamName
@@ -104,22 +104,22 @@ func toConsumerInfo(info *jetstream.ConsumerInfo, streamName string) *entities.C
 
 // rawMessageOpts maps jetstream.RawStreamMsg → entities.Message. IgnoreZeroValues
 // preserves nil-header→nil-map; DataSize/ContentType set explicitly.
-var rawMessageOpts = []converter.Option{
-	converter.WithCodecs(
+var rawMessageOpts = []convert.Option{
+	convert.WithCodecs(
 		convcodecs.BytesBase64,
 		convcodecs.StringSliceJoin,
 	),
-	converter.WithFieldMappings(map[string]string{
+	convert.WithFieldMappings(map[string]string{
 		"Time":   "Timestamp",
 		"Data":   "DataBase64",
 		"Header": "Headers",
 	}),
-	converter.WithIgnoreZeroValues(),
+	convert.WithValueMode(convert.IgnoreZeroValues),
 }
 
 // toMessage derives DataSize and ContentType from msg.Data.
 func toMessage(msg *jetstream.RawStreamMsg) *entities.Message {
-	result := converter.Convert(msg, &entities.Message{}, rawMessageOpts...)
+	result := convert.Convert(msg, &entities.Message{}, rawMessageOpts...)
 	result.DataSize = len(msg.Data)
 	result.ContentType = entities.DetectContentType(msg.Data)
 	if len(msg.Header) > 0 {

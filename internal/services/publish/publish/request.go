@@ -8,13 +8,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 // defaultRequestTimeout applies when a request sets no timeout.
@@ -23,7 +23,7 @@ const defaultRequestTimeout = 5 * time.Second
 // Request validates and encodes the payload like Publish, then sends it as a
 // core NATS request; the request's own timeout always bounds the wait.
 func (s *Service) Request(ctx context.Context, in *entities.RequestMessage) (*entities.Reply, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := natsutil.ValidateLiteralSubject(in.Subject); err != nil {
 		return nil, err

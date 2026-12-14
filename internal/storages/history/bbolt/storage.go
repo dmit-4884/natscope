@@ -8,8 +8,8 @@ package bbolt
 import (
 	"context"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
@@ -40,7 +40,7 @@ func New(ctx context.Context, db *bbstore.DB) (*Storage, error) {
 }
 
 func (s *Storage) Save(ctx context.Context, in *entities.PublishHistory) error {
-	return s.store.Save(ctx, converter.Convert(in, &historyDoc{}, bbstore.Opts()...))
+	return s.store.Save(ctx, convert.Convert(in, &historyDoc{}, bbstore.Opts()...))
 }
 
 func (s *Storage) List(

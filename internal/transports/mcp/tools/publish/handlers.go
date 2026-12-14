@@ -10,7 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -74,7 +74,7 @@ func (t *Toolset) requestMessage(ctx context.Context, _ *mcp.CallToolRequest, in
 		return nil, requestOutput{}, err
 	}
 
-	out := converter.Convert(reply, &requestOutput{})
+	out := convert.Convert(reply, &requestOutput{})
 	out.Size = len(reply.Data)
 	out.DurationMs = float64(reply.Duration) / float64(time.Millisecond)
 	out.Body, out.Truncated = mcptransport.NewBody(reply.Data, replyPayloadBudget, false)

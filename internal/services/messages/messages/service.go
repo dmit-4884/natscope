@@ -12,7 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"

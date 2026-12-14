@@ -9,8 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -30,7 +30,7 @@ func (h *Handler) ListKVBuckets(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.ListKVBucketsResponse{
-		Buckets: *converter.Convert(buckets, &[]*natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
+		Buckets: *convert.Convert(buckets, &[]*natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
 	}), nil
 }
 
@@ -42,10 +42,10 @@ func (h *Handler) CreateKVBucket(
 	in := req.Msg
 	cfg := in.GetConfig()
 
-	cr := converter.Convert(cfg, &entities.KVBucketConfig{},
+	cr := convert.Convert(cfg, &entities.KVBucketConfig{},
 		protoCodecs,
 		replicasMappingToEntity,
-		converter.WithIgnoreFields("History"),
+		convert.WithIgnoreFields("History"),
 	)
 	cr.History = uint8(cfg.GetHistory())
 
@@ -54,7 +54,7 @@ func (h *Handler) CreateKVBucket(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.CreateKVBucketResponse{
-		Bucket: converter.Convert(bucket, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
+		Bucket: convert.Convert(bucket, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
 	}), nil
 }
 
@@ -69,7 +69,7 @@ func (h *Handler) GetKVBucket(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.GetKVBucketResponse{
-		Bucket: converter.Convert(info, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
+		Bucket: convert.Convert(info, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
 	}), nil
 }
 
@@ -79,10 +79,10 @@ func (h *Handler) UpdateKVBucket(
 	req *connect.Request[managementpb.UpdateKVBucketRequest],
 ) (*connect.Response[managementpb.UpdateKVBucketResponse], error) {
 	in := req.Msg
-	settings := converter.Convert(in.GetSettings(), &entities.KVBucketSettings{},
+	settings := convert.Convert(in.GetSettings(), &entities.KVBucketSettings{},
 		protoCodecs,
 		replicasMappingToEntity,
-		converter.WithIgnoreFields("History"),
+		convert.WithIgnoreFields("History"),
 	)
 	settings.History = uint8(in.GetSettings().GetHistory())
 
@@ -91,7 +91,7 @@ func (h *Handler) UpdateKVBucket(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.UpdateKVBucketResponse{
-		Bucket: converter.Convert(bucket, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
+		Bucket: convert.Convert(bucket, &natspb.KVBucketInfo{}, replicasMapping, protoCodecs),
 	}), nil
 }
 
@@ -169,7 +169,7 @@ func (h *Handler) GetKVKeyHistory(
 }
 
 func (h *Handler) kvEntryToProto(ctx context.Context, e *entities.KVEntry, detect bool) *natspb.KVEntry {
-	pb := converter.Convert(e, &natspb.KVEntry{}, protoCodecs)
+	pb := convert.Convert(e, &natspb.KVEntry{}, protoCodecs)
 	data, err := base64.StdEncoding.DecodeString(e.Value)
 	if err != nil || len(data) == 0 {
 		return pb

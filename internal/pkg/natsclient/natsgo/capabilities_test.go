@@ -355,7 +355,7 @@ func TestRequireFeatures_TheDefaultJetStreamGatesOnTheConnectedServer(t *testing
 	c, ok := conn.(*Client)
 	require.True(t, ok)
 
-	future := feature{name: "a feature of a later release", level: apiLevel214 + 1, since: "2.15"}
+	future := feature{name: "a feature of a later release", level: int32(server.JSApiLevel) + 1, since: "a later release"}
 	sent := c.conn.Stats().OutMsgs
 	require.ErrorIs(t, c.requireFeatures(t.Context(), future), errs.ErrFeatureUnsupported)
 	assert.Equal(t, sent, c.conn.Stats().OutMsgs, "the check asked the server")

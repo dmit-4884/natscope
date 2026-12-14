@@ -9,8 +9,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/altessa-s/go-atlas/core/types/ptr"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -43,7 +43,7 @@ func (s *Storage) Save(ctx context.Context, in *entities.SubjectMapping) error {
 		if err := s.assertPatternFree(ctx, in.Pattern, in.SourceID, in.Id); err != nil {
 			return err
 		}
-		return s.store.Upsert(ctx, converter.Convert(in, &mappingDoc{}, bbstore.Opts()...))
+		return s.store.Upsert(ctx, convert.Convert(in, &mappingDoc{}, bbstore.Opts()...))
 	})
 }
 
@@ -52,7 +52,7 @@ func (s *Storage) Get(ctx context.Context, id string) (*entities.SubjectMapping,
 	if err != nil {
 		return nil, err
 	}
-	return converter.Convert(d, &entities.SubjectMapping{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.SubjectMapping{}, bbstore.Opts()...), nil
 }
 
 func (s *Storage) List(
@@ -115,7 +115,7 @@ func (s *Storage) BulkSave(
 		for _, m := range mappings {
 			key := patternSourceKey(m.Pattern, m.SourceID)
 			keep[key] = true
-			d := converter.Convert(m, &mappingDoc{}, bbstore.Opts()...)
+			d := convert.Convert(m, &mappingDoc{}, bbstore.Opts()...)
 			if prev, ok := byKey[key]; ok {
 				d.ID = prev.ID
 				d.CreatedAt = prev.CreatedAt

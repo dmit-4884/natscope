@@ -8,14 +8,14 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/altessa-s/go-atlas/core/collections/maps"
+	"github.com/altessa-s/go-atlas-core/collections/maps"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natscontext"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 const allConnectionsLimit = 10000

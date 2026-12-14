@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	coreio "github.com/altessa-s/go-atlas/core/io"
+	coreio "github.com/altessa-s/go-atlas-core/io"
 )
 
 const (

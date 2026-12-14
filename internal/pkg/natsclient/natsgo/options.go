@@ -13,11 +13,11 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 
-	"github.com/altessa-s/go-atlas/security/tlsutils"
+	"github.com/altessa-s/go-tlsutils"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Defaults for connections that don't pin their own values: short connect

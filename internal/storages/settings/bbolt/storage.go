@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -41,7 +41,7 @@ func New(ctx context.Context, db *bbstore.DB) (*Storage, error) {
 
 // Save upserts the single settings document under its fixed key.
 func (s *Storage) Save(ctx context.Context, in *entities.UserSettings) error {
-	d := converter.Convert(in, &settingsDoc{}, bbstore.Opts()...)
+	d := convert.Convert(in, &settingsDoc{}, bbstore.Opts()...)
 	d.ID = settingsID
 	return s.store.Upsert(ctx, d)
 }
@@ -51,7 +51,7 @@ func (s *Storage) Get(ctx context.Context) (*entities.UserSettings, error) {
 	if err != nil {
 		return nil, err
 	}
-	return converter.Convert(d, &entities.UserSettings{}, bbstore.Opts()...), nil
+	return convert.Convert(d, &entities.UserSettings{}, bbstore.Opts()...), nil
 }
 
 // Update loads settings (or a fresh default), applies mutate and persists the result in one transaction.

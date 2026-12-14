@@ -22,19 +22,19 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/fx"
 
-	"github.com/altessa-s/go-atlas/core/errors"
-	"github.com/altessa-s/go-atlas/core/runtime/appinfo"
+	"github.com/altessa-s/go-atlas-core/errors"
+	"github.com/altessa-s/go-atlas-core/id"
+	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 	"github.com/altessa-s/go-atlas/observability/health"
-	"github.com/altessa-s/go-atlas/service/id"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 
 	stderrors "errors"
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
-	slogfactory "github.com/altessa-s/go-atlas/observability/slog/factory"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	slogfactory "github.com/altessa-s/go-atlas/factory/ext/slogx"
+	slogx "github.com/altessa-s/go-slogx"
 	fxmodules "github.com/dmit-4884/natscope/internal/fx"
 )
 
@@ -150,7 +150,7 @@ func (srv *App) ensureServiceDirs() error {
 }
 
 func envVarName(key string) string {
-	return strings.ToUpper(appconfig.EnvPrefix() + key)
+	return strings.ToUpper(appinfo.EnvKeyPrefix() + key)
 }
 
 // run performs the actual server startup.

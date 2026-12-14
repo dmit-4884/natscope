@@ -9,8 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -50,7 +50,7 @@ func (h *Handler) CreateMapping(
 	ctx context.Context,
 	req *connect.Request[mappingspb.CreateMappingRequest],
 ) (*connect.Response[mappingspb.CreateMappingResponse], error) {
-	createReq := converter.Convert(req.Msg, &entities.SubjectMappingCreate{}, converter.WithIgnoreFields("Framing"))
+	createReq := convert.Convert(req.Msg, &entities.SubjectMappingCreate{}, convert.WithIgnoreFields("Framing"))
 	createReq.Framing = grpchelpers.FramingFromProto(req.Msg.Framing)
 
 	mapping, err := h.mappingsService.Create(ctx, createReq)
@@ -66,7 +66,7 @@ func (h *Handler) UpdateMapping(
 	ctx context.Context,
 	req *connect.Request[mappingspb.UpdateMappingRequest],
 ) (*connect.Response[mappingspb.UpdateMappingResponse], error) {
-	updateReq := converter.Convert(req.Msg, &entities.SubjectMappingUpdate{}, converter.WithIgnoreFields("Framing"))
+	updateReq := convert.Convert(req.Msg, &entities.SubjectMappingUpdate{}, convert.WithIgnoreFields("Framing"))
 	if req.Msg.Framing != nil {
 		framing := grpchelpers.FramingFromProto(req.Msg.Framing)
 		updateReq.Framing = &framing
@@ -80,8 +80,8 @@ func (h *Handler) UpdateMapping(
 }
 
 func mappingToProto(m *entities.SubjectMapping) *mappingstypespb.SubjectMapping {
-	pb := converter.Convert(m, &mappingstypespb.SubjectMapping{},
-		converter.WithHandleEmbeddedStructs(true), grpchelpers.ProtoCodecs, converter.WithIgnoreFields("Framing"))
+	pb := convert.Convert(m, &mappingstypespb.SubjectMapping{},
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Framing"))
 	pb.Framing = grpchelpers.FramingToProto(m.Framing)
 	return pb
 }
@@ -130,7 +130,7 @@ func (h *Handler) BatchSaveMappings(
 ) (*connect.Response[mappingspb.BatchSaveMappingsResponse], error) {
 	in := req.Msg
 	mappingEntities := slices.To(in.Mappings, func(m *mappingspb.MappingBulkItem) *entities.SubjectMapping {
-		mapping := converter.Convert(m, entities.SubjectMappingNew(), converter.WithIgnoreFields("Framing"))
+		mapping := convert.Convert(m, entities.SubjectMappingNew(), convert.WithIgnoreFields("Framing"))
 		mapping.Framing = grpchelpers.FramingFromProto(m.Framing)
 		return mapping
 	})
@@ -161,6 +161,6 @@ func (h *Handler) BatchCheckMappingHealth(
 		return nil, err
 	}
 
-	items := converter.Convert(healths, &[]*mappingspb.MappingHealthItem{})
+	items := convert.Convert(healths, &[]*mappingspb.MappingHealthItem{})
 	return connect.NewResponse(&mappingspb.BatchCheckMappingHealthResponse{Items: *items}), nil
 }

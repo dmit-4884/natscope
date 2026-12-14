@@ -11,7 +11,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -20,10 +20,10 @@ import (
 
 // replyOpts maps a nats.Msg reply → entities.Reply. IgnoreZeroValues keeps a
 // header-less reply's Headers nil; multi-value headers are joined.
-var replyOpts = []converter.Option{
-	converter.WithCodecs(convcodecs.StringSliceJoin),
-	converter.WithFieldMappings(map[string]string{"Header": "Headers"}),
-	converter.WithIgnoreZeroValues(),
+var replyOpts = []convert.Option{
+	convert.WithCodecs(convcodecs.StringSliceJoin),
+	convert.WithFieldMappings(map[string]string{"Header": "Headers"}),
+	convert.WithValueMode(convert.IgnoreZeroValues),
 }
 
 // Request sends a core NATS request and returns the first reply. A permissions
@@ -65,7 +65,7 @@ func (c *Client) Request(
 		return nil, widenInboxDenial(wrapErr(err), c.inboxPrefix())
 	}
 
-	result := converter.Convert(reply, &entities.Reply{}, replyOpts...)
+	result := convert.Convert(reply, &entities.Reply{}, replyOpts...)
 	result.Duration = took
 	return result, nil
 }

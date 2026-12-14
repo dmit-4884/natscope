@@ -3,7 +3,7 @@
 
 package entities
 
-import "github.com/altessa-s/go-atlas/domain/converter"
+import "github.com/altessa-s/go-convert"
 
 // MessageTemplate is a reusable publish preset (subject, message type, JSON
 // body, headers) reloadable while publishing.
@@ -48,9 +48,9 @@ func (t *MessageTemplate) ApplyUpdate(req *MessageTemplateUpdate) {
 	if t == nil || req == nil {
 		return
 	}
-	converter.Convert(req, t,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("etag"))
+	convert.Convert(req, t,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("etag"))
 	t.BeforeUpdate()
 }
 

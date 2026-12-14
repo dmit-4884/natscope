@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
@@ -56,7 +56,7 @@ func (h *Handler) GetAllStreamsStats(
 		return nil, err
 	}
 	return connect.NewResponse(&statspb.GetAllStreamsStatsResponse{
-		Streams: *converter.Convert(stats, &[]*natspb.StreamStats{}, grpchelpers.ProtoCodecs),
+		Streams: *convert.Convert(stats, &[]*natspb.StreamStats{}, grpchelpers.ProtoCodecs),
 	}), nil
 }
 
@@ -70,7 +70,7 @@ func (h *Handler) GetStreamStats(
 		return nil, err
 	}
 	return connect.NewResponse(&statspb.GetStreamStatsResponse{
-		Stream: converter.Convert(s, &natspb.StreamStats{}, grpchelpers.ProtoCodecs),
+		Stream: convert.Convert(s, &natspb.StreamStats{}, grpchelpers.ProtoCodecs),
 	}), nil
 }
 
@@ -83,7 +83,7 @@ func (h *Handler) GetAllConsumers(
 	if err != nil {
 		return nil, err
 	}
-	resp := converter.Convert(overview, &statspb.GetAllConsumersResponse{}, grpchelpers.ProtoCodecs)
+	resp := convert.Convert(overview, &statspb.GetAllConsumersResponse{}, grpchelpers.ProtoCodecs)
 	for i, unreadable := range overview.UnreadableStreams {
 		if unreadable.Err != nil {
 			resp.UnreadableStreams[i].Error = grpchelpers.ErrorMessage(ctx, unreadable.Err)
@@ -102,7 +102,7 @@ func (h *Handler) GetHealth(
 		return nil, err
 	}
 	return connect.NewResponse(&statspb.GetHealthResponse{
-		Health: converter.Convert(health, &natspb.ConnectionHealth{}),
+		Health: convert.Convert(health, &natspb.ConnectionHealth{}),
 	}), nil
 }
 
@@ -115,6 +115,6 @@ func (h *Handler) GetServerInfo(
 	if err != nil {
 		return nil, err
 	}
-	pb := converter.Convert(info, &natspb.ServerInfo{})
+	pb := convert.Convert(info, &natspb.ServerInfo{})
 	return connect.NewResponse(&statspb.GetServerInfoResponse{ServerInfo: pb}), nil
 }

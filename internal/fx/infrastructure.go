@@ -13,7 +13,7 @@ import (
 	"github.com/zalando/go-keyring"
 	"go.uber.org/fx"
 
-	"github.com/altessa-s/go-atlas/core/errors"
+	"github.com/altessa-s/go-atlas-core/errors"
 	"github.com/altessa-s/go-atlas/observability/metrics"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
@@ -21,8 +21,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 
-	metricsfactory "github.com/altessa-s/go-atlas/observability/metrics/factory"
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	metricsfactory "github.com/altessa-s/go-atlas/factory/observability/metrics"
+	slogx "github.com/altessa-s/go-slogx"
 	natsgo "github.com/dmit-4884/natscope/internal/pkg/natsclient/natsgo"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 	fwimpl "github.com/dmit-4884/natscope/internal/services/filewatcher/filewatcher"

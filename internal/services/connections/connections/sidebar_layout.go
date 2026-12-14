@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -31,7 +31,7 @@ func (s *Service) GetSidebarLayout(ctx context.Context, connectionID string) (*e
 // UpdateSidebarLayout replaces the sections set in `in`, cleaned by
 // cleanSection, and keeps the others.
 func (s *Service) UpdateSidebarLayout(ctx context.Context, in *entities.SidebarLayoutUpdate) (*entities.SidebarLayout, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if err := s.requireConnection(ctx, in.ConnectionID); err != nil {
 		return nil, err

@@ -8,12 +8,12 @@ import (
 	"log/slog"
 	"unicode/utf8"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
-	"github.com/altessa-s/go-atlas/domain/normalizer"
+	"github.com/altessa-s/go-convert"
+	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
 	storage "github.com/dmit-4884/natscope/internal/storages/history"
 )
@@ -38,9 +38,9 @@ func (s *Service) Record(
 	ctx context.Context,
 	in *entities.PublishHistoryCreate,
 ) (*entities.PublishHistory, error) {
-	_ = normalizer.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	entry := converter.Convert(in, entities.PublishHistoryNew())
+	entry := convert.Convert(in, entities.PublishHistoryNew())
 
 	entry.PayloadSize = in.PayloadSize
 	if entry.PayloadSize == 0 {

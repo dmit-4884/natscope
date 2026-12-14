@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -22,11 +22,11 @@ var protoCodecs = grpchelpers.ProtoCodecs
 
 // replicasMapping maps entity Replicas onto proto NumReplicas (KV/Object
 // BucketInfo).
-var replicasMapping = converter.WithFieldMappings(map[string]string{"Replicas": "NumReplicas"})
+var replicasMapping = convert.WithFieldMappings(map[string]string{"Replicas": "NumReplicas"})
 
 // replicasMappingToEntity maps proto NumReplicas onto entity Replicas (KV/Object
 // BucketConfig).
-var replicasMappingToEntity = converter.WithFieldMappings(map[string]string{"NumReplicas": "Replicas"})
+var replicasMappingToEntity = convert.WithFieldMappings(map[string]string{"NumReplicas": "Replicas"})
 
 // protoStreamSourceToEntity converts proto StreamSourceConfig; OptStartTime is parsed manually
 // (RFC3339 string). A malformed OptStartTime is an error.
@@ -35,8 +35,8 @@ func protoStreamSourceToEntity(src *grpc_nats_management.StreamSourceConfig) (*e
 		return nil, nil //nolint:nilnil // nil means not configured
 	}
 
-	result := converter.Convert(src, &entities.StreamSource{},
-		converter.WithIgnoreFields("OptStartTime"),
+	result := convert.Convert(src, &entities.StreamSource{},
+		convert.WithIgnoreFields("OptStartTime"),
 	)
 
 	if src.OptStartTime != nil {

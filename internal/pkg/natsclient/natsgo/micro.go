@@ -10,13 +10,13 @@ import (
 
 	"github.com/nats-io/nats.go/micro"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
-	corecontext "github.com/altessa-s/go-atlas/core/context"
-	coreerrs "github.com/altessa-s/go-atlas/core/errors"
+	corecontext "github.com/altessa-s/go-atlas-core/context"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (
@@ -112,10 +112,10 @@ func parseMicroInfo(data []byte) (entities.MicroReport, bool) {
 	if err := json.Unmarshal(data, &info); err != nil || info.Name == "" || info.Type != micro.InfoResponseType {
 		return entities.MicroReport{}, false
 	}
-	report := *converter.Convert(info.ServiceIdentity, &entities.MicroReport{})
+	report := *convert.Convert(info.ServiceIdentity, &entities.MicroReport{})
 	report.Description = info.Description
 	report.Endpoints = slices.To(info.Endpoints, func(e micro.EndpointInfo) entities.MicroEndpoint {
-		return *converter.Convert(e, &entities.MicroEndpoint{})
+		return *convert.Convert(e, &entities.MicroEndpoint{})
 	})
 	report.Raw = string(data)
 	return report, true
@@ -155,7 +155,7 @@ func parseMicroStats(data []byte) (entities.MicroReport, bool) {
 	if err := json.Unmarshal(data, &stats); err != nil || stats.Name == "" || stats.Type != micro.StatsResponseType {
 		return entities.MicroReport{}, false
 	}
-	report := *converter.Convert(stats.ServiceIdentity, &entities.MicroReport{})
+	report := *convert.Convert(stats.ServiceIdentity, &entities.MicroReport{})
 	if started, err := time.Parse(time.RFC3339Nano, stats.Started); err == nil {
 		report.Started = started
 	}
@@ -163,8 +163,8 @@ func parseMicroStats(data []byte) (entities.MicroReport, bool) {
 		if e == nil {
 			continue
 		}
-		endpoint := converter.Convert(e, &entities.MicroEndpoint{})
-		endpoint.Stats = converter.Convert(e, &entities.MicroEndpointStats{})
+		endpoint := convert.Convert(e, &entities.MicroEndpoint{})
+		endpoint.Stats = convert.Convert(e, &entities.MicroEndpointStats{})
 		report.Endpoints = append(report.Endpoints, *endpoint)
 	}
 	report.Raw = string(data)

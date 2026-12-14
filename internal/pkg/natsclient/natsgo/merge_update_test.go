@@ -12,14 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
 // mergeConsumerUpdate is a test-only helper that replicates the inline converter call.
 func (c *Client) mergeConsumerUpdate(current jetstream.ConsumerConfig, update entities.ConsumerUpdateRequest) jetstream.ConsumerConfig {
-	converter.Convert(update, &current, converter.WithIgnoreNilValues())
+	convert.Convert(update, &current, convert.WithValueMode(convert.IgnoreNilValues))
 	return current
 }
 

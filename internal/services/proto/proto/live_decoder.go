@@ -11,7 +11,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
-	slogx "github.com/altessa-s/go-atlas/observability/slog"
+	slogx "github.com/altessa-s/go-slogx"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
 

@@ -6,8 +6,8 @@ package entities
 import (
 	"net/url"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-convert"
 )
 
 // SourceType determines how proto files are obtained.
@@ -104,9 +104,9 @@ func (s *ProtoSource) ApplyUpdate(req *ProtoSourceUpdate) {
 		return
 	}
 
-	converter.Convert(req, s,
-		converter.WithIgnoreNilValues(),
-		converter.WithIgnoreFields("etag"))
+	convert.Convert(req, s,
+		convert.WithValueMode(convert.IgnoreNilValues),
+		convert.WithIgnoreFields("etag"))
 	s.BeforeUpdate()
 }
 

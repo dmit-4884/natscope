@@ -10,9 +10,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas/core/collections/slices"
-	"github.com/altessa-s/go-atlas/core/errors"
-	"github.com/altessa-s/go-atlas/domain/converter"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/errors"
+	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -63,11 +63,11 @@ func (h *Handler) DescribeType(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(converter.Convert(desc, &registrypb.DescribeTypeResponse{})), nil
+	return connect.NewResponse(convert.Convert(desc, &registrypb.DescribeTypeResponse{})), nil
 }
 
 func typeToProto(t entities.SchemaType) *protopb.SchemaType {
-	pb := converter.Convert(t, &protopb.SchemaType{}, converter.WithIgnoreFields("Kind"))
+	pb := convert.Convert(t, &protopb.SchemaType{}, convert.WithIgnoreFields("Kind"))
 	switch t.Kind {
 	case entities.SchemaTypeMessage:
 		pb.Kind = protopb.SchemaTypeKind_SCHEMA_TYPE_KIND_MESSAGE
@@ -123,7 +123,7 @@ var conflictSeverities = map[entities.ConflictSeverity]protopb.ConflictSeverity{
 }
 
 func conflictToProto(c *entities.SchemaConflict) *protopb.SchemaConflict {
-	pb := converter.Convert(c, &protopb.SchemaConflict{}, converter.WithIgnoreFields("Kind", "Severity"))
+	pb := convert.Convert(c, &protopb.SchemaConflict{}, convert.WithIgnoreFields("Kind", "Severity"))
 	pb.Kind, pb.Severity = conflictKinds[c.Kind], conflictSeverities[c.Severity]
 	return pb
 }
