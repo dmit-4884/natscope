@@ -18,19 +18,33 @@ import (
 
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
+	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+
 	slogx "github.com/altessa-s/go-slogx"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 )
 
-const debounceDuration = 500 * time.Millisecond
+const (
+	debounceDuration = 500 * time.Millisecond
+
+	// comebackInterval is how often a watch looks for a directory that is not there.
+	comebackInterval = time.Second
+)
 
 // ErrNotStarted is returned by Watch before Start has created the watcher.
 var ErrNotStarted = errors.New("filewatcher: not started")
 
 type watchEntry struct {
 	sourceID string
-	dirPath  string
-	timer    *time.Timer
+	// path is the directory as the source names it, dirPath the one fsnotify reports.
+	path    string
+	dirPath string
+	timer   *time.Timer
+	// comeback looks for a directory that is not there.
+	comeback *time.Timer
+	// err tells why changes go unnoticed.
+	err error
 }
 
 // Service implements filewatcher.Service using fsnotify.
@@ -39,6 +53,8 @@ type Service struct {
 	watcher  *fsnotify.Watcher
 	entries  map[string]*watchEntry         // sourceID -> entry
 	dirMap   map[string]map[string]struct{} // watched dir path -> IDs of the sources it belongs to
+	sizes    map[string]int                 // watched dir path -> how many files and directories it held
+	limit    int                            // files and directories all watches may cover together
 	callback fwsvc.ChangeCallback
 	logger   *slog.Logger
 	stopCh   chan struct{}
@@ -55,6 +71,8 @@ func New() *Service {
 	return &Service{
 		entries: make(map[string]*watchEntry),
 		dirMap:  make(map[string]map[string]struct{}),
+		sizes:   make(map[string]int),
+		limit:   watchLimit(),
 		logger:  slog.Default().With(slogx.Module("service:filewatcher")),
 		stopCh:  make(chan struct{}),
 		ctx:     ctx,
@@ -96,11 +114,8 @@ func (s *Service) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Stop all timers
 	for _, entry := range s.entries {
-		if entry.timer != nil {
-			entry.timer.Stop()
-		}
+		entry.stopTimers()
 	}
 
 	if s.watcher != nil {
@@ -110,7 +125,7 @@ func (s *Service) Stop() {
 	s.logger.Debug("filewatcher stopped")
 }
 
-// Watch starts watching a directory for .proto file changes.
+// Watch implements filewatcher.Service. A directory that does not exist, now or later, is watched once it appears.
 func (s *Service) Watch(sourceID string, dirPath string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -124,41 +139,98 @@ func (s *Service) Watch(sourceID string, dirPath string) error {
 		s.removeWatchLocked(existing)
 	}
 
-	// Add the root directory and all subdirectories to watcher
-	dirPath = watchRoot(dirPath)
-	dirs, err := collectDirs(dirPath)
-	if err != nil {
-		return err
+	entry := &watchEntry{sourceID: sourceID, path: dirPath}
+	s.entries[sourceID] = entry
+	s.watchRootLocked(entry)
+	return entry.err
+}
+
+// Err implements filewatcher.Service.
+func (s *Service) Err(sourceID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if entry, ok := s.entries[sourceID]; ok {
+		return entry.err
 	}
-
-	for _, dir := range dirs {
-		s.watchDirLocked(dir, sourceID)
-	}
-
-	s.entries[sourceID] = &watchEntry{
-		sourceID: sourceID,
-		dirPath:  dirPath,
-	}
-
-	s.logger.Debug("watching directory",
-		slog.String("source_id", sourceID),
-		slog.String("dir", dirPath),
-		slog.Int("subdirs", len(dirs)))
-
 	return nil
 }
 
+// watchRootLocked watches the directory of entry with everything under it, or waits for it to appear; found reports
+// which.
+func (s *Service) watchRootLocked(entry *watchEntry) (found bool) {
+	entry.dirPath, entry.err = watchRoot(entry.path), nil
+	if info, err := os.Stat(entry.dirPath); err != nil || !info.IsDir() {
+		s.awaitRootLocked(entry)
+		return false
+	}
+	s.watchTreeLocked(entry.dirPath, entry)
+	return true
+}
+
+// awaitRootLocked looks for the missing directory of entry until it is there, then watches it and reports a change.
+// The system announces a new directory only to a watch on its parent, which on macOS would open every file in there.
+func (s *Service) awaitRootLocked(entry *watchEntry) {
+	if entry.comeback != nil {
+		entry.comeback.Stop()
+	}
+	entry.comeback = time.AfterFunc(comebackInterval, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.entries[entry.sourceID] == entry && s.ctx.Err() == nil && s.watchRootLocked(entry) {
+			s.scheduleLocked(entry)
+		}
+	})
+}
+
+// watchTreeLocked watches root and the directories under it for entry, unless the watches would cover more than limit.
+func (s *Service) watchTreeLocked(root string, entry *watchEntry) {
+	dirs := collectDirs(root)
+	total := 0
+	for _, size := range s.sizes {
+		total += size
+	}
+	for dir, size := range dirs {
+		if _, watched := s.sizes[dir]; !watched {
+			total += size
+		}
+	}
+	if total > s.limit {
+		entry.err = errs.InvalidRequest("the watched directories hold %d files and folders, and natscope can watch %d here: "+
+			"pick a smaller directory, or turn the watcher off and refresh the source by hand", total, s.limit)
+		s.logger.Warn("directory not watched",
+			slog.String("source_id", entry.sourceID), slog.String("dir", root), slogx.Error(entry.err))
+		return
+	}
+	for dir, size := range dirs {
+		err := s.watchDirLocked(dir, size, entry.sourceID)
+		// A folder inside that is gone or closed to natscope holds nothing the source reads.
+		inside := dir != entry.dirPath && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission))
+		if err != nil && !inside {
+			entry.err = errs.InvalidRequest("the system does not let natscope watch %s (%v): "+
+				"pick a smaller directory, or turn the watcher off and refresh the source by hand", dir, err)
+		}
+	}
+
+	s.logger.Debug("watching directory",
+		slog.String("source_id", entry.sourceID),
+		slog.String("dir", root),
+		slog.Int("dirs", len(dirs)))
+}
+
 // watchDirLocked watches dir for sourceID along with the sources that already watch it.
-func (s *Service) watchDirLocked(dir, sourceID string) {
+func (s *Service) watchDirLocked(dir string, size int, sourceID string) error {
 	if err := s.watcher.Add(dir); err != nil {
 		s.logger.Warn("failed to watch directory",
 			slog.String("dir", dir),
 			slogx.Error(err))
+		return err
 	}
 	if s.dirMap[dir] == nil {
 		s.dirMap[dir] = make(map[string]struct{})
+		s.sizes[dir] = size
 	}
 	s.dirMap[dir][sourceID] = struct{}{}
+	return nil
 }
 
 // Unwatch stops watching a directory.
@@ -176,18 +248,21 @@ func (s *Service) Unwatch(sourceID string) {
 }
 
 func (s *Service) removeWatchLocked(entry *watchEntry) {
-	if entry.timer != nil {
-		entry.timer.Stop()
-	}
+	entry.stopTimers()
 
 	// Remove the dir watches no other source needs
 	for dir, sources := range s.dirMap {
 		delete(sources, entry.sourceID)
 		if len(sources) == 0 {
-			_ = s.watcher.Remove(dir) //nolint:errcheck // best-effort: watcher may have already auto-removed if path is gone
-			delete(s.dirMap, dir)
+			s.dropDirLocked(dir)
 		}
 	}
+}
+
+func (s *Service) dropDirLocked(dir string) {
+	_ = s.watcher.Remove(dir) //nolint:errcheck // fsnotify removes the watch of a deleted directory by itself
+	delete(s.dirMap, dir)
+	delete(s.sizes, dir)
 }
 
 func (s *Service) loop(w *fsnotify.Watcher) {
@@ -214,7 +289,7 @@ func (s *Service) loop(w *fsnotify.Watcher) {
 
 func (s *Service) handleEvent(event fsnotify.Event) {
 	switch {
-	case strings.HasSuffix(event.Name, ".proto"):
+	case strings.HasSuffix(event.Name, ".proto"), protoutils.IsBufConfig(filepath.Base(event.Name)):
 		if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
 			return
 		}
@@ -261,6 +336,14 @@ func (s *Service) scheduleBySubpath(dir string) {
 	}
 }
 
+func (e *watchEntry) stopTimers() {
+	for _, timer := range []*time.Timer{e.timer, e.comeback} {
+		if timer != nil {
+			timer.Stop()
+		}
+	}
+}
+
 func (s *Service) scheduleLocked(entry *watchEntry) {
 	if entry.timer != nil {
 		entry.timer.Stop()
@@ -270,11 +353,16 @@ func (s *Service) scheduleLocked(entry *watchEntry) {
 	})
 }
 
+// holds reports whether path is dir or lies under it.
+func holds(dir, path string) bool {
+	return path == dir || strings.HasPrefix(path, dir+string(filepath.Separator))
+}
+
 // entriesAboveLocked returns the sources whose root is dir or holds it.
 func (s *Service) entriesAboveLocked(dir string) []*watchEntry {
 	var above []*watchEntry
 	for _, e := range s.entries {
-		if dir == e.dirPath || strings.HasPrefix(dir, e.dirPath+string(filepath.Separator)) {
+		if holds(e.dirPath, dir) {
 			above = append(above, e)
 		}
 	}
@@ -287,30 +375,25 @@ func (s *Service) addSubtree(root string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	owners := s.entriesAboveLocked(root)
-	if len(owners) == 0 {
-		return
-	}
-	dirs, err := collectDirs(root)
-	if err != nil {
-		s.logger.Warn("failed to collect new subtree", slog.String("dir", root), slogx.Error(err))
-		return
-	}
-	for _, d := range dirs {
-		for _, owner := range owners {
-			s.watchDirLocked(d, owner.sourceID)
-		}
+	for _, owner := range s.entriesAboveLocked(root) {
+		s.watchTreeLocked(root, owner)
 	}
 }
 
-// removeSubtreeWatches drops dirMap entries (and watches) under a removed dir.
+// removeSubtreeWatches drops dirMap entries (and watches) under a removed or renamed dir. The sources whose directory
+// went with it wait for that to come back.
 func (s *Service) removeSubtreeWatches(root string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for d := range s.dirMap {
-		if d == root || strings.HasPrefix(d, root+string(filepath.Separator)) {
-			_ = s.watcher.Remove(d) //nolint:errcheck // fsnotify auto-removes watches on deleted paths
-			delete(s.dirMap, d)
+		if holds(root, d) {
+			s.dropDirLocked(d)
+		}
+	}
+	for _, entry := range s.entries {
+		if holds(root, entry.dirPath) {
+			s.awaitRootLocked(entry)
+			s.scheduleLocked(entry)
 		}
 	}
 }
@@ -342,23 +425,27 @@ func watchRoot(path string) string {
 	return path
 }
 
-// collectDirs returns the root dir and all subdirectories (for recursive
-// watching).
-func collectDirs(root string) ([]string, error) {
-	var dirs []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+// collectDirs returns root and every directory under it, for recursive watching, with the number of files and
+// directories each one holds. Version control data and installed packages are left out.
+func collectDirs(root string) map[string]int {
+	dirs := make(map[string]int)
+	//nolint:errcheck // the walk goes on past what it cannot read
+	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
+		}
+		if parent := filepath.Dir(path); path != root {
+			dirs[parent]++
 		}
 		if d.IsDir() {
 			if d.Name() == ".git" || d.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
-			dirs = append(dirs, path)
+			dirs[path] = 0
 		}
 		return nil
 	})
-	return dirs, err
+	return dirs
 }
 
 var _ fwsvc.Service = (*Service)(nil)

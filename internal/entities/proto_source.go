@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"cmp"
 	"net/url"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
@@ -108,8 +109,8 @@ func (s *ProtoSource) ApplyUpdate(req *ProtoSourceUpdate) {
 	s.Touch()
 }
 
-// AuthenticatedURL returns the repository URL with token authentication (Git
-// type only).
+// AuthenticatedURL returns the repository URL with the token of a Git source as
+// the password, for the user the URL names or "oauth2".
 func (s *ProtoSource) AuthenticatedURL() string {
 	if s.SourceType != SourceTypeGit && s.SourceType != "" {
 		return s.Repository
@@ -123,7 +124,7 @@ func (s *ProtoSource) AuthenticatedURL() string {
 		return s.Repository
 	}
 
-	u.User = url.UserPassword("oauth2", *s.Token)
+	u.User = url.UserPassword(cmp.Or(u.User.Username(), "oauth2"), *s.Token)
 	return u.String()
 }
 
@@ -148,6 +149,9 @@ type ProtoSourceCreate struct {
 	// Git type fields
 	Repository string  `normalize:"trim"`
 	Token      *string `normalize:"nil_on_empty"`
+
+	// Disabled creates the source without letting it decode.
+	Disabled bool
 
 	// Local type fields
 	LocalPath      *string `normalize:"trim,nil_on_empty"`

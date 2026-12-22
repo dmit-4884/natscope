@@ -65,7 +65,7 @@ func (g *fakeGit) point(name string, kind entities.RefKind, revision string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for i := range g.refs {
-		if g.refs[i].Name == name {
+		if g.refs[i].Name == name && g.refs[i].Kind == kind {
 			g.refs[i].Revision = revision
 			return
 		}
@@ -89,7 +89,8 @@ func (g *fakeGit) ResolveRef(_ context.Context, _ string, ref string) (entities.
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for _, r := range g.refs {
-		if r.Name == ref {
+		full := map[entities.RefKind]string{entities.RefKindTag: "refs/tags/", entities.RefKindBranch: "refs/heads/"}[r.Kind] + r.Name
+		if ref == r.Name || ref == full {
 			return r, nil
 		}
 	}
@@ -118,6 +119,8 @@ func (g *fakeGit) ValidateRepository(context.Context, string) error { return nil
 type fakeWatcher struct {
 	mu      sync.Mutex
 	watched map[string]string
+	// err is what Watch and Err report.
+	err error
 }
 
 func (w *fakeWatcher) Watch(sourceID, dirPath string) error {
@@ -127,7 +130,7 @@ func (w *fakeWatcher) Watch(sourceID, dirPath string) error {
 		w.watched = map[string]string{}
 	}
 	w.watched[sourceID] = dirPath
-	return nil
+	return w.err
 }
 
 func (w *fakeWatcher) Unwatch(sourceID string) {
@@ -144,6 +147,12 @@ func (w *fakeWatcher) path(sourceID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.watched[sourceID]
+}
+
+func (w *fakeWatcher) Err(string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.err
 }
 
 func (w *fakeWatcher) SetCallback(fwsvc.ChangeCallback) {}
@@ -327,6 +336,32 @@ func TestRefreshSource_FollowsMovedBranch(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrProtoMessageNotFound)
 }
 
+func TestRefreshSource_StaysOnABranchThatSharesItsNameWithATag(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src := env.createGit(t)
+	for _, revision := range []string{"r1", "r2", "r3"} {
+		env.git.commit(revision, orderV1)
+	}
+	env.git.point("release", entities.RefKindTag, "r1")
+	env.git.point("release", entities.RefKindBranch, "r2")
+
+	got, _, err := env.svc.SelectRef(t.Context(), src.Id, "refs/heads/release")
+	require.NoError(t, err)
+	require.Equal(t, entities.ProtoRef{Name: "release", Kind: entities.RefKindBranch, Revision: "r2"}, *got.SelectedRef)
+
+	env.git.point("release", entities.RefKindBranch, "r3")
+	got, _, err = env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	assert.Equal(t, entities.ProtoRef{Name: "release", Kind: entities.RefKindBranch, Revision: "r3"}, *got.SelectedRef)
+
+	_, _, err = env.svc.SelectRef(t.Context(), src.Id, "release")
+	require.NoError(t, err)
+	got, _, err = env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	assert.Equal(t, entities.ProtoRef{Name: "release", Kind: entities.RefKindTag, Revision: "r1"}, *got.SelectedRef)
+}
+
 func TestRefreshSource_RecompilesGitAfterSettingsChange(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
@@ -472,7 +507,8 @@ func TestRefreshSource_LocalDiagnostics(t *testing.T) {
 	t.Run("missing local path", func(t *testing.T) {
 		t.Parallel()
 		env := newTestEnv(t)
-		src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "nopath", SourceType: entities.SourceTypeLocal})
+		src, _ := env.createLocal(t, nil)
+		_, err := env.sources.Update(t.Context(), src.Id, func(src *entities.ProtoSource) { src.LocalPath = nil })
 		require.NoError(t, err)
 		_, _, err = env.svc.RefreshSource(t.Context(), src.Id)
 		require.ErrorIs(t, err, errs.ErrInvalidRequest)
@@ -594,7 +630,7 @@ func (v slowVault) Get(ctx context.Context, namespace, id string) (map[string]st
 func TestConcurrentUpdatesOfASourceAllStay(t *testing.T) {
 	t.Parallel()
 	env := newTestEnvWithVault(t, slowVault{secrets.NewMemory()})
-	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "old", SourceType: entities.SourceTypeGit, Token: new("secret")})
+	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "old", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git", Token: new("secret")})
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
@@ -675,10 +711,10 @@ func TestCreateSource(t *testing.T) {
 	t.Run("duplicate name", func(t *testing.T) {
 		t.Parallel()
 		env := newTestEnv(t)
-		in := &entities.ProtoSourceCreate{Name: "dup", SourceType: entities.SourceTypeGit}
+		in := &entities.ProtoSourceCreate{Name: "dup", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git"}
 		_, err := env.svc.CreateSource(t.Context(), in)
 		require.NoError(t, err)
-		_, err = env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "dup", SourceType: entities.SourceTypeGit})
+		_, err = env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "dup", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git"})
 		require.ErrorIs(t, err, errs.ErrProtoSourceNameAlreadyInUse)
 	})
 }
@@ -688,7 +724,7 @@ func TestValidateCreateSource(t *testing.T) {
 	svc := newBareService()
 
 	for _, in := range []entities.ProtoSourceCreate{
-		{Name: "git", SourceType: entities.SourceTypeGit},
+		{Name: "git", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git"},
 		{Name: "bsr", SourceType: " BSR ", Repository: "buf.build/acme/payments"},
 	} {
 		require.NoError(t, svc.ValidateCreateSource(&in), in.Name)
@@ -696,6 +732,8 @@ func TestValidateCreateSource(t *testing.T) {
 	for name, in := range map[string]entities.ProtoSourceCreate{
 		"a blank name":     {Name: "  ", SourceType: entities.SourceTypeGit},
 		"no source type":   {Name: "x"},
+		"no repository":    {Name: "x", SourceType: entities.SourceTypeGit, Repository: " "},
+		"no directory":     {Name: "x", SourceType: entities.SourceTypeLocal, LocalPath: new(" ")},
 		"a partial module": {Name: "x", SourceType: entities.SourceTypeBSR, Repository: "buf.build/acme"},
 	} {
 		require.ErrorIs(t, svc.ValidateCreateSource(&in), errs.ErrInvalidRequest, name)
@@ -706,7 +744,7 @@ func TestUpdateSource(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
 	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
-		Name: "old", SourceType: entities.SourceTypeGit, Token: new("secret"),
+		Name: "old", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git", Token: new("secret"),
 	})
 	require.NoError(t, err)
 

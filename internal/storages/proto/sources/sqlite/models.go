@@ -143,7 +143,11 @@ func encodeDiagnostics(diagnostics []entities.CompileDiagnostic) (string, error)
 	return string(text), err
 }
 
-// secretsOf collects what goes to the vault, which drops an empty value.
+// secretsOf collects the secrets that are set.
 func secretsOf(s *entities.ProtoSource) map[string]string {
-	return map[string]string{secretToken: ptr.Unwrap(s.Token)}
+	token := ptr.Unwrap(s.Token)
+	if token == "" {
+		return nil
+	}
+	return map[string]string{secretToken: token}
 }

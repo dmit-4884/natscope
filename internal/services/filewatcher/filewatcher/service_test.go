@@ -100,8 +100,6 @@ func TestWatchUnwatch(t *testing.T) {
 		require.NoError(t, svc.Start())
 		defer svc.Stop()
 
-		// collectDirs walks the path; a nonexistent dir returns empty dirs, no error.
-		// The Watch call itself does not fail — it just has nothing to watch.
 		err := svc.Watch("source-1", "/nonexistent/path/xyz")
 		require.NoError(t, err)
 
@@ -303,8 +301,7 @@ func TestCollectDirs(t *testing.T) {
 		sub := filepath.Join(dir, "subpkg")
 		require.NoError(t, os.MkdirAll(sub, 0o755))
 
-		dirs, err := collectDirs(dir)
-		require.NoError(t, err)
+		dirs := collectDirs(dir)
 		assert.Len(t, dirs, 2)
 		assert.Contains(t, dirs, dir)
 		assert.Contains(t, dirs, sub)
@@ -316,8 +313,7 @@ func TestCollectDirs(t *testing.T) {
 		gitDir := filepath.Join(dir, ".git")
 		require.NoError(t, os.MkdirAll(gitDir, 0o755))
 
-		dirs, err := collectDirs(dir)
-		require.NoError(t, err)
+		dirs := collectDirs(dir)
 		assert.NotContains(t, dirs, gitDir)
 	})
 
@@ -327,8 +323,7 @@ func TestCollectDirs(t *testing.T) {
 		nmDir := filepath.Join(dir, "node_modules")
 		require.NoError(t, os.MkdirAll(nmDir, 0o755))
 
-		dirs, err := collectDirs(dir)
-		require.NoError(t, err)
+		dirs := collectDirs(dir)
 		assert.NotContains(t, dirs, nmDir)
 	})
 }

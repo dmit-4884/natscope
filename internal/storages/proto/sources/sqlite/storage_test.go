@@ -91,6 +91,47 @@ func TestSave_RefusesTakenName(t *testing.T) {
 	require.ErrorIs(t, storage.Save(t.Context(), source("shop")), errs.ErrProtoSourceNameAlreadyInUse)
 }
 
+func TestSave_StoresAllOrNone(t *testing.T) {
+	t.Parallel()
+	storage, _ := newStorage(t)
+	a, b := source("a"), source("b")
+	require.NoError(t, storage.Save(t.Context(), a, b))
+
+	require.ErrorIs(t, storage.Save(t.Context(), source("c"), source("a")), errs.ErrProtoSourceNameAlreadyInUse)
+
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, entities.ProtoSources{a, b}, all)
+}
+
+func TestReplaceAll(t *testing.T) {
+	t.Parallel()
+	db, vault := storagetest.Open(t), secrets.NewMemory()
+	storage, schemas := sqlite.New(db, vault), descriptorssqlite.New(db)
+	old := source("shop")
+	require.NoError(t, storage.Save(t.Context(), old))
+	require.NoError(t, schemas.Save(t.Context(), &entities.ProtoDescriptor{SourceID: old.Id, Revision: "r", DescriptorSet: []byte{1}}))
+
+	next := entities.ProtoSources{source("shop"), source("warehouse")}
+	gone, err := storage.ReplaceAll(t.Context(), next)
+	require.NoError(t, err)
+	assert.Equal(t, []string{old.Id}, gone)
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, next, all)
+	stored, err := vault.Get(t.Context(), vaultNamespace, old.Id)
+	require.NoError(t, err)
+	assert.Empty(t, stored)
+	_, err = schemas.Get(t.Context(), old.Id, "r")
+	require.ErrorIs(t, err, errs.ErrProtoDescriptorNotFound)
+
+	_, err = storage.ReplaceAll(t.Context(), entities.ProtoSources{source("twice"), source("twice")})
+	require.ErrorIs(t, err, errs.ErrProtoSourceNameAlreadyInUse)
+	kept, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, all, kept, "a refused set changes nothing")
+}
+
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 	storage, vault := newStorage(t)

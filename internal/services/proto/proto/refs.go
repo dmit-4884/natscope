@@ -6,7 +6,6 @@ package proto
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -52,9 +51,9 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 	switch src.SourceType {
 	case entities.SourceTypeGit, entities.SourceTypeBSR:
 		if src.SelectedRef == nil {
-			return nil, nil, fmt.Errorf("%w: select a ref first", errs.ErrInvalidRequest)
+			return nil, nil, errs.InvalidRequest("the source has no version selected: select one first")
 		}
-		resolved, resolveErr := s.resolveRef(ctx, src, src.SelectedRef.Name)
+		resolved, resolveErr := s.resolveRef(ctx, src, storedRefName(src))
 		if resolveErr != nil {
 			return nil, nil, resolveErr
 		}
@@ -64,7 +63,7 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 	case entities.SourceTypeUpload:
 		outcome, err = s.compileUpload(ctx, src)
 	default:
-		return nil, nil, fmt.Errorf("%w: unsupported source type %q", errs.ErrInvalidRequest, src.SourceType)
+		return nil, nil, errs.InvalidRequest("unsupported source type %q", src.SourceType)
 	}
 	if err != nil {
 		return nil, outcome, err
@@ -96,7 +95,7 @@ func (s *Service) refSource(ctx context.Context, sourceID string) (*entities.Pro
 		return nil, err
 	}
 	if src.SourceType != entities.SourceTypeGit && src.SourceType != entities.SourceTypeBSR {
-		return nil, fmt.Errorf("%w: refs exist only for Git and BSR sources", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("only Git and BSR sources have versions to select")
 	}
 	return src, nil
 }
@@ -106,6 +105,23 @@ func (s *Service) resolveRef(ctx context.Context, src *entities.ProtoSource, ref
 		return s.resolveBSRRef(ctx, src, ref)
 	}
 	return s.gitFetcher.ResolveRef(ctx, src.AuthenticatedURL(), ref)
+}
+
+// storedRefName names the selected version of src for resolveRef. A git branch or tag goes by its full name, which tells
+// it from the other kind when the two share a short one.
+func storedRefName(src *entities.ProtoSource) string {
+	ref := src.SelectedRef
+	if src.SourceType != entities.SourceTypeGit {
+		return ref.Name
+	}
+	switch ref.Kind {
+	case entities.RefKindBranch:
+		return "refs/heads/" + ref.Name
+	case entities.RefKindTag:
+		return "refs/tags/" + ref.Name
+	default:
+		return ref.Name
+	}
 }
 
 func (s *Service) activateRef(

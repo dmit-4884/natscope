@@ -5,8 +5,8 @@ package proto
 
 import (
 	"context"
-	"fmt"
 	"os"
+	"strings"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 
@@ -42,30 +42,32 @@ func (s *Service) ValidateLocalPath(_ context.Context, dirPath string) (*entitie
 // successful compile when the files and settings are still the same.
 func (s *Service) compileLocal(ctx context.Context, source *entities.ProtoSource, onlyChanged bool) (*entities.CompileOutcome, error) {
 	if source.LocalPath == nil || *source.LocalPath == "" {
-		return nil, fmt.Errorf("%w: local path not configured for source", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("the source has no local directory: enter one in its settings")
 	}
 
 	unlock := s.compileLocks.lock(source.Id)
 	defer unlock()
 
+	unwatched := s.unwatchedDiagnostics(source)
 	walk, err := protoutils.WalkProtoTree(*source.LocalPath, protoutils.WalkOptions{
 		ExcludePrefixes: source.ExcludePrefixes,
 		CollectConfigs:  true,
 	})
 	if err != nil {
 		s.recordCompile(ctx, source.Id, false, err.Error(), 0, 0, nil, nil, "", nil)
-		return nil, fmt.Errorf("%w: failed to read local directory: %s", errs.ErrInvalidRequest, err.Error())
+		return nil, errs.InvalidRequest("cannot read the directory of the source: %v", err)
 	}
 
 	digest := filesDigest(walk.Files, walk.Configs)
-	if onlyChanged && source.LastCompile != nil && source.LastCompile.Ok {
+	if onlyChanged && len(unwatched) == 0 && source.LastCompile != nil && source.LastCompile.Ok && !warnsUnwatched(source.LastCompile) {
 		stored, getErr := s.descriptorsStorage.Get(ctx, source.Id, LocalRevision)
 		if getErr == nil && stored.FilesDigest == digest && stored.CompileSettings == compileSettings(source) {
 			return &entities.CompileOutcome{Valid: true, MessageTypes: len(stored.MessageTypes)}, nil
 		}
 	}
 
-	diags := skippedToDiagnostics(walk.Skipped)
+	diags := unwatched
+	diags = append(diags, skippedToDiagnostics(walk.Skipped)...)
 	out, err := s.compile(ctx, source, walk.Files, walk.Configs, *source.LocalPath)
 	if err != nil {
 		s.recordCompile(ctx, source.Id, false, err.Error(), 0, len(walk.Files), diags, nil, "", nil)
@@ -94,6 +96,34 @@ func (s *Service) compileLocal(ctx context.Context, source *entities.ProtoSource
 		FileDescriptors: len(out.FDS),
 		Diagnostics:     diags,
 	}, nil
+}
+
+// unwatchedMessage opens the warning of unwatchedDiagnostics.
+const unwatchedMessage = "file changes go unnoticed: "
+
+// unwatchedDiagnostics warns that a source with the watcher on misses the changes of its files. It tries the watch once
+// more first, because the directory may have changed since the watch failed.
+func (s *Service) unwatchedDiagnostics(source *entities.ProtoSource) []entities.CompileDiagnostic {
+	if !source.WatcherEnabled || s.fileWatcher == nil {
+		return nil
+	}
+	if s.fileWatcher.Err(source.Id) == nil || source.LocalPath == nil {
+		return nil
+	}
+	err := s.fileWatcher.Watch(source.Id, *source.LocalPath)
+	if err == nil {
+		return nil
+	}
+	return []entities.CompileDiagnostic{{Severity: entities.DiagnosticWarning, Message: unwatchedMessage + err.Error()}}
+}
+
+func warnsUnwatched(last *entities.ProtoCompileResult) bool {
+	for _, d := range last.Diagnostics {
+		if strings.HasPrefix(d.Message, unwatchedMessage) {
+			return true
+		}
+	}
+	return false
 }
 
 // skippedToDiagnostics surfaces walk skips as INFO diagnostics so a missing
