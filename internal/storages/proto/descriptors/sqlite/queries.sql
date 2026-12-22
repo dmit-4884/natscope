@@ -19,11 +19,12 @@ SELECT * FROM proto_schemas WHERE source_id = ? AND revision = ?;
 -- name: GetSchemaByFingerprint :one
 SELECT * FROM proto_schemas WHERE source_id = ? AND fingerprint = ? ORDER BY compiled_at DESC LIMIT 1;
 
+-- The row id settles schemas compiled in the same millisecond.
 -- name: ListRevisions :many
 SELECT revision, fingerprint, compiled_at, CAST(json_array_length(message_types) AS INTEGER) AS message_count
 FROM proto_schemas
 WHERE source_id = ?
-ORDER BY compiled_at DESC, revision;
+ORDER BY compiled_at DESC, rowid DESC;
 
 -- name: DeleteSchema :exec
 DELETE FROM proto_schemas WHERE source_id = ? AND revision = ?;
