@@ -27,11 +27,11 @@ type Storage interface {
 	// List returns sources with pagination.
 	List(ctx context.Context, in *entities.ProtoSourcesList) (*entities.List[entities.ProtoSources], error)
 
-	// Update updates a source.
+	// Update loads a source, applies mutate and persists the result in one transaction.
 	// Returns errs.ErrProtoSourceNotFound if not found.
-	Update(ctx context.Context, in *entities.ProtoSource) error
+	Update(ctx context.Context, id string, mutate func(existing *entities.ProtoSource)) (*entities.ProtoSource, error)
 
-	// SoftDelete soft deletes a source.
+	// SoftDelete soft deletes a source and drops its token.
 	// Returns errs.ErrProtoSourceNotFound if not found.
 	SoftDelete(ctx context.Context, in *entities.SoftDelete) error
 

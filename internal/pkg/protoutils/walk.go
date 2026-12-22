@@ -70,12 +70,17 @@ type WalkResult struct {
 }
 
 // WalkProtoTree walks root and returns every .proto file with slash-relative
-// paths. Per-entry I/O errors become Skipped entries; only a dead root errors out.
+// paths. A root that is itself a symlink is followed, as the user chose it. Per-entry
+// I/O errors become Skipped entries; only a dead root errors out.
 func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
 	if info, err := os.Stat(root); err != nil {
 		return nil, coreerrs.WrapOperation(err, "walk root")
 	} else if !info.IsDir() {
 		return nil, fmt.Errorf("walk root %q is not a directory", root)
+	}
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, coreerrs.WrapOperation(err, "walk root")
 	}
 
 	maxSize := opts.MaxFileSize

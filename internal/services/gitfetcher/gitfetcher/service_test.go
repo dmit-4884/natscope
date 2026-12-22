@@ -4,6 +4,8 @@
 package gitfetcher
 
 import (
+	"bufio"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -460,4 +462,41 @@ func TestCompareSemVer_IsTransitive(t *testing.T) {
 
 	assert.Equal(t, first, reversed, "sort order must not depend on the input permutation")
 	assert.Equal(t, []string{"v10.0.0", "v2.0.0", "v1.0.0", "nightly", "latest", "alpha"}, first)
+}
+
+// TestListRefs_ReachesAnSSHServer checks that an ssh URL gets as far as the ssh handshake, with an agent that offers no key.
+func TestListRefs_ReachesAnSSHServer(t *testing.T) {
+	agentDir, err := os.MkdirTemp("", "agent") // t.TempDir is too long for a unix socket path
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(agentDir) })
+	agent, err := net.Listen("unix", filepath.Join(agentDir, "s"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = agent.Close() })
+	knownHosts := filepath.Join(t.TempDir(), "known_hosts")
+	require.NoError(t, os.WriteFile(knownHosts, nil, 0o600))
+	t.Setenv("SSH_AUTH_SOCK", agent.Addr().String())
+	t.Setenv("SSH_KNOWN_HOSTS", knownHosts)
+
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lis.Close() })
+	greeting := make(chan string, 1)
+	go func() {
+		conn, err := lis.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		line, _ := bufio.NewReader(conn).ReadString('\n')
+		greeting <- line
+	}()
+
+	_, err = New().ListRefs(t.Context(), "ssh://git@"+lis.Addr().String()+"/acme/protos.git")
+	require.Error(t, err)
+	select {
+	case line := <-greeting:
+		assert.True(t, strings.HasPrefix(line, "SSH-2.0-"), "%q", line)
+	default:
+		t.Fatal("the ssh server got no connection")
+	}
 }

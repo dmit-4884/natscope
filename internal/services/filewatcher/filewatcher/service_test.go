@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -402,6 +403,76 @@ func TestWatcherDirRemovalCleansMapAndFires(t *testing.T) {
 	_, stale := svc.dirMap[sub]
 	svc.mu.Unlock()
 	assert.False(t, stale, "dirMap must not retain a removed directory")
+}
+
+// recordCallbacks returns a function listing the sources reported since its last call.
+func recordCallbacks(svc *Service) (reported func() []string) {
+	var mu sync.Mutex
+	var ids []string
+	svc.SetCallback(func(_ context.Context, sourceID string) {
+		mu.Lock()
+		defer mu.Unlock()
+		ids = append(ids, sourceID)
+	})
+	return func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := ids
+		ids = nil
+		return out
+	}
+}
+
+func TestWatcherReportsChangesHoweverTheRootIsSpelled(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(dir, link))
+
+	svc := New()
+	require.NoError(t, svc.Start())
+	defer svc.Stop()
+	reported := recordCallbacks(svc)
+	require.NoError(t, svc.Watch("slash", dir+string(filepath.Separator)))
+	require.NoError(t, svc.Watch("link", link))
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.proto"), []byte("x"), 0o644))
+
+	var got []string
+	require.Eventually(t, func() bool { got = append(got, reported()...); return len(got) >= 2 }, 3*time.Second, 20*time.Millisecond, "%v", got)
+	assert.ElementsMatch(t, []string{"slash", "link"}, got)
+}
+
+func TestWatcherReportsToEverySourceOfADirectory(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "api")
+	require.NoError(t, os.MkdirAll(sub, 0o755))
+
+	svc := New()
+	require.NoError(t, svc.Start())
+	defer svc.Stop()
+	reported := recordCallbacks(svc)
+	require.NoError(t, svc.Watch("whole", dir))
+	require.NoError(t, svc.Watch("api", sub))
+	expect := func(want ...string) {
+		t.Helper()
+		var got []string
+		require.Eventually(t, func() bool { got = append(got, reported()...); return len(got) >= len(want) }, 3*time.Second, 20*time.Millisecond, "%v", want)
+		assert.ElementsMatch(t, want, got)
+	}
+
+	require.NoError(t, os.WriteFile(filepath.Join(sub, "a.proto"), []byte("x"), 0o644))
+	expect("whole", "api")
+
+	svc.Unwatch("api")
+	require.NoError(t, os.WriteFile(filepath.Join(sub, "b.proto"), []byte("x"), 0o644))
+	expect("whole")
+
+	require.NoError(t, svc.Watch("api", sub))
+	svc.Unwatch("whole")
+	require.NoError(t, os.WriteFile(filepath.Join(sub, "c.proto"), []byte("x"), 0o644))
+	expect("api")
 }
 
 // TestStartIsRaceFreeWithConcurrentAccess exercises Start alongside the

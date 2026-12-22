@@ -5,6 +5,7 @@ package proto
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/altessa-s/go-atlas/cache/lru"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
@@ -178,12 +180,8 @@ func (s *Service) recordCompile(
 }
 
 func (s *Service) patchSource(ctx context.Context, sourceID string, fn func(*entities.ProtoSource)) {
-	source, err := s.sourcesStorage.Get(ctx, sourceID, false)
-	if err != nil {
-		return
-	}
-	fn(source)
-	if err := s.sourcesStorage.Update(ctx, source); err != nil {
+	_, err := s.sourcesStorage.Update(ctx, sourceID, fn)
+	if err != nil && !errors.Is(err, errs.ErrProtoSourceNotFound) {
 		s.logger.WarnContext(ctx, "failed to update proto source",
 			slog.String("source_id", sourceID),
 			slogx.Error(err))

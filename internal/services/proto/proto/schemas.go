@@ -49,7 +49,7 @@ func activeRevision(src *entities.ProtoSource) (string, error) {
 func (s *Service) storeSchema(
 	ctx context.Context,
 	src *entities.ProtoSource,
-	revision string,
+	revision, digest string,
 	fds []protoreflect.FileDescriptor,
 ) (*entities.ProtoDescriptor, error) {
 	descSet, err := s.serialize(fds)
@@ -57,7 +57,7 @@ func (s *Service) storeSchema(
 		return nil, coreerrs.WrapOperation(err, "serialize descriptors")
 	}
 	d, err := s.saveSchema(ctx, src.Id, revision, descSet, s.extractTypes(fds), slices.To(fds, protoreflect.FileDescriptor.Path),
-		compileSettings(src))
+		compileSettings(src), digest)
 	return d, err
 }
 
@@ -73,7 +73,7 @@ func (s *Service) saveSchema(
 	sourceID, revision string,
 	descSet []byte,
 	messageTypes, targetFiles []string,
-	settings string,
+	settings, digest string,
 ) (*entities.ProtoDescriptor, error) {
 	d := entities.ProtoDescriptorNew(func(d *entities.ProtoDescriptor) {
 		d.SourceID = sourceID
@@ -84,6 +84,7 @@ func (s *Service) saveSchema(
 		d.TargetFiles = targetFiles
 		d.CompiledAt = time.Now().UnixMilli()
 		d.CompileSettings = settings
+		d.FilesDigest = digest
 	})
 	if err := s.descriptorsStorage.Save(ctx, d); err != nil {
 		return nil, coreerrs.WrapOperation(err, "save descriptor")

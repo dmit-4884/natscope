@@ -15,7 +15,8 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-// Start restores file watchers, then builds missing schemas and refreshes tracked branches in the background.
+// Start restores file watchers, then builds missing schemas, catches up with files edited while Natscope was not running
+// and refreshes tracked branches in the background.
 func (s *Service) Start(ctx context.Context) {
 	sources, err := s.allSources(ctx)
 	if err != nil {
@@ -44,6 +45,10 @@ func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
 		s.logRefresh(ctx, src)
 		return
 	}
+	if src.SourceType == entities.SourceTypeLocal && src.WatcherEnabled {
+		s.catchUp(ctx, src.Id)
+		return
+	}
 	revision, err := activeRevision(src)
 	if err != nil {
 		return
@@ -60,8 +65,19 @@ func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
 	s.logRefresh(ctx, src)
 }
 
-// watchLocal starts watching a local source's directory and, for an enabled source without a schema, builds one in
-// the background, so a watched source decodes without waiting for a file change, a refresh or a restart.
+// catchUp compiles a watched local source whose files changed since its schema was built.
+func (s *Service) catchUp(ctx context.Context, sourceID string) {
+	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	if err == nil {
+		_, err = s.compileLocal(ctx, src, true)
+	}
+	if err != nil {
+		s.logger.WarnContext(ctx, "build watched source schema failed", slog.String("source_id", sourceID), slogx.Error(err))
+	}
+}
+
+// watchLocal starts watching a local source's directory and, for an enabled source, builds the schema of the files
+// already there in the background, so a watched source decodes without waiting for a file change, a refresh or a restart.
 func (s *Service) watchLocal(ctx context.Context, src *entities.ProtoSource) {
 	if s.fileWatcher != nil {
 		_ = s.fileWatcher.Watch(src.Id, *src.LocalPath) //nolint:errcheck // best-effort: the caller can re-toggle the watcher

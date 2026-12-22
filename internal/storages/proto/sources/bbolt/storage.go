@@ -58,17 +58,39 @@ func (s *Storage) Save(ctx context.Context, in *entities.ProtoSource) error {
 	})
 }
 
-func (s *Storage) Update(ctx context.Context, in *entities.ProtoSource) error {
-	doc, secs, err := toDoc(in)
-	if err != nil {
-		return err
-	}
-	return s.store.WithTransaction(ctx, func(ctx context.Context) error {
+// Update loads the source, applies mutate and persists the result in one bbolt transaction, so concurrent updates of
+// different fields all stay.
+func (s *Storage) Update(
+	ctx context.Context,
+	id string,
+	mutate func(existing *entities.ProtoSource),
+) (*entities.ProtoSource, error) {
+	var result *entities.ProtoSource
+	err := s.store.WithTransaction(ctx, func(ctx context.Context) error {
+		existing, err := s.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		mutate(existing)
+
+		doc, secs, err := toDoc(existing)
+		if err != nil {
+			return err
+		}
 		if err := s.store.Update(ctx, doc); err != nil {
 			return mapUnique(err)
 		}
-		return s.vault.Put(ctx, namespace, in.Id, secs)
+		if err := s.vault.Put(ctx, namespace, id, secs); err != nil {
+			return err
+		}
+		result = existing
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (s *Storage) Get(ctx context.Context, id string, includeDeleted ...bool) (*entities.ProtoSource, error) {
@@ -108,9 +130,14 @@ func (s *Storage) List(
 	return out, nil
 }
 
-// SoftDelete hides the source but keeps its token so it can be restored.
+// SoftDelete hides the source and purges its token from the vault.
 func (s *Storage) SoftDelete(ctx context.Context, in *entities.SoftDelete) error {
-	return s.store.SoftDelete(ctx, in.Id, in.NewUpdatedAt.UnixMilli())
+	return s.store.WithTransaction(ctx, func(ctx context.Context) error {
+		if err := s.store.SoftDelete(ctx, in.Id, in.NewUpdatedAt.UnixMilli()); err != nil {
+			return err
+		}
+		return s.vault.Delete(ctx, namespace, in.Id)
+	})
 }
 
 func (s *Storage) Exists(ctx context.Context, id string, includeDeleted ...bool) (bool, error) {

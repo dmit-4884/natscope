@@ -152,6 +152,20 @@ func TestWalkProtoTree(t *testing.T) {
 	})
 }
 
+func TestWalkProtoTree_FollowsASymlinkedRootOnly(t *testing.T) {
+	t.Parallel()
+	root := writeTree(t, map[string]string{"x/a.proto": "syntax"})
+	outside := writeTree(t, map[string]string{"secret.proto": "syntax"})
+	require.NoError(t, os.Symlink(outside, filepath.Join(root, "linked")))
+	link := filepath.Join(t.TempDir(), "protos")
+	require.NoError(t, os.Symlink(root, link))
+
+	res, err := WalkProtoTree(link, WalkOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"x/a.proto"}, entryPaths(res.Files))
+	assert.Equal(t, []SkippedFile{{Path: "linked", Reason: "symlink skipped"}}, res.Skipped)
+}
+
 func TestWalkProtoTree_TotalFileLimit(t *testing.T) {
 	files := map[string]string{}
 	for i := range 5 {

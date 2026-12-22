@@ -122,7 +122,7 @@ func (s *Service) storeUploadedSet(
 	messageTypes := schema.MessagesIn(own)
 
 	fingerprint := hash.SHA256HexBytes(set)
-	d, err := s.saveSchema(ctx, src.Id, fingerprint[:uploadRevisionChars], set, messageTypes, own, "")
+	d, err := s.saveSchema(ctx, src.Id, fingerprint[:uploadRevisionChars], set, messageTypes, own, "", "")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -170,7 +170,7 @@ func (s *Service) compileFileSet(
 	if saveErr := s.fileSetsStorage.Save(ctx, fileSet); saveErr != nil {
 		return nil, nil, coreerrs.WrapOperation(saveErr, "save proto files")
 	}
-	d, err := s.storeSchema(ctx, src, fileSet.Revision, out.FDS)
+	d, err := s.storeSchema(ctx, src, fileSet.Revision, "", out.FDS)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -260,6 +260,11 @@ func hasErrors(diags []entities.CompileDiagnostic) bool {
 }
 
 func uploadRevision(files, configs []entities.ProtoFileEntry) string {
+	return filesDigest(files, configs)[:uploadRevisionChars]
+}
+
+// filesDigest is the SHA-256 over the paths and contents of a source's files.
+func filesDigest(files, configs []entities.ProtoFileEntry) string {
 	var b strings.Builder
 	for _, f := range slices.Concat(configs, files) {
 		b.WriteString(f.Path)
@@ -267,5 +272,5 @@ func uploadRevision(files, configs []entities.ProtoFileEntry) string {
 		b.WriteString(f.Content)
 		b.WriteByte(0)
 	}
-	return hash.SHA256HexBytes([]byte(b.String()))[:uploadRevisionChars]
+	return hash.SHA256HexBytes([]byte(b.String()))
 }

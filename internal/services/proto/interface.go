@@ -100,6 +100,9 @@ type SourceManager interface {
 	// is taken.
 	CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error)
 
+	// ValidateCreateSource checks in as CreateSource would, without saving it; a taken name is not checked.
+	ValidateCreateSource(in *entities.ProtoSourceCreate) error
+
 	// GetSource retrieves a source by Id; ErrProtoSourceNotFound if absent.
 	GetSource(ctx context.Context, id string) (*entities.ProtoSource, error)
 
