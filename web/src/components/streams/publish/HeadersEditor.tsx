@@ -100,7 +100,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     placeholder="Key"
                     list={DATALIST_ID}
                     aria-invalid={isInvalid}
-                    className={`flex-1 rounded-md border px-3 py-2 text-sm focus:ring-1 focus:outline-none ${
+                    className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus:ring-1 focus:outline-none ${
                       isInvalid
                         ? 'border-status-error-border bg-status-error-bg focus:border-status-error-border focus:ring-status-error-border'
                         : isDuplicate
@@ -112,7 +112,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     value={header.value}
                     onChange={(e) => onUpdate(index, 'value', e.target.value)}
                     placeholder={known?.valuePlaceholder ?? 'Value'}
-                    className="flex-1 rounded-md border border-border-strong px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
+                    className="min-w-0 flex-1 rounded-md border border-border-strong px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
                   />
                   <Button
                     variant="ghost"

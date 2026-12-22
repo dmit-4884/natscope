@@ -247,7 +247,7 @@ export default function ConsumersPage() {
           </div>
         ) : (
           <>
-            <div className="px-6 py-3 flex flex-wrap items-center gap-4">
+            <div className="px-4 py-3 flex flex-wrap items-center gap-4 sm:px-6">
               <div className="w-80 max-w-full">
                 <SearchInput
                   value={query}
@@ -262,7 +262,7 @@ export default function ConsumersPage() {
                 Problems only ({stuck + warned})
               </label>
             </div>
-            <div className="flex-1 min-h-0 overflow-auto border-t border-border">
+            <div className="relative flex-1 min-h-0 overflow-auto border-t border-border">
               {rows.length > 0 ? (
                 <DataTable columns={tableColumns} items={rows} rowKey={(r) => r.key} onRowClick={open} rowHref={hrefOf}
                   sort={sort}
@@ -286,7 +286,7 @@ export default function ConsumersPage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
-      <div className="px-6 pt-5 pb-4 border-b border-border">
+      <div className="px-4 py-3 border-b border-border sm:px-6 sm:pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">

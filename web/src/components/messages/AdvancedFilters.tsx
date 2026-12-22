@@ -7,6 +7,7 @@ import { EMPTY_FILTERS, type FilterValues } from './searchQuery'
 export type { FilterValues } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
+const ANCHOR_GAP_PX = 4
 
 interface AdvancedFiltersProps {
   filters: FilterValues
@@ -26,12 +27,20 @@ export default function AdvancedFilters({
   const subjectInputRef = useRef<HTMLInputElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLFormElement>(null)
-  const [maxHeight, setMaxHeight] = useState<number>()
+  const [place, setPlace] = useState<{ top: number; left: number; maxHeight: number }>()
 
   useLayoutEffect(() => {
     const fit = () => {
       const panel = panelRef.current
-      if (panel) setMaxHeight(window.innerHeight - panel.getBoundingClientRect().top - VIEWPORT_MARGIN_PX)
+      const anchor = panel?.parentElement?.getBoundingClientRect()
+      if (!panel || !anchor) return
+      const top = anchor.bottom + ANCHOR_GAP_PX
+      const rightmost = window.innerWidth - panel.offsetWidth - VIEWPORT_MARGIN_PX
+      setPlace({
+        top,
+        left: Math.max(VIEWPORT_MARGIN_PX, Math.min(anchor.left, rightmost)),
+        maxHeight: window.innerHeight - top - VIEWPORT_MARGIN_PX,
+      })
     }
     fit()
     window.addEventListener('resize', fit)
@@ -98,8 +107,9 @@ export default function AdvancedFilters({
         e.preventDefault()
         handleApply()
       }}
-      style={{ maxHeight }}
-      className="absolute top-full left-0 mt-1 w-80 flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-30"
+      style={place}
+      // Fixed, because the message list clips whatever is wider than itself.
+      className="fixed w-80 max-w-[calc(100vw-16px)] flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-30"
     >
       {/* Header */}
       <div className="shrink-0 px-4 py-3 border-b bg-surface-secondary flex items-center justify-between">

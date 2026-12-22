@@ -12,6 +12,7 @@ import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { resetAllStores } from '@/stores/resetAllStores'
 import { usePreferencesStore } from '@/stores/preferencesStore'
+import { bucketPath } from '@/utils/bucketPath'
 
 interface CommandItem {
   id: string
@@ -57,7 +58,7 @@ export default function CommandPalette() {
         id: `stream-${name}`,
         label: `Stream: ${name}`,
         group: 'Resources',
-        action: () => navigate(`/streams/${encodeURIComponent(name)}`),
+        action: () => navigate(`/streams/${encodeURIComponent(name)}/messages`),
       })
     }
     const kvBuckets = queryClient.getQueryData<KVBucketInfo[]>(kvKeys.buckets(connectionId))
@@ -70,7 +71,7 @@ export default function CommandPalette() {
         id: `kv-${name}`,
         label: `KV bucket: ${name}`,
         group: 'Resources',
-        action: () => navigate(`/kv/${encodeURIComponent(name)}`),
+        action: () => navigate(bucketPath('kv', name)),
       })
     }
     const objBuckets = queryClient.getQueryData<ObjectBucketInfo[]>(objectKeys.buckets(connectionId))
@@ -83,7 +84,7 @@ export default function CommandPalette() {
         id: `obj-${name}`,
         label: `Object bucket: ${name}`,
         group: 'Resources',
-        action: () => navigate(`/objects/${encodeURIComponent(name)}`),
+        action: () => navigate(bucketPath('objects', name)),
       })
     }
     return out

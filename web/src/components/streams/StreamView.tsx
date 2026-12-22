@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
 import { Code } from '@connectrpc/connect'
 import { useQueryClient } from '@tanstack/react-query'
@@ -19,11 +19,14 @@ import {
 } from '@/stores/streamTabState/publishDraftStore'
 import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
 import { toast } from '@/utils/toast'
+import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
+import { Tabs } from '@/components/ui'
 import type { SelectedMessage } from '../messages/UnifiedMessageList'
 import { useMessageNavigation } from '../messages/unified/useMessageNavigation'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import { DetailsPane } from '../common/DetailsPane'
 import { ResizeHandle } from '../common/ResizeHandle'
 import PublishHistory from './PublishHistory'
 import StreamNotFoundState from './StreamNotFoundState'
@@ -132,6 +135,8 @@ export default function StreamView() {
   )
 
   const { rightPanelPct, containerRef, separatorProps } = useResizablePanel()
+  const compact = useCompactLayout()
+  const [publishPane, setPublishPane] = useState<'compose' | 'history'>('compose')
 
   const { data: streamDetail, error: streamError } = useStreamDetail(streamName ?? null, connectionId)
   useStreamRelations(connectionId)
@@ -236,22 +241,38 @@ export default function StreamView() {
   }
 
   const baseUrl = `/streams/${encodeURIComponent(streamName)}`
+  const showPublishHistoryOnly = compact && isPublishTab && publishPane === 'history'
+  const showDetails = !compact || showPublishHistoryOnly || (isMessagesTab && !!selectedMessage)
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="border-b bg-surface-secondary">
         <div className="px-4 py-3">
-          <h2 className="text-sm font-semibold text-content-primary mb-3 truncate" title={decodeURIComponent(streamName)}>
-            Stream: {decodeURIComponent(streamName)}
+          <h2 className="text-sm font-semibold text-content-primary mb-3 truncate" title={streamName}>
+            Stream: {streamName}
           </h2>
           <StreamTabs baseUrl={baseUrl} />
         </div>
       </div>
-      <div ref={containerRef} className="flex flex-1 overflow-hidden">
+      {compact && isPublishTab && (
+        <div className="border-b bg-surface-primary px-4 py-2">
+          <Tabs
+            variant="pills"
+            label="Publish view"
+            className="w-max"
+            value={publishPane}
+            onChange={(value) => setPublishPane(value as 'compose' | 'history')}
+            tabs={[
+              { value: 'compose', label: 'Message' },
+              { value: 'history', label: 'History' },
+            ]}
+          />
+        </div>
+      )}
+      <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Main Content */}
         <main
-          className="bg-surface-primary flex flex-col overflow-hidden"
-          style={isFullWidthTab ? { flex: 1 } : { width: `${100 - rightPanelPct}%` }}
+          className={`bg-surface-primary flex-col overflow-hidden min-w-0 flex-1 ${showPublishHistoryOnly ? 'hidden' : 'flex'}`}
           id="main-content"
           role="main"
           aria-label="Stream content"
@@ -289,31 +310,29 @@ export default function StreamView() {
           <>
             {/* Resize handle */}
             <ResizeHandle {...separatorProps} />
-            <aside
-              className="bg-surface-secondary flex flex-col overflow-hidden"
-              style={{ width: `${rightPanelPct}%` }}
-              role="complementary"
-              aria-label="Details panel"
-            >
-              {isPublishTab ? (
-                <PublishHistory
-                  streamName={streamName}
-                  connectionId={connectionId}
-                  connectionUrl={currentConnection?.urls[0] || null}
-                  subjects={streamDetail?.subjects || []}
-                />
-              ) : (
-                <UnifiedMessageViewer
-                  streamName={streamName}
-                  connectionId={connectionId}
-                  selectedMessage={selectedMessage}
-                  onOpenMappings={handleOpenMappings}
-                  onDeleted={() => handleSelectMessage(null)}
-                  onResend={handleResend}
-                  navigation={navigation}
-                />
-              )}
-            </aside>
+            {showDetails && (
+              <DetailsPane widthPct={rightPanelPct}>
+                {isPublishTab ? (
+                  <PublishHistory
+                    streamName={streamName}
+                    connectionId={connectionId}
+                    connectionUrl={currentConnection?.urls[0] || null}
+                    subjects={streamDetail?.subjects || []}
+                  />
+                ) : (
+                  <UnifiedMessageViewer
+                    streamName={streamName}
+                    connectionId={connectionId}
+                    selectedMessage={selectedMessage}
+                    onOpenMappings={handleOpenMappings}
+                    onDeleted={() => handleSelectMessage(null)}
+                    onResend={handleResend}
+                    onClose={compact ? () => handleSelectMessage(null) : undefined}
+                    navigation={navigation}
+                  />
+                )}
+              </DetailsPane>
+            )}
           </>
         )}
       </div>

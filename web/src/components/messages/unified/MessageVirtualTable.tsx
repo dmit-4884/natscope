@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
 import { formatBytes, formatTimeWithMs, formatTimestamp } from '@/utils/formatters'
 import { getSubjectColor } from '@/utils/subjectColors'
@@ -10,6 +11,9 @@ import { getPayloadPreview, livePayloadPreview, type LiveMessage, type ViewMode 
 
 type AnyMessage = Message | LiveMessage
 
+const STACKED_BELOW_PX = 560
+const STACKED_ROW_HEIGHT = 56
+
 interface RowProps {
   msg: AnyMessage
   index: number
@@ -19,6 +23,7 @@ interface RowProps {
   isCompareHighlighted: boolean
   compareMode: boolean
   rowHeight: number
+  stacked: boolean
   cellPadding: string
   streamName: string
   connectionId: string | null
@@ -36,6 +41,23 @@ interface RowProps {
   onFocusIndex: (index: number) => void
 }
 
+function LivePayload({ message }: { message: LiveMessage }) {
+  return (
+    <>
+      {message.reply && (
+        <span
+          className="shrink-0 inline-flex items-center gap-1 rounded bg-accent-light px-1 py-0.5 font-sans text-2xs font-medium text-accent-text"
+          title="A request: the sender waits for a reply. Open the message to answer it."
+        >
+          <ReplyIcon className="w-3 h-3" />
+          request
+        </span>
+      )}
+      <span className="truncate">{livePayloadPreview(message) || <span className="font-sans text-content-muted">empty</span>}</span>
+    </>
+  )
+}
+
 // React.memo'd so a row only re-renders on its own data/selection change — else
 // the whole viewport repaints on every parent state change.
 const MessageRow = memo(function MessageRow({
@@ -47,6 +69,7 @@ const MessageRow = memo(function MessageRow({
   isCompareHighlighted,
   compareMode,
   rowHeight,
+  stacked,
   cellPadding,
   streamName,
   connectionId,
@@ -62,6 +85,8 @@ const MessageRow = memo(function MessageRow({
   const rowRef = useRef<HTMLDivElement | null>(null)
   const isHistory = mode === 'history'
   const subjectColor = getSubjectColor(msg.subject)
+  const hasSequence = showSequence && (isHistory || !!msg.sequence)
+  const received = isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatTimeWithMs(msg.timestamp)
   const showBookmark = Boolean(compareMode === false && isHistory && (msg as Message).sequence && connectionId)
 
   // Only decode the preview when the bookmark button renders — skips
@@ -128,63 +153,83 @@ const MessageRow = memo(function MessageRow({
       onClick={() => onActivateIndex(index)}
     >
       {!showPayload && (
-      <div className="w-8 flex items-center justify-center" role="gridcell">
-        {compareMode && isHistory ? (
-          <div
-            className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
-              isCompareHighlighted
-                ? 'bg-indigo-500 border-indigo-500'
-                : 'border-border-strong hover:border-indigo-400'
-            }`}
-            aria-hidden="true"
-          >
-            {isCompareHighlighted && (
-              <CheckIcon className="w-3 h-3 text-content-inverse" />
-            )}
+        <div className={stacked && !showBookmark && !compareMode ? 'hidden' : 'w-8 shrink-0 flex items-center justify-center'} role="gridcell">
+          {compareMode && isHistory ? (
+            <div
+              className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
+                isCompareHighlighted
+                  ? 'bg-indigo-500 border-indigo-500'
+                  : 'border-border-strong hover:border-indigo-400'
+              }`}
+              aria-hidden="true"
+            >
+              {isCompareHighlighted && (
+                <CheckIcon className="w-3 h-3 text-content-inverse" />
+              )}
+            </div>
+          ) : showBookmark ? (
+            <BookmarkButton
+              connectionId={connectionId!}
+              streamName={streamName}
+              sequence={(msg as Message).sequence}
+              subject={msg.subject}
+              dataPreview={payloadPreview}
+              tabIndex={-1}
+            />
+          ) : null}
+        </div>
+      )}
+      {stacked ? (
+        <div className="flex-1 min-w-0 px-3 leading-tight">
+          <div className="flex items-baseline gap-2">
+            <div className={`min-w-0 flex-1 truncate text-sm font-mono ${subjectColor?.text || 'text-content-primary'}`} role="gridcell" title={msg.subject}>
+              {msg.subject}
+            </div>
+            <div className="shrink-0 text-xs font-mono text-content-secondary" role="gridcell">
+              {received}
+            </div>
           </div>
-        ) : showBookmark ? (
-          <BookmarkButton
-            connectionId={connectionId!}
-            streamName={streamName}
-            sequence={(msg as Message).sequence}
-            subject={msg.subject}
-            dataPreview={payloadPreview}
-            tabIndex={-1}
-          />
-        ) : null}
-      </div>
-      )}
-      {showSequence && (isHistory || msg.sequence) && (
-        <div className={`${cellPadding} text-sm font-mono text-content-primary w-20`} role="gridcell">
-          {msg.sequence}
+          <div className="mt-1 flex items-center gap-2 text-xs text-content-tertiary">
+            {hasSequence && (
+              <div className="shrink-0 font-mono" role="gridcell">
+                #{msg.sequence}
+              </div>
+            )}
+            <div className="min-w-0 flex-1 flex items-center gap-1.5 font-mono" role="gridcell">
+              {showPayload && <LivePayload message={msg as LiveMessage} />}
+            </div>
+            <div className="shrink-0 whitespace-nowrap" role="gridcell">
+              {formatBytes(msg.data_size)}
+            </div>
+          </div>
         </div>
-      )}
-      <div
-        className={`${cellPadding} text-sm truncate ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'} ${subjectColor?.text || 'text-content-primary'}`}
-        role="gridcell"
-        title={showPayload ? msg.subject : undefined}
-      >
-        <span className="font-mono">{msg.subject}</span>
-      </div>
-      {showPayload && (
-        <div className={`${cellPadding} flex-[3] min-w-0 flex items-center gap-1.5 text-xs font-mono text-content-secondary`} role="gridcell">
-          {(msg as LiveMessage).reply && (
-            <span className="shrink-0 text-accent" title="Waits for a reply">
-              <ReplyIcon className="w-3.5 h-3.5" />
-              <span className="sr-only">Waits for a reply</span>
-            </span>
+      ) : (
+        <>
+          {hasSequence && (
+            <div className={`${cellPadding} text-sm font-mono text-content-primary w-20 shrink-0`} role="gridcell">
+              {msg.sequence}
+            </div>
           )}
-          <span className="truncate">{livePayloadPreview(msg as LiveMessage)}</span>
-        </div>
+          <div
+            className={`${cellPadding} text-sm truncate ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'} ${subjectColor?.text || 'text-content-primary'}`}
+            role="gridcell"
+            title={showPayload ? msg.subject : undefined}
+          >
+            <span className="font-mono">{msg.subject}</span>
+          </div>
+          {showPayload && (
+            <div className={`${cellPadding} flex-[3] min-w-0 flex items-center gap-1.5 text-xs font-mono text-content-secondary`} role="gridcell">
+              <LivePayload message={msg as LiveMessage} />
+            </div>
+          )}
+          <div className={`${cellPadding} text-sm text-content-secondary w-28 shrink-0 font-mono`} role="gridcell">
+            {received}
+          </div>
+          <div className={`${cellPadding} text-sm text-content-secondary w-24 shrink-0 whitespace-nowrap text-right`} role="gridcell">
+            {formatBytes(msg.data_size)}
+          </div>
+        </>
       )}
-      <div className={`${cellPadding} text-sm text-content-secondary w-28 shrink-0 font-mono`} role="gridcell">
-        {isHistory
-          ? formatTimestamp(msg.timestamp, timestampFormat)
-          : formatTimeWithMs(msg.timestamp)}
-      </div>
-      <div className={`${cellPadding} text-sm text-content-secondary w-24 shrink-0 whitespace-nowrap text-right`} role="gridcell">
-        {formatBytes(msg.data_size)}
-      </div>
     </div>
   )
 })
@@ -216,7 +261,7 @@ export function MessageVirtualTable({
   newMessageIds,
   compareMode,
   isCompareSelected,
-  rowHeight,
+  rowHeight: wideRowHeight,
   cellPadding,
   streamName,
   connectionId,
@@ -229,6 +274,8 @@ export function MessageVirtualTable({
   onCompareSelect,
 }: Props) {
   const parentRef = useRef<HTMLDivElement>(null!)
+  const stacked = useNarrowElement(parentRef, STACKED_BELOW_PX)
+  const rowHeight = stacked ? STACKED_ROW_HEIGHT : wideRowHeight
   const prevFirstIdRef = useRef<string | null>(null)
   const [showScrollTop, setShowScrollTop] = useState(false)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -273,6 +320,10 @@ export function MessageVirtualTable({
     estimateSize: () => rowHeight,
     overscan: 10,
   })
+
+  useLayoutEffect(() => {
+    rowVirtualizer.measure()
+  }, [rowVirtualizer, rowHeight])
 
   const scrolledForIdRef = useRef<string | null | undefined>(null)
   useEffect(() => {
@@ -375,14 +426,16 @@ export function MessageVirtualTable({
 
   return (
     <>
-      <div className="bg-surface-secondary flex border-b text-xs font-medium text-content-secondary uppercase" role="row">
-        {!showPayload && <div className="w-8" />}
-        {showSequence && <div className="px-3 py-2 w-20" role="columnheader">Seq</div>}
-        <div className={`px-3 py-2 ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'}`} role="columnheader">Subject</div>
-        {showPayload && <div className="px-3 py-2 flex-[3] min-w-0" role="columnheader">Payload</div>}
-        <div className="px-3 py-2 w-28 shrink-0" role="columnheader">Received</div>
-        <div className="px-3 py-2 w-24 shrink-0 text-right" role="columnheader">Size</div>
-      </div>
+      {!stacked && (
+        <div className="bg-surface-secondary flex border-b text-xs font-medium text-content-secondary uppercase" role="row">
+          {!showPayload && <div className="w-8 shrink-0" />}
+          {showSequence && <div className="px-3 py-2 w-20 shrink-0" role="columnheader">Seq</div>}
+          <div className={`px-3 py-2 ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'}`} role="columnheader">Subject</div>
+          {showPayload && <div className="px-3 py-2 flex-[3] min-w-0" role="columnheader">Payload</div>}
+          <div className="px-3 py-2 w-28 shrink-0" role="columnheader">Received</div>
+          <div className="px-3 py-2 w-24 shrink-0 text-right" role="columnheader">Size</div>
+        </div>
+      )}
 
       <div
         ref={parentRef}
@@ -412,6 +465,7 @@ export function MessageVirtualTable({
                 isCompareHighlighted={isCompareHighlighted}
                 compareMode={compareMode}
                 rowHeight={virtualItem.size}
+                stacked={stacked}
                 cellPadding={cellPadding}
                 streamName={streamName}
                 connectionId={connectionId}

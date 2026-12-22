@@ -22,8 +22,8 @@ export function EncodingModeSelector({
   onAddMapping,
 }: Props) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <div className="inline-flex rounded-lg border border-border overflow-hidden text-xs">
           <button
             onClick={() => onModeChange('json')}
@@ -61,7 +61,7 @@ export function EncodingModeSelector({
         {isJsonMode ? (
           <span className="text-xs text-content-tertiary">Raw JSON bytes</span>
         ) : messageType ? (
-          <span className="text-xs text-content-tertiary font-mono">{messageType}</span>
+          <span className="text-xs text-content-tertiary font-mono break-all">{messageType}</span>
         ) : null}
       </div>
 

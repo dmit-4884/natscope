@@ -234,7 +234,7 @@ export function ConnectionForm({
 
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">Authentication</label>
-          <div className="flex gap-1 mb-3">
+          <div className="flex flex-wrap gap-1 mb-3">
             {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethodTab[]).map((m) => (
               <button
                 key={m}
