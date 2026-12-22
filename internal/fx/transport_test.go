@@ -4,9 +4,16 @@
 package fx
 
 import (
+	"io"
+	"net/http"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx/fxtest"
+
 	"github.com/altessa-s/go-atlas/config/http"
+	"github.com/altessa-s/go-atlas/config/observability"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 )
@@ -19,7 +26,7 @@ func TestNewHTTPServer_WideBindRequiresAllowRemote(t *testing.T) {
 		// AllowRemote intentionally left false.
 	}
 
-	if _, err := newHTTPServer(cfg, nil); err == nil {
+	if _, err := newHTTPServer(cfg, nil, nil); err == nil {
 		t.Fatal("newHTTPServer() on a wide bind without AllowRemote, want an error")
 	}
 }
@@ -32,18 +39,67 @@ func TestNewHTTPServer_WideBindRequiresAllowInsecure(t *testing.T) {
 		// AllowInsecure intentionally left false.
 	}
 
-	if _, err := newHTTPServer(cfg, nil); err == nil {
+	if _, err := newHTTPServer(cfg, nil, nil); err == nil {
 		t.Fatal("newHTTPServer() on a wide bind without AllowInsecure, want an error")
 	}
 }
 
 // TestNewHTTPServer_NotConfiguredReturnsNil checks that a missing http section is a no-op.
 func TestNewHTTPServer_NotConfiguredReturnsNil(t *testing.T) {
-	srv, err := newHTTPServer(&appconfig.Config{}, nil)
+	srv, err := newHTTPServer(&appconfig.Config{}, nil, nil)
 	if err != nil {
 		t.Fatalf("newHTTPServer() error = %v, want nil", err)
 	}
 	if srv != nil {
 		t.Fatalf("newHTTPServer() = %v, want nil", srv)
+	}
+}
+
+// TestNewHTTPServer_ServesMetrics checks that /internal/metrics answers with and without a metrics section.
+func TestNewHTTPServer_ServesMetrics(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		metrics *observabilityconfig.Metrics
+		want    string
+	}{
+		{name: "metrics section absent", want: "go_goroutines "},
+		{
+			name: "metrics enabled",
+			metrics: &observabilityconfig.Metrics{
+				Enabled:     true,
+				Type:        observabilityconfig.MetricsTypePrometheus,
+				ServiceName: "natscope",
+			},
+			want: "natscope_build_info{",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := &appconfig.Config{
+				Http:    &httpconfig.Config{ListenAddress: "127.0.0.1:0"},
+				Metrics: tt.metrics,
+			}
+			lc := fxtest.NewLifecycle(t)
+			exporter, err := newMetricsExporter(cfg, lc)
+			require.NoError(t, err)
+			srv, err := newHTTPServer(cfg, lc, exporter)
+			require.NoError(t, err)
+			lc.RequireStart()
+			t.Cleanup(func() { lc.RequireStop() })
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+srv.Listener().Addr().String()+"/internal/metrics", http.NoBody)
+			require.NoError(t, err)
+			resp, err := http.DefaultClient.Do(req)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+
+			assert.Equal(t, http.StatusOK, resp.StatusCode)
+			assert.Contains(t, string(body), tt.want)
+		})
 	}
 }

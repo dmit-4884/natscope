@@ -9,8 +9,8 @@ require (
 	buf.build/go/protovalidate v1.4.1
 	connectrpc.com/connect v1.19.2
 	github.com/MakeNowJust/heredoc v1.0.0
-	github.com/altessa-s/go-aip v0.3.1
-	github.com/altessa-s/go-atlas v0.0.0-20261214001423-5ba693736591
+	github.com/altessa-s/go-aip v0.4.0
+	github.com/altessa-s/go-atlas v0.0.0-20261217080615-52696f93c739
 	github.com/altessa-s/go-atlas-core v0.5.1
 	github.com/altessa-s/go-convert v0.1.2
 	github.com/altessa-s/go-convert/proto v0.1.4
@@ -58,6 +58,8 @@ require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/aohorodnyk/mimeheader v0.0.6 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
+	github.com/beorn7/perks v1.0.1 // indirect
+	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.3 // indirect
 	github.com/cyphar/filepath-securejoin v0.4.1 // indirect
 	github.com/danieljoos/wincred v1.2.3 // indirect
@@ -74,10 +76,15 @@ require (
 	github.com/klauspost/compress v1.20.4 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/minio/highwayhash v1.0.4 // indirect
+	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/nats-io/jwt/v2 v2.8.3 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/nyaruka/phonenumbers v1.8.1 // indirect
 	github.com/pjbgf/sha1cd v0.3.2 // indirect
+	github.com/prometheus/client_golang v1.25.0 // indirect
+	github.com/prometheus/client_model v0.6.3 // indirect
+	github.com/prometheus/common v0.72.0 // indirect
+	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
