@@ -133,7 +133,8 @@ func (c *Client) Publish(ctx context.Context, subject string, data []byte, heade
 	return wrapErr(err)
 }
 
-// PublishToStream publishes a message to a JetStream stream after checking that a stream captures subject.
+// PublishToStream publishes a message to a JetStream stream after checking that a stream captures subject. A user who
+// may not look streams up publishes without the check.
 func (c *Client) PublishToStream(
 	ctx context.Context,
 	subject string,
@@ -146,7 +147,7 @@ func (c *Client) PublishToStream(
 	if err := c.requireFeatures(ctx, headerFeatures(headers)...); err != nil {
 		return nil, err
 	}
-	if _, err := c.jetStream.StreamNameBySubject(ctx, subject); err != nil {
+	if _, err := c.jetStream.StreamNameBySubject(ctx, subject); err != nil && !publishDenied(err) {
 		return nil, wrapErr(errors.WrapOperation(err, "resolve stream for subject"))
 	}
 

@@ -54,6 +54,12 @@ func (v PermissionViolation) asError(cause error) *errs.NATSPermissionError {
 	return &errs.NATSPermissionError{Operation: operation, Subject: v.Subject, Cause: cause}
 }
 
+// publishDenied reports whether err is the server's refusal of the publish a request starts with.
+func publishDenied(err error) bool {
+	permErr, ok := errors.AsType[*errs.NATSPermissionError](err)
+	return ok && permErr.Operation == errs.PermissionOperationPublish
+}
+
 // widenInboxDenial reports a refused reply inbox as the whole inbox namespace, the permission the user lacks.
 func widenInboxDenial(err error, inboxPrefix string) error {
 	permErr, ok := errors.AsType[*errs.NATSPermissionError](err)

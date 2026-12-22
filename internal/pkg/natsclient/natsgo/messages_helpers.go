@@ -56,11 +56,9 @@ func calculateNextSeq(hasMore bool, direction string, lastSeq uint64, info *jets
 		if lastSeq > info.State.FirstSeq {
 			return lastSeq - 1
 		}
-	} else {
-		if lastSeq < info.State.LastSeq {
-			return lastSeq + 1
-		}
+		return 0
 	}
 
-	return 0
+	// info may be older than the page: a message past its LastSeq still has a next one.
+	return lastSeq + 1
 }
