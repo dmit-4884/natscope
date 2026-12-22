@@ -74,7 +74,8 @@ func TestListRevisions(t *testing.T) {
 	t.Parallel()
 	storage := newStorage(t)
 	for _, s := range []*entities.ProtoDescriptor{
-		schema("shop", "v1", "one", 10), schema("shop", "v3", "three", 30), schema("shop", "v2", "two", 20), schema("warehouse", "v9", "nine", 90),
+		schema("shop", "v1", "one", 10), schema("shop", "v3", "three", 30), schema("shop", "v2", "two", 20),
+		schema("shop", "v0", "zero", 30), schema("warehouse", "v9", "nine", 90),
 	} {
 		require.NoError(t, storage.Save(t.Context(), s))
 	}
@@ -82,6 +83,7 @@ func TestListRevisions(t *testing.T) {
 	got, err := storage.ListRevisions(t.Context(), "shop")
 	require.NoError(t, err)
 	assert.Equal(t, []entities.SchemaRevision{
+		{Revision: "v0", Fingerprint: "zero", CompiledAt: 30, MessageCount: 2},
 		{Revision: "v3", Fingerprint: "three", CompiledAt: 30, MessageCount: 2},
 		{Revision: "v2", Fingerprint: "two", CompiledAt: 20, MessageCount: 2},
 		{Revision: "v1", Fingerprint: "one", CompiledAt: 10, MessageCount: 2},
