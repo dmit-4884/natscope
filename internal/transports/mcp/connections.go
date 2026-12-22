@@ -29,7 +29,8 @@ func (c *Connections) List(ctx context.Context) (entities.SavedConnections, erro
 	return c.svc.ListAll(ctx)
 }
 
-// Resolve maps a connection id or name (case-insensitive) to its id; an empty ref selects the only saved connection.
+// Resolve maps a connection id or name (case-insensitive) to its id; an empty ref selects the only saved connection. An
+// id wins over the name of another connection.
 func (c *Connections) Resolve(ctx context.Context, ref string) (string, error) {
 	all, err := c.List(ctx)
 	if err != nil {
@@ -46,11 +47,14 @@ func (c *Connections) Resolve(ctx context.Context, ref string) (string, error) {
 		}
 		return "", Errorf("several connections are saved (%s): pass `connection`", names(all))
 	}
+	if conn, ok := slices.FilterFirst(all, func(c *entities.SavedConnection) bool { return c.Id == ref }); ok {
+		return conn.Id, nil
+	}
+	if conn, ok := slices.FilterFirst(all, func(c *entities.SavedConnection) bool { return c.Name == ref }); ok {
+		return conn.Id, nil
+	}
 	var folded []*entities.SavedConnection
 	for _, conn := range all {
-		if conn.Id == ref || conn.Name == ref {
-			return conn.Id, nil
-		}
 		if strings.EqualFold(conn.Name, ref) {
 			folded = append(folded, conn)
 		}

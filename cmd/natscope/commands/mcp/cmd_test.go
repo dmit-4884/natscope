@@ -7,11 +7,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 )
 
 func TestEndpointFor(t *testing.T) {
@@ -30,26 +34,88 @@ func TestEndpointFor(t *testing.T) {
 	}
 }
 
-func TestBasicAuthTransport(t *testing.T) {
-	t.Parallel()
-	var user, pass string
-	var ok bool
-	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		user, pass, ok = r.BasicAuth()
+// recorder is a server that keeps the requests it gets, and answers with a redirect once it has a target.
+type recorder struct {
+	*httptest.Server
+	redirectTo string
+	got        []*http.Request
+}
+
+func newRecorder(t *testing.T) *recorder {
+	t.Helper()
+	rec := &recorder{}
+	rec.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.got = append(rec.got, r)
+		if rec.redirectTo != "" && r.URL.Path == "/mcp" {
+			http.Redirect(w, r, rec.redirectTo, http.StatusTemporaryRedirect)
+		}
 	}))
-	defer srv.Close()
+	t.Cleanup(rec.Close)
+	return rec
+}
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL, nil)
+func post(t *testing.T, client *http.Client, url string) error {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader("{}"))
 	require.NoError(t, err)
-	resp, err := (&http.Client{Transport: basicAuth{user: "admin", pass: "pw", next: http.DefaultTransport}}).Do(req)
-	require.NoError(t, err)
-	require.NoError(t, resp.Body.Close())
+	resp, err := client.Do(req)
+	if err == nil {
+		require.NoError(t, resp.Body.Close())
+	}
+	_, _, mutated := req.BasicAuth()
+	assert.False(t, mutated, "the caller's request must not be mutated")
+	return err
+}
 
-	assert.True(t, ok)
-	assert.Equal(t, "admin", user)
-	assert.Equal(t, "pw", pass)
-	_, _, reqHasAuth := req.BasicAuth()
-	assert.False(t, reqHasAuth, "the caller's request must not be mutated")
+func TestHTTPClient_SendsCredentialsToItsServerOnly(t *testing.T) {
+	t.Parallel()
+	auth := &appconfig.WebAuthConfig{Username: "admin", Password: "pw"}
+	home, other := newRecorder(t), newRecorder(t)
+	client, err := newHTTPClient(home.URL+"/mcp", auth)
+	require.NoError(t, err)
+
+	require.NoError(t, post(t, client, home.URL+"/mcp"))
+	home.redirectTo = home.URL + "/moved"
+	require.NoError(t, post(t, client, home.URL+"/mcp"), "a redirect on the same server")
+	require.Len(t, home.got, 3)
+	for _, r := range home.got {
+		user, pass, ok := r.BasicAuth()
+		assert.True(t, ok)
+		assert.Equal(t, [2]string{"admin", "pw"}, [2]string{user, pass})
+	}
+
+	home.redirectTo = other.URL + "/mcp"
+	err = post(t, client, home.URL+"/mcp")
+	require.ErrorContains(t, err, "redirects to another server, "+other.URL)
+	assert.Empty(t, other.got, "nothing is sent there, credentials or not")
+
+	require.NoError(t, post(t, client, other.URL+"/mcp"))
+	_, _, ok := other.got[0].BasicAuth()
+	assert.False(t, ok)
+
+	open, err := newHTTPClient(home.URL+"/mcp", nil)
+	require.NoError(t, err)
+	require.ErrorContains(t, post(t, open, home.URL+"/mcp"), "redirects to another server")
+}
+
+func TestOriginOf(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		a, b string
+		same bool
+	}{
+		"the default port": {"https://Host/mcp", "https://host:443/x", true},
+		"a downgrade":      {"https://host/mcp", "http://host/mcp", false},
+		"another port":     {"http://host:4280/mcp", "http://host:4281/mcp", false},
+		"a subdomain":      {"http://host/mcp", "http://a.host/mcp", false},
+		"IPv6":             {"http://[::1]/mcp", "http://[::1]:80/", true},
+	} {
+		a, err := url.Parse(tc.a)
+		require.NoError(t, err)
+		b, err := url.Parse(tc.b)
+		require.NoError(t, err)
+		assert.Equal(t, tc.same, originOf(a) == originOf(b), name)
+	}
 }
 
 func TestWithExactNumbers(t *testing.T) {
