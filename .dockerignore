@@ -1,0 +1,9 @@
+# Built inside the image; host copies would hold binaries of another platform.
+.git
+build
+node_modules
+web/node_modules
+web/dist
+web/src/gen
+proto/gen
+internal/transports/grpc/dist
