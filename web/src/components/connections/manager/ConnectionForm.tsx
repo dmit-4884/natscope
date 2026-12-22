@@ -95,7 +95,7 @@ export function ConnectionForm({
   return (
     <div className="mb-4 bg-surface-primary rounded-lg border border-border overflow-hidden">
       <div className="px-4 py-3 bg-surface-secondary border-b border-border flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-gray-700">{mode === 'edit' ? 'Edit Connection' : 'New Connection'}</h3>
+        <h2 className="text-sm font-semibold text-gray-700">{mode === 'edit' ? 'Edit Connection' : 'New Connection'}</h2>
         <button onClick={onCancel} aria-label="Cancel" className="text-content-muted hover:text-content-secondary">
           <CloseIcon className="w-5 h-5" />
         </button>
@@ -190,21 +190,22 @@ export function ConnectionForm({
           <legend className="block text-sm font-medium text-gray-700 mb-1">Servers</legend>
           {value.urls.map((url, i) => (
             <div key={urlKeys.keys[i]} className="flex gap-2 mb-2 items-start">
-              <Input
-                type="text"
-                aria-label={`Server URL ${i + 1}`}
-                value={url}
-                onChange={(e) => {
-                  const u = [...value.urls]
-                  u[i] = e.target.value
-                  update({ urls: u })
-                }}
-                placeholder="nats://localhost:4222"
-                mono
-                error={!!urlErrors?.[i]}
-                errorMessage={urlErrors?.[i]}
-                className="flex-1"
-              />
+              <div className="flex-1 min-w-0">
+                <Input
+                  type="text"
+                  aria-label={`Server URL ${i + 1}`}
+                  value={url}
+                  onChange={(e) => {
+                    const u = [...value.urls]
+                    u[i] = e.target.value
+                    update({ urls: u })
+                  }}
+                  placeholder="nats://localhost:4222"
+                  mono
+                  error={!!urlErrors?.[i]}
+                  errorMessage={urlErrors?.[i]}
+                />
+              </div>
               {value.urls.length > 1 && (
                 <button
                   onClick={() => {
@@ -232,11 +233,13 @@ export function ConnectionForm({
         </fieldset>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Authentication</label>
-          <div className="flex flex-wrap gap-1 mb-3">
+          <span className="block text-sm font-medium text-gray-700 mb-2">Authentication</span>
+          <div role="group" aria-label="Authentication" className="flex flex-wrap gap-1 mb-3">
             {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethod[]).map((m) => (
               <button
                 key={m}
+                type="button"
+                aria-pressed={value.authMethod === m}
                 onClick={() => update({ authMethod: m })}
                 className={`px-3 py-1.5 text-xs rounded-md transition-colors ${
                   value.authMethod === m
@@ -250,7 +253,7 @@ export function ConnectionForm({
           </div>
 
           {value.authMethod === 'userpass' && (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="text"
                 aria-label="Username"
@@ -391,7 +394,7 @@ export function ConnectionForm({
                 </button>
               </label>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block">
                   <span className="block text-xs font-medium text-gray-700 mb-1">Client certificate</span>
                   <textarea

@@ -201,10 +201,13 @@ describe('updateConsumer', () => {
     })
   })
 
-  it('sends an empty backoff and metadata patch when the form has none, so the server removes them', async () => {
+  it('sends an empty backoff and metadata patch only when they are to be removed', async () => {
+    await updateConsumer('conn-1', 'ORDERS', 'worker', { backoff: [], metadata: {} })
     await updateConsumer('conn-1', 'ORDERS', 'worker', { max_deliver: 5 })
 
     expect(updateConsumerCall.mock.calls[0][0]).toMatchObject({ backOff: { values: [] }, metadata: { values: {} } })
+    expect(updateConsumerCall.mock.calls[1][0].backOff).toBeUndefined()
+    expect(updateConsumerCall.mock.calls[1][0].metadata).toBeUndefined()
   })
 
   it('omits filterSubject when the caller does not provide one', async () => {

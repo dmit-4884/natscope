@@ -7,6 +7,7 @@ import {
   type PurgeFormState,
   type PurgeLimitMode,
   buildPurgeRequest,
+  getPurgeFilterError,
   getPurgeFormError,
 } from './purgeOptions'
 
@@ -16,7 +17,7 @@ interface Props {
   type: StreamConfirmType
   streamName: string
   onCancel: () => void
-  onConfirm: (purgeOptions?: StreamPurgeRequest) => void
+  onConfirm: (purgeOptions?: StreamPurgeRequest) => Promise<void>
 }
 
 const MESSAGES: Record<StreamConfirmType, (name: string) => React.ReactNode> = {
@@ -41,6 +42,7 @@ export function StreamConfirmDialog({ type, streamName, onCancel, onConfirm }: P
   const [purgeForm, setPurgeForm] = useState<PurgeFormState>(EMPTY_PURGE_FORM)
   const verb = type.charAt(0).toUpperCase() + type.slice(1)
   const purgeError = type === 'purge' ? getPurgeFormError(purgeForm) : undefined
+  const filterError = type === 'purge' ? getPurgeFilterError(purgeForm) : undefined
 
   return (
     <DestructiveConfirm
@@ -49,10 +51,10 @@ export function StreamConfirmDialog({ type, streamName, onCancel, onConfirm }: P
       description={MESSAGES[type](streamName)}
       confirmLabel={`${verb} stream`}
       requireTypedName={streamName}
-      confirmDisabled={!!purgeError}
+      confirmDisabled={!!purgeError || !!filterError}
       extra={
         type === 'purge' ? (
-          <PurgeOptionsFields value={purgeForm} onChange={setPurgeForm} error={purgeError} />
+          <PurgeOptionsFields value={purgeForm} onChange={setPurgeForm} error={purgeError} filterError={filterError} />
         ) : undefined
       }
       onCancel={onCancel}
@@ -65,9 +67,10 @@ interface PurgeOptionsFieldsProps {
   value: PurgeFormState
   onChange: (next: PurgeFormState) => void
   error?: string
+  filterError?: string
 }
 
-function PurgeOptionsFields({ value, onChange, error }: PurgeOptionsFieldsProps) {
+function PurgeOptionsFields({ value, onChange, error, filterError }: PurgeOptionsFieldsProps) {
   return (
     <div className="space-y-3">
       <div>
@@ -77,6 +80,7 @@ function PurgeOptionsFields({ value, onChange, error }: PurgeOptionsFieldsProps)
         <Input
           id="purge-filter"
           value={value.filter}
+          errorMessage={filterError}
           mono
           placeholder="orders.> (leave empty for every subject)"
           onChange={(e) => onChange({ ...value, filter: e.target.value })}

@@ -24,6 +24,7 @@ const CreateKVPage = lazyPage(() => import('./components/kv/CreateKVPage'))
 const EditKVPage = lazyPage(() => import('./components/kv/EditKVPage'))
 const KVOverviewPage = lazyPage(() => import('./components/kv/KVOverviewPage'))
 const ObjectsTab = lazyPage(() => import('./components/management/objects/ObjectsTab'))
+const CreateObjectBucketPage = lazyPage(() => import('./components/objects/CreateObjectBucketPage'))
 const ObjectsOverviewPage = lazyPage(() => import('./components/objects/ObjectsOverviewPage'))
 const RequestPage = lazyPage(() => import('./components/request/RequestPage'))
 const SubscribePage = lazyPage(() => import('./components/subscribe/SubscribePage'))
@@ -41,6 +42,7 @@ export function preloadRoutes() {
     EditKVPage,
     KVOverviewPage,
     ObjectsTab,
+    CreateObjectBucketPage,
     ObjectsOverviewPage,
     RequestPage,
     SubscribePage,
@@ -118,7 +120,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyRoute><ObjectsOverviewPage /></LazyRoute> },
               // Create new bucket - must be before :bucketName
-              { path: 'new', element: <ReadOnlyGate><LazyRoute><ObjectsTab createMode /></LazyRoute></ReadOnlyGate> },
+              { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateObjectBucketPage /></LazyRoute></ReadOnlyGate> },
               // Object store view
               { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
               { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
@@ -154,7 +156,7 @@ export const router = createBrowserRouter([
       },
 
       // 404 for unknown routes at root level
-      { path: '*', element: <NotFoundPage fullScreen /> },
+      { path: '*', element: <NotFoundPage /> },
     ]
   }
 ])

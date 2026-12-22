@@ -6,7 +6,8 @@
   :root {
     color-scheme: light;
 
-    /* Layout dimensions */
+    /* Layout dimensions; useVisibleHeight keeps the height in step with the on-screen keyboard. */
+    --visible-height: 100dvh;
     --header-height: 48px;
     --sidebar-width: 256px;
     --modal-min-width: 400px;

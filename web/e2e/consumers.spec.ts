@@ -30,10 +30,9 @@ test.describe('Stream consumers', () => {
 
     await page.getByRole('button', { name: 'Create Consumer' }).click()
 
-    // Creating doesn't auto-select the new consumer — pick it from the list.
-    await expect(page.getByText(durableName, { exact: true })).toBeVisible({ timeout: 10_000 })
-    await page.getByText(durableName, { exact: true }).click()
-    await expect(page.getByRole('heading', { name: durableName })).toBeVisible()
+    // The new consumer opens next to the list that holds it.
+    await expect(page.getByRole('heading', { name: durableName })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText(durableName, { exact: true })).toHaveCount(2)
 
     // ConsumerInfo proto has no `paused` field (only Pause/ResumeConsumerResponse
     // do); verify pause state via the raw nats.go JSON blob (`.raw`) instead.

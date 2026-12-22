@@ -10,10 +10,12 @@ import { useDisplayPreferences, useUpdateSettings } from '@/contexts/settings'
 import { isRegularStreamName, streamKeys } from '@/contexts/streams'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
+import { SETTINGS_PAGES, rememberSettingsReturn } from '@/components/settings/page/settingsNav'
 import { resetAllStores } from '@/stores/resetAllStores'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import type { KVBucketInfo, ObjectBucketInfo } from '@/types/management'
 import { bucketPath } from '@/utils/bucketPath'
+import { useLeave } from './unsavedChanges'
 
 interface CommandItem {
   id: string
@@ -23,19 +25,56 @@ interface CommandItem {
   shortcut?: string
 }
 
+interface PaletteGroupProps {
+  heading: string
+  items: CommandItem[]
+  onRun: (id: string, action: () => void) => void
+  /** Commands run before; they are listed a second time, so their search value differs. */
+  recent?: boolean
+  labelClassName?: string
+}
+
+function PaletteGroup({ heading, items, onRun, recent = false, labelClassName }: PaletteGroupProps) {
+  if (items.length === 0) return null
+  return (
+    <Command.Group
+      heading={heading}
+      className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-tertiary"
+    >
+      {items.map((cmd) => (
+        <Command.Item
+          key={cmd.id}
+          value={recent ? `recent ${cmd.label}` : cmd.label}
+          onSelect={() => onRun(cmd.id, cmd.action)}
+          className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary"
+        >
+          {recent && <span className="text-content-tertiary text-xs">&#8635;</span>}
+          <span className={labelClassName}>{cmd.label}</span>
+        </Command.Item>
+      ))}
+    </Command.Group>
+  )
+}
+
 export default function CommandPalette() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
+  const leave = useLeave()
   const queryClient = useQueryClient()
   const density = useDisplayPreferences().density
   const { mutate: updateSettings } = useUpdateSettings()
   const recentCommands = usePreferencesStore((s) => s.recentCommands)
   const addRecentCommand = usePreferencesStore((s) => s.addRecentCommand)
 
-  useHotkeys('mod+k', (e) => {
-    e.preventDefault()
-    setOpen((prev) => !prev)
-  })
+  // Works from a field or an editor too, but does not open over another dialog.
+  useHotkeys(
+    'mod+k',
+    (e) => {
+      e.preventDefault()
+      setOpen((prev) => !prev && !document.querySelector('[role="dialog"][aria-modal="true"]'))
+    },
+    { enableOnFormTags: true, enableOnContentEditable: true },
+  )
 
   const handleClose = useCallback(() => setOpen(false), [])
   const { dialogRef, onKeyDown } = useDialogA11y<HTMLDivElement>(open, handleClose)
@@ -111,6 +150,12 @@ export default function CommandPalette() {
       action: () => navigate('/objects'),
     },
     {
+      id: 'go-consumers',
+      label: 'Go to Consumers',
+      group: 'Navigation',
+      action: () => navigate('/consumers'),
+    },
+    {
       id: 'go-request',
       label: 'Go to Request / Reply',
       group: 'Navigation',
@@ -128,6 +173,15 @@ export default function CommandPalette() {
       group: 'Navigation',
       action: () => navigate('/services'),
     },
+    ...SETTINGS_PAGES.map(({ tab, label }) => ({
+      id: `settings-${tab}`,
+      label: `Settings: ${label}`,
+      group: 'Settings',
+      action: () => {
+        rememberSettingsReturn(window.location.pathname + window.location.search)
+        navigate(`/settings/${tab}`)
+      },
+    })),
     {
       id: 'toggle-density',
       label: 'Toggle Density',
@@ -139,18 +193,20 @@ export default function CommandPalette() {
       id: 'disconnect',
       label: 'Disconnect',
       group: 'Connection',
-      action: () => {
-        clearActiveConnection()
-        resetAllStores()
-        const filter = { queryKey: [CONNECTION_QUERY_PREFIX] }
-        void queryClient.cancelQueries(filter).then(() => {
-          queryClient.removeQueries(filter)
-        })
-        navigate('/', { replace: true })
-      },
+      action: () =>
+        leave(() => {
+          clearActiveConnection()
+          resetAllStores()
+          const filter = { queryKey: [CONNECTION_QUERY_PREFIX] }
+          void queryClient.cancelQueries(filter).then(() => {
+            queryClient.removeQueries(filter)
+          })
+          navigate('/', { replace: true })
+        }),
     },
   ]
 
+  const inGroup = (group: string) => commands.filter((c) => c.group === group)
   const recentItems = recentCommands
     .map((id) => commands.find((c) => c.id === id))
     .filter(Boolean) as CommandItem[]
@@ -189,96 +245,12 @@ export default function CommandPalette() {
               No results found.
             </Command.Empty>
 
-            {recentItems.length > 0 && (
-              <Command.Group
-                heading="Recent"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-muted"
-              >
-                {recentItems.map((cmd) => (
-                  <Command.Item
-                    key={`recent-${cmd.id}`}
-                    value={`recent ${cmd.label}`}
-                    onSelect={() => runCommand(cmd.id, cmd.action)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary"
-                  >
-                    <span className="text-content-muted text-xs">&#8635;</span>
-                    {cmd.label}
-                  </Command.Item>
-                ))}
-              </Command.Group>
-            )}
-
-            <Command.Group
-              heading="Navigation"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-muted"
-            >
-              {commands
-                .filter((c) => c.group === 'Navigation')
-                .map((cmd) => (
-                  <Command.Item
-                    key={cmd.id}
-                    value={cmd.label}
-                    onSelect={() => runCommand(cmd.id, cmd.action)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary"
-                  >
-                    {cmd.label}
-                  </Command.Item>
-                ))}
-            </Command.Group>
-
-            {resourceCommands.length > 0 && (
-              <Command.Group
-                heading="Resources"
-                className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-muted"
-              >
-                {resourceCommands.map((cmd) => (
-                  <Command.Item
-                    key={cmd.id}
-                    value={cmd.label}
-                    onSelect={() => runCommand(cmd.id, cmd.action)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary"
-                  >
-                    <span className="font-mono truncate">{cmd.label}</span>
-                  </Command.Item>
-                ))}
-              </Command.Group>
-            )}
-
-            <Command.Group
-              heading="Preferences"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-muted"
-            >
-              {commands
-                .filter((c) => c.group === 'Preferences')
-                .map((cmd) => (
-                  <Command.Item
-                    key={cmd.id}
-                    value={cmd.label}
-                    onSelect={() => runCommand(cmd.id, cmd.action)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary"
-                  >
-                    {cmd.label}
-                  </Command.Item>
-                ))}
-            </Command.Group>
-
-            <Command.Group
-              heading="Connection"
-              className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-content-muted"
-            >
-              {commands
-                .filter((c) => c.group === 'Connection')
-                .map((cmd) => (
-                  <Command.Item
-                    key={cmd.id}
-                    value={cmd.label}
-                    onSelect={() => runCommand(cmd.id, cmd.action)}
-                    className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 rounded-lg cursor-pointer data-[selected=true]:bg-surface-tertiary text-status-error-text"
-                  >
-                    {cmd.label}
-                  </Command.Item>
-                ))}
-            </Command.Group>
+            <PaletteGroup heading="Recent" items={recentItems} onRun={runCommand} recent />
+            <PaletteGroup heading="Navigation" items={inGroup('Navigation')} onRun={runCommand} />
+            <PaletteGroup heading="Resources" items={resourceCommands} onRun={runCommand} labelClassName="font-mono truncate" />
+            <PaletteGroup heading="Settings" items={inGroup('Settings')} onRun={runCommand} />
+            <PaletteGroup heading="Preferences" items={inGroup('Preferences')} onRun={runCommand} />
+            <PaletteGroup heading="Connection" items={inGroup('Connection')} onRun={runCommand} labelClassName="text-status-error-text" />
           </Command.List>
 
           <div className="border-t border-border px-4 py-2 flex items-center justify-between text-xs text-content-muted">

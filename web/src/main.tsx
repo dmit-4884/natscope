@@ -12,6 +12,8 @@ import './index.css'
 
 // Global error handlers for uncaught errors
 window.onerror = (message, source, lineno, colno, error) => {
+  // The browser puts a resize it could not report within the frame off to the next one and calls that an error.
+  if (typeof message === 'string' && message.startsWith('ResizeObserver loop')) return true
   console.error('Global error:', { message, source, lineno, colno, error })
 }
 

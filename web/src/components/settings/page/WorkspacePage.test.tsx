@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import * as workspaceApi from '@/api/workspace'
+import { toast } from '@/utils/toast'
 import WorkspacePage from './WorkspacePage'
 
 vi.mock('@/utils/toast', () => ({
@@ -56,6 +57,19 @@ describe('WorkspacePage', () => {
     render(<WorkspacePage />)
     expect(await screen.findByText(/Connections \(no credentials\)/)).toBeInTheDocument()
     expect(api.listSections).toHaveBeenCalled()
+  })
+
+  it('refuses a file larger than an import reads before loading it', async () => {
+    render(<WorkspacePage />)
+    await screen.findByText(/Connections \(no credentials\)/)
+    const file = new File([], 'huge.json')
+    Object.defineProperty(file, 'size', { value: 70 * 1024 * 1024 })
+    const read = vi.spyOn(file, 'arrayBuffer')
+
+    fireEvent.change(screen.getByTestId('workspace-file-input'), { target: { files: [file] } })
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('huge.json takes 70 MB, and an import reads 64 MB at most'))
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('gates a destructive REPLACE import behind type-to-confirm and shows the deletion count (M13/M6)', async () => {

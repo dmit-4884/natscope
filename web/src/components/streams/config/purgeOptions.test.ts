@@ -1,9 +1,18 @@
 import { describe, it, expect } from 'vitest'
-import { EMPTY_PURGE_FORM, type PurgeFormState, buildPurgeRequest, getPurgeFormError } from './purgeOptions'
+import { EMPTY_PURGE_FORM, type PurgeFormState, buildPurgeRequest, getPurgeFilterError, getPurgeFormError } from './purgeOptions'
 
 function form(over: Partial<PurgeFormState> = {}): PurgeFormState {
   return { ...EMPTY_PURGE_FORM, ...over }
 }
+
+describe('getPurgeFilterError', () => {
+  it('names what is wrong with a subject no message can have', () => {
+    expect(getPurgeFilterError(form({ filter: 'ops..x' }))).toMatch(/empty parts/)
+    expect(getPurgeFilterError(form({ filter: 'ops x' }))).toMatch(/spaces/)
+    expect(getPurgeFilterError(form({ filter: 'ops.>' }))).toBeUndefined()
+    expect(getPurgeFilterError(form())).toBeUndefined()
+  })
+})
 
 describe('getPurgeFormError', () => {
   it('accepts a plain full purge', () => {

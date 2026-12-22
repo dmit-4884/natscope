@@ -172,7 +172,7 @@ export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: 
           resultsCount={visibleItems.length}
           className="flex-1"
         />
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <Dropdown
             className="min-w-[180px] flex-1 sm:flex-none"
             value={sourceFilter}

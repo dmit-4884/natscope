@@ -46,6 +46,7 @@ interface SavedConnection {
   id: string
   name: string
   urls: string[]
+  auth?: { username?: string; hasPassword?: boolean }
 }
 
 /** Resolve the saved NATS connection by name (the user's local server). */
@@ -259,14 +260,14 @@ export async function getMessageAt(
   connectionId: string,
   streamName: string,
   sequence: number,
-): Promise<{ sequence: number; subject: string; timestamp: string }> {
-  const res = await call<{ message?: { sequence?: string; subject?: string; timestamp?: string } }>(
+): Promise<{ sequence: number; subject: string; timestamp: string; text: string }> {
+  const res = await call<{ message?: { sequence?: string; subject?: string; timestamp?: string; dataBase64?: string } }>(
     'natscope.nats.messages.v1.MessagesService',
     'GetMessage',
     { connectionId, streamName, sequence: String(sequence) },
   )
   const m = res.message ?? {}
-  return { sequence: Number(m.sequence ?? '0'), subject: m.subject ?? '', timestamp: m.timestamp ?? '' }
+  return { sequence: Number(m.sequence ?? '0'), subject: m.subject ?? '', timestamp: m.timestamp ?? '', text: Buffer.from(m.dataBase64 ?? '', 'base64').toString() }
 }
 
 /**

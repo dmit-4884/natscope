@@ -1,5 +1,5 @@
 import { test, expect, flip } from './fixtures'
-import { resetSettings, snapshotSettings, restoreSettings } from './api'
+import { createKVBucket, deleteKVBucket, resetSettings, snapshotSettings, restoreSettings, updateBehavior } from './api'
 
 const PREFERENCES_URL = '/settings/preferences'
 
@@ -54,7 +54,7 @@ test.describe('Behavior settings — confirm toggles', () => {
     await expect(page.getByTestId('confirm-delete-message')).toBeChecked()
     await expect(page.getByTestId('confirm-delete-object')).toBeChecked()
     await page.getByRole('button', { name: 'Save Changes' }).click()
-    await expect(page.locator('[data-sonner-toast]').getByText(/Settings saved/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
 
     // Persisted: all confirmations back on after reload.
     await page.reload()
@@ -63,5 +63,32 @@ test.describe('Behavior settings — confirm toggles', () => {
     await expect(page.getByTestId('confirm-delete-kv-key')).toBeChecked()
     await expect(page.getByTestId('confirm-delete-object')).toBeChecked()
     await expect(page.getByTestId('confirm-purge-kv-history')).toBeChecked()
+  })
+
+  test('a delete asks only while its confirmation is on', async ({ page, env }) => {
+    const bucket = 'E2E_CONFIRM'
+    await deleteKVBucket(env.connectionId, bucket)
+    await createKVBucket(env.connectionId, bucket)
+    await page.goto(`/kv/${bucket}`)
+    await page.getByRole('button', { name: 'New key', exact: true }).click()
+    await page.getByLabel('Key Name').fill('gone')
+    await page.getByRole('button', { name: 'Create Key' }).click()
+    const key = page.getByRole('button', { name: 'gone', exact: true })
+    const question = page.getByRole('dialog', { name: 'Delete Key' })
+
+    await updateBehavior({ confirmDeleteKvKey: true })
+    await page.reload()
+    await key.click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await question.getByRole('button', { name: 'Cancel' }).click()
+    await expect(key).toBeVisible()
+
+    await updateBehavior({ confirmDeleteKvKey: false })
+    await page.reload()
+    await key.click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(key).toHaveCount(0)
+    await expect(question).toHaveCount(0)
+    await deleteKVBucket(env.connectionId, bucket)
   })
 })

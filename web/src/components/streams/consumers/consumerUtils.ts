@@ -1,6 +1,7 @@
 import { coversSubject } from '@/shared/domain/subjectMatch'
 import type { ConsumerInfo } from '@/types/nats'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
+import { changedFields } from '@/utils/changedFields'
 
 export const defaultConsumerConfig: ConsumerCreateRequest = {
   name: '',
@@ -10,6 +11,14 @@ export const defaultConsumerConfig: ConsumerCreateRequest = {
   replay_policy: 'instant',
   max_ack_pending: 1000,
   max_waiting: 512,
+}
+
+const CONSUMER_NAME_FORBIDDEN = /[\s.*>/\\]/
+
+export function consumerNameError(name: string | undefined): string | undefined {
+  return CONSUMER_NAME_FORBIDDEN.test(name?.trim() ?? '')
+    ? "A consumer name cannot contain spaces, '.', '*', '>', '/' or '\\'."
+    : undefined
 }
 
 export function consumerToConfig(consumer: ConsumerInfo): ConsumerCreateRequest {
@@ -86,26 +95,36 @@ function diffConsumerFilters(
   return {}
 }
 
-export function toConsumerUpdateRequest(
-  original: ConsumerCreateRequest,
-  next: ConsumerCreateRequest,
-): ConsumerUpdateRequest {
+const PLAIN_UPDATE_KEYS = [
+  'description',
+  'ack_wait',
+  'max_deliver',
+  'max_ack_pending',
+  'max_waiting',
+  'rate_limit_bps',
+  'sample_freq',
+  'inactive_threshold',
+  'backoff',
+  'max_batch',
+  'max_bytes',
+  'max_expires',
+  'metadata',
+] as const
+
+const pickPlain = (config: ConsumerCreateRequest): ConsumerUpdateRequest =>
+  Object.fromEntries(PLAIN_UPDATE_KEYS.map((key) => [key, config[key]]))
+
+/**
+ * The update to send: only what differs between `base`, the config the edit started from, and `next`. The server leaves an
+ * absent setting alone, so a change somebody else made meanwhile stays.
+ */
+export function toConsumerUpdateRequest(base: ConsumerCreateRequest, next: ConsumerCreateRequest): ConsumerUpdateRequest {
   return {
-    description: next.description,
-    ack_wait: next.ack_wait,
-    max_deliver: next.max_deliver,
-    max_ack_pending: next.max_ack_pending,
-    max_waiting: next.max_waiting,
-    rate_limit_bps: next.rate_limit_bps,
-    sample_freq: next.sample_freq,
-    inactive_threshold: next.inactive_threshold,
-    backoff: next.backoff,
-    max_batch: next.max_batch,
-    max_bytes: next.max_bytes,
-    max_expires: next.max_expires,
-    metadata: next.metadata,
-    ...diffConsumerFilters(original, next),
-    ...diffConsumerPriority(original, next),
+    ...changedFields(pickPlain(base), pickPlain(next)),
+    ...(base.backoff?.length && !next.backoff?.length ? { backoff: [] } : {}),
+    ...(Object.keys(base.metadata ?? {}).length > 0 && !next.metadata ? { metadata: {} } : {}),
+    ...diffConsumerFilters(base, next),
+    ...diffConsumerPriority(base, next),
   }
 }
 

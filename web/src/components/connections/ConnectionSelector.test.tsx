@@ -92,7 +92,7 @@ describe('ConnectionSelector', () => {
   it('blocks Test on a malformed server URL instead of dialing it', async () => {
     openNewForm()
 
-    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: 'not-a-url' } })
+    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: 'http://localhost' } })
     fireEvent.click(screen.getByRole('button', { name: 'Test' }))
 
     expect(await screen.findByText(/nats:\/\//)).toBeInTheDocument()

@@ -1,7 +1,9 @@
 import type { LiveSubscriptionPolicyInput } from '@/contexts/settings'
 import Tooltip from '@/components/common/Tooltip'
-import { Dropdown, WarningIcon } from '@/components/ui'
-import { Section, Field, numberClass } from '../SettingsPrimitives'
+import { Dropdown, NumberInput, WarningIcon } from '@/components/ui'
+import { Section, Field } from '../SettingsPrimitives'
+
+const MAX_DISPLAY_RATE = 10_000
 
 const DISPLAY_ONLY = 'Throttle is display-only — messages over the limit are skipped in the live view but remain in the stream.'
 
@@ -35,16 +37,15 @@ export function LiveSubscriptionSection({ value, onChange, isOpen, onToggle, onH
 
       <Field label="Max display rate" description="Throttle messages to browser (msg/s, 0 = unlimited)" helpKey="live.maxDisplayRate" onHelp={onHelp}>
         <div className="relative">
-          <input
-            type="number"
+          <NumberInput
+            size="sm"
             aria-label="Max display rate"
-            className={`${numberClass} ${value.maxDisplayRate != null && value.maxDisplayRate > 0 ? 'pr-9' : ''}`}
-            placeholder="0"
+            className={value.maxDisplayRate ? 'pr-9' : undefined}
             min={0}
-            max={10000}
+            max={MAX_DISPLAY_RATE}
             step={1}
-            value={value.maxDisplayRate ?? ''}
-            onChange={(e) => onChange({ maxDisplayRate: e.target.value ? Number(e.target.value) : undefined })}
+            value={value.maxDisplayRate ?? 0}
+            onChange={(rate) => onChange({ maxDisplayRate: Math.min(MAX_DISPLAY_RATE, Math.max(0, rate)) })}
           />
           {value.maxDisplayRate != null && value.maxDisplayRate > 0 && (
             <span className="absolute inset-y-0 right-2 flex items-center">

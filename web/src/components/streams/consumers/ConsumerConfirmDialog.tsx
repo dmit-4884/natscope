@@ -24,7 +24,7 @@ interface Props {
   action: ConsumerConfirmAction
   onChange: (next: ConsumerConfirmAction) => void
   onCancel: () => void
-  onConfirm: () => void
+  onConfirm: () => Promise<void>
 }
 
 const VERBS: Record<ConsumerConfirmType, string> = { delete: 'Delete', pause: 'Pause', reset: 'Reset' }

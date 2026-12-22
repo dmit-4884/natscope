@@ -7,7 +7,7 @@ import { RePublishEditor } from '@/components/common/forms/editors/RePublishEdit
 import { StreamSourceEditor } from '@/components/common/forms/editors/StreamSourceEditor'
 import { StreamSourcesArrayEditor } from '@/components/common/forms/editors/StreamSourcesArrayEditor'
 import { KeyValueInput } from '@/components/common/forms/inputs/KeyValueInput'
-import { KV_HISTORY_MIN, KV_HISTORY_MAX, isKVHistoryValid } from './kvHistory'
+import { KV_HISTORY_MIN, KV_HISTORY_MAX, kvHistoryError } from './kvHistory'
 import { kvMarkerTtlError } from './kvMarkerTtl'
 
 interface KVBucketFormFieldsProps {
@@ -84,12 +84,8 @@ export function KVBucketFormFields({
               value={value.history ?? 1}
               fallback={1}
               onChange={(n) => updateField('history', n)}
-              error={!isKVHistoryValid(value.history)}
-              errorMessage={
-                isKVHistoryValid(value.history)
-                  ? undefined
-                  : `History must be between ${KV_HISTORY_MIN} and ${KV_HISTORY_MAX}`
-              }
+              error={!!kvHistoryError(value.history)}
+              errorMessage={kvHistoryError(value.history)}
             />
             <p className="text-xs text-content-tertiary mt-1">
               Number of historical values to keep per key ({KV_HISTORY_MIN}-{KV_HISTORY_MAX})

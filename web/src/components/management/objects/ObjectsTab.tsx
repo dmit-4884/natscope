@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom'
 import { useConnectionPolicy } from '@/contexts/connection'
-import type { ObjectBucketConfig, ObjectBucketInfo, ObjectInfo } from '@/types/management'
+import type { ObjectBucketInfo, ObjectInfo } from '@/types/management'
 import {
   useObjectBuckets,
-  useCreateObjectBucket,
   useDeleteObjectBucket,
   useSealObjectBucket,
   useObjects,
@@ -12,46 +11,72 @@ import {
   useUploadObject,
   useDeleteObject,
 } from '@/contexts/objects'
+import { getErrorMessage } from '@/api/errors'
 import { objectDownloadUrl } from '@/api/objectTransfer'
 import { decodeBase64ToBytes } from '@/utils/base64'
 import { plural } from '@/utils/plural'
+import { toast } from '@/utils/toast'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
-import { bucketPath } from '@/utils/bucketPath'
 import { useConfirmation } from '@/contexts/settings'
-import { Button, Modal, Input, Badge, Alert, QueryErrorState, Spinner, JsonEditor, CloseIcon, Tabs, tabPanelProps, OverflowMenu, buttonClassName } from '@/components/ui'
+import { Button, DestructiveConfirm, Input, Badge, QueryErrorState, Spinner, CloseIcon, OverflowMenu, buttonClassName, type DestructiveConfirmProps } from '@/components/ui'
 import { BackToList } from '@/components/common/BackToList'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import Tooltip from '@/components/common/Tooltip'
-import { ObjectBucketFormFields } from './ObjectBucketFormFields'
 
 const PREVIEW_LIMIT_BYTES = 100_000
 
-const defaultBucketConfig: ObjectBucketConfig = {
-  bucket: '',
-  storage: 'file',
-  num_replicas: 1,
+type ObjectConfirmAction =
+  | { type: 'delete-bucket' | 'seal-bucket' | 'delete-object'; name: string }
+  | { type: 'replace-object'; name: string; file: File; current: ObjectInfo }
+
+type ConfirmCopy = Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'tone' | 'requireTypedName'>
+
+function confirmCopy(action: ObjectConfirmAction): ConfirmCopy {
+  const name = <strong className="break-all">{action.name}</strong>
+  switch (action.type) {
+    case 'delete-bucket':
+      return {
+        title: 'Delete Object Store',
+        description: <span>This will permanently delete the object store {name} and all its objects. This action cannot be undone.</span>,
+        confirmLabel: 'Delete Object Store',
+        requireTypedName: action.name,
+      }
+    case 'seal-bucket':
+      return {
+        title: 'Seal Object Store',
+        description: <span>This will seal the object store {name}, making it read-only. This action cannot be undone.</span>,
+        confirmLabel: 'Seal Object Store',
+        tone: 'warning',
+        requireTypedName: action.name,
+      }
+    case 'delete-object':
+      return {
+        title: 'Delete Object',
+        description: <span>This will delete the object {name}. This action cannot be undone.</span>,
+        confirmLabel: 'Delete Object',
+      }
+    case 'replace-object':
+      return {
+        title: 'Replace Object',
+        description: (
+          <span>
+            The store holds {name} already ({formatBytes(action.current.size)}, {formatDateTime(action.current.mod_time)}).
+            Uploading your file ({formatBytes(action.file.size)}) replaces it, and an object store keeps no older versions.
+          </span>
+        ),
+        confirmLabel: 'Replace Object',
+      }
+  }
 }
 
-interface ObjectsTabProps {
-  createMode?: boolean
-}
-
-type ObjectConfirmAction = {
-  type: 'delete-bucket' | 'seal-bucket' | 'delete-object'
-  name: string
-  confirmText: string
-}
-
-function ObjectsTab({ createMode = false }: ObjectsTabProps) {
+function ObjectsTab() {
   const { bucketName } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
   const { connectionId, currentConnection } = useOutletContext<ConnectionOutletContext>()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const [selectedObject, setSelectedObject] = useState<ObjectInfo | null>(null)
+  const [selectedName, setSelectedName] = useState<string | null>(null)
   const [objectSearchQuery, setObjectSearchQuery] = useState('')
-  const [formValue, setFormValue] = useState<ObjectBucketConfig>(defaultBucketConfig)
-  const [editorMode, setEditorMode] = useState<'form' | 'json'>('form')
   const [uploadDescription, setUploadDescription] = useState('')
   const [confirmAction, setConfirmAction] = useState<ObjectConfirmAction | null>(null)
 
@@ -71,6 +96,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
     refetch: refetchObjects,
   } = useObjects(connectionId, bucketName)
 
+  const selectedObject = objects.find((o) => o.name === selectedName)
   const tooLarge = !!selectedObject && selectedObject.size > PREVIEW_LIMIT_BYTES
 
   // Fetch selected object data
@@ -82,7 +108,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
 
   // Mutations
   const { readOnly } = useConnectionPolicy()
-  const createBucket = useCreateObjectBucket(connectionId)
+  const canDelete = !readOnly && !selectedBucket?.sealed
   const deleteBucket = useDeleteObjectBucket(connectionId)
   const sealBucket = useSealObjectBucket(connectionId)
   const uploadObject = useUploadObject(connectionId, bucketName)
@@ -95,7 +121,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
 
   // Reset selection when bucket changes
   useEffect(() => {
-    setSelectedObject(null)
+    setSelectedName(null)
     setObjectSearchQuery('')
   }, [bucketName])
 
@@ -110,24 +136,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
     }
   }, [objectData])
 
-  const handleCreateBucket = async () => {
-    try {
-      const result = await createBucket.mutateAsync(formValue)
-      navigate(bucketPath('objects', result.bucket))
-    } catch {
-      /* toasted by useCreateObjectBucket */
-    }
-  }
-
-  const handleCancel = () => {
-    navigate(`/objects`)
-  }
-
-  // Handle file upload
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (fileInputRef.current) fileInputRef.current.value = ''
-    if (!file || !bucketName) return
+  const upload = async (file: File) => {
     try {
       await uploadObject.mutateAsync({ file, description: uploadDescription || undefined })
       setUploadDescription('')
@@ -135,6 +144,22 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
     } catch {
       /* toasted by useUploadObject */
     }
+  }
+
+  // Handle file upload
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    if (!file || !bucketName) return
+    // Asked anew: the list on screen may miss an object somebody added meanwhile.
+    const { data: stored, error: listError } = await refetchObjects()
+    if (listError) {
+      toast.error(`Nothing was uploaded: cannot tell whether the store holds ${file.name} already. ${getErrorMessage(listError)}`)
+      return
+    }
+    const current = stored?.find((o) => o.name === file.name)
+    if (current) setConfirmAction({ type: 'replace-object', name: file.name, file, current })
+    else await upload(file)
   }
 
   const performAction = async (action: ObjectConfirmAction) => {
@@ -148,10 +173,10 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
         refetchBuckets()
       } else if (action.type === 'delete-object') {
         await deleteObject.mutateAsync(action.name)
-        if (selectedObject?.name === action.name) {
-          setSelectedObject(null)
-        }
+        if (selectedName === action.name) setSelectedName(null)
         refetchObjects()
+      } else if (action.type === 'replace-object') {
+        await upload(action.file)
       }
     } catch {
       /* toasted by the mutation hooks */
@@ -168,84 +193,16 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
     setConfirmAction(action)
   }
 
-  const handleConfirmAction = () => {
-    if (!confirmAction) return
-    void performAction(confirmAction)
-  }
-
   if (!connectionId) return null
 
-  // Create mode
-  if (createMode) {
-    return (
-      <div className="flex-1 bg-surface-primary flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-4 pt-4 pb-3 border-b bg-surface-secondary">
-          <h3 className="font-semibold text-content-primary">Create New Object Store</h3>
-          <p className="text-sm text-content-tertiary mt-0.5 mb-3">
-            {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
-          </p>
-
-          {/* Mode Toggle Tabs */}
-          <Tabs
-            variant="pills"
-            label="Editor mode"
-            idPrefix="object-editor"
-            className="w-fit"
-            value={editorMode}
-            onChange={(mode) => setEditorMode(mode as 'form' | 'json')}
-            tabs={[
-              { value: 'form', label: 'Form View' },
-              { value: 'json', label: 'JSON View' },
-            ]}
-          />
-        </div>
-
-        {/* Form Content */}
-        <div {...tabPanelProps('object-editor', editorMode)} className="flex-1 overflow-auto p-6">
-          {editorMode === 'form' ? (
-            <div className="max-w-4xl">
-              <ObjectBucketFormFields
-                value={formValue}
-                onChange={setFormValue}
-                isEditMode={false}
-              />
-            </div>
-          ) : (
-            <div className="h-full max-w-4xl">
-              <JsonEditor
-                value={formValue}
-                onChange={setFormValue}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="flex justify-end gap-3 px-6 py-4 border-t bg-surface-secondary">
-          <Button variant="secondary" onClick={handleCancel}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleCreateBucket}
-            disabled={createBucket.isPending || !formValue.bucket}
-          >
-            {createBucket.isPending ? 'Creating...' : 'Create Object Store'}
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
-  // Bucket view
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-primary">
       {/* Header */}
       <div className="px-4 py-3 border-b bg-surface-secondary">
         <div className="flex items-center justify-between">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-content-primary">{bucketName}</h3>
+              <h1 className="min-w-0 truncate font-semibold text-content-primary">{bucketName}</h1>
               {selectedBucket?.sealed && (
                 <Badge variant="warning" size="sm">Sealed</Badge>
               )}
@@ -269,7 +226,6 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
                       onSelect: () => setConfirmAction({
                         type: 'seal-bucket' as const,
                         name: bucketName!,
-                        confirmText: '',
                       }),
                     }]
                   : []),
@@ -279,7 +235,6 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
                   onSelect: () => setConfirmAction({
                     type: 'delete-bucket',
                     name: bucketName!,
-                    confirmText: '',
                   }),
                 },
               ]}
@@ -347,22 +302,21 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
                       type="button"
                       aria-current={selectedObject?.name === obj.name ? 'true' : undefined}
                       className="w-full text-left p-2 flex-1 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded"
-                      onClick={() => setSelectedObject(obj)}
+                      onClick={() => setSelectedName(obj.name)}
                     >
                       <span className="block text-sm truncate mb-1" title={obj.name}>{obj.name}</span>
                       <span className="text-xs text-content-tertiary flex gap-2">
                         <span>{formatBytes(obj.size)}</span>
-                        <span>{obj.chunks} chunks</span>
+                        <span>{plural(obj.chunks, 'chunk')}</span>
                       </span>
                     </button>
-                    {!readOnly && (
+                    {canDelete && (
                       <div className="shrink-0 py-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                         <Tooltip content="Delete object">
                           <button
                             onClick={() => requestAction({
                               type: 'delete-object',
                               name: obj.name,
-                              confirmText: '',
                             })}
                             className="p-1 hover:text-status-error-text"
                             aria-label={`Delete object ${obj.name}`}
@@ -387,15 +341,15 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
 
         {/* Object Preview */}
         <div className={`flex-1 min-w-0 flex-col overflow-hidden md:flex ${selectedObject ? 'flex' : 'hidden'}`}>
-          <BackToList label="All objects" onBack={() => setSelectedObject(null)} />
+          <BackToList label="All objects" onBack={() => setSelectedName(null)} />
           {selectedObject ? (
             <>
               <div className="p-4 border-b bg-surface-secondary">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="min-w-0">
-                    <h3 className="break-all font-semibold text-content-primary">{selectedObject.name}</h3>
+                    <h2 className="break-all font-semibold text-content-primary">{selectedObject.name}</h2>
                     <p className="text-sm text-content-tertiary mt-1">
-                      {formatBytes(selectedObject.size)} | {selectedObject.chunks} chunks | Modified: {formatDateTime(selectedObject.mod_time)}
+                      {formatBytes(selectedObject.size)} | {plural(selectedObject.chunks, 'chunk')} | Modified: {formatDateTime(selectedObject.mod_time)}
                     </p>
                   </div>
                   <div className="flex gap-2">
@@ -409,14 +363,13 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
                       </svg>
                       Download
                     </a>
-                    {!readOnly && (
+                    {canDelete && (
                       <Button
                         variant="danger"
                         size="sm"
                         onClick={() => requestAction({
                           type: 'delete-object',
                           name: selectedObject.name,
-                          confirmText: '',
                         })}
                       >
                         Delete
@@ -464,7 +417,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
                 <svg className="mx-auto h-12 w-12 text-content-muted mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                 </svg>
-                <p className="text-sm mb-4">{readOnly ? 'Select an object to view' : 'Select an object to view or upload a file'}</p>
+                <p className="text-sm mb-4">{readOnly || selectedBucket?.sealed ? 'Select an object to view' : 'Select an object to view or upload a file'}</p>
                 {!readOnly && !selectedBucket?.sealed && (
                   <div>
                     <Input
@@ -487,67 +440,13 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
         </div>
       </div>
 
-      {/* Confirm Dialog */}
       {confirmAction && (
-        <Modal
-          isOpen={true}
-          onClose={() => setConfirmAction(null)}
-          title={
-            confirmAction.type === 'delete-bucket'
-              ? 'Delete Object Store'
-              : confirmAction.type === 'seal-bucket'
-              ? 'Seal Object Store'
-              : 'Delete Object'
-          }
-        >
-          <Modal.Body>
-            <Alert variant="warning">
-              {confirmAction.type === 'delete-bucket' && (
-                <span>This will permanently delete the object store <strong>{confirmAction.name}</strong> and all its objects. This action cannot be undone.</span>
-              )}
-              {confirmAction.type === 'seal-bucket' && (
-                <span>This will seal the object store <strong>{confirmAction.name}</strong>, making it read-only. This action cannot be undone.</span>
-              )}
-              {confirmAction.type === 'delete-object' && (
-                <span>This will delete the object <strong>{confirmAction.name}</strong>. This action cannot be undone.</span>
-              )}
-            </Alert>
-
-            {(confirmAction.type === 'delete-bucket' || confirmAction.type === 'seal-bucket') && (
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Type "{confirmAction.name}" to confirm
-                </label>
-                <Input
-                  value={confirmAction.confirmText}
-                  onChange={(e) => setConfirmAction({ ...confirmAction, confirmText: e.target.value })}
-                  placeholder={confirmAction.name}
-                />
-              </div>
-            )}
-          </Modal.Body>
-
-          <Modal.Footer>
-            <Button variant="secondary" onClick={() => setConfirmAction(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant={confirmAction.type === 'seal-bucket' ? 'primary' : 'danger'}
-              onClick={handleConfirmAction}
-              disabled={
-                ((confirmAction.type === 'delete-bucket' || confirmAction.type === 'seal-bucket') &&
-                  confirmAction.confirmText !== confirmAction.name) ||
-                deleteBucket.isPending || sealBucket.isPending || deleteObject.isPending
-              }
-            >
-              {confirmAction.type === 'delete-bucket'
-                ? deleteBucket.isPending ? 'Deleting...' : 'Delete Object Store'
-                : confirmAction.type === 'seal-bucket'
-                ? sealBucket.isPending ? 'Sealing...' : 'Seal Object Store'
-                : deleteObject.isPending ? 'Deleting...' : 'Delete Object'}
-            </Button>
-          </Modal.Footer>
-        </Modal>
+        <DestructiveConfirm
+          isOpen
+          {...confirmCopy(confirmAction)}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={() => performAction(confirmAction)}
+        />
       )}
     </div>
   )

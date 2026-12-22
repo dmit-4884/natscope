@@ -15,6 +15,19 @@ test.describe('routing & shell', () => {
     await expect(page.getByText('Select a stream from the sidebar')).toBeVisible()
   })
 
+  test('CHK the skip link moves the focus to the page and leaves the address alone', async ({ page, env: _env }) => {
+    await page.goto('/kv')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (['warning', 'error'].includes(message.type())) warnings.push(message.text())
+    })
+    await page.getByRole('link', { name: 'Skip to main content' }).press('Enter')
+    await expect(page.getByRole('main')).toBeFocused()
+    await expect(page).toHaveURL(/\/kv$/)
+    expect(warnings).toEqual([])
+  })
+
   test('CHK /settings redirects to the connections section', async ({ page, env: _env }) => {
     await page.goto('/settings')
     await page.waitForURL(/\/settings\/connections/)

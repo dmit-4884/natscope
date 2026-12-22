@@ -237,7 +237,7 @@ export default function ServicesPage() {
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-content-primary">Services</h2>
+              <h1 className="text-lg font-semibold text-content-primary">Services</h1>
               <Tooltip content={WHAT_IS_IT}>
                 <span className="text-xs text-accent cursor-help underline decoration-dotted" tabIndex={0}>
                   What is this?

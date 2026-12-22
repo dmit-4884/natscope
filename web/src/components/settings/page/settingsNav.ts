@@ -30,17 +30,18 @@ export function clearSettingsReturn(): void {
 
 export const SETTINGS_LAST_TAB_KEY = 'nats:settings:lastTab'
 
-const SETTINGS_TABS = [
-  'connections',
-  'proto',
-  'mappings',
-  'templates',
-  'preferences',
-  'workspace',
+/** The settings pages in the order of their tabs. */
+export const SETTINGS_PAGES = [
+  { tab: 'connections', label: 'Connections' },
+  { tab: 'proto', label: 'Proto Files' },
+  { tab: 'mappings', label: 'Mappings' },
+  { tab: 'templates', label: 'Templates' },
+  { tab: 'preferences', label: 'Preferences' },
+  { tab: 'workspace', label: 'Workspace' },
 ] as const
 
-export type SettingsTab = (typeof SETTINGS_TABS)[number]
+export type SettingsTab = (typeof SETTINGS_PAGES)[number]['tab']
 
 export function isSettingsTab(value: unknown): value is SettingsTab {
-  return SETTINGS_TABS.includes(value as SettingsTab)
+  return SETTINGS_PAGES.some((page) => page.tab === value)
 }

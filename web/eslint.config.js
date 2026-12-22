@@ -22,8 +22,8 @@ import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescrip
 import tanstackQuery from '@tanstack/eslint-plugin-query'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
 
-// Semantic-token guard: raw Tailwind palette classes with an exact
-// semantic-token equivalent (web/tailwind.config.js) are banned.
+// Semantic-token guard: raw Tailwind palette classes with a semantic-token
+// equivalent (web/tailwind.config.js) are banned.
 const BANNED_PALETTE_CLASSES = [
   ['bg-white', 'bg-surface-primary'],
   ['bg-gray-100', 'bg-surface-tertiary'],
@@ -70,7 +70,7 @@ const BANNED_PALETTE_CLASSES = [
   ['text-blue-700', 'text-accent-text'],
   ['bg-emerald-50', 'bg-status-success-bg'],
   ['bg-emerald-100', 'bg-status-success-light'],
-  ['text-gray-400', 'text-content-muted'],
+  ['text-gray-400', 'text-content-on-dark'],
   ['border-blue-600', 'border-accent'],
   ['ring-red-500', 'ring-status-error-border'],
   ['ring-amber-500', 'ring-status-warning-border'],

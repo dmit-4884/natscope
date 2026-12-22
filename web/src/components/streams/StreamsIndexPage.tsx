@@ -13,6 +13,7 @@ export default function StreamsIndexPage() {
   const setDrawerOpen = useSidebarUiStore((s) => s.setDrawerOpen)
   return (
     <div className="flex-1 flex items-center justify-center">
+      <h1 className="sr-only">Streams</h1>
       <EmptyState
         icon={STREAMS_ICON}
         title={compact ? 'No stream open' : 'Select a stream from the sidebar'}

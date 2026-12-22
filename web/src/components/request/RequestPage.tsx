@@ -5,8 +5,10 @@ import { getProtoMessageExample } from '@/api/proto'
 import { useMappingItems, useSubjectMappingEntity } from '@/contexts/mappings'
 import { cancelRequest, useRequestHistory, useRequestMessage, type RequestEntry } from '@/contexts/messages'
 import { useMessageTypes, useTypeDescription } from '@/contexts/proto'
+import { useSubmit } from '@/hooks/useSubmit'
 import { useRequestDraft, withRecentSubject } from '@/stores/requestDraftStore'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
+import { PageFrame } from '@/components/common/PageFrame'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { Button, CopyButton, Select } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
@@ -16,6 +18,8 @@ import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { EncodingModeSelector } from '../streams/publish/EncodingModeSelector'
 import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/publish/HeadersEditor'
 import { isValidHeaderName } from '../streams/publish/headerValidation'
+import { checkPayload } from '../streams/publish/payloadCheck'
+import { PayloadNote } from '../streams/publish/PayloadNote'
 import { PublishActionBar } from '../streams/publish/PublishActionBar'
 import { TemplateMenu } from '../streams/publish/TemplateMenu'
 import { buildSubject, hasWildcards } from '../streams/publish/subjectPatternUtils'
@@ -97,13 +101,7 @@ export default function RequestPage() {
   const { messages: protoTypes } = useMessageTypes()
 
   const payloadSyntaxError = useMemo(() => jsonSyntaxError(draft.payload), [draft.payload])
-  const payloadIsEmpty = !draft.payload.trim()
-  const payloadError = messageType
-    ? payloadIsEmpty
-      ? 'Enter the message as JSON — use {} for an empty message'
-      : payloadSyntaxError
-    : null
-  const sendsPlainText = !messageType && !payloadIsEmpty && !!payloadSyntaxError
+  const payload = checkPayload(draft.payload, payloadSyntaxError, messageType)
   const payloadBytes = useMemo(() => new TextEncoder().encode(draft.payload).length, [draft.payload])
 
   const hasInvalidHeaderName = draft.headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
@@ -112,7 +110,7 @@ export default function RequestPage() {
     ? 'Enter a subject'
     : subjectError
       ? 'Fix the subject above'
-      : payloadError
+      : payload.error
         ? 'Fix the payload below'
         : hasInvalidHeaderName
           ? 'Fix the invalid header name below'
@@ -148,6 +146,8 @@ export default function RequestPage() {
     })
   }
 
+  const { submit: send } = useSubmit(handleSend)
+
   const handleReuse = ({ state }: RequestEntry) => {
     const sent = state.variables
     if (!sent) return
@@ -165,7 +165,7 @@ export default function RequestPage() {
   const handleContainerKeyDown = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
       e.preventDefault()
-      handleSend()
+      send(e)
     }
   }
 
@@ -217,197 +217,190 @@ export default function RequestPage() {
   )
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
-      <div className="px-4 py-3 border-b border-border sm:px-6 sm:pt-4">
-        <h2 className="text-lg font-semibold text-content-primary">Request / Reply</h2>
-        <p className="hidden text-sm text-content-tertiary mt-0.5 sm:block">
-          Send a core NATS request to a service subject and inspect the first reply.
-        </p>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-auto xl:overflow-hidden xl:grid xl:grid-cols-2">
-        <section
-          aria-label="Request"
-          className="px-4 pt-4 space-y-4 xl:overflow-auto xl:border-r border-border"
-          onKeyDown={handleContainerKeyDown}
-        >
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label htmlFor={SUBJECT_INPUT_ID} className="block text-sm font-medium text-gray-700">
-                Subject
+    <PageFrame
+      className="bg-surface-primary"
+      header={
+        <div className="px-4 py-3 border-b border-border sm:px-6 sm:pt-4">
+          <h1 className="text-lg font-semibold text-content-primary">Request / Reply</h1>
+          <p className="hidden text-sm text-content-tertiary mt-0.5 sm:block">
+            Send a core NATS request to a service subject and inspect the first reply.
+          </p>
+        </div>
+      }
+      bodyProps={{ className: 'xl:overflow-hidden xl:grid xl:grid-cols-2' }}
+    >
+      <section
+        aria-label="Request"
+        className="px-4 pt-4 space-y-4 xl:overflow-auto xl:border-r border-border"
+        onKeyDown={handleContainerKeyDown}
+      >
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <label htmlFor={SUBJECT_INPUT_ID} className="block text-sm font-medium text-gray-700">
+              Subject
+            </label>
+            <TemplateMenu
+              subjectPattern={subject}
+              messageType={messageType ?? ''}
+              messageJson={draft.payload}
+              headers={headersAsMap}
+              wildcards={[]}
+              onLoad={handleLoadTemplate}
+            />
+          </div>
+          <div className="flex items-start gap-3">
+            <div className="flex-1 min-w-0">
+              <SubjectAutocomplete
+                inputId={SUBJECT_INPUT_ID}
+                value={draft.subject}
+                onChange={(value) => updateDraft({ subject: value })}
+                options={subjectOptions}
+                placeholder="svc.echo"
+                invalid={!!subjectError}
+                describedBy={subjectError ? SUBJECT_ERROR_ID : undefined}
+              />
+              {subjectError && (
+                <p id={SUBJECT_ERROR_ID} className="mt-1 text-xs text-status-error-text" data-testid="request-subject-error">
+                  {subjectError}
+                </p>
+              )}
+            </div>
+            <div className="w-20 shrink-0 sm:w-28">
+              <label htmlFor={TIMEOUT_SELECT_ID} className="sr-only">
+                Timeout
               </label>
-              <TemplateMenu
-                subjectPattern={subject}
-                messageType={messageType ?? ''}
-                messageJson={draft.payload}
-                headers={headersAsMap}
-                wildcards={[]}
-                onLoad={handleLoadTemplate}
+              <Select
+                id={TIMEOUT_SELECT_ID}
+                options={TIMEOUT_OPTIONS}
+                value={String(draft.timeoutMs)}
+                onChange={(e) => updateDraft({ timeoutMs: Number(e.target.value) })}
+                aria-describedby={TIMEOUT_HINT_ID}
               />
             </div>
-            <div className="flex items-start gap-3">
-              <div className="flex-1 min-w-0">
-                <SubjectAutocomplete
-                  inputId={SUBJECT_INPUT_ID}
-                  value={draft.subject}
-                  onChange={(value) => updateDraft({ subject: value })}
-                  options={subjectOptions}
-                  placeholder="svc.echo"
-                  invalid={!!subjectError}
-                  describedBy={subjectError ? SUBJECT_ERROR_ID : undefined}
-                />
-                {subjectError && (
-                  <p id={SUBJECT_ERROR_ID} className="mt-1 text-xs text-status-error-text" data-testid="request-subject-error">
-                    {subjectError}
-                  </p>
-                )}
-              </div>
-              <div className="w-20 shrink-0 sm:w-28">
-                <label htmlFor={TIMEOUT_SELECT_ID} className="sr-only">
-                  Timeout
-                </label>
-                <Select
-                  id={TIMEOUT_SELECT_ID}
-                  options={TIMEOUT_OPTIONS}
-                  value={String(draft.timeoutMs)}
-                  onChange={(e) => updateDraft({ timeoutMs: Number(e.target.value) })}
-                  aria-describedby={TIMEOUT_HINT_ID}
-                />
-              </div>
-            </div>
-            <p id={TIMEOUT_HINT_ID} className="mt-1 text-xs text-content-muted">
-              Waits up to {formatTimeout(draft.timeoutMs)} for the first reply.
-            </p>
           </div>
+          <p id={TIMEOUT_HINT_ID} className="mt-1 text-xs text-content-muted">
+            Waits up to {formatTimeout(draft.timeoutMs)} for the first reply.
+          </p>
+        </div>
 
-          {subject && !subjectError && (
-            <EncodingModeSelector
-              encodingMode={encodingMode}
-              isJsonMode={isJsonMode}
-              messageType={messageType}
-              mappedMessageType={subjectType}
-              protoFieldCount={protoMessage?.fields.length}
-              onModeChange={(encoding) => updateDraft({ encoding })}
-              onAddMapping={() => handleOpenMappings(subject)}
-            />
-          )}
-          {serviceType && !isJsonMode && (
-            <p className="-mt-2 text-xs text-content-tertiary" data-testid="request-type-from-service">
-              Type picked from the service endpoint.{' '}
-              <button type="button" onClick={() => handleOpenMappings(subject)} className="text-accent hover:underline">
-                Save it as a subject mapping
-              </button>{' '}
-              to keep it everywhere.
-            </p>
-          )}
-
-          <div>
-            <TemplateJsonEditor
-              title="Payload"
-              value={draft.payload}
-              onChange={(payload) => updateDraft({ payload })}
-              error={payloadError}
-              placeholder={messageType ? '{"field": "value"}' : '{"field": "value"} or plain text — may be empty'}
-              onUseExample={subjectType ? handleUseExample : undefined}
-              exampleLoading={exampleLoading}
-              exampleDisabled={protoLoading}
-              sizeBytes={payloadBytes}
-              schema={completionSchema}
-              onSubmit={handleSend}
-            />
-            {sendsPlainText && (
-              <p className="mt-2 text-xs text-content-muted" data-testid="request-plain-text-hint">
-                Not JSON — the payload is sent as plain text.
-              </p>
-            )}
-            {payloadIsEmpty && !messageType && (
-              <p className="mt-2 text-xs text-content-muted" data-testid="request-empty-payload-hint">
-                Empty payload — the request carries no body.
-              </p>
-            )}
-          </div>
-
-          <HeadersEditor
-            headers={draft.headers}
-            onAdd={() => setHeaders([...draft.headers, { key: '', value: '' }])}
-            onRemove={(index) => setHeaders(draft.headers.filter((_, i) => i !== index))}
-            onUpdate={(index, field, value) =>
-              setHeaders(draft.headers.map((h, i) => (i === index ? { ...h, [field]: value } : h)))
-            }
-            knownHeaders={NO_KNOWN_HEADERS}
+        {subject && !subjectError && (
+          <EncodingModeSelector
+            encodingMode={encodingMode}
+            isJsonMode={isJsonMode}
+            messageType={messageType}
+            mappedMessageType={subjectType}
+            protoFieldCount={protoMessage?.fields.length}
+            onModeChange={(encoding) => updateDraft({ encoding })}
+            onAddMapping={() => handleOpenMappings(subject)}
           />
+        )}
+        {serviceType && !isJsonMode && (
+          <p className="-mt-2 text-xs text-content-tertiary" data-testid="request-type-from-service">
+            Type picked from the service endpoint.{' '}
+            <button type="button" onClick={() => handleOpenMappings(subject)} className="text-accent hover:underline">
+              Save it as a subject mapping
+            </button>{' '}
+            to keep it everywhere.
+          </p>
+        )}
 
-          <div className="sticky bottom-0 z-10 -mx-4 border-t border-border bg-surface-primary px-4 py-3">
-            <PublishActionBar
-              validationState="none"
-              canPublish={canSend}
-              disabledReason={disabledReason}
-              isPublishing={pending}
-              onPublish={handleSend}
-              submitLabel="Send Request"
-              pendingLabel="Waiting for reply…"
-              shortcutVerb="send"
-            >
-              {pending ? (
-                <Button size="sm" variant="secondary" onClick={() => cancelRequest(connectionId)}>
-                  Cancel
-                </Button>
-              ) : (
-                canSend &&
-                !messageType && (
-                  <CopyButton
-                    variant="button"
-                    size="sm"
-                    label="Copy as nats CLI"
-                    value={() => requestCliCommand(resolveDraft())}
-                  />
-                )
-              )}
-            </PublishActionBar>
-          </div>
-        </section>
+        <div>
+          <TemplateJsonEditor
+            title="Payload"
+            value={draft.payload}
+            onChange={(payload) => updateDraft({ payload })}
+            error={payload.error}
+            placeholder={messageType ? '{"field": "value"}' : '{"field": "value"} or plain text — may be empty'}
+            onUseExample={subjectType ? handleUseExample : undefined}
+            exampleLoading={exampleLoading}
+            exampleDisabled={protoLoading}
+            sizeBytes={payloadBytes}
+            schema={completionSchema}
+            onSubmit={send}
+          />
+          <PayloadNote note={payload.note} />
+        </div>
 
-        <section
-          ref={replySectionRef}
-          aria-label="Reply"
-          className="min-h-[24rem] flex flex-col border-t border-border xl:border-t-0 xl:min-h-0 xl:overflow-hidden"
-        >
-          <ReplyPanel
-            pending={shown?.status === 'pending'}
-            request={shown?.variables}
-            reply={shown?.data}
-            error={shown?.error ?? null}
-            decodeAs={decodeAs}
-            onDecodeAsChange={(typeId) =>
-              updateDraft({ replyTypes: { ...draft.replyTypes, [repliedSubject]: typeId } })
-            }
-            actions={
-              history.length > 1 && (
-                <Button
-                  size="sm"
-                  variant={historyOpen ? 'secondary' : 'ghost'}
-                  onClick={() => setHistoryOpen((open) => !open)}
-                  aria-expanded={historyOpen}
-                >
-                  History · {history.length}
-                </Button>
-              )
-            }
+        <HeadersEditor
+          headers={draft.headers}
+          onAdd={() => setHeaders([...draft.headers, { key: '', value: '' }])}
+          onRemove={(index) => setHeaders(draft.headers.filter((_, i) => i !== index))}
+          onUpdate={(index, field, value) =>
+            setHeaders(draft.headers.map((h, i) => (i === index ? { ...h, [field]: value } : h)))
+          }
+          knownHeaders={NO_KNOWN_HEADERS}
+        />
+
+        <div className="sticky bottom-0 z-10 -mx-4 border-t border-border bg-surface-primary px-4 py-3">
+          <PublishActionBar
+            validationState="none"
+            canPublish={canSend}
+            disabledReason={disabledReason}
+            isPublishing={pending}
+            onPublish={send}
+            submitLabel="Send Request"
+            pendingLabel="Waiting for reply…"
+            shortcutVerb="send"
           >
-            {historyOpen && history.length > 1 && (
-              <RequestHistory entries={history} shownId={shownEntry?.id} onShow={setPickedId} onReuse={handleReuse} />
+            {pending ? (
+              <Button size="sm" variant="secondary" onClick={() => cancelRequest(connectionId)}>
+                Cancel
+              </Button>
+            ) : (
+              canSend &&
+              !messageType && (
+                <CopyButton
+                  variant="button"
+                  size="sm"
+                  label="Copy as nats CLI"
+                  value={() => requestCliCommand(resolveDraft())}
+                />
+              )
             )}
-            {shownEntry && shownEntry !== history[0] && (
-              <p className="flex flex-wrap items-center gap-x-2 border-b border-border bg-accent-light px-4 py-2 text-xs text-accent-text" data-testid="reply-from-history">
-                An earlier reply, sent at {formatTime(shownEntry.state.submittedAt)}.
-                <button type="button" className="font-medium underline" onClick={() => setPickedId(null)}>
-                  Show the latest
-                </button>
-              </p>
-            )}
-          </ReplyPanel>
-        </section>
-      </div>
-    </div>
+          </PublishActionBar>
+        </div>
+      </section>
+
+      <section
+        ref={replySectionRef}
+        aria-label="Reply"
+        className="min-h-[24rem] flex flex-col border-t border-border xl:border-t-0 xl:min-h-0 xl:overflow-hidden"
+      >
+        <ReplyPanel
+          pending={shown?.status === 'pending'}
+          request={shown?.variables}
+          reply={shown?.data}
+          error={shown?.error ?? null}
+          decodeAs={decodeAs}
+          onDecodeAsChange={(typeId) =>
+            updateDraft({ replyTypes: { ...draft.replyTypes, [repliedSubject]: typeId } })
+          }
+          actions={
+            history.length > 1 && (
+              <Button
+                size="sm"
+                variant={historyOpen ? 'secondary' : 'ghost'}
+                onClick={() => setHistoryOpen((open) => !open)}
+                aria-expanded={historyOpen}
+              >
+                History · {history.length}
+              </Button>
+            )
+          }
+        >
+          {historyOpen && history.length > 1 && (
+            <RequestHistory entries={history} shownId={shownEntry?.id} onShow={setPickedId} onReuse={handleReuse} />
+          )}
+          {shownEntry && shownEntry !== history[0] && (
+            <p className="flex flex-wrap items-center gap-x-2 border-b border-border bg-accent-light px-4 py-2 text-xs text-accent-text" data-testid="reply-from-history">
+              An earlier reply, sent at {formatTime(shownEntry.state.submittedAt)}.
+              <button type="button" className="font-medium underline" onClick={() => setPickedId(null)}>
+                Show the latest
+              </button>
+            </p>
+          )}
+        </ReplyPanel>
+      </section>
+    </PageFrame>
   )
 }

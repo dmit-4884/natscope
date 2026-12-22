@@ -1,22 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, type ComponentType } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import { CloseIcon, BoltIcon, DocumentIcon, CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { safeSetItem } from '@/utils/safeStorage'
-import { readSettingsReturn, clearSettingsReturn, SETTINGS_LAST_TAB_KEY } from './settingsNav'
+import { readSettingsReturn, clearSettingsReturn, SETTINGS_LAST_TAB_KEY, SETTINGS_PAGES, type SettingsTab } from './settingsNav'
 
 const TAB_PATTERN = /^\/settings\/([^/]+)/
 
 function tabFromPath(pathname: string): string | null {
   const m = pathname.match(TAB_PATTERN)
   return m ? m[1] : null
-}
-
-interface NavItem {
-  to: string
-  label: string
-  icon: React.ReactNode
 }
 
 function MappingsIcon({ className }: { className?: string }) {
@@ -45,12 +39,27 @@ function WorkspaceIcon({ className }: { className?: string }) {
   )
 }
 
+const TAB_ICONS: Record<SettingsTab, ComponentType<{ className?: string }>> = {
+  connections: BoltIcon,
+  proto: DocumentIcon,
+  mappings: MappingsIcon,
+  templates: CopyIcon,
+  preferences: PreferencesIcon,
+  workspace: WorkspaceIcon,
+}
+
 export default function SettingsLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   // React Router does not propagate outlet context through a nested `<Outlet>`
   // automatically — forward it explicitly or child pages lose `handleSwitchConnection`.
   const parentCtx = useOutletContext<ConnectionOutletContext | undefined>()
+
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const active = navRef.current?.querySelector('[aria-current="page"]')
+    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [location.pathname])
 
   // Persist the last visited tab so reopening Settings drops the user where
   // they left off, regardless of how they got here (button or direct URL).
@@ -67,43 +76,10 @@ export default function SettingsLayout() {
     navigate(returnTo && !returnTo.startsWith('/settings') ? returnTo : '/streams')
   }
 
-  const items: NavItem[] = [
-    {
-      to: '/settings/connections',
-      label: 'Connections',
-      icon: <BoltIcon className="w-4 h-4 shrink-0" />,
-    },
-    {
-      to: '/settings/proto',
-      label: 'Proto Files',
-      icon: <DocumentIcon className="w-4 h-4 shrink-0" />,
-    },
-    {
-      to: '/settings/mappings',
-      label: 'Mappings',
-      icon: <MappingsIcon className="w-4 h-4 shrink-0" />,
-    },
-    {
-      to: '/settings/templates',
-      label: 'Templates',
-      icon: <CopyIcon className="w-4 h-4 shrink-0" />,
-    },
-    {
-      to: '/settings/preferences',
-      label: 'Preferences',
-      icon: <PreferencesIcon className="w-4 h-4 shrink-0" />,
-    },
-    {
-      to: '/settings/workspace',
-      label: 'Workspace',
-      icon: <WorkspaceIcon className="w-4 h-4 shrink-0" />,
-    },
-  ]
-
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-surface-secondary">
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-secondary">
       {/* Top tab bar — scrolls horizontally on narrow screens instead of wrapping */}
-      <nav aria-label="Settings" className="shrink-0 bg-surface-primary border-b border-border px-2 sm:px-4">
+      <nav ref={navRef} aria-label="Settings" className="shrink-0 bg-surface-primary border-b border-border px-2 sm:px-4">
         <div className="flex items-center gap-1 overflow-x-auto overflow-y-hidden">
           <Tooltip content="Close settings">
             <button
@@ -116,30 +92,33 @@ export default function SettingsLayout() {
             </button>
           </Tooltip>
           <div className="h-5 w-px bg-surface-hover mr-1 shrink-0" />
-          {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={false}
-              className={({ isActive }) =>
-                `group relative flex items-center gap-2 px-3 h-11 shrink-0 whitespace-nowrap text-sm font-medium transition-colors border-b-2 -mb-px ${
-                  isActive
-                    ? 'border-accent text-accent-text'
-                    : 'border-transparent text-content-secondary hover:text-content-primary hover:border-border-strong'
-                }`
-              }
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {SETTINGS_PAGES.map(({ tab, label }) => {
+            const Icon = TAB_ICONS[tab]
+            return (
+              <NavLink
+                key={tab}
+                to={`/settings/${tab}`}
+                end={false}
+                className={({ isActive }) =>
+                  `group relative flex items-center gap-2 px-3 h-11 shrink-0 whitespace-nowrap text-sm font-medium transition-colors border-b-2 -mb-px ${
+                    isActive
+                      ? 'border-accent text-accent-text'
+                      : 'border-transparent text-content-secondary hover:text-content-primary hover:border-border-strong'
+                  }`
+                }
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{label}</span>
+              </NavLink>
+            )
+          })}
         </div>
       </nav>
 
       {/* Section content */}
-      <main className="flex-1 overflow-hidden flex flex-col">
+      <div className="flex-1 min-h-0 flex flex-col">
         <Outlet context={parentCtx} />
-      </main>
+      </div>
     </div>
   )
 }

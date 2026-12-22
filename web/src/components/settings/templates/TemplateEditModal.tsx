@@ -1,13 +1,17 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Modal, Button } from '@/components/ui'
+import { Modal, Button, SubmitButton } from '@/components/ui'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
 import { EditableSubject } from '@/components/streams/publish/EditableSubject'
+import { checkPayload } from '@/components/streams/publish/payloadCheck'
+import { PayloadNote } from '@/components/streams/publish/PayloadNote'
+import { validateSubject } from '@/components/streams/config/streamConfigUtils'
 import { hasWildcards, parsePattern, countWildcards } from '@/components/streams/publish/subjectPatternUtils'
 import { useActiveConnection } from '@/contexts/connection'
 import { useAllStreamSubjects } from '@/contexts/streams/application/queries/useAllStreamSubjects'
-import type { MessageTemplate } from '@/contexts/templates'
+import { useTemplates, type MessageTemplate } from '@/contexts/templates'
+import { jsonSyntaxError } from '@/utils/helpers'
 
 type Mode = 'create' | 'edit' | 'duplicate'
 
@@ -25,8 +29,7 @@ interface Props {
   mode: Mode
   initial: Partial<Pick<MessageTemplate, 'name' | 'subject' | 'messageType' | 'data' | 'headers' | 'wildcards'>>
   onClose: () => void
-  onSave: (values: TemplateValues) => void
-  isSaving?: boolean
+  onSave: (values: TemplateValues) => Promise<void>
 }
 
 const titleByMode: Record<Mode, string> = {
@@ -55,14 +58,13 @@ function entriesToHeaders(entries: HeaderEntry[]): Record<string, string> | unde
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSaving = false }: Props) {
+export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Props) {
   const [name, setName] = useState(initial.name ?? '')
   const [subject, setSubject] = useState(initial.subject ?? '')
   const [messageType, setMessageType] = useState(initial.messageType ?? '')
   const [data, setData] = useState(initial.data ?? '')
   const [headerEntries, setHeaderEntries] = useState<HeaderEntry[]>(headersToEntries(initial.headers))
   const [wildcardValues, setWildcardValues] = useState<string[]>(initial.wildcards ?? [])
-  const [jsonError, setJsonError] = useState<string | null>(null)
 
   // Pull every stream subject across the active connection for autocomplete.
   // The user can still type any pattern — these are suggestions only.
@@ -77,7 +79,6 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSa
     setData(initial.data ?? '')
     setHeaderEntries(headersToEntries(initial.headers))
     setWildcardValues(initial.wildcards ?? [])
-    setJsonError(null)
   }, [isOpen, initial.name, initial.subject, initial.messageType, initial.data, initial.headers, initial.wildcards])
 
   // Wildcard array resizes to match the pattern; values are preserved
@@ -94,32 +95,21 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSa
     })
   }, [wildcardCount])
 
-  const handleDataChange = (val: string) => {
-    setData(val)
-    if (!val.trim() || val.includes('{{')) {
-      // Empty is fine; helpers are evaluated at publish time, can't validate here.
-      setJsonError(null)
-      return
-    }
-    try {
-      JSON.parse(val)
-      setJsonError(null)
-    } catch (e) {
-      setJsonError(e instanceof Error ? e.message : 'Invalid JSON')
-    }
-  }
-
-  const canSave = name.trim().length > 0 && !jsonError
+  const payload = checkPayload(data, useMemo(() => jsonSyntaxError(data), [data]), messageType.trim() || undefined)
+  const subjectError = validateSubject(subject)
+  const { data: templates = [] } = useTemplates()
+  const nameTaken = name.trim() !== initial.name && templates.some((t) => t.name === name.trim())
+  // An empty template of a typed message is fine: the payload can be filled in when it is used.
+  const canSave = name.trim().length > 0 && !subjectError && (data === '' || !payload.error)
 
   const handleSave = () => {
-    if (!canSave) return
     // Strip trailing empties so unused wildcard slots aren't persisted as
     // `""`; leading/middle empties stay since they're positional markers.
     const trimmedWildcards = [...wildcardValues]
     while (trimmedWildcards.length > 0 && trimmedWildcards[trimmedWildcards.length - 1] === '') {
       trimmedWildcards.pop()
     }
-    onSave({
+    return onSave({
       name: name.trim(),
       subject: subject.trim(),
       messageType: messageType.trim(),
@@ -138,25 +128,27 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSa
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button disabled={!canSave} loading={isSaving} onClick={handleSave}>{ctaByMode[mode]}</Button>
+          <SubmitButton disabled={!canSave} onSubmit={handleSave}>{ctaByMode[mode]}</SubmitButton>
         </>
       }
     >
       <div className="px-6 py-4 space-y-4 overflow-y-auto">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="template-name" className="block text-sm font-medium text-gray-700 mb-1">
             Name <span className="text-rose-500">*</span>
           </label>
           <input
+            id="template-name"
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. orders.create — happy path"
             className="w-full rounded-md border border-border-strong px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
           />
+          {nameTaken && <p className="mt-1 text-xs text-status-warning-text">Another template has this name.</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Subject pattern</label>
             <SubjectAutocomplete
@@ -165,10 +157,12 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSa
               options={subjectOptions}
               placeholder="orders.*"
             />
+            {subjectError && <p className="mt-1 text-xs text-status-error-text">{subjectError}</p>}
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Message type</label>
+            <label htmlFor="template-message-type" className="block text-sm font-medium text-gray-700 mb-1">Message type</label>
             <input
+              id="template-message-type"
               value={messageType}
               onChange={(e) => setMessageType(e.target.value)}
               placeholder="api.v1.OrderCreated"
@@ -192,8 +186,14 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave, isSa
         )}
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Payload (JSON)</label>
-          <TemplateJsonEditor value={data} onChange={handleDataChange} error={jsonError} height="h-56" />
+          <TemplateJsonEditor
+            title="Payload"
+            value={data}
+            onChange={setData}
+            error={data === '' ? null : payload.error}
+            height="h-56"
+          />
+          <PayloadNote note={payload.note} />
         </div>
 
         <HeadersEditor

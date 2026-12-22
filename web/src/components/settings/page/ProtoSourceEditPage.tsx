@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Badge, Button, Input, Toggle } from '@/components/ui'
+import { Alert, Badge, Button, Input, SubmitButton, Toggle } from '@/components/ui'
+import { PageFrame } from '@/components/common/PageFrame'
+import { useUnsavedChanges } from '@/components/common/unsavedChanges'
 import { getErrorMessage } from '@/api/errors'
 import { plural } from '@/utils/plural'
 import {
@@ -49,6 +51,17 @@ const TYPE_BADGE: Record<ProtoSourceType, 'primary' | 'warning' | 'success'> = {
   bsr: 'primary',
 }
 
+const EMPTY_DRAFT = JSON.stringify({
+  sourceType: 'git',
+  name: '',
+  repository: '',
+  token: '',
+  localPath: '',
+  watcherEnabled: true,
+  importRootsText: '',
+  excludePrefixesText: '',
+})
+
 export default function ProtoSourceEditPage({ mode }: Props) {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -68,6 +81,9 @@ export default function ProtoSourceEditPage({ mode }: Props) {
   // drop whole subtrees before resolution, fixing duplicate vendored files.
   const [importRootsText, setImportRootsText] = useState('')
   const [excludePrefixesText, setExcludePrefixesText] = useState('')
+
+  /** The fields as they are stored; other fields on screen are unsaved input. */
+  const [savedDraft, setSavedDraft] = useState(EMPTY_DRAFT)
 
   const [error, setError] = useState<string | null>(null)
   const [localValidate, setLocalValidate] = useState<{ valid: boolean; protoFileCount: number; error?: string } | null>(null)
@@ -91,18 +107,32 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     if (!isEdit || !existing) return
     if (lastHydratedFor.current === existing.id) return
     lastHydratedFor.current = existing.id
-    setSourceType(existing.sourceType)
-    setName(existing.name)
-    setRepository(existing.repository)
-    setToken('') // never returned from API
-    setLocalPath(existing.localPath || '')
-    setWatcherEnabled(existing.watcherEnabled)
-    setImportRootsText((existing.importRoots ?? []).join('\n'))
-    setExcludePrefixesText((existing.excludePrefixes ?? []).join('\n'))
+    const stored = {
+      sourceType: existing.sourceType,
+      name: existing.name,
+      repository: existing.repository,
+      token: '', // never returned from API
+      localPath: existing.localPath || '',
+      watcherEnabled: existing.watcherEnabled,
+      importRootsText: (existing.importRoots ?? []).join('\n'),
+      excludePrefixesText: (existing.excludePrefixes ?? []).join('\n'),
+    }
+    setSourceType(stored.sourceType)
+    setName(stored.name)
+    setRepository(stored.repository)
+    setToken(stored.token)
+    setLocalPath(stored.localPath)
+    setWatcherEnabled(stored.watcherEnabled)
+    setImportRootsText(stored.importRootsText)
+    setExcludePrefixesText(stored.excludePrefixesText)
+    setSavedDraft(JSON.stringify(stored))
   }, [isEdit, existing])
 
   const cleanedImportRoots = useMemo(() => parsePathList(importRootsText), [importRootsText])
   const cleanedExcludePrefixes = useMemo(() => parsePathList(excludePrefixesText), [excludePrefixesText])
+
+  const draft = JSON.stringify({ sourceType, name, repository, token, localPath, watcherEnabled, importRootsText, excludePrefixesText })
+  const release = useUnsavedChanges(draft !== savedDraft || pendingUpload !== null)
 
   const isLoading = createMutation.isPending || updateMutation.isPending
   const saveDisabled =
@@ -188,6 +218,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
       data.importRoots = cleanedImportRoots
       data.excludePrefixes = cleanedExcludePrefixes
       await updateMutation.mutateAsync({ id: existingId, data })
+      setSavedDraft(draft)
       return existingId
     }
     const data: CreateProtoSourceRequest = { name, sourceType }
@@ -203,6 +234,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     if (cleanedExcludePrefixes.length) data.excludePrefixes = cleanedExcludePrefixes
     const created = await createMutation.mutateAsync(data)
     createdIdRef.current = created.id
+    setSavedDraft(draft)
     return created.id
   }
 
@@ -229,6 +261,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
           return
         }
       }
+      release()
       navigate('/settings/proto')
     } catch (err) {
       setError(getErrorMessage(err) || 'Failed to save proto source')
@@ -507,23 +540,22 @@ export default function ProtoSourceEditPage({ mode }: Props) {
   )
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <header className="bg-surface-primary border-b border-border sticky top-0 z-10">
-        <div className="px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              to="/settings/proto"
-              className="text-sm text-content-tertiary hover:text-content-primary flex items-center gap-1"
-            >
-              ← Back
-            </Link>
-            <div className="h-5 w-px bg-surface-hover" />
-            <h1 className="text-lg font-semibold text-content-primary truncate">
-              {isEdit ? 'Edit Proto Source' : 'Add Proto Source'}
-            </h1>
-          </div>
+    <PageFrame
+      header={
+        <div className="bg-surface-primary border-b border-border px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
+          <Link
+            to="/settings/proto"
+            className="text-sm text-content-tertiary hover:text-content-primary flex items-center gap-1"
+          >
+            ← Back
+          </Link>
+          <div className="h-5 w-px bg-surface-hover" />
+          <h1 className="text-lg font-semibold text-content-primary truncate">
+            {isEdit ? 'Edit Proto Source' : 'Add Proto Source'}
+          </h1>
         </div>
-      </header>
+      }
+    >
 
       <div className="px-4 sm:px-6 lg:px-8 py-6">
         {error && (
@@ -539,18 +571,18 @@ export default function ProtoSourceEditPage({ mode }: Props) {
             {/* Action bar pinned to the end of the form column so the user
                 doesn't have to chase Save buttons across a wide monitor. */}
             <div className="flex items-center gap-3 pt-4 border-t border-border">
-              <Button onClick={handleSave} loading={isLoading} disabled={saveDisabled || isCompiling}>
+              <SubmitButton onSubmit={handleSave} loading={isLoading} disabled={saveDisabled || isCompiling}>
                 {isEdit ? 'Save Changes' : 'Add Source'}
-              </Button>
+              </SubmitButton>
               {(sourceType === 'local' || (sourceType === 'upload' && isEdit)) && (
-                <Button
+                <SubmitButton
                   variant="secondary"
-                  onClick={handleSaveAndCompile}
+                  onSubmit={handleSaveAndCompile}
                   loading={isCompiling}
                   disabled={saveDisabled || isLoading}
                 >
                   Save &amp; Compile
-                </Button>
+                </SubmitButton>
               )}
               <Link
                 to="/settings/proto"
@@ -586,7 +618,6 @@ export default function ProtoSourceEditPage({ mode }: Props) {
           <div />
         </div>
       </div>
-
-    </div>
+    </PageFrame>
   )
 }

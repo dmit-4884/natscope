@@ -11,7 +11,8 @@ import {
   type PublishPolicyInput,
   type BehaviorPolicyInput,
 } from '@/contexts/settings'
-import { QueryErrorState, Spinner } from '@/components/ui'
+import { DestructiveConfirm, QueryErrorState, Spinner } from '@/components/ui'
+import { useUnsavedChanges } from '@/components/common/unsavedChanges'
 import { HelpModal } from './HelpModal'
 import { MessageFetchPolicySection } from './sections/MessageFetchPolicySection'
 import { LiveSubscriptionSection } from './sections/LiveSubscriptionSection'
@@ -43,6 +44,8 @@ export default function SettingsTab() {
 
   const [hasChanges, setHasChanges] = useState(false)
   const [activeHelp, setActiveHelp] = useState<string | null>(null)
+  const [confirmReset, setConfirmReset] = useState(false)
+  useUnsavedChanges(hasChanges)
 
   useEffect(() => {
     if (!settings || hasChanges) return
@@ -82,31 +85,26 @@ export default function SettingsTab() {
     setHasChanges(true)
   }, [])
 
-  const handleSave = () => {
-    updateSettings.mutate(
-      { messages, live, display, publish, behavior },
-      {
-        onSuccess: () => {
-          toast.success('Settings saved')
-          setHasChanges(false)
-        },
-        onError: (err) => {
-          toast.error(`Failed to save settings: ${getErrorMessage(err)}`)
-        },
-      },
-    )
+  const handleSave = async () => {
+    try {
+      await updateSettings.mutateAsync({ messages, live, display, publish, behavior })
+      toast.success('Settings saved')
+      setHasChanges(false)
+    } catch (err) {
+      toast.error(`Failed to save settings: ${getErrorMessage(err)}`)
+    }
   }
 
-  const handleReset = () => {
-    resetSettings.mutate(undefined, {
-      onSuccess: () => {
-        toast.success('Settings reset to defaults')
-        setHasChanges(false)
-      },
-      onError: (err) => {
-        toast.error(`Failed to reset settings: ${getErrorMessage(err)}`)
-      },
-    })
+  const handleReset = async () => {
+    try {
+      await resetSettings.mutateAsync()
+      toast.success('Settings reset to defaults')
+      setHasChanges(false)
+    } catch (err) {
+      toast.error(`Failed to reset settings: ${getErrorMessage(err)}`)
+    } finally {
+      setConfirmReset(false)
+    }
   }
 
   if (isLoading) {
@@ -123,10 +121,10 @@ export default function SettingsTab() {
   }
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col h-full min-h-0 short:h-auto">
       {activeHelp && <HelpModal helpKey={activeHelp} onClose={() => setActiveHelp(null)} />}
 
-      <div className="flex-1 space-y-6 overflow-y-auto">
+      <div className="flex-1 space-y-6 overflow-y-auto short:overflow-visible">
         <MessageFetchPolicySection
           value={messages}
           onChange={updateMsg}
@@ -163,12 +161,16 @@ export default function SettingsTab() {
         />
       </div>
 
-      <SettingsSaveBar
-        canSave={hasChanges}
-        isSaving={updateSettings.isPending}
-        isResetting={resetSettings.isPending}
-        onSave={handleSave}
-        onReset={handleReset}
+      <SettingsSaveBar canSave={hasChanges} onSave={handleSave} onReset={() => setConfirmReset(true)} />
+
+      <DestructiveConfirm
+        isOpen={confirmReset}
+        title="Reset to defaults"
+        description="This sets every preference on this page back to its default, the turned-off confirmations included."
+        tone="warning"
+        confirmLabel="Reset"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={handleReset}
       />
     </div>
   )

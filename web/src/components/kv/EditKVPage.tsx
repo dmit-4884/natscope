@@ -5,10 +5,13 @@ import { useKVBuckets, useUpdateKVBucket } from '@/contexts/kv'
 import { useServerCapabilities } from '@/contexts/connection'
 import { Button, EmptyState, QueryErrorState, SkeletonRows } from '@/components/ui'
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
-import { isKVHistoryValid } from '@/components/management/kv/kvHistory'
+import { kvHistoryError } from '@/components/management/kv/kvHistory'
 import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
 import { bucketPath } from '@/utils/bucketPath'
+import { changedFields } from '@/utils/changedFields'
 import ConfigDiffModal from '../common/ConfigDiffModal'
+import { PageFrame } from '../common/PageFrame'
+import { useUnsavedChanges } from '../common/unsavedChanges'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
 function toForm(info: KVBucketInfo): KVBucketConfig {
@@ -48,14 +51,19 @@ export default function EditKVPage() {
   const { data: buckets, isLoading, error, refetch } = useKVBuckets(connectionId)
   const updateBucket = useUpdateKVBucket(connectionId)
   const { unsupportedReason } = useServerCapabilities(connectionId)
-  const [draft, setDraft] = useState<KVBucketConfig | null>(null)
+  /** The edited settings and the ones the edit started from; their difference is what the user changed. */
+  const [edit, setEdit] = useState<{ base: KVBucketConfig; draft: KVBucketConfig } | null>(null)
   const [reviewing, setReviewing] = useState(false)
 
   const info = buckets?.find((b) => b.bucket === bucketName)
+  const original = info && toForm(info)
+  const changes = edit ? changedFields(toSettings(edit.base), toSettings(edit.draft)) : {}
+  const changed = Object.keys(changes).length > 0
+  const release = useUnsavedChanges(changed)
 
   if (isLoading) return <SkeletonRows count={6} rowClassName="h-12" className="p-6" />
   if (error) return <QueryErrorState error={error} onRetry={() => refetch()} />
-  if (!info || !bucketName) {
+  if (!info || !original || !bucketName) {
     return (
       <EmptyState
         title="Bucket not found"
@@ -65,16 +73,17 @@ export default function EditKVPage() {
     )
   }
 
-  const original = toForm(info)
-  const value = draft ?? original
+  const value = edit?.draft ?? original
+  const settings = { ...toSettings(original), ...changes }
   const keyTtlLocked = !!info.limit_marker_ttl
-  const valid = isKVHistoryValid(value.history) && !kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked)
+  const valid = !kvHistoryError(value.history) && !kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked)
   const back = () => navigate(bucketPath('kv', bucketName))
 
   const save = async () => {
     try {
-      await updateBucket.mutateAsync({ bucket: bucketName, settings: toSettings(value) })
+      await updateBucket.mutateAsync({ bucket: bucketName, settings })
       setReviewing(false)
+      release()
       back()
     } catch {
       /* toasted by useUpdateKVBucket */
@@ -82,47 +91,50 @@ export default function EditKVPage() {
   }
 
   return (
-    <div className="flex-1 bg-surface-primary flex flex-col overflow-hidden">
-      <div className="px-4 pt-4 pb-3 border-b bg-surface-secondary">
-        <h3 className="font-semibold text-content-primary">Edit KV Store {bucketName}</h3>
-        <p className="text-sm text-content-tertiary mt-0.5">
-          {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
-        </p>
-      </div>
-
-      <div className="flex-1 overflow-auto p-6">
-        <div className="max-w-4xl">
-          <KVBucketFormFields
-            value={value}
-            onChange={setDraft}
-            isEditMode
-            keyTtlLocked={keyTtlLocked}
-            keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
-          />
+    <PageFrame
+      className="bg-surface-primary"
+      header={
+        <div className="px-4 pt-4 pb-3 border-b bg-surface-secondary">
+          <h1 className="font-semibold text-content-primary">Edit KV Store {bucketName}</h1>
+          <p className="text-sm text-content-tertiary mt-0.5">
+            {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
+          </p>
         </div>
-      </div>
-
-      <div className="flex justify-end gap-3 px-6 py-4 border-t bg-surface-secondary">
-        <Button variant="secondary" onClick={back}>
-          Cancel
-        </Button>
-        <Button onClick={() => setReviewing(true)} disabled={!valid || updateBucket.isPending}>
-          Save changes
-        </Button>
+      }
+      bodyProps={{ className: 'p-6 short:p-4' }}
+      footer={
+        <div className="flex justify-end gap-3">
+          <Button variant="secondary" onClick={back}>
+            Cancel
+          </Button>
+          <Button onClick={() => setReviewing(true)} disabled={!valid || !changed || updateBucket.isPending}>
+            Save changes
+          </Button>
+        </div>
+      }
+    >
+      <div className="max-w-4xl">
+        <KVBucketFormFields
+          value={value}
+          onChange={(draft) => setEdit({ base: edit?.base ?? original, draft })}
+          isEditMode
+          keyTtlLocked={keyTtlLocked}
+          keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
+        />
       </div>
 
       {reviewing && (
         <ConfigDiffModal
           isOpen
           onClose={() => setReviewing(false)}
-          onConfirm={() => void save()}
+          onConfirm={save}
           title="Confirm KV Store Changes"
           description={`Review the changes to the KV store "${bucketName}" before applying them.`}
           originalConfig={toSettings(original)}
-          newConfig={toSettings(value)}
+          newConfig={settings}
           isLoading={updateBucket.isPending}
         />
       )}
-    </div>
+    </PageFrame>
   )
 }

@@ -1,12 +1,12 @@
 import { useMemo, type ReactNode } from 'react'
 import * as Diff from 'diff'
-import { Modal, Button } from '@/components/ui'
+import { Modal, Button, SubmitButton } from '@/components/ui'
 import { stableJson } from '@/utils/stableJson'
 
 interface ConfigDiffModalProps {
   isOpen: boolean
   onClose: () => void
-  onConfirm: () => void
+  onConfirm: () => unknown
   title: string
   description?: string
   originalConfig: unknown
@@ -168,9 +168,9 @@ export default function ConfigDiffModal({
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <Button onClick={onConfirm} disabled={isLoading || !hasChanges}>
-          {isLoading ? 'Saving...' : 'Confirm Changes'}
-        </Button>
+        <SubmitButton onSubmit={onConfirm} loading={isLoading} disabled={!hasChanges}>
+          Confirm Changes
+        </SubmitButton>
       </Modal.Footer>
     </Modal>
   )

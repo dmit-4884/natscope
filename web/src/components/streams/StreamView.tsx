@@ -234,9 +234,10 @@ export default function StreamView() {
 
   if (streamMissing) {
     return (
-      <main className="flex-1 flex items-center justify-center bg-surface-primary" id="main-content" role="main">
+      <div className="flex-1 flex items-center justify-center bg-surface-primary">
+        <h1 className="sr-only">Stream: {streamName}</h1>
         <StreamNotFoundState streamName={streamName} deleted={streamDeleted} />
-      </main>
+      </div>
     )
   }
 
@@ -245,12 +246,12 @@ export default function StreamView() {
   const showDetails = !compact || showPublishHistoryOnly || (isMessagesTab && !!selectedMessage)
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
       <div className="border-b bg-surface-secondary">
-        <div className="px-4 py-3">
-          <h2 className="text-sm font-semibold text-content-primary mb-3 truncate" title={streamName}>
+        <div className="px-4 py-3 short:py-1">
+          <h1 className="text-sm font-semibold text-content-primary mb-3 truncate short:sr-only" title={streamName}>
             Stream: {streamName}
-          </h2>
+          </h1>
           <StreamTabs baseUrl={baseUrl} />
         </div>
       </div>
@@ -271,12 +272,7 @@ export default function StreamView() {
       )}
       <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Main Content */}
-        <main
-          className={`bg-surface-primary flex-col overflow-hidden min-w-0 flex-1 ${showPublishHistoryOnly ? 'hidden' : 'flex'}`}
-          id="main-content"
-          role="main"
-          aria-label="Stream content"
-        >
+        <div className={`bg-surface-primary flex-col overflow-hidden min-w-0 flex-1 ${showPublishHistoryOnly ? 'hidden' : 'flex'}`}>
           {/* Tab Content */}
           <Outlet context={{
             scope,
@@ -303,7 +299,7 @@ export default function StreamView() {
                 }
               : undefined,
           } satisfies StreamViewOutletContext} />
-        </main>
+        </div>
 
         {/* Right Panel - only for Messages and Publish tabs */}
         {!isFullWidthTab && (
@@ -318,6 +314,7 @@ export default function StreamView() {
                     connectionId={connectionId}
                     connectionUrl={currentConnection?.urls[0] || null}
                     subjects={streamDetail?.subjects || []}
+                    onLoaded={() => setPublishPane('compose')}
                   />
                 ) : (
                   <UnifiedMessageViewer

@@ -15,7 +15,7 @@ function detail(page: Page) {
 test.describe('services', () => {
   test('the page answers with the services it found or explains why there are none', async ({ page, env: _env }) => {
     await page.goto('/services')
-    await expect(page.getByRole('heading', { name: 'Services', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Services', level: 1 })).toBeVisible()
 
     const list = page.getByTestId('service-detail')
     const empty = page.getByText('No services found')
