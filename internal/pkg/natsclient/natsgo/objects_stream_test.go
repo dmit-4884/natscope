@@ -148,3 +148,23 @@ func TestPutObjectStream_ACanceledUploadLeavesNoChunks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "kept", string(data))
 }
+
+func TestObjects_DamagedContentIsReported(t *testing.T) {
+	t.Parallel()
+	c, stream := objectBucket(t, "BAD")
+	info, err := c.PutObject(t.Context(), "BAD", entities.ObjectMeta{Name: "o"}, []byte("content"))
+	require.NoError(t, err)
+	meta, err := stream.GetLastMsgForSubject(t.Context(), "$O.BAD.M.>")
+	require.NoError(t, err)
+	other := sha256.New()
+	_, err = c.conn.Request(meta.Subject, bytes.Replace(meta.Data, []byte(info.Digest), []byte(jetstream.GetObjectDigestValue(other)), 1), time.Second)
+	require.NoError(t, err)
+
+	r, _, err := c.OpenObject(t.Context(), "BAD", "o")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = r.Close() })
+	_, err = io.ReadAll(r)
+	require.ErrorIs(t, err, errs.ErrObjectDamaged)
+	_, _, err = c.GetObject(t.Context(), "BAD", "o")
+	require.ErrorIs(t, err, errs.ErrObjectDamaged)
+}

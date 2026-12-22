@@ -17,6 +17,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 )
 
+func newPullClient() *Client { return &Client{permWatch: NewPermissionWatcher()} }
+
 type refusingConsumer struct {
 	jetstream.Consumer
 	refusals int
@@ -92,7 +94,7 @@ func TestFetchBrowseWindow_ReadsPastARefusedPull(t *testing.T) {
 	t.Parallel()
 	consumer := &refusingConsumer{refusals: 1, msgs: []jetstream.Msg{seqMsg{seq: 7}}}
 
-	got, err := (&Client{}).fetchBrowseWindow(t.Context(), consumer, 1, time.Second, func(uint64) bool { return false })
+	got, err := newPullClient().fetchBrowseWindow(t.Context(), consumer, 1, time.Second, func(uint64) bool { return false })
 
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -105,7 +107,7 @@ func TestScanConsumerFrom_ReadsPastARefusedPull(t *testing.T) {
 	var seqs []uint64
 	var scanErr error
 
-	(&Client{}).scanConsumerFrom(t.Context(), stream, entities.ScanOptions{FromSeq: 7, ToSeq: 7}, 7, time.Second,
+	newPullClient().scanConsumerFrom(t.Context(), stream, entities.ScanOptions{FromSeq: 7, ToSeq: 7}, 7, time.Second,
 		func(msg *entities.Message, err error) bool {
 			if err != nil {
 				scanErr = err
@@ -129,7 +131,7 @@ func (refusingStream) GetMsg(context.Context, uint64, ...jetstream.GetMsgOpt) (*
 
 func TestNoAnswer_IsATimeoutNotADisabledJetStream(t *testing.T) {
 	t.Parallel()
-	c := &Client{}
+	c := newPullClient()
 	always := &refusingConsumer{refusals: 1 << 30}
 
 	_, browseErr := c.fetchBrowseWindow(t.Context(), always, 1, time.Second, func(uint64) bool { return false })
@@ -159,7 +161,7 @@ func TestFetchPull_PullsAgainWhileNoResponderAnswers(t *testing.T) {
 	t.Parallel()
 	consumer := &refusingConsumer{refusals: 2, msgs: []jetstream.Msg{subjectMsg{subject: "a"}, subjectMsg{subject: "b"}}}
 
-	batch, err := fetchPull(t.Context(), consumer, 10, time.Second)
+	batch, err := newPullClient().fetchPull(t.Context(), consumer, 10, time.Second)
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, pulledSubjects(batch))
@@ -171,7 +173,7 @@ func TestFetchPull_KeepsAnEmptyWaitAsOnePull(t *testing.T) {
 	t.Parallel()
 	consumer := &refusingConsumer{pullErr: nats.ErrTimeout}
 
-	batch, err := fetchPull(t.Context(), consumer, 10, time.Second)
+	batch, err := newPullClient().fetchPull(t.Context(), consumer, 10, time.Second)
 
 	require.NoError(t, err)
 	assert.Empty(t, pulledSubjects(batch))

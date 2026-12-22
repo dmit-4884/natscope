@@ -748,4 +748,7 @@ type ObjectMeta struct {
 
 	// Metadata is custom key-value metadata.
 	Metadata map[string]string
+
+	// Create stores the object only when the bucket has none of that name; a deleted one does not count.
+	Create bool
 }

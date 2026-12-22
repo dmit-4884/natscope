@@ -6,6 +6,7 @@ package natsgo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"iter"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/altessa-s/go-atlas-core/retry"
+
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // pullRetries is how many times a pull that found no responder is repeated.
@@ -56,20 +59,46 @@ func (b pulledBatch) Error() error {
 	return b.batch.Error()
 }
 
-// fetchPull is consumer.Fetch that pulls again while the pull request finds no responder.
-func fetchPull(ctx context.Context, consumer jetstream.Consumer, n int, wait time.Duration) (pulledBatch, error) {
+// fetchPull is consumer.Fetch that pulls again while the pull request finds no responder. It fails at once when the
+// server refuses the request: such a pull is never answered, and a fetch reports that as a wait that brought nothing.
+func (c *Client) fetchPull(ctx context.Context, consumer jetstream.Consumer, n int, wait time.Duration) (pulledBatch, error) {
+	info := consumer.CachedInfo()
+	subjects := apiSubjects(c.api, c.apiSubject("CONSUMER.MSG.NEXT."+info.Stream+"."+info.Name))
 	var pulled pulledBatch
-	err := pullRetry.Do(ctx, func(context.Context) error {
-		batch, err := consumer.Fetch(n, jetstream.FetchMaxWait(wait))
-		if err != nil {
-			return err
-		}
-		first, ok := <-batch.Messages()
-		if !ok && errors.Is(batch.Error(), nats.ErrNoResponders) {
-			return batch.Error()
-		}
-		pulled = pulledBatch{first: first, batch: batch}
-		return nil
+	err := pullRetry.Do(ctx, func(ctx context.Context) error {
+		return c.permWatch.Watch(ctx, subjects, func(ctx context.Context) error {
+			batch, err := consumer.Fetch(n, jetstream.FetchMaxWait(wait))
+			if err != nil {
+				return err
+			}
+			select {
+			case first, ok := <-batch.Messages():
+				if !ok && errors.Is(batch.Error(), nats.ErrNoResponders) {
+					return batch.Error()
+				}
+				pulled = pulledBatch{first: first, batch: batch}
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
 	})
 	return pulled, noAnswer(err)
+}
+
+// drained tells what a pull that brought nothing means: lost reports that the server sent more than the received
+// messages, done that the consumer has none left.
+func drained(ctx context.Context, consumer jetstream.Consumer, received uint64) (lost, done bool) {
+	info, err := consumer.Info(ctx)
+	if err != nil {
+		return false, false
+	}
+	lost = info.Delivered.Consumer > received
+	return lost, !lost && info.NumPending == 0
+}
+
+// silentConsumer is the error of a consumer that keeps messages back over several pulls of wait each.
+func (c *Client) silentConsumer(wait time.Duration) error {
+	err := fmt.Errorf("%w: the consumer has messages left but the server sent none", errs.ErrNATSTimeout)
+	return c.permWatch.explainTimeout(err, wait*scanEmptyFetches)
 }

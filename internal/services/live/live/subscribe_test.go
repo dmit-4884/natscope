@@ -46,6 +46,7 @@ type fakeSubscriber struct {
 	// hides is the inbox prefix whose messages reach only a subject that names it.
 	hides string
 	down  atomic.Bool
+	gone  chan struct{}
 }
 
 func (f *fakeSubscriber) Subscribe(
@@ -62,7 +63,9 @@ func (f *fakeSubscriber) Subscribe(
 	return fakeSubscription{pattern: subject, hides: f.hides}, nil
 }
 
-func (f *fakeSubscriber) OnDisconnect(func(string)) {}
+func (f *fakeSubscriber) ConnectionGone(context.Context, string) (<-chan struct{}, error) {
+	return f.gone, nil
+}
 
 func (f *fakeSubscriber) LinkDown(string) bool { return f.down.Load() }
 
@@ -277,7 +280,7 @@ func TestSubscribeTarget_AStreamTargetTakesItsOwnSubject(t *testing.T) {
 			target := &entities.LiveSubscriptionTarget{Subject: tt.subject, StreamName: new("S")}
 
 			_, err := svc.subscribeTarget(t.Context(), "conn", target, subscriptionModeCoreNATS,
-				func(m *entities.NatsMessage) { got = append(got, m.Subject) }, newSessionState("conn"))
+				func(m *entities.NatsMessage) { got = append(got, m.Subject) }, newSessionState("conn", nil))
 
 			require.NoError(t, err)
 			assert.ElementsMatch(t, tt.want, slices.Collect(maps.Keys(sub.handlers)))

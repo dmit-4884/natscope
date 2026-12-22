@@ -315,7 +315,7 @@ func (c *Client) UpdateStream(
 		return nil, wrapErr(err)
 	}
 
-	unlock, err := c.configLocks.lock(ctx, name)
+	unlock, err := c.configLocks.Lock(ctx, name)
 	if err != nil {
 		return nil, wrapErr(err)
 	}
@@ -455,7 +455,7 @@ func (c *Client) SealStream(ctx context.Context, name string) (*entities.StreamI
 		return nil, wrapErr(err)
 	}
 
-	unlock, err := c.configLocks.lock(ctx, name)
+	unlock, err := c.configLocks.Lock(ctx, name)
 	if err != nil {
 		return nil, wrapErr(err)
 	}

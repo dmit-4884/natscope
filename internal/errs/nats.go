@@ -83,6 +83,9 @@ var ErrObjectUploadRunning = errors.New("nats: another upload of this object is 
 // ErrObjectTooLargeToRetrieve an object exceeds the GetObject size cap.
 var ErrObjectTooLargeToRetrieve = errors.New("nats: object exceeds the maximum size retrievable via GetObject")
 
+// ErrObjectDamaged the stored content of an object is not what its metadata describes.
+var ErrObjectDamaged = errors.New("nats: the content of the object does not match its size or digest")
+
 // ErrObjectLinkToBucket GetObject was called on a link to a whole bucket.
 var ErrObjectLinkToBucket = errors.New("nats: object is a link to a bucket, not a single object")
 

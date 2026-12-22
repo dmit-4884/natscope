@@ -15,6 +15,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/dmit-4884/natscope/internal/pkg/keylock"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	"golang.org/x/sync/singleflight"
@@ -85,8 +86,8 @@ type Client struct {
 
 	// objectLocks serializes the uploads of an object, configLocks the calls that read the configuration of a stream or
 	// consumer and write it back changed.
-	objectLocks keyedLocks
-	configLocks keyedLocks
+	objectLocks keylock.Table
+	configLocks keylock.Table
 
 	// overviews coalesces concurrent consumers overview listings.
 	overviews singleflight.Group

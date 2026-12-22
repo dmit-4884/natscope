@@ -225,6 +225,54 @@ func TestGetKVKey_ADeniedKeyDoesNotFailReadsOfOthers(t *testing.T) {
 	<-done
 }
 
+// TestPutKVKey_ADeniedReadOfTheKeyDoesNotStopTheWrite reads and writes one key that the user may only write.
+func TestPutKVKey_ADeniedReadOfTheKeyDoesNotStopTheWrite(t *testing.T) {
+	t.Parallel()
+	c, _ := restrictedClient(t, &server.Permissions{Publish: &server.SubjectPermission{Allow: []string{">"}, Deny: []string{"$JS.API.DIRECT.GET.KV_B.>"}}})
+	kv, err := c.jetStream.KeyValue(t.Context(), "B")
+	require.NoError(t, err)
+	watched, ok := kv.(*keyValueWatch)
+	require.True(t, ok)
+
+	for name, write := range map[string]func(kv *keyValueWatch) error{
+		"Put":    func(kv *keyValueWatch) error { _, err := kv.Put(t.Context(), "k", []byte("v")); return err },
+		"Update": func(kv *keyValueWatch) error { _, err := kv.Update(t.Context(), "k", []byte("v"), 1); return err },
+		"Delete": func(kv *keyValueWatch) error { return kv.Delete(t.Context(), "k") },
+		"Purge":  func(kv *keyValueWatch) error { return kv.Purge(t.Context(), "k") },
+	} {
+		refusing := &refusedReadKV{KeyValue: watched.KeyValue, refuse: func() {
+			c.permWatch.HandleAsyncError(errors.New(`nats: Permissions Violation for Publish to "$JS.API.DIRECT.GET.KV_B.$KV.B.k"`))
+		}}
+		require.NoError(t, write(&keyValueWatch{KeyValue: refusing, bucket: "B", w: watched.w}), name)
+	}
+}
+
+// refusedReadKV has every write run while the server refuses a read of the key.
+type refusedReadKV struct {
+	jetstream.KeyValue
+	refuse func()
+}
+
+func (k *refusedReadKV) Put(ctx context.Context, _ string, _ []byte) (uint64, error) {
+	k.refuse()
+	return 1, ctx.Err()
+}
+
+func (k *refusedReadKV) Update(ctx context.Context, _ string, _ []byte, _ uint64) (uint64, error) {
+	k.refuse()
+	return 1, ctx.Err()
+}
+
+func (k *refusedReadKV) Delete(ctx context.Context, _ string, _ ...jetstream.KVDeleteOpt) error {
+	k.refuse()
+	return ctx.Err()
+}
+
+func (k *refusedReadKV) Purge(ctx context.Context, _ string, _ ...jetstream.KVDeleteOpt) error {
+	k.refuse()
+	return ctx.Err()
+}
+
 // TestPutObjectStream_ARefusalOfAnotherCallDoesNotStopIt lists the objects of a bucket, which the user may not, while an
 // upload to it is under way.
 func TestPutObjectStream_ARefusalOfAnotherCallDoesNotStopIt(t *testing.T) {

@@ -274,7 +274,7 @@ func (c *Client) CreateConsumer(
 
 // lockConsumerConfig serializes the calls that change the configuration of one consumer.
 func (c *Client) lockConsumerConfig(ctx context.Context, streamName, consumerName string) (unlock func(), err error) {
-	unlock, err = c.configLocks.lock(ctx, streamName+"\x00"+consumerName)
+	unlock, err = c.configLocks.Lock(ctx, streamName+"\x00"+consumerName)
 	return unlock, wrapErr(err)
 }
 

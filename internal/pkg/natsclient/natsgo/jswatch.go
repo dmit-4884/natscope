@@ -311,8 +311,7 @@ func (s *streamWatch) GetMsg(ctx context.Context, seq uint64, opts ...jetstream.
 }
 
 func (s *streamWatch) GetLastMsgForSubject(ctx context.Context, subject string) (*jetstream.RawStreamMsg, error) {
-	subjects := s.w.subjectsFor(s.name, subjMsgGet, subjDirectGet, subjDirectGetPrefix)
-	msg, err := watchCall(ctx, s.w, subjects, func(ctx context.Context) (*jetstream.RawStreamMsg, error) {
+	msg, err := watchCall(ctx, s.w, s.w.readSubjects(s.name, subject), func(ctx context.Context) (*jetstream.RawStreamMsg, error) {
 		return s.Stream.GetLastMsgForSubject(ctx, subject)
 	})
 	return fromDirectRead(s.Stream, msg), err

@@ -182,12 +182,12 @@ func (c *Client) resolveSeqByTimeConsumer(
 		return info.State.LastSeq + 1, nil
 	}
 
-	batch, err := consumer.Fetch(1, jetstream.FetchMaxWait(scanFetchWait))
+	batch, err := c.fetchPull(ctx, consumer, 1, scanFetchWait)
 	if err != nil {
 		return 0, wrapErr(coreerrs.Wrap(err, "fetch by time"))
 	}
 
-	for msg := range batch.Messages() {
+	for msg := range batch.All() {
 		meta, metaErr := msg.Metadata()
 		if metaErr != nil || meta == nil {
 			continue

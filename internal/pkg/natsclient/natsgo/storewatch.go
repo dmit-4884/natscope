@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"io"
 
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -168,11 +167,11 @@ func (k *keyValueWatch) consume() []string {
 	return k.w.subjectsFor(kvStreamPrefix+k.bucket, subjConsumerCreate)
 }
 
-// writes is what a write to key publishes to, with the read that Create falls back on. A mirror publishes to the
-// bucket it copies; a refusal there names the cause once the call has timed out.
+// writes is what a write to key publishes to. A mirror publishes to the bucket it copies; a refusal there names the
+// cause once the call has timed out.
 func (k *keyValueWatch) writes(key string) []string {
 	subject := k.subject(key)
-	return append(k.read(key), append(k.w.subjects(defaultAPIPrefix+"."+subject), subject)...)
+	return append(k.w.subjects(defaultAPIPrefix+"."+subject), subject)
 }
 
 func (k *keyValueWatch) subject(key string) string {
@@ -191,8 +190,9 @@ func (k *keyValueWatch) Put(ctx context.Context, key string, value []byte) (uint
 	})
 }
 
+// Create reads the key when the first write is refused, to tell a deleted key from one that exists.
 func (k *keyValueWatch) Create(ctx context.Context, key string, value []byte, opts ...jetstream.KVCreateOpt) (uint64, error) {
-	return watchStore(ctx, k.w, k.writes(key), func(ctx context.Context) (uint64, error) {
+	return watchStore(ctx, k.w, append(k.read(key), k.writes(key)...), func(ctx context.Context) (uint64, error) {
 		return k.KeyValue.Create(ctx, key, value, opts...)
 	})
 }
@@ -270,15 +270,6 @@ func (o *objectStoreWatch) List(ctx context.Context, opts ...jetstream.ListObjec
 	subjects := append(o.w.readSubjects(objectStreamPrefix+o.bucket, fmt.Sprintf(subjObjectMeta, o.bucket)+">"), o.api(subjConsumerCreate)...)
 	return watchStore(ctx, o.w, subjects, func(ctx context.Context) ([]*jetstream.ObjectInfo, error) {
 		return o.ObjectStore.List(ctx, opts...)
-	})
-}
-
-// Put watches the read of the object it replaces and the chunks. It leaves out the metadata, which nats.go publishes
-// last: ending the call on that refusal would keep nats.go from removing the chunks, so there the violation explains the
-// timeout instead.
-func (o *objectStoreWatch) Put(ctx context.Context, meta jetstream.ObjectMeta, r io.Reader) (*jetstream.ObjectInfo, error) {
-	return watchStore(ctx, o.w, append(o.read(meta.Name), fmt.Sprintf(subjObjectChunk, o.bucket)), func(ctx context.Context) (*jetstream.ObjectInfo, error) {
-		return o.ObjectStore.Put(ctx, meta, r)
 	})
 }
 

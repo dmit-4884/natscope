@@ -78,7 +78,8 @@ func TestPermissionWatcher_ObserveReportsMatchingSubscriptionViolations(t *testi
 
 	pw := NewPermissionWatcher()
 	var got []error
-	stop := pw.Observe(PermissionViolation{Operation: "subscription", Subject: "secret.>"}, func(err error) {
+	secret := PermissionViolation{Operation: "subscription", Subject: "secret.>"}
+	stop := pw.Observe(func(v PermissionViolation) bool { return v == secret }, func(err error) {
 		got = append(got, err)
 	})
 

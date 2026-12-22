@@ -4,7 +4,6 @@
 package natsgo
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -30,7 +29,7 @@ const (
 	// objectCountTimeout bounds the count of the objects of one bucket, which a listing does without.
 	objectCountTimeout = 5 * time.Second
 
-	// objectStallTimeout ends a streamed download that gets no data from NATS for that long.
+	// objectStallTimeout ends a streamed transfer that hears nothing from NATS for that long.
 	objectStallTimeout = 30 * time.Second
 
 	// maxGetObjectBytes caps GetObject's in-memory buffer; matches the transport's maxRequestBytes.
@@ -211,95 +210,6 @@ func (c *Client) GetObject(ctx context.Context, bucket string, name string) ([]b
 	return data, toObjectInfo(info), nil
 }
 
-// checkObjectCapacity refuses a Put that would clearly exceed the bucket's max_bytes before nats.go's
-// async Put can replace the current object. It is best-effort: an unreadable status lets the Put proceed.
-func checkObjectCapacity(ctx context.Context, obj jetstream.ObjectStore, name string, newSize int64) error {
-	status, err := obj.Status(ctx)
-	if err != nil {
-		return nil //nolint:nilerr // best-effort guard
-	}
-	provider, ok := status.(streamInfoProvider)
-	if !ok {
-		return nil
-	}
-	info := provider.StreamInfo()
-	if info == nil || info.Config.MaxBytes <= 0 {
-		return nil
-	}
-
-	var oldSize int64
-	if existing, getErr := obj.GetInfo(ctx, name); getErr == nil && existing != nil {
-		oldSize = int64(existing.Size) //nolint:gosec // sizes fit int64
-	}
-
-	if int64(info.State.Bytes)-oldSize+newSize <= info.Config.MaxBytes { //nolint:gosec // same
-		return nil
-	}
-	return errs.ErrObjectBucketCapacityExceeded
-}
-
-// PutObject stores an object, serializing writes per (bucket, name) and refusing ones that overflow the bucket.
-func (c *Client) PutObject(
-	ctx context.Context,
-	bucket string,
-	meta entities.ObjectMeta,
-	data []byte,
-) (*entities.ObjectInfo, error) {
-	if err := validateNATSSubjectLength("object name", meta.Name); err != nil {
-		return nil, wrapErr(err)
-	}
-
-	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
-	defer cancel()
-
-	unlock, err := c.lockObjectPut(ctx, bucket, meta.Name)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-
-	obj, err := c.jetStream.ObjectStore(ctx, bucket)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	if capErr := checkObjectCapacity(ctx, obj, meta.Name, int64(len(data))); capErr != nil { //nolint:gosec // data is bounded by maxRequestBytes
-		return nil, capErr
-	}
-
-	objMeta := convert.Convert(meta, &jetstream.ObjectMeta{})
-
-	info, err := putObject(ctx, obj, *objMeta, bytes.NewReader(data))
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	return toObjectInfo(info), nil
-}
-
-// putObject stores r in chunks until r ends or ctx does. nats.go removes the chunks of a failed upload with the context
-// it was given, so that context outlives ctx, whose end reaches nats.go as a read error instead.
-func putObject(ctx context.Context, obj jetstream.ObjectStore, meta jetstream.ObjectMeta, r io.Reader) (*jetstream.ObjectInfo, error) {
-	return obj.Put(context.WithoutCancel(ctx), meta, contextReader{ctx: ctx, r: r})
-}
-
-// contextReader fails a read once ctx is done, and reports a request body that ends early as canceled: its client left.
-type contextReader struct {
-	ctx context.Context //nolint:containedctx // io.Reader takes no context
-	r   io.Reader
-}
-
-func (c contextReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	n, err := c.r.Read(p)
-	if errors.Is(err, io.ErrUnexpectedEOF) {
-		err = context.Canceled
-	}
-	return n, err
-}
-
 // OpenObject streams an object's content for as long as ctx lives and data keeps coming; the caller closes the reader.
 func (c *Client) OpenObject(ctx context.Context, bucket, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
 	return c.openObject(ctx, bucket, name, objectStallTimeout)
@@ -362,67 +272,22 @@ type objectStream struct {
 	release context.CancelFunc
 }
 
-// Read fails with errs.ErrNATSTimeout when no data came in time.
+// Read fails with errs.ErrNATSTimeout when no data came in time, and at the end of the content with
+// errs.ErrObjectDamaged when that does not match its digest.
 func (o *objectStream) Read(p []byte) (int, error) {
 	n, err := o.result.Read(p)
-	if err != nil && isTimeout(err) {
+	if err == nil || errors.Is(err, io.EOF) {
+		return n, err
+	}
+	if isTimeout(err) {
 		return n, errors.Join(errs.ErrNATSTimeout, err)
 	}
-	return n, err
+	return n, wrapErr(err)
 }
 
 func (o *objectStream) Close() error {
 	defer o.release()
 	return o.result.Close()
-}
-
-// PutObjectStream stores an object read from r for as long as ctx lives, serializing writes per (bucket, name); size,
-// when not negative, lets it refuse one that would overflow the bucket before writing.
-func (c *Client) PutObjectStream(
-	ctx context.Context,
-	bucket string,
-	meta entities.ObjectMeta,
-	r io.Reader,
-	size int64,
-) (*entities.ObjectInfo, error) {
-	if err := validateNATSSubjectLength("object name", meta.Name); err != nil {
-		return nil, wrapErr(err)
-	}
-
-	lookupCtx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
-	defer cancel()
-
-	unlock, err := c.lockObjectPut(lookupCtx, bucket, meta.Name)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-
-	obj, err := c.jetStream.ObjectStore(lookupCtx, bucket)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-	if size >= 0 {
-		if capErr := checkObjectCapacity(lookupCtx, obj, meta.Name, size); capErr != nil {
-			return nil, capErr
-		}
-	}
-
-	info, err := putObject(ctx, obj, *convert.Convert(meta, &jetstream.ObjectMeta{}), r)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-	return toObjectInfo(info), nil
-}
-
-// lockObjectPut serializes the uploads of one object. An upload that is still running when ctx times out fails the call
-// with errs.ErrObjectUploadRunning.
-func (c *Client) lockObjectPut(ctx context.Context, bucket, name string) (unlock func(), err error) {
-	unlock, err = c.objectLocks.lock(ctx, bucket+"\x00"+name)
-	if isTimeout(err) {
-		return nil, errs.ErrObjectUploadRunning
-	}
-	return unlock, err
 }
 
 // DeleteObject deletes an object from an Object Store bucket.
@@ -459,7 +324,7 @@ func (c *Client) SealObjectBucket(ctx context.Context, bucket string) error {
 		return err
 	}
 
-	unlock, err := c.configLocks.lock(ctx, objectStreamPrefix+bucket)
+	unlock, err := c.configLocks.Lock(ctx, objectStreamPrefix+bucket)
 	if err != nil {
 		return wrapErr(err)
 	}

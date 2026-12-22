@@ -8,13 +8,14 @@ package objectstransport
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"mime"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/transports/deadline"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -43,19 +44,30 @@ var httpStatuses = map[codes.Code]int{
 	codes.DeadlineExceeded:   http.StatusGatewayTimeout,
 }
 
+// clientTimeout ends a transfer whose client has not read or sent anything for that long.
+const clientTimeout = time.Minute
+
 // Handler downloads an object on GET and uploads one on PUT; the connection, bucket and name query parameters name it.
+// An upload with create=true replaces nothing: it fails with 409 when the bucket has an object of that name.
 type Handler struct {
 	objects natssvc.ObjectStore
 	logger  *slog.Logger
+	limited http.Handler
 }
 
 // New creates a Handler over the Object Store service.
-func New(objects natssvc.ObjectStore) *Handler {
-	return &Handler{objects: objects, logger: slog.Default().With(slogx.Module("transport:objects"))}
+func New(objects natssvc.ObjectStore) *Handler { return newHandler(objects, clientTimeout) }
+
+func newHandler(objects natssvc.ObjectStore, timeout time.Duration) *Handler {
+	h := &Handler{objects: objects, logger: slog.Default().With(slogx.Module("transport:objects"))}
+	h.limited = deadline.Reads(deadline.Writes(http.HandlerFunc(h.serve), timeout), timeout)
+	return h
 }
 
 // ServeHTTP implements http.Handler.
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) { h.limited.ServeHTTP(w, r) }
+
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		h.download(w, r)
@@ -94,8 +106,23 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": t.name}))
 	w.Header().Set("Content-Length", strconv.FormatUint(info.Size, 10))
-	if _, err := io.Copy(w, body); err != nil {
-		h.logger.WarnContext(r.Context(), "object download cut short", slog.String("bucket", t.bucket), slogx.Error(err))
+	sent := false
+	for part, err := range verifiedParts(body, info.Size) {
+		if err != nil && !sent {
+			w.Header().Del("Content-Disposition")
+			w.Header().Del("Content-Length")
+			h.fail(w, r, err)
+			return
+		}
+		if err == nil {
+			sent = true
+			_, err = w.Write(part)
+		}
+		if err != nil {
+			// The client sees that the content is shorter than announced.
+			h.logger.WarnContext(r.Context(), "object download cut short", slog.String("bucket", t.bucket), slogx.Error(err))
+			return
+		}
 	}
 }
 
@@ -105,7 +132,15 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		writeMessage(w, http.StatusBadRequest, errMissingTarget.Error())
 		return
 	}
-	meta := entities.ObjectMeta{Name: t.name, Description: r.URL.Query().Get("description")}
+	q := r.URL.Query()
+	meta := entities.ObjectMeta{Name: t.name, Description: q.Get("description")}
+	if create := q.Get("create"); create != "" {
+		var err error
+		if meta.Create, err = strconv.ParseBool(create); err != nil {
+			writeMessage(w, http.StatusBadRequest, "create is true or false")
+			return
+		}
+	}
 	if _, err := h.objects.PutObjectStream(r.Context(), t.connection, t.bucket, meta, r.Body, r.ContentLength); err != nil {
 		h.fail(w, r, err)
 		return
@@ -114,6 +149,10 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, deadline.ErrClientStalled) {
+		writeMessage(w, http.StatusRequestTimeout, err.Error())
+		return
+	}
 	st := status.Convert(grpchelpers.StatusErrorConvert(r.Context(), err))
 	code, ok := httpStatuses[st.Code()]
 	if !ok {

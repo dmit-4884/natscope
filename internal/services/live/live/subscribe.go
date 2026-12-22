@@ -29,8 +29,15 @@ func (s *Service) Subscribe(
 		return err
 	}
 	targets := dedupeSubscriptionTargets(in.Subscriptions)
+	if len(targets) == 0 {
+		return errs.ErrLiveNoSubscriptions
+	}
 
-	sess := newSessionState(in.ConnectionId)
+	lost, err := s.natsService.ConnectionGone(ctx, in.ConnectionId)
+	if err != nil {
+		return err
+	}
+	sess := newSessionState(in.ConnectionId, lost)
 	sess.exclude = in.ExcludeSubjects
 	s.registerSession(sess)
 	defer s.unregisterSession(sess)
@@ -286,6 +293,7 @@ func (s *Service) subscribeTarget(
 	if effectiveMode == subscriptionModeJetStreamOrdered && streamName != "" {
 		sub, err := s.natsService.SubscribeJetStream(
 			ctx, connectionID, streamName, target.Subject, defaultDeliverPolicy, handler,
+			func(err error) { sess.reportDenied(target.Subject, err) },
 		)
 		if err != nil {
 			s.logger.Error("failed to subscribe via JetStream ordered consumer",

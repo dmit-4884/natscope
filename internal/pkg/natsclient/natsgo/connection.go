@@ -6,6 +6,7 @@ package natsgo
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,7 +77,8 @@ func (c *Client) Subscribe(
 
 	var stop func()
 	if onDenied != nil {
-		stop = c.permWatch.Observe(PermissionViolation{Operation: violatedSubscription, Subject: subject}, onDenied)
+		refusal := PermissionViolation{Operation: violatedSubscription, Subject: subject}
+		stop = c.permWatch.Observe(func(v PermissionViolation) bool { return v == refusal }, onDenied)
 	}
 	sub, err := c.conn.Subscribe(subject, natsHandler)
 	if err != nil {
@@ -123,11 +125,12 @@ func (s *jsSubscriptionWrapper) Unsubscribe() error {
 }
 
 // SubscribeJetStream creates a JetStream ordered consumer subscription for live
-// messages.
+// messages; onDenied is told when the server refuses its pulls, which it does without an answer.
 func (c *Client) SubscribeJetStream(
 	ctx context.Context,
 	streamName, subject, deliverPolicy string,
 	handler entities.MessageHandler,
+	onDenied func(error),
 ) (entities.Subscription, error) {
 	if err := validateNATSNameLength("stream name", streamName); err != nil {
 		return nil, wrapErr(err)
@@ -160,7 +163,12 @@ func (c *Client) SubscribeJetStream(
 	}
 
 	namePrefix := liveConsumerPrefix + nats.NewInbox()[7:]
-	forget := c.trackOwnConsumerSeries(namePrefix)
+	untrack := c.trackOwnConsumerSeries(namePrefix)
+	stop := c.observePulls(streamName, namePrefix, onDenied)
+	forget := func() {
+		stop()
+		untrack()
+	}
 	consumer, err := stream.OrderedConsumer(ctx, jetstream.OrderedConsumerConfig{
 		FilterSubjects:    []string{subject},
 		DeliverPolicy:     policy,
@@ -203,6 +211,15 @@ func (c *Client) SubscribeJetStream(
 		forget:     forget,
 		filter:     subject,
 	}, nil
+}
+
+// observePulls calls onDenied when the server refuses a pull of the ordered consumers named after namePrefix.
+func (c *Client) observePulls(streamName, namePrefix string, onDenied func(error)) (stop func()) {
+	pulls := apiSubjects(c.api, c.apiSubject("CONSUMER.MSG.NEXT."+streamName+"."+namePrefix+"_"))
+	return c.permWatch.Observe(func(v PermissionViolation) bool {
+		return v.Operation == violatedPublish &&
+			slices.ContainsFunc(pulls, func(prefix string) bool { return strings.HasPrefix(v.Subject, prefix) })
+	}, onDenied)
 }
 
 // Health returns health status (RTT + state) for the connection.
