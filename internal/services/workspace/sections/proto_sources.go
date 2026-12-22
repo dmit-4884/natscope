@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -28,6 +29,7 @@ type protoSourceItem struct {
 	Name            string      `json:"name"`
 	SourceType      string      `json:"sourceType"`
 	Repository      string      `json:"repository,omitempty"`
+	Username        string      `json:"username,omitempty"`
 	LocalPath       *string     `json:"localPath,omitempty"`
 	WatcherEnabled  bool        `json:"watcherEnabled,omitempty"`
 	ImportRoots     []string    `json:"importRoots,omitempty"`
@@ -191,7 +193,10 @@ func (s *ProtoSourcesSection) plan(
 		plan.remove = int32(len(all))
 	}
 	err = checkEach(plan.create, name, errs.ErrProtoSourceNameAlreadyInUse, func(p plannedSource) error {
-		return cmp.Or(s.rules.Source(p.in), s.svc.ValidateCreateSource(p.in))
+		if refused := cmp.Or(s.rules.Source(p.in), s.svc.ValidateCreateSource(p.in)); refused != nil || p.item.Upload == nil {
+			return refused
+		}
+		return s.svc.ValidateUpload(ctx, p.in, p.item.Upload.schema())
 	})
 	return plan, err
 }
@@ -233,8 +238,19 @@ func (u *uploadItem) schema() entities.SchemaUpload {
 func redactProtoSource(src *entities.ProtoSource) protoSourceItem {
 	item := convert.Convert(src, &protoSourceItem{})
 	item.Disabled = !src.Enabled
-	if src.SelectedRef != nil {
-		item.Ref = src.SelectedRef.Name
-	}
+	item.Ref = src.FullRef()
+	item.Repository, item.Username = splitUsername(src.Repository)
 	return *item
+}
+
+// splitUsername takes the user out of an http(s) repository URL. The export leaves the password out, and a lone user in
+// a URL would read as a token.
+func splitUsername(repository string) (bare, username string) {
+	u, err := url.Parse(repository)
+	if err != nil || u.User == nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return repository, ""
+	}
+	username = u.User.Username()
+	u.User = nil
+	return u.String(), username
 }

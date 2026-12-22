@@ -4,6 +4,7 @@
 package sections
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -154,6 +155,13 @@ func (f *fakeSources) ValidateCreateSource(in *entities.ProtoSourceCreate) error
 	return nil
 }
 
+func (f *fakeSources) ValidateUpload(_ context.Context, _ *entities.ProtoSourceCreate, upload entities.SchemaUpload) error {
+	if bytes.Equal(upload.DescriptorSet, []byte("broken")) {
+		return errs.ErrInvalidRequest
+	}
+	return nil
+}
+
 func (f *fakeSources) SelectRef(_ context.Context, sourceID, ref string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
 	if ref == f.failRef {
 		return nil, nil, errs.ErrProtoRefNotFound
@@ -174,10 +182,10 @@ func TestProtoSourcesSection_RoundTripsSelectedRef(t *testing.T) {
 	}
 	payload, err := json.Marshal(newItemsPayload([]protoSourceItem{redactProtoSource(src), redactProtoSource(broken)}))
 	require.NoError(t, err)
-	assert.Contains(t, string(payload), `"ref":"main"`)
+	assert.Contains(t, string(payload), `"ref":"refs/heads/main"`)
 	assert.NotContains(t, string(payload), "abc", "revisions are not exported")
 
-	fake := &fakeSources{selected: map[string]string{}, failRef: "gone"}
+	fake := &fakeSources{selected: map[string]string{}, failRef: "refs/tags/gone"}
 	res, err := NewProtoSourcesSection(fake, rules).Import(t.Context(), payload, entities.WorkspaceStrategyMerge)
 	require.NoError(t, err)
 	assert.Equal(t, int32(2), res.Created)
@@ -186,9 +194,9 @@ func TestProtoSourcesSection_RoundTripsSelectedRef(t *testing.T) {
 	for _, ref := range fake.selected {
 		picked = append(picked, ref)
 	}
-	assert.Equal(t, []string{"main"}, picked)
+	assert.Equal(t, []string{"refs/heads/main"}, picked)
 	require.NotEmpty(t, res.Warnings)
-	assert.Contains(t, strings.Join(res.Warnings, "\n"), `source "broken": ref "gone" not selected`)
+	assert.Contains(t, strings.Join(res.Warnings, "\n"), `source "broken": ref "refs/tags/gone" not selected`)
 }
 
 func TestProtoSourcesSection_RoundTripsUploads(t *testing.T) {
@@ -454,6 +462,10 @@ func TestProtoSourcesSection_RefusesABadFileBeforeChangingAnything(t *testing.T)
 	}{
 		"a malformed source": {items: []protoSourceItem{ok, {Name: "bad"}}, want: errs.ErrInvalidRequest},
 		"a name used twice":  {items: []protoSourceItem{ok, ok}, want: errs.ErrProtoSourceNameAlreadyInUse},
+		"an unusable upload": {
+			items: []protoSourceItem{ok, {Name: "up", SourceType: "upload", Upload: &uploadItem{DescriptorSet: []byte("broken")}}},
+			want:  errs.ErrInvalidRequest,
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -863,7 +875,10 @@ func TestSections_RefuseNothing(t *testing.T) {
 		"settings":      NewSettingsSection(settingsService.New(settingssqlite.New(storagetest.Open(t))), rules),
 	}
 	for name, section := range sections {
-		for _, raw := range []string{`null`, `{}`, `[]`, `{"items":[]}`, `{"version":0}`, `{"version":2,"items":[]}`} {
+		for _, raw := range []string{`null`, `{}`, `[]`, `{"items":[]}`, `{"version":1}`, `{"version":1,"items":null}`, `{"version":0}`, `{"version":2,"items":[]}`} {
+			if name == "settings" && strings.HasPrefix(raw, `{"version":1`) {
+				continue // settings are one object, and a file may leave it out
+			}
 			_, err := section.Validate(t.Context(), json.RawMessage(raw), entities.WorkspaceStrategyReplace)
 			require.ErrorIs(t, err, errs.ErrWorkspaceSectionInvalid, "%s %s", name, raw)
 			_, err = section.Import(t.Context(), json.RawMessage(raw), entities.WorkspaceStrategyReplace)
@@ -978,6 +993,30 @@ func TestProtoSourcesSection_RestoresLocalSources(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, importer.replaced)
 	assert.Equal(t, [2]int32{3, 1}, [2]int32{result.Created, result.Deleted})
+}
+
+// TestProtoSourcesSection_KeepsTheGitUser checks that the user of a repository does not come back as a token.
+func TestProtoSourcesSection_KeepsTheGitUser(t *testing.T) {
+	t.Parallel()
+	tests := map[string][2]string{
+		"https://ann@example.com/shop.git": {"https://example.com/shop.git", "ann"},
+		"https://example.com/shop.git":     {"https://example.com/shop.git", ""},
+		"git@example.com:shop.git":         {"git@example.com:shop.git", ""},
+		"ssh://git@example.com/shop.git":   {"ssh://git@example.com/shop.git", ""},
+	}
+	for repository, want := range tests {
+		exporter := &fakeSources{items: entities.ProtoSources{entities.ProtoSourceNew(func(s *entities.ProtoSource) {
+			s.Name, s.SourceType, s.Repository, s.Token = "shop", entities.SourceTypeGit, repository, new("token")
+		})}}
+		raw, err := NewProtoSourcesSection(exporter, rules).Export(t.Context())
+		require.NoError(t, err)
+
+		importer := &fakeSources{}
+		_, err = NewProtoSourcesSection(importer, rules).Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
+		require.NoError(t, err)
+		require.Len(t, importer.created, 1)
+		assert.Equal(t, want, [2]string{importer.created[0].Repository, importer.created[0].Username}, repository)
+	}
 }
 
 // TestTemplatesSection_PairsRepeatedNames merges a file with one name three times into a workspace that has it twice.
