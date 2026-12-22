@@ -53,6 +53,17 @@ func protoStreamSourceToEntity(src *grpc_nats_management.StreamSourceConfig) (*e
 	return result, nil
 }
 
+// metadataPatch returns the replacement metadata: nil without a patch, never nil with one.
+func metadataPatch(patch *grpc_nats_management.MetadataPatch) map[string]string {
+	if patch == nil {
+		return nil
+	}
+	if values := patch.GetValues(); values != nil {
+		return values
+	}
+	return map[string]string{}
+}
+
 // protoStreamSourcesToEntity converts a repeated StreamSourceConfig, stopping at the first error.
 func protoStreamSourcesToEntity(sources []*grpc_nats_management.StreamSourceConfig) ([]*entities.StreamSource, error) {
 	if len(sources) == 0 {

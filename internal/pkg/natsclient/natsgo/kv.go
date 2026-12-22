@@ -460,7 +460,11 @@ func (c *Client) CreateKVKey(ctx context.Context, bucket string, key string, val
 	revision, err := kv.Create(ctx, key, value, opts...)
 	switch {
 	case errors.Is(err, jetstream.ErrKeyExists):
-		return 0, &errs.NATSValidationError{Description: fmt.Sprintf("key %q already exists; a TTL can only be set on a new key", key), Cause: err}
+		description := fmt.Sprintf("key %q already exists", key)
+		if ttl > 0 {
+			description += "; a TTL can only be set on a new key"
+		}
+		return 0, &errs.NATSValidationError{Description: description, Cause: err}
 	case isAPIErrorCode(err, jsErrCodeMessageTTLDisabled):
 		return 0, &errs.NATSValidationError{
 			Description: fmt.Sprintf("bucket %q does not allow a TTL per key; turn on the key TTL marker in its settings", bucket),

@@ -139,7 +139,7 @@ func TestStreamSourcesReplaceNotAppend(t *testing.T) {
 
 	update, err := env.management.UpdateStream(ctx, connect.NewRequest(&managementpb.UpdateStreamRequest{
 		ConnectionId: connID, StreamName: "AGG", Description: new("edited"),
-		Sources: []*managementpb.StreamSourceConfig{{Name: "ORIG"}},
+		Sources: &managementpb.StreamSourcesPatch{Values: []*managementpb.StreamSourceConfig{{Name: "ORIG"}}},
 	}))
 	require.NoError(t, err, "resending the current sources list must replace, not append and duplicate")
 	assert.Len(t, update.Msg.GetStream().GetConfig().GetSources(), 1)

@@ -17,11 +17,14 @@ package reasoncodes
 // resolve to "" (no code) instead of falling through to a standard rule.
 const Prefix = "natscope."
 
+const mutuallyExclusiveFields = "MUTUALLY_EXCLUSIVE_FIELDS"
+
 // Catalog maps domain (custom CEL) rule IDs to canonical reason codes.
 var Catalog = map[string]string{
 	// Message-level (cross-field) rules.
-	"natscope.nats.messages.start_seq_xor_start_time":   "MUTUALLY_EXCLUSIVE_FIELDS",
-	"natscope.nats.kv.mirror_sources_exclusive":         "MUTUALLY_EXCLUSIVE_FIELDS",
+	"natscope.nats.messages.start_seq_xor_start_time":   mutuallyExclusiveFields,
+	"natscope.nats.kv.mirror_sources_exclusive":         mutuallyExclusiveFields,
+	"natscope.nats.kv.create_only_without_revision":     mutuallyExclusiveFields,
 	"natscope.nats.publish.source_id_with_message_type": "SOURCE_ID_REQUIRED",
 	"natscope.nats.publish.data_required_without_incr":  "DATA_REQUIRED",
 	"natscope.connections.name_not_blank":               "NAME_REQUIRED",

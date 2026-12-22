@@ -59,14 +59,17 @@ func (h *Handler) UpdateStream(
 	// registry (matching numeric layout); no manual unwrapping.
 	ur := convert.Convert(in, &entities.StreamUpdateRequest{},
 		protoCodecs,
-		convert.WithIgnoreFields("Sources"),
+		convert.WithIgnoreFields("Sources", "Metadata"),
 	)
 
-	sources, err := protoStreamSourcesToEntity(in.GetSources())
-	if err != nil {
-		return nil, err
+	if in.Sources != nil {
+		sources, err := protoStreamSourcesToEntity(in.GetSources().GetValues())
+		if err != nil {
+			return nil, err
+		}
+		ur.Sources = &sources
 	}
-	ur.Sources = sources
+	ur.Metadata = metadataPatch(in.Metadata)
 
 	stream, err := h.natsService.UpdateStream(ctx, in.GetConnectionId(), in.GetStreamName(), *ur)
 	if err != nil {

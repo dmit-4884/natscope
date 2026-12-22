@@ -195,7 +195,7 @@ func (h *Handler) PutKVKey(
 	}
 
 	var revision uint64
-	if ttl := in.GetTtl().AsDuration(); ttl > 0 {
+	if ttl := in.GetTtl().AsDuration(); ttl > 0 || in.GetCreateOnly() {
 		revision, err = h.natsService.CreateKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), value, ttl)
 	} else {
 		revision, err = h.natsService.PutKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), value, in.GetRevision())

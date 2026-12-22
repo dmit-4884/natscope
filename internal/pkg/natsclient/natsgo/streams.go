@@ -477,9 +477,8 @@ func (c *Client) mergeStreamUpdate(
 		srcDestToJetStream,
 	)
 
-	// Replace, not append: the UI sends back the current sources on every save; nil leaves them unchanged.
-	if len(update.Sources) > 0 {
-		current.Sources = slices.To(update.Sources, func(src *entities.StreamSource) *jetstream.StreamSource {
+	if update.Sources != nil {
+		current.Sources = slices.To(*update.Sources, func(src *entities.StreamSource) *jetstream.StreamSource {
 			return convert.Convert(src, &jetstream.StreamSource{})
 		})
 	}
