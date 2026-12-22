@@ -55,14 +55,14 @@ test.describe('Stream consumers', () => {
     await expect.poll(isPaused, { timeout: 10_000 }).toBe(false)
 
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
-    await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click()
     await expect(page.getByText('Select a consumer to edit or create a new one')).toBeVisible({ timeout: 10_000 })
 
     // Cleanup the stream itself.
     await page.goto(`/streams/${streamName}/config`)
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByPlaceholder(streamName).fill(streamName)
-    await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click()
   })
 })
 

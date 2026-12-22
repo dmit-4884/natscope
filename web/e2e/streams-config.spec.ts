@@ -118,6 +118,6 @@ test.describe('Streams — create & config', () => {
     // Cleanup: sealed streams can still be deleted.
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByPlaceholder(name).fill(name)
-    await page.getByRole('button', { name: 'Delete', exact: true }).last().click()
+    await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click()
   })
 })

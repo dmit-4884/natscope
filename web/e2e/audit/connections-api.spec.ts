@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { CONNECTION_NAME } from '../fixtures'
 import * as A from './api-audit'
 
 /**
@@ -52,7 +53,8 @@ test.describe('connections: secret redaction (security P0)', () => {
 
 test.describe('connections: TestConnection', () => {
   test('CHK ad-hoc test against the running server succeeds with JetStream', async () => {
-    const r = await A.testConnection({ urls: ['nats://localhost:4222'] })
+    const local = (await A.listConnections()).find((c) => c.name === CONNECTION_NAME)
+    const r = await A.testConnection({ urls: local!.urls })
     expect(r.success).toBe(true)
     expect(r.jetstreamEnabled).toBe(true)
   })

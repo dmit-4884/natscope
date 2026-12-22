@@ -1,13 +1,12 @@
 import type { Page } from '@playwright/test'
 import { publishCore, requestReply } from './api'
-import { test, expect } from './fixtures'
+import { test, expect, PLAIN_SUBJECT } from './fixtures'
 
 async function startSubscription(page: Page, subject: string) {
   await page.goto('/subscribe')
   await expect(page.getByRole('heading', { name: 'Subscribe', exact: true })).toBeVisible()
   await page.getByLabel('Subjects').fill(subject)
   await page.getByLabel('Subjects').press('Enter')
-  await page.getByRole('button', { name: 'Start' }).click()
   await expect(page.getByTestId('subscribe-status')).toHaveText('Live')
 }
 
@@ -32,7 +31,7 @@ test.describe('subscribe', () => {
     await expect(page.getByRole('complementary', { name: 'Details panel' })).toBeHidden()
   })
 
-  test('stop keeps the received messages and start listens again', async ({ page, env }) => {
+  test('stop keeps the received messages and Subscribe listens again', async ({ page, env }) => {
     const base = `e2e.sub.${Date.now()}`
     await startSubscription(page, `${base}.*`)
     await expect(async () => {
@@ -44,7 +43,7 @@ test.describe('subscribe', () => {
     await expect(page.getByTestId('subscribe-stopped')).toBeVisible()
     await expect(feed(page).getByText(`${base}.a`).first()).toBeVisible()
 
-    await page.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Subscribe', exact: true }).click()
     await expect(page.getByTestId('subscribe-status')).toHaveText('Live')
     await expect(feed(page).getByText(`${base}.a`).first()).toBeVisible()
     await expect(async () => {
@@ -54,7 +53,7 @@ test.describe('subscribe', () => {
     await expect(feed(page).getByText(`${base}.a`).first()).toBeVisible()
   })
 
-  test('the subscription keeps listening while another page is open', async ({ page, env }) => {
+  test('leaving the page stops the subscription and keeps its messages', async ({ page, env }) => {
     const base = `e2e.sub.${Date.now()}`
     await startSubscription(page, `${base}.>`)
     await expect(async () => {
@@ -64,13 +63,28 @@ test.describe('subscribe', () => {
 
     await page.getByRole('link', { name: 'Request / Reply' }).click()
     await expect(page.getByRole('heading', { name: 'Request / Reply' })).toBeVisible()
-    await expect(page.getByTestId('subscribe-listening')).toBeVisible()
-    await publishCore(env.connectionId, `${base}.away`, '2')
+    await expect(page.getByTestId('subscribe-listening')).toBeHidden()
 
     await page.getByRole('link', { name: /^Subscribe/ }).click()
-    await expect(page.getByTestId('subscribe-status')).toHaveText('Live')
+    await expect(page.getByTestId('subscribe-stopped')).toBeVisible()
     await expect(feed(page).getByText(`${base}.before`).first()).toBeVisible()
-    await expect(feed(page).getByText(`${base}.away`).first()).toBeVisible()
+  })
+
+  test('the counter follows the messages on screen from the first one', async ({ page, env }) => {
+    const base = `e2e.sub.${Date.now()}`
+    await startSubscription(page, `${base}.>`)
+    await publishCore(env.connectionId, `${base}.one`, '1')
+    await publishCore(env.connectionId, `${base}.two`, '2')
+
+    await expect(page.getByTestId('feed-counts')).toHaveText(/^2 messages received/, { timeout: 3_000 })
+  })
+
+  test('a suggested stream subject starts the subscription in one click', async ({ page, env: _env }) => {
+    await page.goto('/subscribe')
+    await page.getByRole('group', { name: 'From your streams' }).getByRole('button', { name: PLAIN_SUBJECT, exact: true }).click()
+
+    await expect(page.getByTestId('subject-chip')).toHaveText(PLAIN_SUBJECT)
+    await expect(page.getByTestId('subscribe-status')).toHaveText('Live')
   })
 
   test('a stopped feed stays after visiting another page', async ({ page, env }) => {
