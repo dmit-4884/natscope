@@ -27,6 +27,9 @@ const (
 	// objectOperationTimeout bounds Object Store operations; longer than kvOperationTimeout for larger payloads.
 	objectOperationTimeout = 30 * time.Second
 
+	// objectStallTimeout ends a streamed download that gets no data from NATS for that long.
+	objectStallTimeout = 30 * time.Second
+
 	// maxGetObjectBytes caps GetObject's in-memory buffer; matches the transport's maxRequestBytes.
 	maxGetObjectBytes = 32 << 20 // 32 MiB
 
@@ -266,7 +269,7 @@ func (c *Client) PutObject(
 
 	objMeta := convert.Convert(meta, &jetstream.ObjectMeta{})
 
-	info, err := obj.Put(ctx, *objMeta, bytes.NewReader(data))
+	info, err := putObject(ctx, obj, *objMeta, bytes.NewReader(data))
 	if err != nil {
 		return nil, wrapErr(err)
 	}
@@ -274,8 +277,32 @@ func (c *Client) PutObject(
 	return toObjectInfo(info), nil
 }
 
-// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader.
+// putObject stores r in chunks until r ends or ctx does. nats.go removes the chunks of a failed upload with the context
+// it was given, so that context outlives ctx, whose end reaches nats.go as a read error instead.
+func putObject(ctx context.Context, obj jetstream.ObjectStore, meta jetstream.ObjectMeta, r io.Reader) (*jetstream.ObjectInfo, error) {
+	return obj.Put(context.WithoutCancel(ctx), meta, contextReader{ctx: ctx, r: r})
+}
+
+// contextReader fails a read once ctx is done.
+type contextReader struct {
+	ctx context.Context //nolint:containedctx // io.Reader takes no context
+	r   io.Reader
+}
+
+func (c contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+// OpenObject streams an object's content for as long as ctx lives and data keeps coming; the caller closes the reader.
 func (c *Client) OpenObject(ctx context.Context, bucket, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
+	return c.openObject(ctx, bucket, name, objectStallTimeout)
+}
+
+// openObject is OpenObject that gives up on a read once no data came for stall.
+func (c *Client) openObject(ctx context.Context, bucket, name string, stall time.Duration) (io.ReadCloser, *entities.ObjectInfo, error) {
 	if err := validateNATSSubjectLength("object name", name); err != nil {
 		return nil, nil, wrapErr(err)
 	}
@@ -287,19 +314,62 @@ func (c *Client) OpenObject(ctx context.Context, bucket, name string) (io.ReadCl
 		return nil, nil, wrapErr(err)
 	}
 
-	result, err := obj.Get(ctx, name)
+	readCtx, release := context.WithCancel(ctx)
+	lookup := time.AfterFunc(objectOperationTimeout, release)
+	result, err := obj.Get(withStall(readCtx, stall), name)
+	if !lookup.Stop() && ctx.Err() == nil {
+		err = errs.ErrNATSTimeout
+	}
 	if err != nil {
+		release()
 		if errors.Is(err, jetstream.ErrCantGetBucket) {
 			return nil, nil, errs.ErrObjectLinkToBucket
 		}
 		return nil, nil, wrapErr(err)
 	}
+	stream := &objectStream{result: result, release: release}
 	info, err := result.Info()
 	if err != nil {
-		_ = result.Close() //nolint:errcheck // the Info error wins
+		_ = stream.Close() //nolint:errcheck // the Info error wins
 		return nil, nil, wrapErr(err)
 	}
-	return result, toObjectInfo(info), nil
+	return stream, toObjectInfo(info), nil
+}
+
+// withStall returns ctx with a reported deadline that stays stall ahead. nats.go gives an object read without a deadline
+// 5 seconds in total and otherwise bounds each read by the deadline, so this one limits the wait for data and not the
+// download.
+func withStall(ctx context.Context, stall time.Duration) context.Context {
+	return stallContext{Context: ctx, stall: stall}
+}
+
+type stallContext struct {
+	context.Context //nolint:containedctx // a context itself
+	stall           time.Duration
+}
+
+func (c stallContext) Deadline() (time.Time, bool) {
+	return until(c.Context, c.stall), true
+}
+
+// objectStream is the content of an object; closing it ends the read behind it.
+type objectStream struct {
+	result  jetstream.ObjectResult
+	release context.CancelFunc
+}
+
+// Read fails with errs.ErrNATSTimeout when no data came in time.
+func (o *objectStream) Read(p []byte) (int, error) {
+	n, err := o.result.Read(p)
+	if err != nil && isTimeout(err) {
+		return n, errors.Join(errs.ErrNATSTimeout, err)
+	}
+	return n, err
+}
+
+func (o *objectStream) Close() error {
+	defer o.release()
+	return o.result.Close()
 }
 
 // PutObjectStream stores an object read from r for as long as ctx lives, serializing writes per (bucket, name); size,
@@ -330,7 +400,7 @@ func (c *Client) PutObjectStream(
 		}
 	}
 
-	info, err := obj.Put(ctx, *convert.Convert(meta, &jetstream.ObjectMeta{}), r)
+	info, err := putObject(ctx, obj, *convert.Convert(meta, &jetstream.ObjectMeta{}), r)
 	if err != nil {
 		return nil, wrapErr(err)
 	}

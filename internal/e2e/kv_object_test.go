@@ -4,9 +4,12 @@
 package e2e
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"io"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -571,4 +574,58 @@ func TestKVBucketMirrorSourcesMutuallyExclusive(t *testing.T) {
 	}))
 	require.Error(t, err, "mirror and sources together must be rejected")
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// TestObjectUpload_AClientThatGoesAwayLeavesNoChunks cancels a PUT once its first chunks are stored.
+func TestObjectUpload_AClientThatGoesAwayLeavesNoChunks(t *testing.T) {
+	env := setupE2E(t)
+	connID := kvObjTestConn(t, env, "aborted-upload")
+	nc, err := nats.Connect(env.natsURL)
+	require.NoError(t, err)
+	defer nc.Close()
+	js, err := jetstream.New(nc)
+	require.NoError(t, err)
+	_, err = js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "UPLOADS"})
+	require.NoError(t, err)
+	stored := func() uint64 {
+		stream, err := js.Stream(t.Context(), "OBJ_UPLOADS")
+		if err != nil {
+			return 0
+		}
+		return stream.CachedInfo().State.Msgs
+	}
+
+	for name, protocols := range map[string]func(*http.Protocols){
+		"HTTP1": func(p *http.Protocols) { p.SetHTTP1(true) },
+		"HTTP2": func(p *http.Protocols) { p.SetUnencryptedHTTP2(true) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var p http.Protocols
+			protocols(&p)
+			client := &http.Client{Transport: &http.Transport{Protocols: &p}}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			body, upload := io.Pipe()
+			req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+				env.baseURL+"/api/objects?bucket=UPLOADS&name=part.bin&connection="+connID, body)
+			require.NoError(t, err)
+			req.ContentLength = 100 << 20
+			done := make(chan error, 1)
+			go func() {
+				resp, err := client.Do(req)
+				if err == nil {
+					_ = resp.Body.Close()
+				}
+				done <- err
+			}()
+
+			_, err = upload.Write(make([]byte, 1<<20))
+			require.NoError(t, err)
+			require.Eventually(t, func() bool { return stored() > 0 }, 5*time.Second, 10*time.Millisecond, "the upload has started")
+			cancel()
+			_ = upload.CloseWithError(context.Canceled)
+			require.Error(t, <-done)
+			require.Eventually(t, func() bool { return stored() == 0 }, 5*time.Second, 10*time.Millisecond, "chunks are left in the bucket")
+		})
+	}
 }
