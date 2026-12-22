@@ -5,6 +5,8 @@ package schema
 
 import (
 	"encoding/json"
+
+	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 
 type typeView struct {
@@ -149,9 +151,9 @@ type wireFieldView struct {
 }
 
 type validateInput struct {
-	Type     string         `json:"type" jsonschema:"fully-qualified message type" normalize:"trim"`
-	SourceID string         `json:"sourceId,omitempty" jsonschema:"proto source id; needed only when several sources define the type" normalize:"trim"`
-	Payload  map[string]any `json:"payload" jsonschema:"JSON object to check, in protojson form"`
+	Type     string                  `json:"type" jsonschema:"fully-qualified message type" normalize:"trim"`
+	SourceID string                  `json:"sourceId,omitempty" jsonschema:"proto source id; needed only when several sources define the type" normalize:"trim"`
+	Payload  mcptransport.JSONObject `json:"payload" jsonschema:"JSON object to check, in protojson form"`
 }
 
 type validateOutput struct {

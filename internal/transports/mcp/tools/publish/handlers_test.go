@@ -16,6 +16,7 @@ import (
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
+	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 
 type fakeMappings struct {
@@ -52,7 +53,7 @@ func newToolset() *Toolset {
 func TestRequest(t *testing.T) {
 	t.Parallel()
 	ts := newToolset()
-	payload := map[string]any{"id": "42"}
+	payload := mcptransport.JSONObject(`{"id":"42"}`)
 
 	req, out, err := ts.request(t.Context(), publishInput{Subject: "orders.created", JSON: payload})
 	require.NoError(t, err)
@@ -91,11 +92,11 @@ func TestRequestRejectsAmbiguousPayloads(t *testing.T) {
 		want string
 	}{
 		{name: "no payload", in: publishInput{Subject: "a"}, want: "pass the payload as json or text"},
-		{name: "both payloads", in: publishInput{Subject: "a", JSON: map[string]any{}, Text: "x"}, want: "pass either json or text, not both"},
-		{name: "raw with type", in: publishInput{Subject: "a", JSON: map[string]any{}, Type: "o.v1.Refund", Raw: true},
+		{name: "both payloads", in: publishInput{Subject: "a", JSON: mcptransport.JSONObject(`{}`), Text: "x"}, want: "pass either json or text, not both"},
+		{name: "raw with type", in: publishInput{Subject: "a", JSON: mcptransport.JSONObject(`{}`), Type: "o.v1.Refund", Raw: true},
 			want: "raw and type contradict each other; drop one"},
 		{name: "type with text", in: publishInput{Subject: "a", Text: "x", Type: "o.v1.Refund"}, want: "type applies to a json payload; pass the message as json"},
-		{name: "unknown type", in: publishInput{Subject: "a", JSON: map[string]any{}, Type: "o.v1.Missing"},
+		{name: "unknown type", in: publishInput{Subject: "a", JSON: mcptransport.JSONObject(`{}`), Type: "o.v1.Missing"},
 			want: `message type "o.v1.Missing" is not loaded; list_message_types shows the loaded ones`},
 	}
 	for _, tt := range tests {
