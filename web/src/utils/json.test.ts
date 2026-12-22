@@ -26,6 +26,23 @@ describe('parseJson and stringifyJson', () => {
     expect(value.n).toBe(7)
   })
 
+  it.each([
+    ['escaped', '{"id":9007199254740993,"label":"\\uE0000"}', '\uE0000'],
+    ['escaped in capitals', '{"id":9007199254740993,"label":"\\UE0000"}'.replace('U', 'u'), '\uE0000'],
+    ['written out', '{"id":9007199254740993,"label":"\uE000\uE0001"}', '\uE000\uE0001'],
+    ['past the last number', '{"id":9007199254740993,"label":"\uE00099"}', '\uE00099'],
+  ])('keeps a string that looks like its own mark: %s', (_name, text, label) => {
+    const value = parseJson(text) as Record<string, unknown>
+    expect(value.label).toBe(label)
+    expect(String(value.id)).toBe('9007199254740993')
+    expect(stringifyJson(value)).toBe(`{"id":9007199254740993,"label":"${label}"}`)
+  })
+
+  it('keeps an object key that looks like its own mark', () => {
+    const text = '{"\uE0000":9007199254740993,"\uE000\uE0000":"\uE0000"}'
+    expect(roundTrip(text)).toBe(text)
+  })
+
   it('indents like JSON.stringify', () => {
     expect(stringifyJson(parseJson('{"id":9007199254740993,"n":[1]}'), 2)).toBe('{\n  "id": 9007199254740993,\n  "n": [\n    1\n  ]\n}')
   })

@@ -19,6 +19,7 @@ function search(over: Partial<MessageSearch>): MessageSearch {
     more: vi.fn(),
     stop: vi.fn(),
     restart: vi.fn(),
+    remove: vi.fn(),
     ...over,
   }
 }

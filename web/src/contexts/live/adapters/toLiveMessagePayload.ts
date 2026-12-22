@@ -1,4 +1,5 @@
 import type { NatsMessage } from '@/gen/types/nats/nats_message_pb'
+import { fromWireSequence } from '@/shared/domain/sequence'
 import { tsToMillis } from '@/utils/timestamp'
 
 export interface LiveMessagePayload {
@@ -25,7 +26,7 @@ export function toLiveMessagePayload(msg: NatsMessage, streamName: string): Live
   return {
     stream_name: msg.stream || streamName,
     subject: msg.subject,
-    sequence: msg.sequence ? Number(msg.sequence) : undefined,
+    ...(msg.sequence ? fromWireSequence(msg.sequence) : {}),
     timestamp: tsToMillis(msg.timestamp),
     data_base64: msg.dataBase64,
     data_size: msg.dataSize,

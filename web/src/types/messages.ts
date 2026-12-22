@@ -2,6 +2,8 @@
 export interface SelectedMessage {
   id: string
   sequence?: number
+  /** The digits of a sequence above Number.MAX_SAFE_INTEGER, which `sequence` holds rounded. */
+  exact_sequence?: string
   subject: string
   timestamp: number
   data_base64: string
@@ -19,6 +21,13 @@ export interface SelectedMessage {
   /** Preview truncation flag; drives the "Load full payload" affordance. */
   truncated?: boolean
   reply?: string
+}
+
+/** Tells the list that a message is gone from the stream. */
+export interface DeletedMessage {
+  connectionId: string
+  streamName: string
+  sequence: number
 }
 
 export interface FilterValues {

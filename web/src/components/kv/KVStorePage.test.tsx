@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor } from '@/test/utils'
+import { act, fireEvent, render, screen, waitFor } from '@/test/utils'
+import type { KVDecodedValue } from '@/types/management'
 import KVStorePage from './KVStorePage'
 
 const keys = vi.hoisted(() => ({
@@ -21,9 +22,22 @@ const keys = vi.hoisted(() => ({
   /** The value read before keyError stays in the cache. */
   keepsLastValue: false,
   refetchKey: vi.fn(),
+  target: null as { messageType: string; sourceId: string; pattern?: string } | null,
+  lookup: 'ready',
 }))
 
-const entries: Record<string, { key: string; value: string; revision: number; created: number; operation: string; ttl?: number }> = {
+const entries: Record<
+  string,
+  { key: string; value: string; revision: number; created: number; operation: string; ttl?: number; decoded?: KVDecodedValue }
+> = {
+  proto: {
+    key: 'proto',
+    value: btoa('\x08\x01'),
+    revision: 6,
+    created: 0,
+    operation: 'PUT',
+    decoded: { messageType: 'shop.Order', sourceId: 'src-1', auto: false, data: { id: 1 }, validBytes: 0, unknownFields: 1 },
+  },
   alpha: { key: 'alpha', value: btoa('first value'), revision: 1, created: 0, operation: 'PUT' },
   beta: { key: 'beta', value: btoa('second value'), revision: 2, created: 0, operation: 'PUT' },
   blob: { key: 'blob', value: btoa('\x08\x96\x01\xff\xfe'), revision: 4, created: 0, operation: 'PUT' },
@@ -72,7 +86,9 @@ vi.mock('@/contexts/kv', async (importOriginal) => ({
   usePurgeKVBucket: () => mutation,
 }))
 
-vi.mock('./useKVProtoTarget', () => ({ useKVProtoTarget: () => null }))
+vi.mock('./useKVProtoTarget', () => ({
+  useKVProtoTarget: () => ({ target: keys.target, lookup: keys.lookup, lookupError: null, retryLookup: vi.fn() }),
+}))
 
 function renderPage() {
   render(
@@ -98,6 +114,8 @@ describe('KVStorePage', () => {
     keys.keyError = null
     keys.keepsLastValue = false
     keys.refetchKey.mockReset()
+    keys.target = null
+    keys.lookup = 'ready'
     mutation.mutateAsync.mockReset()
   })
 
@@ -403,5 +421,59 @@ describe('KVStorePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'beta' }))
 
     expect(screen.getByLabelText('Key value')).toHaveValue('second value')
+  })
+
+  it('keeps text typed while a save runs, as an edit of the revision just written', async () => {
+    let finish: (result: { revision: number }) => void = () => undefined
+    mutation.mutateAsync.mockReturnValueOnce(new Promise((resolve) => (finish = resolve))).mockResolvedValue({ revision: 11 })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'A' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Value' }))
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'B' } })
+    await act(async () => finish({ revision: 10 }))
+
+    expect(screen.getByLabelText('Key value')).toHaveValue('B')
+    expect(screen.queryByText(/changed on the server/i)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save Value' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledTimes(2))
+    expect(mutation.mutateAsync.mock.calls[1][0]).toMatchObject({ key: 'alpha', value: 'B', expectedRevision: 10 })
+    await waitFor(() => expect(screen.getByLabelText('Key value')).toHaveValue('first value'))
+  })
+
+  it('turns a value typed while a key is created into an edit of that key', async () => {
+    let finish: (result: { revision: number }) => void = () => undefined
+    mutation.mutateAsync.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'New key' }))
+    fireEvent.change(screen.getByLabelText('Key Name'), { target: { value: 'beta' } })
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'A' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }))
+    fireEvent.change(screen.getByLabelText('Value'), { target: { value: 'AB' } })
+    await act(async () => finish({ revision: 12 }))
+
+    expect(screen.getByLabelText('Key value')).toHaveValue('AB')
+    expect(screen.queryByText('Create New Key')).toBeNull()
+  })
+
+  it('shows a value it cannot keep whole read-only and says why', () => {
+    keys.list = { keys: ['proto'], truncated: false }
+    keys.target = { messageType: 'shop.Order', sourceId: 'src-1', pattern: '$KV.CONFIG.>' }
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'proto' }))
+
+    expect(screen.getByTestId('kv-read-only')).toHaveTextContent('1 field the schema does not know')
+    expect(screen.getByLabelText('Key value')).toHaveAttribute('readonly')
+    expect(screen.getByRole('button', { name: 'Save Value' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled()
+  })
+
+  it('does not save while it does not know the subject mappings', () => {
+    keys.lookup = 'failed'
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'A' } })
+    expect(screen.getByRole('button', { name: 'Save Value' })).toBeDisabled()
+    expect(screen.getByTestId('mapping-lookup-failed')).toBeInTheDocument()
   })
 })

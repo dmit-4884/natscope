@@ -97,10 +97,10 @@ describe('ExportDialog', () => {
 
 describe('ExportDialog range export', () => {
   const download = vi.hoisted(() => ({ blobs: [] as Blob[], names: [] as string[] }))
-  const api = vi.hoisted(() => ({ getMessages: vi.fn() }))
+  const api = vi.hoisted(() => ({ getMessages: vi.fn(), getMessage: vi.fn() }))
   const toasts = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 
-  vi.mock('@/api/messages', () => ({ getMessages: api.getMessages }))
+  vi.mock('@/api/messages', () => api)
   vi.mock('@/utils/toast', () => ({ toast: toasts }))
   vi.mock('@/contexts/settings', () => ({
     useMessagesPolicy: () => ({ defaultExportFormat: 'ndjson', exportRangeLimit: 50_000 }),
@@ -115,6 +115,7 @@ describe('ExportDialog range export', () => {
   beforeEach(() => {
     download.blobs.length = 0
     api.getMessages.mockReset()
+    api.getMessage.mockReset()
     Object.values(toasts).forEach((fn) => fn.mockReset())
     URL.createObjectURL = vi.fn((blob: Blob) => {
       download.blobs.push(blob)
@@ -186,5 +187,42 @@ describe('ExportDialog range export', () => {
 
     expect(screen.getByTestId('export-limit')).toHaveValue(1_000_000)
     expect(screen.getByText(/built in the browser/i)).toBeDefined()
+  })
+
+  it.each([
+    ['Cancel', () => fireEvent.click(screen.getByTestId('export-cancel'))],
+    ['closing the page', (unmount: () => void) => unmount()],
+  ])('loads and saves nothing more after %s in an export of the list', async (_name, stop) => {
+    let finish: (message: Message) => void = () => undefined
+    api.getMessage.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { unmount } = renderRange({ messages: [createMessage({ truncated: true })] })
+    fireEvent.click(screen.getByTestId('export-confirm'))
+    await waitFor(() => expect(api.getMessage).toHaveBeenCalled())
+
+    stop(unmount)
+
+    expect(api.getMessage.mock.calls[0][3].aborted).toBe(true)
+    finish(createMessage())
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(download.blobs).toHaveLength(0)
+  })
+
+  it('saves no part of a range when the page closes', async () => {
+    let calls = 0
+    api.getMessages.mockImplementation((_s: string, params: { start_seq: number }, signal?: AbortSignal) => {
+      calls++
+      if (calls === 1) return Promise.resolve(page(params.start_seq, 500, true))
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })
+    })
+    const { unmount } = renderRange()
+    fireEvent.click(screen.getByTestId('export-scope-range'))
+    fireEvent.click(screen.getByTestId('export-confirm'))
+    await waitFor(() => expect(calls).toBe(2))
+
+    unmount()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(download.blobs).toHaveLength(0)
   })
 })

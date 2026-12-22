@@ -1,21 +1,12 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createMapping, importMappings, deleteMapping, updateMapping, type MappingPatch } from '@/api/mappings'
 import type { Framing } from '@/api/framing'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { invalidateDecodedValues } from '@/hooks/invalidateDecodedValues'
 import { mappingKeys } from '../queries/mappingKeys'
-
-function invalidateAllMessageQueries(queryClient: QueryClient) {
-  queryClient.invalidateQueries({
-    predicate: (q) => {
-      const k = q.queryKey
-      return Array.isArray(k) && k[0] === CONNECTION_QUERY_PREFIX && k[2] === 'messages'
-    },
-  })
-}
 
 function invalidateMappings(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: mappingKeys.all })
-  invalidateAllMessageQueries(queryClient)
+  invalidateDecodedValues(queryClient)
 }
 
 export function useCreateMapping() {

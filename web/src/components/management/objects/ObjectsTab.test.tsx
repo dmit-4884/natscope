@@ -64,6 +64,7 @@ describe('ObjectsTab transfers', () => {
     fetched.failure = null
     fetched.objects = [{ ...object, name: 'dump.bin', size: 200 * 1024 * 1024, mod_time: 0 }]
     mutation.mutateAsync.mockReset()
+    vi.mocked(toast.error).mockClear()
   })
 
   it('downloads an object of any size and only skips the preview of a large one', () => {
@@ -89,27 +90,54 @@ describe('ObjectsTab transfers', () => {
 
     fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
 
-    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined }))
-    expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replace: false }))
   })
 
-  it('asks before it replaces an object, one added since the list loaded included', async () => {
+  const pick = (file: File) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
+  const question = () => screen.findByRole('dialog', { name: 'Replace Object' })
+
+  it('asks before it sends a file whose name the store holds, one added since the list loaded included', async () => {
+    mutation.mutateAsync.mockResolvedValue('stored')
     fetched.stored = [{ ...object, name: 'report.txt', size: 7, mod_time: 0 }]
     renderTab(false)
     const file = new File(['new'], 'report.txt')
-    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
+    pick(file)
 
-    expect(await screen.findByRole('dialog', { name: 'Replace Object' })).toHaveTextContent(/keeps no older versions/)
+    expect(await question()).toHaveTextContent(/7 B.*keeps no older versions/)
     expect(mutation.mutateAsync).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace Object' }))
-    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replace: true }))
+  })
+
+  it.each(['exists', 'interrupted'] as const)('asks when the name was taken after it looked and the upload ends as %s', async (outcome) => {
+    fetched.stored = []
+    mutation.mutateAsync.mockImplementationOnce(async () => {
+      fetched.stored = [{ ...object, name: 'new.txt', size: 9, mod_time: 0 }]
+      return outcome
+    })
+    renderTab(false)
+    pick(new File(['x'], 'new.txt'))
+
+    expect(await question()).toHaveTextContent(/9 B/)
+    expect(mutation.mutateAsync).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalled()
+  })
+
+  it('says that the connection broke when nobody took the name', async () => {
+    fetched.stored = []
+    mutation.mutateAsync.mockResolvedValueOnce('interrupted')
+    renderTab(false)
+    pick(new File(['x'], 'new.txt'))
+
+    await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Upload of new.txt stopped: the connection to Natscope broke'))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('uploads nothing when it cannot tell whether the object exists', async () => {
     fetched.failure = new Error('no responders')
     renderTab(false)
-    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'new.txt')] } })
+    pick(new File(['x'], 'new.txt'))
 
     await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith(expect.stringMatching(/new\.txt already.*no responders/)))
     expect(mutation.mutateAsync).not.toHaveBeenCalled()

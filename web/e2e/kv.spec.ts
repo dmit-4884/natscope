@@ -1,4 +1,4 @@
-import { deleteKVBucket } from './api'
+import { createKVBucket, deleteKVBucket, getKVBytes, putKVBytes } from './api'
 import { test, expect, flip } from './fixtures'
 
 /** Covers the KV Store: bucket create (every config field), key put/get/edit/reset/purge/delete, bucket delete. */
@@ -90,5 +90,36 @@ test.describe('KV store', () => {
     await expect(page.getByRole('button', { name: 'session', exact: true })).toHaveCount(0, { timeout: 15_000 })
 
     await deleteKVBucket(env.connectionId, bucket)
+  })
+
+  test('text typed while a save runs stays in the editor and can be saved next', async ({ page, env }) => {
+    const bucket = `E2E_DRAFT_${Date.now()}`
+    await createKVBucket(env.connectionId, bucket)
+    await putKVBytes(env.connectionId, bucket, 'greeting', [0x30])
+    let answer = () => {}
+    const mayAnswer = new Promise<void>((resolve) => (answer = resolve))
+    let writes = 0
+    await page.route('**/PutKVKey', async (route) => {
+      if (++writes === 1) await mayAnswer
+      await route.continue()
+    })
+    try {
+      await page.goto(`/kv/${bucket}`)
+      await page.getByRole('button', { name: 'greeting', exact: true }).click()
+      const value = page.getByLabel('Key value')
+      const save = page.getByRole('button', { name: 'Save Value' })
+      await value.fill('A')
+      await save.click()
+      await value.fill('A, then B')
+      answer()
+      await expect(page.getByText('Rev 2', { exact: true })).toBeVisible()
+      await expect(value).toHaveValue('A, then B')
+
+      await save.click()
+      await expect(page.getByText('Rev 3', { exact: true })).toBeVisible()
+      expect(Buffer.from(await getKVBytes(env.connectionId, bucket, 'greeting')).toString()).toBe('A, then B')
+    } finally {
+      await deleteKVBucket(env.connectionId, bucket)
+    }
   })
 })

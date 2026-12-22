@@ -1,4 +1,5 @@
 import Tooltip from '@/components/common/Tooltip'
+import type { MappingLookup } from '@/contexts/mappings'
 
 export type EncodingMode = 'auto' | 'json' | 'proto'
 
@@ -7,9 +8,17 @@ interface Props {
   isJsonMode: boolean
   messageType?: string | null
   mappedMessageType: string | null
+  mappingLookup: MappingLookup
   protoFieldCount?: number
   onModeChange: (mode: EncodingMode) => void
   onAddMapping: () => void
+}
+
+function autoReason(lookup: MappingLookup, mappedMessageType: string | null): string {
+  if (lookup !== 'ready') return 'the subject mappings are not loaded yet'
+  return mappedMessageType
+    ? 'a proto mapping exists for this subject, so Protobuf is used'
+    : 'no proto mapping for this subject, so raw JSON is used'
 }
 
 export function EncodingModeSelector({
@@ -17,6 +26,7 @@ export function EncodingModeSelector({
   isJsonMode,
   messageType,
   mappedMessageType,
+  mappingLookup,
   protoFieldCount,
   onModeChange,
   onAddMapping,
@@ -33,7 +43,7 @@ export function EncodingModeSelector({
           >
             JSON
           </button>
-          <Tooltip content={!mappedMessageType ? 'No proto mapping configured for this subject' : ''}>
+          <Tooltip content={!mappedMessageType && mappingLookup === 'ready' ? 'No proto mapping configured for this subject' : ''}>
             <button
               onClick={() => onModeChange(mappedMessageType ? 'proto' : 'auto')}
               disabled={!mappedMessageType}
@@ -52,7 +62,7 @@ export function EncodingModeSelector({
         {encodingMode === 'auto' && (
           <span
             className="px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-content-tertiary bg-surface-tertiary rounded"
-            title={`Mode resolved automatically: ${mappedMessageType ? 'a proto mapping exists for this subject, so Protobuf is used' : 'no proto mapping for this subject, so raw JSON is used'}. Click JSON or Protobuf to pin it.`}
+            title={`Mode resolved automatically: ${autoReason(mappingLookup, mappedMessageType)}. Click JSON or Protobuf to pin it.`}
             data-testid="encoding-auto-chip"
           >
             auto
@@ -69,7 +79,7 @@ export function EncodingModeSelector({
         {!isJsonMode && protoFieldCount !== undefined && (
           <span className="text-xs text-blue-500">{protoFieldCount} fields</span>
         )}
-        {!mappedMessageType && (
+        {!mappedMessageType && mappingLookup === 'ready' && (
           <button onClick={onAddMapping} className="text-xs text-accent hover:text-blue-800 underline">
             Add proto mapping
           </button>

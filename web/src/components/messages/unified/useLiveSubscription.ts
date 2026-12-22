@@ -3,13 +3,14 @@ import {
   LiveStreamClient,
   useLiveStatsStore,
   useProtoReloadInvalidation,
-  type SubjectSessionLimits,
+  type LiveSessionLimits,
   type LiveBatchPayload,
   type LiveMessagePayload,
   type LiveStatsPayload,
 } from '@/contexts/live'
 import { usePageVisible } from '@/hooks/usePageVisible'
 import { matchSubject } from '@/shared/domain/subjectMatch'
+import { hasOwn } from '@/utils/hasOwn'
 import type { LiveMessage, LiveMessageLimit, LiveStatus } from './messageListUtils'
 
 interface Options {
@@ -17,12 +18,13 @@ interface Options {
   streamName: string | null
   subjects?: string[]
   enabled: boolean
+  /** Messages per second of a stream feed; the server skips the rest and counts them. 0 shows every message. */
   maxDisplayRate?: number
   initialLimit: LiveMessageLimit
   /** Messages it refuses do not enter the feed. */
   accepts?: (message: LiveMessagePayload) => boolean
   globalStats?: boolean
-  subjectLimits?: SubjectSessionLimits
+  subjectLimits?: LiveSessionLimits
   exclude?: string[]
 }
 
@@ -45,6 +47,7 @@ export interface LiveSubscription {
 }
 
 const MAX_COUNTED_SUBJECTS = 1000
+const MIN_DRIP_MS = 50
 
 interface Tally {
   carried: number
@@ -180,14 +183,15 @@ export function useLiveSubscription({
   }, [accepts])
 
   const highlightTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
-  const clearHighlightTimers = useCallback(() => {
+  const clearHighlights = useCallback(() => {
     highlightTimersRef.current.forEach(clearTimeout)
     highlightTimersRef.current.clear()
+    setNewMessageIds((prev) => (prev.size === 0 ? prev : new Set()))
   }, [])
 
   const flush = useCallback((converted: LiveMessage[]) => {
     if (converted.length === 0) return
-    const newIds = converted.map((m) => m.id)
+    const newIds = converted.slice(0, liveLimitRef.current).map((m) => m.id)
 
     setNewMessageIds((prev) => {
       const next = new Set(prev)
@@ -227,19 +231,20 @@ export function useLiveSubscription({
     flush(queued.reverse())
   }, [flush, stopDrip])
 
+  // The server limits the rate and counts what it skips. This only spreads its bursts, about a second long, over time.
   const drip = useCallback(function next() {
     const rate = maxDisplayRateRef.current
     if (!rate || rate <= 0) {
       flushQueue()
       return
     }
-    const message = queueRef.current.shift()
-    if (!message) {
+    if (queueRef.current.length === 0) {
       dripTimerRef.current = undefined
       return
     }
-    flush([message])
-    dripTimerRef.current = setTimeout(next, 1000 / rate)
+    const step = Math.max(1000 / rate, MIN_DRIP_MS)
+    flush(queueRef.current.splice(0, Math.ceil((queueRef.current.length * step) / 1000)).reverse())
+    dripTimerRef.current = setTimeout(next, step)
   }, [flush, flushQueue])
 
   const processBatch = useCallback(
@@ -256,8 +261,9 @@ export function useLiveSubscription({
       setSubjectCounts((prev) => {
         const next = { ...prev }
         for (const msg of relevant) {
-          if (msg.subject in next || Object.keys(next).length < MAX_COUNTED_SUBJECTS) {
-            next[msg.subject] = (next[msg.subject] ?? 0) + 1
+          const known = hasOwn(next, msg.subject)
+          if (known || Object.keys(next).length < MAX_COUNTED_SUBJECTS) {
+            next[msg.subject] = (known ? next[msg.subject] : 0) + 1
           }
         }
         return next
@@ -271,8 +277,7 @@ export function useLiveSubscription({
         return
       }
 
-      const queue = [...queueRef.current, ...converted]
-      queueRef.current = queue.slice(Math.max(0, queue.length - rate))
+      queueRef.current.push(...converted)
       if (!dripTimerRef.current) drip()
     },
     [flush, drip],
@@ -288,7 +293,7 @@ export function useLiveSubscription({
     liveClient.onConnected = () => {
       setLiveError(null)
       if (subjectsKeyRef.current) liveClient.subscribeSubjects(subjectsKeyRef.current.split('\n'), limitsRef.current)
-      else if (streamNameRef.current) liveClient.subscribe(streamNameRef.current)
+      else if (streamNameRef.current) liveClient.subscribe(streamNameRef.current, { maxDisplayRate: maxDisplayRateRef.current })
     }
     liveClient.onSubscribed = () => {
       setLiveStatus('connected')
@@ -339,10 +344,9 @@ export function useLiveSubscription({
       talliesRef.current = carryTallies(talliesRef.current)
       setPausedCount(0)
       stopDrip()
-      clearHighlightTimers()
+      clearHighlights()
     }
-
-  }, [connectionId, active, processBatch, globalStats, setGlobalStats, clearHighlightTimers, stopDrip])
+  }, [connectionId, active, processBatch, globalStats, setGlobalStats, clearHighlights, stopDrip])
 
   // A pause outlives the reconnect after the page was hidden, but not the subscription itself.
   useEffect(
@@ -358,15 +362,16 @@ export function useLiveSubscription({
     if (!client || liveStatus === 'disconnected') return
     talliesRef.current = carryTallies(talliesRef.current)
     if (subjectsKey) client.subscribeSubjects(subjectsKey.split('\n'), limitsRef.current)
-    else if (streamName) client.subscribe(streamName)
+    else if (streamName) client.subscribe(streamName, { maxDisplayRate })
     else client.unsubscribe()
-  }, [client, streamName, subjectsKey, limitsKey, liveStatus])
+  }, [client, streamName, maxDisplayRate, subjectsKey, limitsKey, liveStatus])
 
   // Clear on stream change
   useEffect(() => {
     stopDrip()
+    clearHighlights()
     setLiveMessages([])
-  }, [streamName, stopDrip])
+  }, [streamName, stopDrip, clearHighlights])
 
   // Trim on limit change
   useEffect(() => {
@@ -392,13 +397,14 @@ export function useLiveSubscription({
   const clearMessages = useCallback(() => {
     stopDrip()
     clientRef.current?.discardPaused()
+    clearHighlights()
     setPausedCount(0)
     setLiveMessages([])
     setSubjectCounts({})
     talliesRef.current = clearTallies(talliesRef.current)
     setMessagesDropped((prev) => (prev === undefined ? prev : 0))
     setMessagesReceived((prev) => (prev === undefined ? prev : 0))
-  }, [stopDrip])
+  }, [stopDrip, clearHighlights])
 
   const opening = !!connectionId && active && client === null && liveStatus === 'disconnected'
   const shownStatus = opening ? 'connecting' : natsDown && liveStatus === 'connected' ? 'reconnecting' : liveStatus

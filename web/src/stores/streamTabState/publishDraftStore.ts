@@ -1,17 +1,19 @@
+import { z } from 'zod'
+import { hasOwn } from '@/utils/hasOwn'
 import { createStreamScopedStore, type StreamScope } from './index'
 
-export interface HeaderDraft {
-  key: string
-  value: string
-}
+const headerDraftSchema = z.object({ key: z.string(), value: z.string() })
 
-/** Per-pattern draft (subject pattern is the inner key). */
-export interface PatternDraft {
-  wildcards: string[]
-  messageJson: string
-  /** Optional, omitted entirely when no headers were ever added. */
-  headers?: HeaderDraft[]
-}
+export type HeaderDraft = z.infer<typeof headerDraftSchema>
+
+/** Per-pattern draft (subject pattern is the inner key). Headers are left out until one is added. */
+const patternDraftSchema = z.object({
+  wildcards: z.array(z.string()),
+  messageJson: z.string(),
+  headers: z.array(headerDraftSchema).optional(),
+})
+
+type PatternDraft = z.infer<typeof patternDraftSchema>
 
 /**
  * Per-stream publish state: lastPattern (selected subject pattern) + per-pattern
@@ -30,6 +32,7 @@ const publishDraftStore = createStreamScopedStore<PublishDraftEntry>({
   name: 'publish-draft',
   defaults: DEFAULTS,
   version: 1,
+  schema: z.object({ lastPattern: z.string(), drafts: z.record(z.string(), patternDraftSchema) }),
 })
 
 // ---- Convenience API ---------------------------------------------------
@@ -46,7 +49,7 @@ export function getPublishDraftEntry(scope: StreamScope): PublishDraftEntry {
 
 /** Pull a single pattern's draft out of the entry, or defaults. */
 export function getPatternDraft(entry: PublishDraftEntry, pattern: string): PatternDraft {
-  return entry.drafts[pattern] ?? EMPTY_DRAFT
+  return hasOwn(entry.drafts, pattern) ? entry.drafts[pattern] : EMPTY_DRAFT
 }
 
 /** Update which pattern is "selected" for this stream. */
@@ -57,8 +60,7 @@ export function setLastPattern(scope: StreamScope, pattern: string): void {
 /** Update one pattern's draft. Always rewrites the full drafts map. */
 export function setPatternDraft(scope: StreamScope, pattern: string, patch: Partial<PatternDraft>): void {
   const current = publishDraftStore.get(scope)
-  const prev = current.drafts[pattern] ?? EMPTY_DRAFT
-  const next = { ...prev, ...patch }
+  const next = { ...getPatternDraft(current, pattern), ...patch }
   publishDraftStore.set(scope, {
     drafts: { ...current.drafts, [pattern]: next },
   })
@@ -67,7 +69,7 @@ export function setPatternDraft(scope: StreamScope, pattern: string, patch: Part
 /** Remove a single pattern's draft (used when subject is no longer valid). */
 export function clearPatternDraft(scope: StreamScope, pattern: string): void {
   const current = publishDraftStore.get(scope)
-  if (!(pattern in current.drafts)) return
+  if (!hasOwn(current.drafts, pattern)) return
   const nextDrafts = { ...current.drafts }
   delete nextDrafts[pattern]
   publishDraftStore.set(scope, { drafts: nextDrafts })

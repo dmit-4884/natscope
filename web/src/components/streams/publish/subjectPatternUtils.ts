@@ -1,7 +1,10 @@
 import { matchSubject } from '@/shared/domain/subjectMatch'
+import { publishSubjectError } from '@/components/subscribe/subscribeUtils'
+import { processHelpers } from '@/utils/helpers'
 
 export interface PatternSegment {
   type: 'static' | 'wildcard'
+  /** The text of a static segment, `*` or `>` for a wildcard. */
   value: string
   index?: number
 }
@@ -17,7 +20,7 @@ export function parsePattern(pattern: string): PatternSegment[] {
 
   parts.forEach((part, i) => {
     if (part === '*' || part === '>') {
-      segments.push({ type: 'wildcard', value: '', index: wildcardIndex++ })
+      segments.push({ type: 'wildcard', value: part, index: wildcardIndex++ })
     } else {
       segments.push({ type: 'static', value: part })
     }
@@ -44,6 +47,31 @@ export function buildSubject(pattern: string, wildcardValues: string[]): string 
 
 export function countWildcards(pattern: string): number {
   return pattern.split('.').filter((p) => p === '*' || p === '>').length
+}
+
+/** Why a value cannot fill its wildcard, or null. `*` takes one token and `>` one or more, counted with the {{helpers}} filled in. */
+export function wildcardValueError(wildcard: string, value: string): string | null {
+  if (!value.trim()) return null
+  const filled = processHelpers(value)
+  const error = publishSubjectError(filled)
+  if (error) return error
+  const tokens = filled.split('.').length
+  return wildcard === '*' && tokens > 1 ? `* takes one token, and ${filled} has ${tokens}` : null
+}
+
+/** Whether every wildcard has a value that fits it. */
+export function wildcardValuesFit(pattern: string, wildcardValues: string[]): boolean {
+  const wildcards = pattern.split('.').filter((part) => part === '*' || part === '>')
+  return wildcards.every((wildcard, i) => wildcardValueError(wildcard, wildcardValues[i] ?? '') === null)
+}
+
+/** Why a stream with these subjects cannot take a message on the subject, or null. The {{helpers}} count as filled in. */
+export function streamSubjectError(subject: string, streamSubjects: string[]): string | null {
+  const filled = processHelpers(subject)
+  const error = publishSubjectError(filled)
+  if (error) return error
+  if (streamSubjects.length === 0 || subjectMatchesStream(filled, streamSubjects)) return null
+  return `This stream does not take ${filled}`
 }
 
 export function subjectMatchesStream(candidate: string, streamSubjects: string[]): boolean {

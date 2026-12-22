@@ -4,6 +4,8 @@ import {
   createMapping,
   deleteKVBucket,
   deleteMappingsByPrefix,
+  getKVBytes,
+  putKVBytes,
   putKVProto,
   resetSettings,
   restoreSettings,
@@ -83,6 +85,38 @@ test.describe('KV Protobuf values', () => {
       await expect(page.getByTestId('kv-decoded-auto')).toBeHidden()
     } finally {
       await deleteKVBucket(env.connectionId, DETECTED)
+    }
+  })
+
+  test('a value the schema cannot hold whole is read-only', async ({ page, env }) => {
+    const bucket = `e2e_kvp_lossy_${RUN}`
+    const known = [0x0a, 0x03, 0x63, 0x66, 0x67, 0x10, 0x04]
+    const unknownField = [...known, 0x48, 0x07]
+    await createKVBucket(env.connectionId, bucket)
+    await createMapping(`$KV.${bucket}.>`, PROTO_MESSAGE_TYPE, env.protoSourceId)
+    try {
+      await putKVBytes(env.connectionId, bucket, 'newer', unknownField)
+      await putKVBytes(env.connectionId, bucket, 'cut', [...known, 0x1a, 0x05, 0x61])
+      await putKVBytes(env.connectionId, bucket, 'whole', known)
+      await page.goto(`/kv/${bucket}`)
+      const value = page.getByLabel('Key value')
+      const save = page.getByRole('button', { name: 'Save Value' })
+
+      await page.getByRole('button', { name: 'newer', exact: true }).click()
+      await expect(page.getByTestId('kv-read-only')).toContainText('1 field the schema does not know')
+      await expect(value).not.toBeEditable()
+      await expect(save).toBeDisabled()
+
+      await page.getByRole('button', { name: 'cut', exact: true }).click()
+      await expect(page.getByTestId('kv-read-only')).toContainText('only its first 7 B decoded')
+      await expect(value).not.toBeEditable()
+
+      await page.getByRole('button', { name: 'whole', exact: true }).click()
+      await expect(page.getByTestId('kv-read-only')).toHaveCount(0)
+      await expect(value).toBeEditable()
+      expect(await getKVBytes(env.connectionId, bucket, 'newer')).toEqual(unknownField)
+    } finally {
+      await deleteKVBucket(env.connectionId, bucket)
     }
   })
 })

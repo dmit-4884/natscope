@@ -91,4 +91,25 @@ describe('createExportSerializer', () => {
     expect(createExportSerializer({ ...base, format: 'csv' })).toMatchObject({ mime: 'text/csv', extension: 'csv' })
     expect(createExportSerializer(base)).toMatchObject({ mime: 'application/json', extension: 'json' })
   })
+
+  it('writes the headers without the metadata too, in every format', () => {
+    const options = { ...base, includeMetadata: false, includeHeaders: true }
+    const messages = [[msg(1, { a: 1 }, { headers: { 'X-Trace': 't1' } }), msg(2, { a: 2 })]]
+    const expected = [
+      { headers: { 'X-Trace': 't1' }, encoding: 'json', data: { a: 1 } },
+      { encoding: 'json', data: { a: 2 } },
+    ]
+    expect(JSON.parse(run(options, messages))).toEqual(expected)
+    expect(run({ ...options, format: 'ndjson' }, messages).trim().split('\n').map((line) => JSON.parse(line))).toEqual(expected)
+    expect(run({ ...options, format: 'csv' }, messages).split('\n').slice(0, 2)).toEqual([
+      'headers,encoding,data',
+      '"{""X-Trace"":""t1""}",json,"{""a"":1}"',
+    ])
+  })
+
+  it('writes every digit of a sequence a number cannot hold', () => {
+    const huge = [[msg(9007199254740992, 1, { exact_sequence: '9007199254740993' })]]
+    expect(run(base, huge)).toContain('"sequence": 9007199254740993,')
+    expect(run({ ...base, format: 'csv' }, huge)).toContain('\n9007199254740993,')
+  })
 })

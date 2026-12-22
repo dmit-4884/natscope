@@ -6,7 +6,7 @@ export function useStreamMessage(connectionId: string | null, streamName: string
     key: ['messages', streamName, 'seq', sequence],
     connectionId,
     enabled: !!streamName && sequence != null && sequence > 0,
-    fetcher: () => getMessage(connectionId!, streamName!, sequence!),
+    fetcher: (signal) => getMessage(connectionId!, streamName!, sequence!, signal),
     refetchOnWindowFocus: false,
     retry: false,
   })

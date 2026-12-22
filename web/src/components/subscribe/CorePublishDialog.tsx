@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
-import { useSubjectMappingEntity } from '@/contexts/mappings'
+import { useSubjectMapping } from '@/contexts/mappings'
 import { useCorePublish } from '@/contexts/messages'
+import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { Button, Input, Modal } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
+import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
 import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/publish/HeadersEditor'
@@ -41,11 +43,14 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
 
   const trimmed = subject.trim()
   const subjectError = publishSubjectError(subject)
-  const { messageType, sourceId, framing, pinnedFingerprint } = useSubjectMappingEntity(subjectError ? null : trimmed)
+  const [asTyped, setAsTyped] = useState(false)
+  const { messageType, sourceId, framing, pinnedFingerprint, lookup, lookupError, retryLookup } = useSubjectMapping(
+    subjectError || asTyped ? null : trimmed,
+  )
   const { error: payloadError, note: payloadNote } = checkPayload(payload, jsonSyntaxError(payload), messageType ?? undefined)
   const hasInvalidHeaderName = headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
   const payloadBytes = useMemo(() => new TextEncoder().encode(payload).length, [payload])
-  const canSend = !subjectError && !payloadError && !hasInvalidHeaderName && !publish.isPending
+  const canSend = (asTyped || lookup === 'ready') && !subjectError && !payloadError && !hasInvalidHeaderName && !publish.isPending
 
   const handleSend = async () => {
     if (!canSend) return
@@ -90,12 +95,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
     >
       <div
         className="px-6 py-4 space-y-4 overflow-y-auto"
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
-            e.preventDefault()
-            send(e)
-          }
-        }}
+        onKeyDown={onSubmitShortcut(send)}
       >
         <div>
           <label htmlFor={SUBJECT_INPUT_ID} className="block text-sm font-medium text-gray-700 mb-1">
@@ -129,6 +129,9 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
             onSubmit={send}
           />
           <PayloadNote note={payloadNote} />
+          {!asTyped && lookup === 'failed' && (
+            <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} onSendRaw={() => setAsTyped(true)} />
+          )}
           {messageType && (
             <p className="mt-1 text-xs text-content-tertiary">
               Encoded as Protobuf <code>{messageType}</code> through the subject mapping.

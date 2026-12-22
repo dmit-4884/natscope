@@ -2,6 +2,7 @@ import { Code } from '@connectrpc/connect'
 import { getErrorReason, isErrorCode } from '@/api/errors'
 import type { RequestMessageRequest } from '@/contexts/messages'
 import { matchSubject } from '@/shared/domain/subjectMatch'
+import { hasOwn } from '@/utils/hasOwn'
 import { shellQuote } from '@/utils/shell'
 
 export const REQUEST_TIMEOUT_OPTIONS_MS = [500, 1000, 2000, 5000, 10000, 30000, 60000]
@@ -38,7 +39,7 @@ export function literalSubjects(patterns: string[]): string[] {
 /** The value stored under the subject, or under a wildcard endpoint subject that covers it. */
 export function lookupBySubject<T>(record: Record<string, T>, subject: string): T | undefined {
   if (!subject) return undefined
-  if (Object.prototype.hasOwnProperty.call(record, subject)) return record[subject]
+  if (hasOwn(record, subject)) return record[subject]
   const pattern = Object.keys(record).find((key) => /[*>]/.test(key) && matchSubject(subject, key))
   return pattern === undefined ? undefined : record[pattern]
 }

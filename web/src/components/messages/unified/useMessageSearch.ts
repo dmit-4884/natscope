@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { searchMessages, type SearchDone, type SearchEvent, type SearchProgress } from '@/api/messages'
+import { historyId } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
 
 export interface SearchQuery {
@@ -29,6 +30,8 @@ export interface MessageSearch {
   more: () => void
   stop: () => void
   restart: () => void
+  /** Takes a deleted message out of the results. */
+  remove: (sequence: number) => void
 }
 
 interface SearchState {
@@ -51,8 +54,8 @@ function applyEvent(prev: SearchState, event: SearchEvent): SearchState {
     case 'progress':
       return { ...prev, progress: event.progress, range: rangeOf(event.progress.range_first, event.progress.range_last) }
     case 'matches': {
-      const seen = new Set(prev.messages.map((m) => m.sequence))
-      const fresh = event.messages.filter((m) => !seen.has(m.sequence))
+      const seen = new Set(prev.messages.map(historyId))
+      const fresh = event.messages.filter((m) => !seen.has(historyId(m)))
       return fresh.length === 0 ? prev : { ...prev, messages: [...prev.messages, ...fresh] }
     }
     case 'done':
@@ -141,6 +144,10 @@ export function useMessageSearch(connectionId: string | null, streamName: string
 
   const restart = useCallback(() => run(undefined, false), [run])
 
+  const remove = useCallback((sequence: number) => {
+    setState((prev) => ({ ...prev, messages: prev.messages.filter((m) => m.sequence !== sequence) }))
+  }, [])
+
   return {
     status: state.status,
     messages: state.messages,
@@ -153,5 +160,6 @@ export function useMessageSearch(connectionId: string | null, streamName: string
     more,
     stop,
     restart,
+    remove,
   }
 }

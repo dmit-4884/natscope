@@ -165,7 +165,11 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
       </Tooltip>
 
       {open && (
-        <div className="absolute top-full mt-1 right-0 w-80 bg-surface-primary border border-border rounded-lg shadow-lg z-30 max-h-96 overflow-hidden flex flex-col">
+        <div
+          role="dialog"
+          aria-label="Templates"
+          className="absolute top-full mt-1 right-0 w-80 bg-surface-primary border border-border rounded-lg shadow-lg z-30 max-h-96 overflow-hidden flex flex-col"
+        >
           <div className="p-2 border-b border-gray-100 bg-surface-secondary">
             <input
               type="text"

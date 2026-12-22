@@ -1,20 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { resolveMapping } from './resolveMapping'
 
-interface Candidate {
-  pattern: string
-  sourceId: string
-  createdAt: number
-}
-
-const c = (pattern: string, sourceId: string, createdAt: number): Candidate => ({ pattern, sourceId, createdAt })
-const resolve = (subject: string, candidates: Candidate[]) =>
-  resolveMapping(
-    subject,
-    candidates,
-    (m) => m.pattern,
-    (m) => m.createdAt,
-  )
+const c = (pattern: string, id: string, createdAt: number) => ({ pattern, id, createdAt })
+const resolve = resolveMapping
 
 describe('resolveMapping', () => {
   it('returns null when nothing matches', () => {
@@ -59,5 +47,17 @@ describe('resolveMapping', () => {
     const older = c('orders.*', 'src-a', 100)
     const newer = c('orders.*', 'src-b', 200)
     expect(resolve('orders.created', [newer, older])).toBe(older)
+  })
+
+  it('breaks a tie of the same pattern and time by id, as the server does', () => {
+    const first = c('orders.created', 'id-1', 100)
+    const second = c('orders.created', 'id-2', 100)
+    expect(resolve('orders.created', [first, second])).toBe(second)
+    expect(resolve('orders.created', [second, first])).toBe(second)
+
+    const firstWild = c('orders.*', 'id-1', 100)
+    const secondWild = c('orders.*', 'id-2', 100)
+    expect(resolve('orders.created', [firstWild, secondWild])).toBe(firstWild)
+    expect(resolve('orders.created', [secondWild, firstWild])).toBe(firstWild)
   })
 })

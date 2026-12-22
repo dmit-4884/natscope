@@ -64,8 +64,8 @@ test.describe('workspace: validate (dry-run, non-mutating)', () => {
       const rep = (await A.validateWorkspace({ payload: A.b64('this is not json {'), strategy: 'STRATEGY_MERGE' })) as { reports?: unknown[] }
       // If it does not throw, it must report an unknown/empty result, not pretend success.
       handled = !rep.reports || rep.reports.length === 0
-    } catch {
-      handled = true
+    } catch (e) {
+      handled = e instanceof A.ConnectError
     }
     expect(handled).toBe(true)
   })

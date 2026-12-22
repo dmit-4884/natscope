@@ -3,6 +3,7 @@ import type { FilterValues } from '@/types/messages'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { stringifyJson } from '@/utils/json'
 import { headerCondition } from '../searchQuery'
+import type { RegexCompiler } from './regexEngine'
 
 /** What a live message must have to be checked against the filters. */
 export interface FilterableMessage {
@@ -18,14 +19,6 @@ export interface LiveFilter {
   error: string | null
 }
 
-/** The leading flags of RE2, such as (?i), which JavaScript takes as an argument. */
-const INLINE_FLAGS = /^\(\?([ims]+)\)/
-
-function toRegExp(source: string): RegExp {
-  const flags = INLINE_FLAGS.exec(source)
-  return new RegExp(flags ? source.slice(flags[0].length) : source, flags?.[1])
-}
-
 function payloadParts(message: FilterableMessage): string[] {
   const { decoded } = message
   const raw = decodeBase64ToUtf8(message.data_base64)
@@ -33,8 +26,15 @@ function payloadParts(message: FilterableMessage): string[] {
   return [raw, typeof decoded === 'string' ? decoded : stringifyJson(decoded)]
 }
 
-/** The filters that apply to messages as they arrive: subject, payload and header. The others pick a place in the history. */
-export function toLiveFilter(filters: FilterValues): LiveFilter {
+export function usesRegex(filters: FilterValues): boolean {
+  return filters.contentRegex && filters.contentFilter.trim() !== ''
+}
+
+/**
+ * The filters that apply to messages as they arrive: subject, payload and header. The others pick a place in the history.
+ * Without `compile` a regular expression lets every message through, until it can be checked.
+ */
+export function toLiveFilter(filters: FilterValues, compile: RegexCompiler | null): LiveFilter {
   const checks: LiveFilter['accepts'][] = []
 
   const subject = filters.subject.trim()
@@ -49,19 +49,27 @@ export function toLiveFilter(filters: FilterValues): LiveFilter {
     )
   }
 
-  if (filters.contentFilter.trim()) {
-    if (filters.contentRegex) {
-      try {
-        const pattern = toRegExp(filters.contentFilter)
-        checks.push((m) => payloadParts(m).some((part) => pattern.test(part)))
-      } catch (error) {
-        return { accepts: () => false, error: `The live view cannot use this expression: ${(error as Error).message}` }
-      }
-    } else {
-      const text = filters.contentFilter.trim().toLowerCase()
-      checks.push((m) => payloadParts(m).some((part) => part.toLowerCase().includes(text)))
+  if (usesRegex(filters)) {
+    try {
+      const matches = compile?.(filters.contentFilter)
+      if (matches) checks.push((m) => payloadParts(m).some(matches))
+    } catch (error) {
+      return { accepts: () => false, error: `The live view cannot use this expression: ${(error as Error).message}` }
     }
+  } else if (filters.contentFilter.trim()) {
+    const text = filters.contentFilter.trim().toLowerCase()
+    checks.push((m) => payloadParts(m).some((part) => part.toLowerCase().includes(text)))
   }
 
-  return { accepts: (message) => checks.every((check) => check(message)), error: null }
+  // The list asks again about every message it holds whenever one arrives.
+  const verdicts = new WeakMap<FilterableMessage, boolean>()
+  const accepts = (message: FilterableMessage) => {
+    let verdict = verdicts.get(message)
+    if (verdict === undefined) {
+      verdict = checks.every((check) => check(message))
+      verdicts.set(message, verdict)
+    }
+    return verdict
+  }
+  return { accepts, error: null }
 }

@@ -1,20 +1,25 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { useStillCurrent } from '@/hooks/useStillCurrent'
 import { useSubmit } from '@/hooks/useSubmit'
+import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
 import { getErrorMessage } from '@/api/errors'
-import { publishMessage, validateJSON, type ValidationResult } from '@/api/publish'
+import { publishMessage, validateJSON, type PublishRequest, type ValidationResult } from '@/api/publish'
 import { getProtoMessageExample } from '@/api/proto'
 import { getMessages } from '@/api/messages'
-import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { formatBytes } from '@/utils/formatters'
 import { useTypeDescription } from '@/contexts/proto'
-import { useSubjectMappingEntity } from '@/contexts/mappings'
+import { useSubjectMapping } from '@/contexts/mappings'
+import { streamKeys } from '@/contexts/streams'
+import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
+import { editablePayload } from '@/components/messages/resend'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
-import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
+import { minifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
+import type { Message } from '@/types/nats'
 import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
 import { HeadersEditor, type HeaderEntry } from './publish/HeadersEditor'
@@ -22,10 +27,19 @@ import { isValidHeaderName } from './publish/headerValidation'
 import { checkPayload } from './publish/payloadCheck'
 import { PayloadNote } from './publish/PayloadNote'
 import { EncodingModeSelector, type EncodingMode } from './publish/EncodingModeSelector'
+import { encodingBlocker } from './publish/encodingBlocker'
 import { ValidationResultDisplay } from './publish/ValidationResultDisplay'
 import { TemplateMenu } from './publish/TemplateMenu'
 import { PublishActionBar, type ValidationState } from './publish/PublishActionBar'
-import { hasWildcards, parsePattern, buildSubject, countWildcards } from './publish/subjectPatternUtils'
+import {
+  hasWildcards,
+  parsePattern,
+  buildSubject,
+  countWildcards,
+  streamSubjectError,
+  wildcardValuesFit,
+} from './publish/subjectPatternUtils'
+import { headerBytes, withExpectedStream } from './publish/expectedStream'
 import { JetStreamOptions } from './publish/JetStreamOptions'
 import {
   EMPTY_PUBLISH_OPTIONS,
@@ -53,6 +67,17 @@ interface PublishContentProps {
   onOpenMappings?: (subjectPattern: string) => void
   /** Why each JetStream publish option is unavailable on this stream/server. */
   jetStreamOptions?: OptionAvailability
+}
+
+/** Why the message cannot be loaded into the editor without losing a part of it, or null. */
+function prefillBlocker(message: Message): string | null {
+  const name = `Message #${message.sequence}`
+  if (message.decoded_auto) return `${name} has a detected Protobuf type; save it as a mapping first, so the form encodes your edit`
+  if (message.decoded_valid_bytes) return `Only a part of message #${message.sequence} decoded, so the form would drop the rest`
+  if (editablePayload({ dataBase64: message.data_base64, decoded: message.decoded }).binary) {
+    return `${name} is binary and has no text form, so the form cannot hold it`
+  }
+  return null
 }
 
 const AUTO_VALIDATE_DEBOUNCE_MS = 600
@@ -120,15 +145,23 @@ export default function PublishContent({
     sourceId: mappedSourceId,
     framing: mappedFraming,
     pinnedFingerprint: mappedFingerprint,
-  } = useSubjectMappingEntity(lookupSubject || null)
-  const isJsonMode = encodingMode === 'json' || (!mappedMessageType && encodingMode !== 'proto')
+    lookup: mappingLookup,
+    lookupError,
+    retryLookup,
+  } = useSubjectMapping(lookupSubject || null)
+  const isJsonMode = encodingMode === 'json' || (encodingMode === 'auto' && mappingLookup === 'ready' && !mappedMessageType)
   const messageType = isJsonMode ? undefined : mappedMessageType
   const sourceId = isJsonMode ? undefined : mappedSourceId ?? undefined
   const schemaFingerprint = isJsonMode ? undefined : mappedFingerprint
 
+  const valuesFit = useMemo(() => wildcardValuesFit(subjectPattern, wildcardValues), [subjectPattern, wildcardValues])
+  const subjectError = useMemo(
+    () => (subjectPattern && unfilledWildcards === 0 && valuesFit ? streamSubjectError(finalSubject, subjects) : null),
+    [subjectPattern, unfilledWildcards, valuesFit, finalSubject, subjects],
+  )
 
   const payloadBytes = useMemo(() => new TextEncoder().encode(messageJson).length, [messageJson])
-  const payloadOversize = !!maxMsgSize && maxMsgSize > 0 && payloadBytes > maxMsgSize
+  const startDraftWork = useStillCurrent([connectionId, streamName, lookupSubject, messageJson])
 
   const handlePatternChange = (pattern: string) => {
     onSubjectPatternChange(pattern)
@@ -145,29 +178,22 @@ export default function PublishContent({
   const protoMessage = protoDescription?.messages[0]
 
   const publishMutation = useMutation({
-    mutationFn: publishMessage,
+    mutationFn: ({ request }: { request: PublishRequest; streamName: string }) => publishMessage(request),
     onSuccess: (response) => {
       const counter = response.counter_value !== undefined ? ` · counter is now ${response.counter_value}` : ''
       toast.success(`Message published to ${response.stream}, sequence: ${response.sequence}${counter}`)
       if (response.duplicate) {
         toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
       }
-      // Invalidate every connection-scoped publishHistory cache entry.
-      queryClient.invalidateQueries({
-        predicate: (q) => {
-          const k = q.queryKey
-          return Array.isArray(k) && k[0] === CONNECTION_QUERY_PREFIX && k[2] === 'publishHistory'
-        },
-      })
     },
-    onError: (error) => {
-      toast.error(`Error: ${getErrorMessage(error)}`)
-      queryClient.invalidateQueries({
-        predicate: (q) => {
-          const k = q.queryKey
-          return Array.isArray(k) && k[0] === CONNECTION_QUERY_PREFIX && k[2] === 'publishHistory'
-        },
-      })
+    onError: (error) => toast.error(`Error: ${getErrorMessage(error)}`),
+    // After an error too: a publish that timed out may still have reached the stream.
+    onSettled: (response, _error, sent) => {
+      const connection = sent.request.connection_id
+      const stream = response?.stream ?? sent.streamName
+      queryClient.invalidateQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connection, 'publishHistory'] })
+      queryClient.invalidateQueries({ queryKey: streamKeys.messages(connection, stream) })
+      queryClient.invalidateQueries({ queryKey: streamKeys.detail(connection, stream) })
     },
   })
 
@@ -192,9 +218,14 @@ export default function PublishContent({
 
   const handleUseExample = async () => {
     if (!mappedMessageType || !mappedSourceId) return
+    const isCurrent = startDraftWork()
     setExampleLoading(true)
     try {
       const response = await getProtoMessageExample(mappedSourceId, mappedMessageType, mappedFingerprint)
+      if (!isCurrent()) {
+        toast.info('The draft changed, so the example was not loaded')
+        return
+      }
       onMessageJsonChange(JSON.stringify(response.example, null, 2))
     } catch (error) {
       toast.error(`Failed to generate example: ${getErrorMessage(error)}`)
@@ -207,6 +238,7 @@ export default function PublishContent({
   // raw pattern if wildcards unfilled).
   const handlePrefillFromLast = async () => {
     if (!subjectPattern) return
+    const isCurrent = startDraftWork()
     setPrefillLoading(true)
     try {
       const res = await getMessages(streamName, {
@@ -221,19 +253,23 @@ export default function PublishContent({
         toast.info(`No messages found for ${lookupSubject} yet`)
         return
       }
-      let body: string
-      if (msg.decoded && typeof msg.decoded === 'object') {
-        body = stringifyJson(msg.decoded, 2)
-      } else {
-        const raw = decodeBase64ToUtf8(msg.data_base64)
-        try {
-          body = stringifyJson(parseJson(raw), 2)
-        } catch {
-          body = raw
-        }
+      if (!isCurrent()) {
+        toast.info(`The draft changed, so message #${msg.sequence} was not loaded`)
+        return
       }
-      onMessageJsonChange(body)
-      toast.success(`Loaded message #${msg.sequence} from ${msg.subject}`)
+      const blocked = prefillBlocker(msg)
+      if (blocked) {
+        toast.error(blocked)
+        return
+      }
+      onMessageJsonChange(editablePayload({ dataBase64: msg.data_base64, decoded: msg.decoded }).text)
+      if (msg.decoded_unknown_fields) {
+        toast.warning(
+          `Loaded message #${msg.sequence} without ${plural(msg.decoded_unknown_fields, 'field')} the schema does not know`,
+        )
+      } else {
+        toast.success(`Loaded message #${msg.sequence} from ${msg.subject}`)
+      }
     } catch (error) {
       toast.error(`Failed to load last message: ${getErrorMessage(error)}`)
     } finally {
@@ -300,19 +336,37 @@ export default function PublishContent({
 
   const incrementMode = isIncrement(publishOptions) || INCREMENT_HEADER in headersAsMap
 
-  const optionsError = useMemo(
-    () => buildOptionHeaders(publishOptions, finalSubject, headersAsMap).error,
+  const optionHeaders = useMemo(
+    () => buildOptionHeaders(publishOptions, finalSubject, headersAsMap),
     [publishOptions, finalSubject, headersAsMap],
   )
+  const messageBytes =
+    payloadBytes + headerBytes(withExpectedStream({ ...headersAsMap, ...optionHeaders.headers }, streamName))
+  const oversize = !incrementMode && !!maxMsgSize && maxMsgSize > 0 && messageBytes > maxMsgSize
 
   const publishDisabledReason = useMemo(() => {
     if (!subjectPattern) return 'Select a subject pattern'
     if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
+    if (!valuesFit || subjectError) return 'Fix the subject above'
+    const encodingBlocked = incrementMode ? null : encodingBlocker(encodingMode, mappingLookup, mappedMessageType)
+    if (encodingBlocked) return encodingBlocked
     if (!incrementMode && payload.error) return 'Fix the payload below'
     if (hasInvalidHeaderName) return 'Fix the invalid header name below'
-    if (optionsError) return optionsError
+    if (optionHeaders.error) return optionHeaders.error
     return null
-  }, [subjectPattern, unfilledWildcards, incrementMode, payload.error, hasInvalidHeaderName, optionsError])
+  }, [
+    subjectPattern,
+    unfilledWildcards,
+    valuesFit,
+    subjectError,
+    incrementMode,
+    encodingMode,
+    mappingLookup,
+    mappedMessageType,
+    payload.error,
+    hasInvalidHeaderName,
+    optionHeaders.error,
+  ])
 
   const canPublish = publishDisabledReason === null
 
@@ -334,33 +388,26 @@ export default function PublishContent({
         toast.error(options.error)
         return
       }
-      const headersMap = { ...userHeaders, ...options.headers }
 
       await publishMutation.mutateAsync({
-        connection_id: connectionId,
-        subject: processedSubject,
-        subject_pattern: subjectPattern,
-        message_type: incrementMode ? undefined : messageType || undefined,
-        source_id: incrementMode ? undefined : sourceId || undefined,
-        schema_fingerprint: incrementMode ? undefined : schemaFingerprint,
-        framing: incrementMode || !messageType ? undefined : mappedFraming,
-        data,
-        headers: Object.keys(headersMap).length > 0 ? headersMap : undefined,
+        streamName,
+        request: {
+          connection_id: connectionId,
+          subject: processedSubject,
+          subject_pattern: subjectPattern,
+          message_type: incrementMode ? undefined : messageType || undefined,
+          source_id: incrementMode ? undefined : sourceId || undefined,
+          schema_fingerprint: incrementMode ? undefined : schemaFingerprint,
+          framing: incrementMode || !messageType ? undefined : mappedFraming,
+          data,
+          headers: withExpectedStream({ ...userHeaders, ...options.headers }, streamName),
+        },
       })
     } catch {
       /* toasted by the mutation */
     }
   }
   const { submit: publish } = useSubmit(handlePublish)
-
-  // Tab-wide Cmd/Ctrl+Enter publish; defaultPrevented check avoids a double
-  // publish (the JSON editor handles it first).
-  const handleContainerKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
-      e.preventDefault()
-      publish(e)
-    }
-  }
 
   const handleAddMapping = () => {
     if (onOpenMappings) {
@@ -421,7 +468,7 @@ export default function PublishContent({
   )
 
   return (
-    <div className="p-4 space-y-4" onKeyDown={handleContainerKeyDown}>
+    <div className="p-4 space-y-4" onKeyDown={onSubmitShortcut(publish)}>
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <span className="block text-sm font-medium text-gray-700">Subject Pattern</span>
@@ -454,10 +501,14 @@ export default function PublishContent({
           isJsonMode={isJsonMode}
           messageType={messageType}
           mappedMessageType={mappedMessageType}
+          mappingLookup={mappingLookup}
           protoFieldCount={protoMessage?.fields.length}
           onModeChange={setEncodingMode}
           onAddMapping={handleAddMapping}
         />
+      )}
+      {subjectPattern && !incrementMode && encodingMode !== 'json' && mappingLookup === 'failed' && (
+        <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} onSendRaw={() => setEncodingMode('json')} />
       )}
 
       {subjectPattern && (
@@ -468,6 +519,11 @@ export default function PublishContent({
               wildcardValues={wildcardValues}
               onWildcardChange={handleWildcardChange}
             />
+          )}
+          {subjectError && (
+            <p className="text-xs text-status-error-text break-all" data-testid="subject-error">
+              {subjectError}
+            </p>
           )}
 
           <div className="flex-1 min-h-0">
@@ -487,13 +543,13 @@ export default function PublishContent({
               onSubmit={publish}
             />
             {!incrementMode && <PayloadNote note={payload.note} />}
-            {payloadOversize && (
+            {oversize && (
               <div
                 className="mt-2 px-3 py-2 bg-status-warning-bg border border-amber-200 rounded-lg text-xs text-amber-800"
                 data-testid="payload-oversize-warning"
               >
-                Payload is {formatBytes(payloadBytes)} — over this stream's max message size (
-                {formatBytes(maxMsgSize!)}). NATS will reject the publish.
+                The message takes {formatBytes(messageBytes)} with its headers, over this stream&apos;s maximum of{' '}
+                {formatBytes(maxMsgSize!)}. NATS will reject it.
               </div>
             )}
             <ValidationResultDisplay result={validationResult} />

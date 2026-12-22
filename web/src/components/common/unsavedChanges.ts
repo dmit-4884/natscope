@@ -3,8 +3,8 @@ import { createContext, useCallback, useContext, useId, useLayoutEffect } from '
 export interface UnsavedChanges {
   /** Marks the page part `id` as holding input that leaving would lose. */
   setDirty: (id: string, dirty: boolean) => void
-  /** Runs the action, after asking when there is unsaved input. */
-  leave: (action: () => void) => void
+  /** Runs the action, after asking when the page holds unsaved input or the action itself `losesInput`. */
+  leave: (action: () => void, losesInput?: boolean) => void
 }
 
 const withoutGuard: UnsavedChanges = { setDirty: () => undefined, leave: (action) => action() }
@@ -22,7 +22,7 @@ export function useUnsavedChanges(dirty: boolean): () => void {
   return useCallback(() => setDirty(id, false), [setDirty, id])
 }
 
-/** For actions that end the page without a navigation of their own, such as a switch of the connection. */
+/** For actions that drop input without a navigation, such as a switch of the connection or of the item in an editor. */
 export function useLeave(): UnsavedChanges['leave'] {
   return useContext(UnsavedChangesContext).leave
 }

@@ -1,5 +1,5 @@
 import { call, ensureStream, publishRaw } from './api'
-import { test, expect } from './fixtures'
+import { test, expect, flip } from './fixtures'
 
 const LIVE_STREAM = 'E2E_LIVE_FILTER'
 
@@ -52,5 +52,23 @@ test.describe('live view filters', () => {
     await page.getByRole('button', { name: 'Apply' }).click()
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('livefilter.b')
+  })
+
+  test('a regular expression works as in the history search and does not freeze the page', async ({ page, env }) => {
+    await page.goto(`/streams/${LIVE_STREAM}/messages`)
+    await page.getByRole('button', { name: 'Realtime' }).click()
+    await page.getByRole('button', { name: /^Filters/ }).click()
+    await page.getByLabel('Payload Search').fill('^(a+)+(?i)Z$')
+    await flip(page.getByRole('switch', { name: /regular expression/i }))
+    await page.getByRole('button', { name: 'Apply' }).click()
+    await expect(page.getByRole('button', { name: 'Connected Realtime' })).toBeVisible()
+
+    // Sixty letters are enough to keep a backtracking engine busy for years.
+    await publishRaw(env.connectionId, 'livefilter.slow', 'livefilter.>', `${'a'.repeat(60)}!`)
+    await publishRaw(env.connectionId, 'livefilter.match', 'livefilter.>', 'aaz')
+
+    const rows = page.getByTestId('message-rows').getByRole('row')
+    await expect(rows.filter({ hasText: 'livefilter.match' })).toBeVisible()
+    await expect(rows).toHaveCount(1)
   })
 })

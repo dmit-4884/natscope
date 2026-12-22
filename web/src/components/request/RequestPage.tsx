@@ -2,20 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { getErrorMessage } from '@/api/errors'
 import { getProtoMessageExample } from '@/api/proto'
-import { useMappingItems, useSubjectMappingEntity } from '@/contexts/mappings'
+import { useMappingItems, useSubjectMapping } from '@/contexts/mappings'
 import { cancelRequest, useRequestHistory, useRequestMessage, type RequestEntry } from '@/contexts/messages'
 import { useMessageTypes, useTypeDescription } from '@/contexts/proto'
+import { useStillCurrent } from '@/hooks/useStillCurrent'
 import { useSubmit } from '@/hooks/useSubmit'
 import { useRequestDraft, withRecentSubject } from '@/stores/requestDraftStore'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
+import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import { PageFrame } from '@/components/common/PageFrame'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { Button, CopyButton, Select } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
+import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { EncodingModeSelector } from '../streams/publish/EncodingModeSelector'
+import { encodingBlocker } from '../streams/publish/encodingBlocker'
 import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/publish/HeadersEditor'
 import { isValidHeaderName } from '../streams/publish/headerValidation'
 import { checkPayload } from '../streams/publish/payloadCheck'
@@ -87,13 +91,14 @@ export default function RequestPage() {
     sourceId: mappedSourceId,
     framing: mappedFraming,
     pinnedFingerprint: mappedFingerprint,
-  } = useSubjectMappingEntity(
-    subject && !subjectError ? subject : null,
-  )
+    lookup: mappingLookup,
+    lookupError,
+    retryLookup,
+  } = useSubjectMapping(subject && !subjectError ? subject : null)
   const serviceType = mappedMessageType ? undefined : lookupBySubject(draft.requestTypes, subject)
   const subjectType = mappedMessageType ?? serviceType?.messageType ?? null
   const subjectSource = mappedMessageType ? mappedSourceId : (serviceType?.sourceId ?? null)
-  const isJsonMode = encodingMode === 'json' || (!subjectType && encodingMode !== 'proto')
+  const isJsonMode = encodingMode === 'json' || (encodingMode === 'auto' && mappingLookup === 'ready' && !subjectType)
   const messageType = isJsonMode ? undefined : subjectType ?? undefined
   const sourceId = isJsonMode ? undefined : subjectSource ?? undefined
   const { data: protoDescription, isLoading: protoLoading } = useTypeDescription(sourceId ?? null, messageType ?? null, true, messageType ? mappedFingerprint : undefined)
@@ -104,17 +109,19 @@ export default function RequestPage() {
   const payload = checkPayload(draft.payload, payloadSyntaxError, messageType)
   const payloadBytes = useMemo(() => new TextEncoder().encode(draft.payload).length, [draft.payload])
 
+  const startDraftWork = useStillCurrent([connectionId, subject, draft.payload])
+
   const hasInvalidHeaderName = draft.headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
 
-  const disabledReason = !subject
-    ? 'Enter a subject'
-    : subjectError
-      ? 'Fix the subject above'
-      : payload.error
-        ? 'Fix the payload below'
-        : hasInvalidHeaderName
-          ? 'Fix the invalid header name below'
-          : null
+  const disabledReason = useMemo(() => {
+    if (!subject) return 'Enter a subject'
+    if (subjectError) return 'Fix the subject above'
+    const encodingBlocked = encodingBlocker(encodingMode, mappingLookup, subjectType)
+    if (encodingBlocked) return encodingBlocked
+    if (payload.error) return 'Fix the payload below'
+    if (hasInvalidHeaderName) return 'Fix the invalid header name below'
+    return null
+  }, [subject, subjectError, encodingMode, mappingLookup, subjectType, payload.error, hasInvalidHeaderName])
   const canSend = disabledReason === null
 
   const repliedSubject = shown?.variables?.subject ?? subject
@@ -162,18 +169,16 @@ export default function RequestPage() {
     toast.success('The request is back in the form', { action: { label: 'Undo', onClick: () => updateDraft(prev) } })
   }
 
-  const handleContainerKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
-      e.preventDefault()
-      send(e)
-    }
-  }
-
   const handleUseExample = async () => {
     if (!subjectType || !subjectSource) return
+    const isCurrent = startDraftWork()
     setExampleLoading(true)
     try {
       const response = await getProtoMessageExample(subjectSource, subjectType, mappedFingerprint)
+      if (!isCurrent()) {
+        toast.info('The request changed, so the example was not loaded')
+        return
+      }
       updateDraft({ payload: JSON.stringify(response.example, null, 2) })
     } catch (error) {
       toast.error(`Failed to generate example: ${getErrorMessage(error)}`)
@@ -232,7 +237,7 @@ export default function RequestPage() {
       <section
         aria-label="Request"
         className="px-4 pt-4 space-y-4 xl:overflow-auto xl:border-r border-border"
-        onKeyDown={handleContainerKeyDown}
+        onKeyDown={onSubmitShortcut(send)}
       >
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -289,9 +294,17 @@ export default function RequestPage() {
             isJsonMode={isJsonMode}
             messageType={messageType}
             mappedMessageType={subjectType}
+            mappingLookup={mappingLookup}
             protoFieldCount={protoMessage?.fields.length}
             onModeChange={(encoding) => updateDraft({ encoding })}
             onAddMapping={() => handleOpenMappings(subject)}
+          />
+        )}
+        {subject && !subjectError && encodingMode !== 'json' && mappingLookup === 'failed' && (
+          <MappingLookupNotice
+            error={lookupError}
+            onRetry={() => void retryLookup()}
+            onSendRaw={() => updateDraft({ encoding: 'json' })}
           />
         )}
         {serviceType && !isJsonMode && (

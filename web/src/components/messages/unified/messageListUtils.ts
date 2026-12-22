@@ -30,6 +30,7 @@ export interface LiveMessage {
   stream_name: string
   subject: string
   sequence?: number
+  exact_sequence?: string
   timestamp: number
   data_base64: string
   data_size: number
@@ -47,6 +48,7 @@ export interface LiveMessage {
 export function liveToMessage(m: LiveMessage): Message {
   return {
     sequence: m.sequence ?? 0,
+    exact_sequence: m.exact_sequence,
     subject: m.subject,
     timestamp: m.timestamp,
     data_base64: m.data_base64,

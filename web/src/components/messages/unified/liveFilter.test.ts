@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { FilterValues } from '@/types/messages'
 import { EMPTY_FILTERS } from '../searchQuery'
 import { toLiveFilter, type FilterableMessage } from './liveFilter'
+import { loadRegexCompiler, type RegexCompiler } from './regexEngine'
 
 const message = (over: Partial<FilterableMessage> = {}): FilterableMessage => ({
   subject: 'orders.new',
@@ -9,7 +10,11 @@ const message = (over: Partial<FilterableMessage> = {}): FilterableMessage => ({
   headers: { 'X-Trace': 'abc' },
   ...over,
 })
-const accepts = (filters: Partial<FilterValues>, m = message()) => toLiveFilter({ ...EMPTY_FILTERS, ...filters }).accepts(m)
+let compile: RegexCompiler
+beforeAll(async () => {
+  compile = await loadRegexCompiler()
+})
+const accepts = (filters: Partial<FilterValues>, m = message()) => toLiveFilter({ ...EMPTY_FILTERS, ...filters }, compile).accepts(m)
 
 describe('toLiveFilter', () => {
   it('lets everything through without filters', () => {
@@ -27,8 +32,33 @@ describe('toLiveFilter', () => {
     expect(accepts({ contentFilter: '(?i)ann[a-z]', contentRegex: true })).toBe(true)
   })
 
+  it('takes flags in the middle of an expression, as the server does', () => {
+    const payload = message({ data_base64: btoa('xaB') })
+    expect(accepts({ contentFilter: 'a(?i)b', contentRegex: true }, payload)).toBe(true)
+    expect(accepts({ contentFilter: 'b(?i)b', contentRegex: true }, payload)).toBe(false)
+  })
+
+  it('stays fast on a payload that makes a backtracking engine try every split', () => {
+    const payload = message({ data_base64: btoa(`${'a'.repeat(50_000)}!`) })
+    const started = performance.now()
+    expect(accepts({ contentFilter: '^(a+)+$', contentRegex: true }, payload)).toBe(false)
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
+
+  it('checks each message once', () => {
+    const test = vi.fn(() => true)
+    const filter = toLiveFilter({ ...EMPTY_FILTERS, contentFilter: 'x', contentRegex: true }, () => test)
+    const m = message()
+    expect([filter.accepts(m), filter.accepts(m)]).toEqual([true, true])
+    expect(test).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets messages through until the engine is there', () => {
+    expect(toLiveFilter({ ...EMPTY_FILTERS, contentFilter: 'nothing', contentRegex: true }, null).accepts(message())).toBe(true)
+  })
+
   it('says why an expression cannot be used and lets nothing through', () => {
-    const filter = toLiveFilter({ ...EMPTY_FILTERS, contentFilter: 'a(', contentRegex: true })
+    const filter = toLiveFilter({ ...EMPTY_FILTERS, contentFilter: 'a(', contentRegex: true }, compile)
     expect(filter.error).toMatch(/cannot use this expression/)
     expect(filter.accepts(message())).toBe(false)
   })

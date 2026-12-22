@@ -1,13 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { Message } from '@/types/nats'
 import type { LiveMessage } from './messageListUtils'
 
 const scrollToIndex = vi.fn()
+/** The rows on screen; every row unless a test narrows it. */
+const view = vi.hoisted(() => ({ from: 0, to: Infinity, scrollOffset: 0 }))
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getVirtualItems: () =>
-      Array.from({ length: count }, (_, index) => ({ index, start: index * 52, size: 52, key: index })),
+      Array.from({ length: count }, (_, index) => ({ index, start: index * 52, size: 52, key: index })).filter(
+        ({ index }) => index >= view.from && index < view.to,
+      ),
+    get scrollOffset() {
+      return view.scrollOffset
+    },
     getTotalSize: () => count * 52,
     scrollToIndex,
     measure: () => {},
@@ -170,5 +177,57 @@ describe('MessageVirtualTable live feed scrolled away from the top', () => {
     view.rerender(liveTable(liveMessages([2, 1]), false))
 
     expect(rows.scrollTop).toBe(52)
+  })
+})
+
+describe('MessageVirtualTable keyboard entry', () => {
+  const tabStops = () => screen.getAllByRole('row').filter((row) => row.tabIndex === 0)
+
+  it('has one tab stop on screen, also when the active row is scrolled away', () => {
+    renderTable(null)
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveTextContent('TEST.subject.20')
+  })
+
+  it('moves the tab stop to the first row in view', () => {
+    Object.assign(view, { from: 8, to: 18, scrollOffset: 10 * 52 })
+    renderTable(null)
+    expect(tabStops()).toHaveLength(1)
+    expect(tabStops()[0]).toHaveTextContent('TEST.subject.10')
+    Object.assign(view, { from: 0, to: Infinity, scrollOffset: 0 })
+  })
+})
+
+describe('MessageVirtualTable sequences a number cannot hold', () => {
+  it('tells neighbours apart, shows every digit and offers no bookmark', () => {
+    const neighbours = ['9007199254740992', '9007199254740993'].map((exact) => ({
+      ...backwardMessages()[0],
+      sequence: Number(exact),
+      exact_sequence: exact,
+    }))
+    const select = vi.fn()
+    render(
+      <MessageVirtualTable
+        messages={neighbours}
+        mode="history"
+        selectedMessageId="history-9007199254740993"
+        newMessageIds={new Set()}
+        compareMode={false}
+        isCompareSelected={() => false}
+        compact={false}
+        streamName="TEST"
+        connectionId="conn-1"
+        timestampFormat="relative"
+        autoScroll={false}
+        onSelectHistory={select}
+        onSelectLive={() => {}}
+        onCompareSelect={() => {}}
+      />,
+    )
+
+    expect(screen.getByRole('row', { selected: true })).toHaveTextContent('9007199254740993')
+    expect(screen.queryByRole('button', { name: /bookmark/i })).toBeNull()
+    fireEvent.click(screen.getByText('9007199254740992'))
+    expect(select).toHaveBeenCalledWith(neighbours[0])
   })
 })

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Code } from '@connectrpc/connect'
 import { getMessage, getMessages } from '@/api/messages'
+import { isAddressable } from '@/shared/domain/sequence'
 import type { SelectedMessage } from '@/types/messages'
 import type { NavQuery } from '@/stores/streamTabState/messagesViewStore'
 import { toast } from '@/utils/toast'
 import { getErrorMessage, isErrorCode } from '@/api/errors'
-import { resolveNavTarget, type VisualDirection } from './navTarget'
+import { resolveNavTarget, type NavTarget, type VisualDirection } from './navTarget'
 import { toSelectedHistoryMessage } from './selectedMessage'
 
 export interface UseMessageNavigationOptions {
@@ -40,10 +41,17 @@ function neighbourMatch(matches: number[], sequence: number, visual: VisualDirec
   return (firstAfter < 0 ? matches.length : firstAfter) - 1
 }
 
-async function firstStoredMatch(connectionId: string, streamName: string, matches: number[], from: number, step: number) {
+async function firstStoredMatch(
+  connectionId: string,
+  streamName: string,
+  matches: number[],
+  from: number,
+  step: number,
+  signal: AbortSignal,
+) {
   for (let i = from; i >= 0 && i < matches.length; i += step) {
     try {
-      return await getMessage(connectionId, streamName, matches[i])
+      return await getMessage(connectionId, streamName, matches[i], signal)
     } catch (err) {
       if (!isErrorCode(err, Code.NotFound)) throw err
     }
@@ -52,11 +60,36 @@ async function firstStoredMatch(connectionId: string, streamName: string, matche
 }
 
 /**
- * Pure-API prev/next stepping from the detail panel: one
- * listMessages(limit=1) per press, mapped from visual direction to sequence
- * by the list's direction. The loaded list is never consulted, so
- * navigation works past page boundaries and identically for both fetch
- * policies (direct/consumer — a server-side concern).
+ * The next stored message from `target` on. A page without a message is no end: the server reads a bounded part of the
+ * stream per call and says where to go on.
+ */
+async function nextStoredMessage(
+  connectionId: string,
+  streamName: string,
+  { startSeq, apiDirection }: NavTarget,
+  subjectFilter: string | undefined,
+  signal: AbortSignal,
+) {
+  let cursor = startSeq
+  for (;;) {
+    const page = await getMessages(
+      streamName,
+      { connection_id: connectionId, start_seq: cursor, direction: apiDirection, limit: 1, subject_filter: subjectFilter },
+      signal,
+    )
+    if (page.messages.length > 0) return page.messages[0]
+    const advances = apiDirection === 'forward' ? page.next_seq > cursor : page.next_seq < cursor && page.next_seq > 0
+    if (!page.has_more || !advances) return undefined
+    cursor = page.next_seq
+  }
+}
+
+/**
+ * Pure-API prev/next stepping from the detail panel: a listMessages(limit=1)
+ * walk per press, mapped from visual direction to sequence by the list's
+ * direction. The loaded list is never consulted, so navigation works past
+ * page boundaries and identically for both fetch policies (direct/consumer —
+ * a server-side concern).
  */
 const SLOW_STEP_MS = 200
 
@@ -72,7 +105,7 @@ export function useMessageNavigation({
   const [edges, setEdges] = useState<Record<VisualDirection, boolean>>({ up: false, down: false })
 
   const sequence = selectedMessage?.sequence
-  const canNavigate = !!streamName && !!connectionId && sequence != null && sequence > 0
+  const canNavigate = !!streamName && !!connectionId && sequence != null && sequence > 0 && isAddressable(sequence)
 
   const selectedId = selectedMessage?.id ?? null
   const matchesKey = navQuery?.sequences?.join(',')
@@ -80,54 +113,50 @@ export function useMessageNavigation({
     setEdges({ up: false, down: false })
   }, [selectedId, matchesKey])
 
-  // Fresh selected id for the stale-response guard: a row click during an
-  // in-flight nav request must win over the request's result.
-  const selectedIdRef = useRef(selectedId)
-  selectedIdRef.current = selectedId
-
-  // Ref (not state) so rapid presses in the same tick are still blocked.
-  const inFlightRef = useRef(false)
+  // Set while a step runs, so rapid presses in the same tick are still blocked.
+  const running = useRef<AbortController | null>(null)
+  const listDirection = navQuery?.direction ?? 'backward'
+  // A click on another row, or another stream or filter, wins over a step in flight.
+  useEffect(
+    () => () => {
+      running.current?.abort()
+      running.current = null
+    },
+    [connectionId, streamName, selectedId, matchesKey, navQuery?.subjectFilter, listDirection],
+  )
 
   const step = useCallback(
     async (visual: VisualDirection) => {
-      if (!canNavigate || inFlightRef.current) return
+      if (!canNavigate || running.current) return
       const matches = navQuery?.sequences
-      const matchIndex = matches ? neighbourMatch(matches, sequence!, visual, navQuery?.direction ?? 'backward') : -1
-      const target = matches ? null : resolveNavTarget(visual, navQuery?.direction ?? 'backward', sequence!)
+      const matchIndex = matches ? neighbourMatch(matches, sequence!, visual, listDirection) : -1
+      const target = matches ? null : resolveNavTarget(visual, listDirection, sequence!)
       if (target === 'edge' || (matches && (matchIndex < 0 || matchIndex >= matches.length))) {
         setEdges((prev) => ({ ...prev, [visual]: true }))
         return
       }
-      const idAtCall = selectedIdRef.current
-      inFlightRef.current = true
+      const controller = new AbortController()
+      running.current = controller
       const slow = setTimeout(() => setLoadingDir(visual), SLOW_STEP_MS)
       try {
         const next = matches
-          ? await firstStoredMatch(connectionId!, streamName!, matches, matchIndex, visual === 'up' ? -1 : 1)
-          : (
-              await getMessages(streamName!, {
-                connection_id: connectionId!,
-                start_seq: target!.startSeq,
-                direction: target!.apiDirection,
-                limit: 1,
-                subject_filter: navQuery?.subjectFilter,
-              })
-            ).messages[0]
-        if (selectedIdRef.current !== idAtCall) return // selection moved on
+          ? await firstStoredMatch(connectionId!, streamName!, matches, matchIndex, visual === 'up' ? -1 : 1, controller.signal)
+          : await nextStoredMessage(connectionId!, streamName!, target!, navQuery?.subjectFilter, controller.signal)
+        if (controller.signal.aborted) return
         if (!next) {
           setEdges((prev) => ({ ...prev, [visual]: true }))
           return
         }
         onSelectMessage(toSelectedHistoryMessage(next))
       } catch (err) {
-        if (selectedIdRef.current === idAtCall) toast.error(getErrorMessage(err))
+        if (!controller.signal.aborted) toast.error(getErrorMessage(err))
       } finally {
         clearTimeout(slow)
-        inFlightRef.current = false
-        setLoadingDir(null)
+        if (running.current === controller) running.current = null
+        if (!running.current) setLoadingDir(null)
       }
     },
-    [canNavigate, navQuery, sequence, streamName, connectionId, onSelectMessage],
+    [canNavigate, navQuery, listDirection, sequence, streamName, connectionId, onSelectMessage],
   )
 
   const goPrev = useCallback(() => void step('up'), [step])

@@ -5,7 +5,8 @@ import { type StreamScope, isScopeReady } from '@/stores/streamTabState'
 import { setNavQuery, useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
 import { useStreamDetail, streamKeys } from '@/contexts/streams'
 import type { Message } from '@/types/nats'
-import type { FilterValues, SelectedMessage } from '@/types/messages'
+import { historyId, sequenceLabel } from '@/shared/domain/sequence'
+import type { DeletedMessage, FilterValues, SelectedMessage } from '@/types/messages'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
@@ -35,7 +36,7 @@ import {
 } from './unified/MessageListStates'
 import { MessageVirtualTable } from './unified/MessageVirtualTable'
 import { useHistoryRefreshOnModeChange } from './unified/useHistoryRefreshOnModeChange'
-import { toLiveFilter } from './unified/liveFilter'
+import { useLiveFilter } from './unified/useLiveFilter'
 import { useLiveSubscription } from './unified/useLiveSubscription'
 import { useLoadMoreMessages } from './unified/useLoadMoreMessages'
 import { useMessageSearch, type MessageSearch } from './unified/useMessageSearch'
@@ -54,6 +55,8 @@ interface UnifiedMessageListProps {
   connectionId: string | null
   onSelectMessage: (message: SelectedMessage | null) => void
   selectedMessageId?: string | null
+  /** The message deleted last; a new object for every deletion. */
+  deletedMessage?: DeletedMessage | null
   scope: StreamScope
 }
 
@@ -74,6 +77,7 @@ export default function UnifiedMessageList({
   connectionId,
   onSelectMessage,
   selectedMessageId,
+  deletedMessage,
   scope,
 }: UnifiedMessageListProps) {
   const queryClient = useQueryClient()
@@ -126,7 +130,7 @@ export default function UnifiedMessageList({
     })
   }, [scope, filters.subject, effectiveDirection, searchQuery, searchSequences])
 
-  const { data: historyData, isLoading, error, refetch, isFetching } = useMessages(streamName, {
+  const { data: historyData, dataUpdatedAt, isLoading, error, refetch, isFetching } = useMessages(streamName, {
     connection_id: connectionId,
     limit,
     subject_filter: filters.subject || undefined,
@@ -139,7 +143,7 @@ export default function UnifiedMessageList({
   const selected = view.selectedMessage
   useEffect(() => {
     if (isFetching || !selected || selected.isLive) return
-    const fresh = historyData?.messages.find((m) => `history-${m.sequence}` === selected.id)
+    const fresh = historyData?.messages.find((m) => historyId(m) === selected.id)
     if (fresh && !fresh.truncated && fresh.decoded_type !== selected.decodedType) onSelectMessage(toSelectedHistoryMessage(fresh))
   }, [historyData, isFetching, selected, onSelectMessage])
 
@@ -149,14 +153,30 @@ export default function UnifiedMessageList({
     hasMore,
     loadMore,
     isLoadingMore,
+    remove: removeLoaded,
   } = useLoadMoreMessages({
     streamName,
     connectionId,
     baseData: historyData,
+    baseKey: JSON.stringify([
+      connectionId, streamName, limit, filters.subject, filters.startSequence, jumpStartMs, effectiveDirection, dataUpdatedAt,
+    ]),
     limit,
     subjectFilter: filters.subject || undefined,
     direction: effectiveDirection,
   })
+
+  const { remove: removeFound } = search
+  useEffect(() => {
+    if (deletedMessage?.connectionId !== connectionId || deletedMessage?.streamName !== streamName) return
+    const { sequence } = deletedMessage
+    removeFound(sequence)
+    removeLoaded(sequence)
+    setCompareMessages(([a, b]) => {
+      const [first = null, second = null] = [a, b].filter((m) => m && m.sequence !== sequence)
+      return [first, second]
+    })
+  }, [deletedMessage, connectionId, streamName, removeFound, removeLoaded])
 
   const { data: streamDetail } = useStreamDetail(streamName, connectionId)
   const availableSubjects = useMemo(
@@ -168,7 +188,7 @@ export default function UnifiedMessageList({
   // NATS pub/sub (no ack/consume); banner explains no backlog replay.
   const isWorkQueueStream = streamDetail?.config?.retention?.toLowerCase() === 'workqueue'
 
-  const liveFilter = useMemo(() => toLiveFilter(filters), [filters])
+  const liveFilter = useLiveFilter(filters)
 
   // Live subscription (only runs when mode === 'realtime')
   const {
@@ -240,22 +260,16 @@ export default function UnifiedMessageList({
   // through and they re-render on every filter keystroke.
   const isCompareSelected = useCallback(
     (msg: Message) =>
-      compareMessages[0]?.sequence === msg.sequence ||
-      compareMessages[1]?.sequence === msg.sequence,
+      compareMessages.some((picked) => picked && historyId(picked) === historyId(msg)),
     [compareMessages],
   )
 
   const handleCompareSelect = useCallback((msg: Message) => {
-    if (compareMessages[0]?.sequence === msg.sequence) {
-      setCompareMessages([compareMessages[1], null])
-      return
-    }
-    if (compareMessages[1]?.sequence === msg.sequence) {
-      setCompareMessages([compareMessages[0], null])
-      return
-    }
-    if (!compareMessages[0]) setCompareMessages([msg, null])
-    else setCompareMessages([compareMessages[0], msg])
+    const [first, second] = compareMessages
+    const isPicked = (picked: Message | null) => !!picked && historyId(picked) === historyId(msg)
+    if (isPicked(first)) setCompareMessages([second, null])
+    else if (isPicked(second) || !first) setCompareMessages([isPicked(second) ? first : msg, null])
+    else setCompareMessages([first, msg])
   }, [compareMessages])
 
   const handleSelectHistoryMessage = useCallback((msg: Message) => {
@@ -266,6 +280,7 @@ export default function UnifiedMessageList({
     onSelectMessage({
       id: msg.id,
       sequence: msg.sequence,
+      exact_sequence: msg.exact_sequence,
       subject: msg.subject,
       timestamp: msg.timestamp,
       data_base64: msg.data_base64,
@@ -406,7 +421,7 @@ export default function UnifiedMessageList({
             <span>
               Jumped to {formatDateTime(jumpStartMs!)} → first message{' '}
               <span className="font-mono font-semibold" data-testid="jump-resolved-seq">
-                #{(displayMessages[0] as Message).sequence}
+                #{sequenceLabel(displayMessages[0])}
               </span>
             </span>
           ) : (

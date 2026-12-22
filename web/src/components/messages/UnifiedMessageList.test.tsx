@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
+import type { DeletedMessage } from '@/types/messages'
 import type { StreamDetail } from '@/types/nats'
 
 const { fixtures } = vi.hoisted(() => ({
@@ -271,6 +272,25 @@ describe('UnifiedMessageList search', () => {
       expect.any(AbortSignal),
     )
     expect(screen.queryByTestId('search-empty')).not.toBeInTheDocument()
+  })
+
+  it('takes a deleted message out of the results', async () => {
+    fixtures.messagesError = null
+    const scope = { connectionUrl: 'nats://a', streamName: `ORDERS_WORKQUEUE-${++scopes}` }
+    const list = (deletedMessage: DeletedMessage | null) => (
+      <UnifiedMessageList scope={scope} streamName="ORDERS_WORKQUEUE" connectionId="conn-1" onSelectMessage={() => {}} deletedMessage={deletedMessage} />
+    )
+    const { rerender } = render(list(null))
+    fireEvent.click(screen.getByRole('button', { name: /filters/i }))
+    fireEvent.change(screen.getByLabelText(/payload search/i), { target: { value: 'needle' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(screen.getByTestId('search-status')).toHaveTextContent('1 found'))
+
+    rerender(list({ connectionId: 'conn-1', streamName: 'OTHER', sequence: 41 }))
+    expect(screen.queryByTestId('search-empty')).not.toBeInTheDocument()
+
+    rerender(list({ connectionId: 'conn-1', streamName: 'ORDERS_WORKQUEUE', sequence: 41 }))
+    expect(screen.getByTestId('search-empty')).toBeInTheDocument()
   })
 })
 

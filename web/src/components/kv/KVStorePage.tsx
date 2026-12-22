@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useParams, useNavigate, useOutletContext } from 'react-router-dom'
 import { useConnectionPolicy } from '@/contexts/connection'
 import {
@@ -44,6 +44,7 @@ import {
 } from '@/components/ui'
 import Tooltip from '../common/Tooltip'
 import { BackToList } from '../common/BackToList'
+import { MappingLookupNotice } from '../common/MappingLookupNotice'
 import { useUnsavedChanges } from '../common/unsavedChanges'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import PayloadViewer from '../messages/PayloadViewer'
@@ -51,6 +52,7 @@ import { WireView } from '../messages/WireView'
 import { KVProtoBar } from './KVProtoBar'
 import { useKVProtoTarget, type KVProtoTarget } from './useKVProtoTarget'
 import { keyTtlRaisedTo, parseKeyTtl } from './keyTtl'
+import { protoEditBlocker } from './protoEdit'
 
 /** Text to edit, or null for a binary value: saving it as text would change its bytes. */
 function editableValue(entry: KVEntry, asProto: boolean): string | null {
@@ -154,6 +156,14 @@ interface KeyDraft {
   revision?: number
 }
 
+interface NewKey {
+  name: string
+  value: string
+  ttl: string
+}
+
+const EMPTY_KEY: NewKey = { name: '', value: '', ttl: '' }
+
 export default function KVStorePage() {
   const { bucketName } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
@@ -162,9 +172,11 @@ export default function KVStorePage() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [isCreatingKey, setIsCreatingKey] = useState(false)
   const [keySearchQuery, setKeySearchQuery] = useState('')
-  const [newKeyName, setNewKeyName] = useState('')
-  const [newKeyValue, setNewKeyValue] = useState('')
-  const [newKeyTtl, setNewKeyTtl] = useState('')
+  const [newKey, setNewKey] = useState(EMPTY_KEY)
+  const latestNewKey = useRef(newKey)
+  useLayoutEffect(() => {
+    latestNewKey.current = newKey
+  })
   const [drafts, setDrafts] = useState<ReadonlyMap<string, KeyDraft>>(new Map())
   const [live, setLive] = useState(false)
   const [listView, setListView] = useState<'keys' | 'changes'>('keys')
@@ -180,7 +192,7 @@ export default function KVStorePage() {
   const bucketInfo = buckets.find(b => b.bucket === bucketName)
   const allowsKeyTtl = !!bucketInfo?.limit_marker_ttl
   const mirrorOf = bucketInfo?.mirror_of
-  const keyTtl = allowsKeyTtl ? parseKeyTtl(newKeyTtl) : {}
+  const keyTtl = allowsKeyTtl ? parseKeyTtl(newKey.ttl) : {}
   const raisedTtlNs = keyTtlRaisedTo(keyTtl.ns, bucketInfo?.limit_marker_ttl)
 
   const searchText = keySearchQuery.trim()
@@ -216,8 +228,9 @@ export default function KVStorePage() {
     showHistory && selectedKey ? selectedKey : undefined
   )
 
-  const target = useKVProtoTarget(bucketName ?? '', selectedKey ?? '', keyEntry?.decoded)
-  const newKeyTarget = useKVProtoTarget(bucketName ?? '', newKeyName.trim())
+  const { target, lookup: mappingLookup, lookupError, retryLookup } = useKVProtoTarget(bucketName ?? '', selectedKey ?? '', keyEntry?.decoded)
+  const { target: newKeyTarget } = useKVProtoTarget(bucketName ?? '', newKey.name.trim())
+  const editBlocker = target && keyEntry ? protoEditBlocker(target, keyEntry.decoded) : null
 
   const { readOnly } = useConnectionPolicy()
 
@@ -249,9 +262,9 @@ export default function KVStorePage() {
     const revision = draft?.revision ?? keyEntry?.revision
     setDraft(selectedKey, value === loadedValue && revision === keyEntry?.revision ? null : { value, revision })
   }
-  const release = useUnsavedChanges(drafts.size > 0 || newKeyName !== '' || newKeyValue !== '')
+  const release = useUnsavedChanges(drafts.size > 0 || newKey.name !== '' || newKey.value !== '')
   const changedWhileEditing =
-    valueDirty && draft.revision !== undefined && !!keyEntry && keyEntry.revision !== draft.revision
+    valueDirty && draft.revision !== undefined && !!keyEntry && keyEntry.revision > draft.revision
 
   const undecodable = !!keyEntry?.decoded?.error && keyEntry.decoded.data === undefined
   const showRaw = rawChoice && rawChoice.key === selectedKey && rawChoice.revision === keyEntry?.revision ? rawChoice.on : undecodable
@@ -272,26 +285,46 @@ export default function KVStorePage() {
 
   const closeNewKey = () => {
     setIsCreatingKey(false)
-    setNewKeyName('')
-    setNewKeyValue('')
-    setNewKeyTtl('')
+    setNewKey(EMPTY_KEY)
   }
 
-  // Handle create/update key
-  const handleSaveKey = async () => {
+  const handleCreateKey = async () => {
+    const key = newKey.name.trim()
+    if (!key || keyTtl.error || mappingLookup !== 'ready') return
     try {
-      if (isCreatingKey) {
-        if (!newKeyName.trim() || keyTtl.error) return
-        await putKey.mutateAsync({ key: newKeyName.trim(), value: storedValue(newKeyTarget, newKeyValue), ttl: keyTtl.ns, createOnly: true })
+      const { revision } = await putKey.mutateAsync({ key, value: storedValue(newKeyTarget, newKey.value), ttl: keyTtl.ns, createOnly: true })
+      const typed = latestNewKey.current
+      // Another name typed meanwhile starts another key. Another value becomes an edit of the key that exists now.
+      if (typed.name.trim() === key) {
         closeNewKey()
-      } else if (selectedKey) {
-        await putKey.mutateAsync({
-          key: selectedKey,
-          value: storedValue(target, editingValue),
-          expectedRevision: draft ? draft.revision : keyEntry?.revision,
-        })
-        setDraft(selectedKey, null)
+        if (typed.value !== newKey.value) {
+          setDraft(key, { value: typed.value, revision })
+          setSelectedKey(key)
+        }
       }
+      refetchKeys()
+    } catch {
+      /* toasted by usePutKVKey */
+    }
+  }
+
+  const handleSaveKey = async () => {
+    if (!selectedKey || mappingLookup !== 'ready' || editBlocker) return
+    try {
+      const { revision } = await putKey.mutateAsync({
+        key: selectedKey,
+        value: storedValue(target, editingValue),
+        expectedRevision: draft ? draft.revision : keyEntry?.revision,
+      })
+      // Text typed while the request ran stays, as an edit of the revision just written.
+      setDrafts((prev) => {
+        const typed = prev.get(selectedKey)
+        if (!typed) return prev
+        const next = new Map(prev)
+        if (typed.value === editingValue) next.delete(selectedKey)
+        else next.set(selectedKey, { ...typed, revision })
+        return next
+      })
       refetchKeys()
     } catch {
       /* toasted by usePutKVKey */
@@ -641,12 +674,13 @@ export default function KVStorePage() {
                 </div>
 
                 <div className="flex-1 overflow-auto p-4 space-y-4">
+                  {mappingLookup === 'failed' && <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} />}
                   <div>
                     <label htmlFor="kv-new-key-name" className="block text-sm font-medium text-gray-700 mb-1">Key Name</label>
                     <Input
                       id="kv-new-key-name"
-                      value={newKeyName}
-                      onChange={(e) => setNewKeyName(e.target.value)}
+                      value={newKey.name}
+                      onChange={(e) => setNewKey({ ...newKey, name: e.target.value })}
                       placeholder="my.key.name"
                     />
                     {newKeyTarget && (
@@ -662,8 +696,8 @@ export default function KVStorePage() {
                       <label htmlFor="kv-new-key-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL</label>
                       <Input
                         id="kv-new-key-ttl"
-                        value={newKeyTtl}
-                        onChange={(e) => setNewKeyTtl(e.target.value)}
+                        value={newKey.ttl}
+                        onChange={(e) => setNewKey({ ...newKey, ttl: e.target.value })}
                         placeholder="e.g. 30s, 5m or 1h; empty keeps the key"
                         error={!!keyTtl.error}
                         errorMessage={keyTtl.error}
@@ -688,8 +722,8 @@ export default function KVStorePage() {
                     <label htmlFor="kv-new-key-value" className="block text-sm font-medium text-gray-700 mb-1">Value</label>
                     <textarea
                       id="kv-new-key-value"
-                      value={newKeyValue}
-                      onChange={(e) => setNewKeyValue(e.target.value)}
+                      value={newKey.value}
+                      onChange={(e) => setNewKey({ ...newKey, value: e.target.value })}
                       className="flex-1 w-full p-3 font-mono text-sm border border-border-strong rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
                       placeholder={newKeyTarget ? `JSON for ${newKeyTarget.messageType}` : 'Enter value (text or JSON)'}
                       spellCheck={false}
@@ -701,7 +735,7 @@ export default function KVStorePage() {
                   <Button variant="secondary" onClick={closeNewKey}>
                     Cancel
                   </Button>
-                  <SubmitButton onSubmit={handleSaveKey} disabled={!newKeyName.trim() || !!keyTtl.error}>
+                  <SubmitButton onSubmit={handleCreateKey} disabled={!newKey.name.trim() || !!keyTtl.error || mappingLookup !== 'ready'}>
                     Create Key
                   </SubmitButton>
                 </div>
@@ -790,10 +824,21 @@ export default function KVStorePage() {
                       fail; Reset loads the new value.
                     </Alert>
                   )}
+                  {mappingLookup === 'failed' && <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} />}
+                  {editBlocker && (
+                    <Alert variant="warning" data-testid="kv-read-only">
+                      {editBlocker.reason}
+                      {editBlocker.reload && (
+                        <Button size="sm" variant="secondary" className="ml-2" onClick={() => void refetchKey()}>
+                          Load again
+                        </Button>
+                      )}
+                    </Alert>
+                  )}
                   {target && keyEntry?.decoded?.error && (
                     <Alert variant="warning">
                       The stored value does not decode as {target.messageType}: {keyEntry.decoded.error}.
-                      {!showRaw && ` Saving encodes the JSON below as ${target.messageType}.`}
+                      {!showRaw && !editBlocker && ` Saving encodes the JSON below as ${target.messageType}.`}
                     </Alert>
                   )}
                   {!keyEntry ? (
@@ -820,7 +865,7 @@ export default function KVStorePage() {
                       value={editingValue}
                       onChange={(e) => setEditingValue(e.target.value)}
                       aria-label="Key value"
-                      readOnly={readOnly}
+                      readOnly={readOnly || !!editBlocker}
                       className="w-full flex-1 min-h-0 p-3 font-mono text-sm border border-border-strong rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
                       spellCheck={false}
                     />
@@ -837,7 +882,7 @@ export default function KVStorePage() {
                       Reset
                     </Button>
                     {/* Saving the same value still means something for a key with a TTL: it stops expiring. */}
-                    <SubmitButton onSubmit={handleSaveKey} disabled={showRaw || (!valueDirty && !keyEntry.ttl)}>
+                    <SubmitButton onSubmit={handleSaveKey} disabled={showRaw || !!editBlocker || mappingLookup !== 'ready' || (!valueDirty && !keyEntry.ttl)}>
                       Save Value
                     </SubmitButton>
                   </div>

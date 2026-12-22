@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import { publishRaw } from './api'
+import { publishRaw, streamMessageCount } from './api'
 
 // Covers Streams "new"/"config" end-to-end: create fields, mutable edit,
 // seal, purge, delete. Each test uses a uniquely-named stream, deleted after.
@@ -81,14 +81,14 @@ test.describe('Streams — create & config', () => {
     await expect(page).toHaveURL(new RegExp(`/streams/${name}/messages`))
 
     await publishRaw(env.connectionId, `${name.toLowerCase()}.x`, `${name.toLowerCase()}.>`, 'hello-purge')
+    expect(await streamMessageCount(env.connectionId, name)).toBe(1)
 
     await page.goto(`/streams/${name}/config`)
     await page.getByRole('button', { name: 'Purge', exact: true }).click()
     await page.getByPlaceholder(name).fill(name)
     await page.getByRole('button', { name: 'Purge stream', exact: true }).click()
-    await expect(page.getByText(/\b0\b.*messages|Messages.*\b0\b/i)).toBeVisible({ timeout: 10_000 }).catch(() => {})
-
-    // Stream must still exist (config screen still loads it).
+    // Reading the count also proves that the stream is still there.
+    await expect.poll(() => streamMessageCount(env.connectionId, name)).toBe(0)
     await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible()
 
     // Cleanup.

@@ -388,6 +388,32 @@ export async function putKVProto(
   await call(MANAGEMENT_SERVICE, 'PutKVKey', { connectionId, bucket, key, proto })
 }
 
+/** Store the bytes as they are under a key. */
+export async function putKVBytes(connectionId: string, bucket: string, key: string, bytes: number[]): Promise<void> {
+  await call(MANAGEMENT_SERVICE, 'PutKVKey', { connectionId, bucket, key, value: Buffer.from(bytes).toString('base64') })
+}
+
+/** The bytes stored under a key. */
+export async function getKVBytes(connectionId: string, bucket: string, key: string): Promise<number[]> {
+  const res = await call<{ entry?: { value?: string } }>(MANAGEMENT_SERVICE, 'GetKVKey', { connectionId, bucket, key })
+  return [...Buffer.from(res.entry?.value ?? '', 'base64')]
+}
+
+/** Create a stream with exactly this configuration, replacing one with the same name. */
+export async function recreateStream(connectionId: string, name: string, config: Record<string, unknown>): Promise<void> {
+  await deleteStream(connectionId, name)
+  await call(MANAGEMENT_SERVICE, 'CreateStream', { connectionId, name, ...config })
+}
+
+/** Delete a stream; a missing one is fine. */
+export async function deleteStream(connectionId: string, name: string): Promise<void> {
+  try {
+    await call(MANAGEMENT_SERVICE, 'DeleteStream', { connectionId, streamName: name })
+  } catch (e) {
+    if (!(e instanceof ConnectError && /not found/i.test(e.message))) throw e
+  }
+}
+
 /** Create a subject mapping. */
 export async function createMapping(pattern: string, messageType: string, sourceId: string): Promise<void> {
   await call('natscope.mappings.v1.MappingsService', 'CreateMapping', { pattern, messageType, sourceId })

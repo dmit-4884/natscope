@@ -122,13 +122,53 @@ describe('useLiveSubscription display rate', () => {
     expect(sequences(result)).toEqual([2, 1])
   })
 
-  it('keeps at most one second of backlog, dropping the oldest', () => {
+  it('shows every message the server lets through, faster when more than a second of them waits', () => {
     const { result } = render(2)
 
     deliver(1, 2, 3, 4, 5)
-    act(() => vi.advanceTimersByTime(2000))
+    expect(sequences(result)).toEqual([3, 2, 1])
+    act(() => vi.advanceTimersByTime(1000))
 
-    expect(sequences(result)).toEqual([5, 4])
+    expect(sequences(result)).toEqual([5, 4, 3, 2, 1])
+  })
+
+  it('keeps up with a high rate', () => {
+    const { result } = render(1000)
+
+    deliver(...Array.from({ length: 100 }, (_, i) => i + 1))
+    act(() => vi.advanceTimersByTime(1000))
+    const shown = result.current.liveMessages.length
+    expect(shown).toBeGreaterThan(50)
+    act(() => vi.advanceTimersByTime(4000))
+    expect(result.current.liveMessages).toHaveLength(100)
+  })
+
+  it('asks the server for the new rate when it changes', () => {
+    const { rerender } = renderHook(
+      ({ rate }) => useLiveSubscription({ connectionId: 'conn-1', streamName: STREAM, enabled: true, maxDisplayRate: rate, initialLimit: 100 }),
+      { initialProps: { rate: 1 } },
+    )
+    const [client] = clients
+    expect(client.subscribe).toHaveBeenLastCalledWith(STREAM, { maxDisplayRate: 1 })
+
+    rerender({ rate: 0 })
+    expect(client.subscribe).toHaveBeenLastCalledWith(STREAM, { maxDisplayRate: 0 })
+  })
+
+  it('forgets highlights when the feed is cleared or stops before they expire', () => {
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useLiveSubscription({ connectionId: 'conn-1', streamName: STREAM, enabled, maxDisplayRate: 0, initialLimit: 25 }),
+      { initialProps: { enabled: true } },
+    )
+    deliver(...Array.from({ length: 30 }, (_, i) => i + 1))
+    expect(result.current.newMessageIds.size).toBe(25)
+    act(() => result.current.clearMessages())
+    expect(result.current.newMessageIds.size).toBe(0)
+
+    deliver(31)
+    expect(result.current.newMessageIds.size).toBe(1)
+    rerender({ enabled: false })
+    expect(result.current.newMessageIds.size).toBe(0)
   })
 
   it('shows queued messages at once when paused and replays the paused buffer on resume', () => {

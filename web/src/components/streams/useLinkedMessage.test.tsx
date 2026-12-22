@@ -52,7 +52,7 @@ describe('useLinkedMessage', () => {
     const { onFound } = linked('history-22')
 
     await waitFor(() => expect(onFound).toHaveBeenCalledWith(expect.objectContaining({ id: 'history-22', sequence: 22 })))
-    expect(mockedGet).toHaveBeenCalledWith('conn-1', 'ORDERS', 22)
+    expect(mockedGet).toHaveBeenCalledWith('conn-1', 'ORDERS', 22, expect.any(AbortSignal))
   })
 
   it('does not fetch the message that is already open', () => {
@@ -68,5 +68,18 @@ describe('useLinkedMessage', () => {
 
     await waitFor(() => expect(onMissing).toHaveBeenCalledWith(7, expect.any(ConnectError)))
     expect(onFound).not.toHaveBeenCalled()
+  })
+
+  it('keeps an open message whose sequence a number cannot hold', () => {
+    const { onMissing } = linked('history-9007199254740993', {
+      id: 'history-9007199254740993',
+      sequence: 9007199254740992,
+      subject: 'orders.paid',
+      timestamp: 0,
+      data_base64: '',
+      data_size: 0,
+    })
+    expect(mockedGet).not.toHaveBeenCalled()
+    expect(onMissing).not.toHaveBeenCalled()
   })
 })

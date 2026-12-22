@@ -5,5 +5,5 @@ export {
   type LiveStatsPayload,
   type LiveErrorPayload,
   type LiveProtoReloadPayload,
-  type SubjectSessionLimits,
+  type LiveSessionLimits,
 } from './LiveStreamClient'

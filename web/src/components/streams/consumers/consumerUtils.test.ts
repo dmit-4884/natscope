@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ConsumerInfo } from '@/types/nats'
 import type { ConsumerCreateRequest } from '@/types/management'
-import { consumerToConfig, parseResetSequence, toConsumerUpdateRequest } from './consumerUtils'
+import { applyConsumerUpdate, consumerToConfig, parseResetSequence, toConsumerUpdateRequest } from './consumerUtils'
 
 const base: ConsumerCreateRequest = {
   name: 'orders-worker',
@@ -26,6 +26,39 @@ describe('consumerToConfig', () => {
       config: { filter_subjects: ['orders.created', 'orders.paid'] },
     } as ConsumerInfo
     expect(consumerToConfig(consumer).filter_subjects).toEqual(['orders.created', 'orders.paid'])
+  })
+})
+
+describe('consumerToConfig of a configured consumer', () => {
+  it('carries the byte limit of a pull consumer', () => {
+    expect(consumerToConfig({ name: 'w', config: { max_bytes: 65536 } } as ConsumerInfo).max_bytes).toBe(65536)
+  })
+
+  it('carries where a push consumer delivers to', () => {
+    const consumer = { name: 'w', config: { deliver_subject: 'push.orders', deliver_group: 'workers' } } as ConsumerInfo
+    expect(consumerToConfig(consumer)).toMatchObject({ deliver_subject: 'push.orders', deliver_group: 'workers' })
+  })
+})
+
+describe('applyConsumerUpdate', () => {
+  const preview = (original: ConsumerCreateRequest, next: ConsumerCreateRequest) =>
+    applyConsumerUpdate(original, toConsumerUpdateRequest(original, next))
+
+  it('drops the single filter when several replace it, and the other way round', () => {
+    const one = { ...base, filter_subject: 'orders.>' }
+    const several = { ...base, filter_subjects: ['orders.created', 'orders.paid'] }
+    expect(preview(one, several)).toEqual({ ...several, filter_subject: undefined })
+    expect(preview(several, one)).toEqual({ ...one, filter_subjects: undefined })
+  })
+
+  it('drops the groups and the pinned timeout with the priority policy', () => {
+    const pinned: ConsumerCreateRequest = { ...base, priority_policy: 'pinned_client', priority_groups: ['jobs'], priority_timeout: 60 }
+    expect(preview(pinned, { ...pinned, priority_policy: 'none' })).toEqual({ ...base, priority_policy: 'none' })
+  })
+
+  it('keeps everything the update leaves alone', () => {
+    const original = { ...base, filter_subject: 'orders.>' }
+    expect(preview(original, { ...original, max_deliver: 3 })).toEqual({ ...original, max_deliver: 3 })
   })
 })
 

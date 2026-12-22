@@ -22,7 +22,7 @@ test.describe('data safety', () => {
     await page.goto(`/streams/${SAFE_STREAM}/publish`)
     await page.getByText('Select Subject Pattern').click()
     await page.getByRole('option', { name: 'safety.>' }).click()
-    await page.getByRole('main').getByPlaceholder('*').fill('ids')
+    await page.getByRole('main').getByPlaceholder('>').fill('ids')
     await page.locator('.cm-content').fill(`{"id": ${BIG_ID}}`)
     await page.getByRole('button', { name: /^Format JSON/ }).click()
     await expect(page.locator('.cm-content')).toContainText(BIG_ID)

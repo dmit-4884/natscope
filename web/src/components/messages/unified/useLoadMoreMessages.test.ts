@@ -35,6 +35,7 @@ const baseOpts = {
   connectionId: 'conn-1',
   limit: 2,
   direction: 'backward' as const,
+  baseKey: 'read-1',
 }
 
 describe('useLoadMoreMessages', () => {
@@ -82,15 +83,15 @@ describe('useLoadMoreMessages', () => {
     api.getMessages.mockResolvedValueOnce(page([8, 7], true, 6))
     const initial = page([10, 9], true, 8)
     const { result, rerender } = renderHook(
-      ({ baseData }: { baseData: MessagesResponse }) =>
-        useLoadMoreMessages({ ...baseOpts, baseData }),
-      { initialProps: { baseData: initial } },
+      ({ baseData, baseKey }: { baseData: MessagesResponse; baseKey: string }) =>
+        useLoadMoreMessages({ ...baseOpts, baseData, baseKey }),
+      { initialProps: { baseData: initial, baseKey: 'read-1' } },
     )
 
     await act(() => result.current.loadMore())
     expect(result.current.messages).toHaveLength(4)
 
-    rerender({ baseData: page([20, 19], true, 18) })
+    rerender({ baseData: page([20, 19], true, 18), baseKey: 'read-2' })
     await waitFor(() =>
       expect(result.current.messages.map((m) => m.sequence)).toEqual([20, 19]),
     )
@@ -102,16 +103,16 @@ describe('useLoadMoreMessages', () => {
       () => new Promise<MessagesResponse>((r) => (resolve = r)),
     )
     const { result, rerender } = renderHook(
-      ({ baseData }: { baseData: MessagesResponse }) =>
-        useLoadMoreMessages({ ...baseOpts, baseData }),
-      { initialProps: { baseData: page([10, 9], true, 8) } },
+      ({ baseData, baseKey }: { baseData: MessagesResponse; baseKey: string }) =>
+        useLoadMoreMessages({ ...baseOpts, baseData, baseKey }),
+      { initialProps: { baseData: page([10, 9], true, 8), baseKey: 'read-1' } },
     )
 
     let pending!: Promise<void>
     act(() => {
       pending = result.current.loadMore()
     })
-    rerender({ baseData: page([20, 19], true, 18) })
+    rerender({ baseData: page([20, 19], true, 18), baseKey: 'read-2' })
     await act(async () => {
       resolve(page([8, 7], true, 6))
       await pending
@@ -126,5 +127,32 @@ describe('useLoadMoreMessages', () => {
     const { result } = renderHook(() => useLoadMoreMessages({ ...baseOpts, baseData: base }))
     await act(() => result.current.loadMore())
     expect(api.getMessages).not.toHaveBeenCalled()
+  })
+
+  it('drops the later pages when the first one is read again and comes back the same', async () => {
+    api.getMessages.mockResolvedValueOnce(page([8, 7], true, 6))
+    const baseData = page([10, 9], true, 8)
+    const { result, rerender } = renderHook(
+      ({ baseKey }: { baseKey: string }) => useLoadMoreMessages({ ...baseOpts, baseData, baseKey }),
+      { initialProps: { baseKey: 'read-1' } },
+    )
+    await act(() => result.current.loadMore())
+    rerender({ baseKey: 'read-2' })
+    expect(result.current.messages.map((m) => m.sequence)).toEqual([10, 9])
+  })
+
+  it('takes a deleted message out of a later page and keeps the rest', async () => {
+    api.getMessages.mockResolvedValueOnce(page([8, 7], true, 6))
+    const { result, rerender } = renderHook(
+      ({ baseData }: { baseData: MessagesResponse }) => useLoadMoreMessages({ ...baseOpts, baseData }),
+      { initialProps: { baseData: page([10, 9], true, 8) } },
+    )
+    await act(() => result.current.loadMore())
+
+    act(() => result.current.remove(8))
+    expect(result.current.messages.map((m) => m.sequence)).toEqual([10, 9, 7])
+
+    rerender({ baseData: page([10], true, 8) })
+    expect(result.current.messages.map((m) => m.sequence)).toEqual([10, 7])
   })
 })

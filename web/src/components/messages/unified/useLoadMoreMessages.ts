@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { getMessages } from '@/api/messages'
 import type { MessagesResponse } from '@/api/messages'
+import { historyId } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
 import { getErrorMessage } from '@/api/errors'
 import { toast } from '@/utils/toast'
@@ -10,6 +11,8 @@ interface UseLoadMoreMessagesOptions {
   connectionId: string | null
   /** First page from the history query; extra pages chain off its next_seq. */
   baseData: MessagesResponse | undefined
+  /** Changes when the first page is read again or asks for something else; the pages after it are dropped then. */
+  baseKey: string
   limit: number
   subjectFilter?: string
   direction: 'forward' | 'backward'
@@ -18,13 +21,14 @@ interface UseLoadMoreMessagesOptions {
 /**
  * Incremental "Load more" on top of the single-page history query: keeps the
  * base useMessages query untouched and appends follow-up pages fetched with
- * start_seq = next_seq. Any base-page change (refetch, filter/limit/stream
- * switch) discards the accumulated pages.
+ * start_seq = next_seq. A new `baseKey` (refetch, filter/limit/stream switch)
+ * discards the accumulated pages, also when the first page comes back the same.
  */
 export function useLoadMoreMessages({
   streamName,
   connectionId,
   baseData,
+  baseKey,
   limit,
   subjectFilter,
   direction,
@@ -36,11 +40,9 @@ export function useLoadMoreMessages({
 
   useEffect(() => {
     generationRef.current++
-    // Bail out on already-empty state: a fresh [] every run would re-render
-    // forever when baseData identity churns per render.
     setExtraPages((prev) => (prev.length === 0 ? prev : []))
     setIsLoadingMore((prev) => (prev ? false : prev))
-  }, [baseData])
+  }, [baseKey])
 
   const lastPage = extraPages.length > 0 ? extraPages[extraPages.length - 1] : baseData
   const hasMore = lastPage?.has_more ?? false
@@ -77,12 +79,12 @@ export function useLoadMoreMessages({
   const messages = useMemo<Message[]>(() => {
     if (!baseData) return []
     if (extraPages.length === 0) return baseData.messages
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     const out: Message[] = []
     for (const page of [baseData, ...extraPages]) {
       for (const m of page.messages) {
-        if (!seen.has(m.sequence)) {
-          seen.add(m.sequence)
+        if (!seen.has(historyId(m))) {
+          seen.add(historyId(m))
           out.push(m)
         }
       }
@@ -90,5 +92,12 @@ export function useLoadMoreMessages({
     return out
   }, [baseData, extraPages])
 
-  return { messages, hasMore, loadMore, isLoadingMore }
+  /** Takes a deleted message out of the pages loaded after the first one. */
+  const remove = useCallback((sequence: number) => {
+    setExtraPages((pages) =>
+      pages.map((page) => ({ ...page, messages: page.messages.filter((m) => m.sequence !== sequence) })),
+    )
+  }, [])
+
+  return { messages, hasMore, loadMore, isLoadingMore, remove }
 }

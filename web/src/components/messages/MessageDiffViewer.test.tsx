@@ -133,6 +133,35 @@ describe('MessageDiffViewer', () => {
     })
   })
 
+  describe('binary payloads', () => {
+    const diff = (a: Partial<Message>, b: Partial<Message>) => {
+      full.bySeq = {}
+      render(<MessageDiffViewer messageA={createMessage({ sequence: 1, ...a })} messageB={createMessage({ sequence: 2, ...b })} onClose={vi.fn()} />)
+    }
+
+    it('compares bytes that are not text in hex', () => {
+      diff({ data_base64: btoa('\xff') }, { data_base64: btoa('\xfe') })
+      expect(screen.getByText('ff')).toBeInTheDocument()
+      expect(screen.getByText('fe')).toBeInTheDocument()
+    })
+
+    it('compares both in hex when only one of them is text', () => {
+      diff({ data_base64: btoa('AB') }, { data_base64: btoa('\xff') })
+      expect(screen.getByText('41 42')).toBeInTheDocument()
+      expect(screen.getByText('ff')).toBeInTheDocument()
+    })
+
+    it('says that the bytes differ when the decoded payloads are equal', () => {
+      diff({ data_base64: btoa('\x08\x01'), decoded: { id: 1 } }, { data_base64: btoa('\x08\x01\x10\x02'), decoded: { id: 1 } })
+      expect(screen.getByText('The payloads read the same, but their bytes differ')).toBeInTheDocument()
+    })
+
+    it('finds nothing in two equal payloads', () => {
+      diff({ data_base64: btoa('\xff') }, { data_base64: btoa('\xff') })
+      expect(screen.getByText('No payload differences')).toBeInTheDocument()
+    })
+  })
+
   describe('headers', () => {
     it('diffs headers as well as payload', () => {
       full.bySeq = {}
