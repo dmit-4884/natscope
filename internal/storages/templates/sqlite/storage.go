@@ -30,18 +30,24 @@ func New(db *sqlitedb.DB) *Storage {
 	return &Storage{db: db}
 }
 
-func (s *Storage) Save(ctx context.Context, in *entities.MessageTemplate) error {
-	return s.queries(ctx).PutTemplate(ctx, fromTemplate(in))
-}
-
-func (s *Storage) SaveAll(ctx context.Context, templates entities.MessageTemplates) error {
+func (s *Storage) Save(ctx context.Context, templates ...*entities.MessageTemplate) error {
 	return s.db.WithTransaction(ctx, func(ctx context.Context) error {
 		for _, template := range templates {
-			if err := s.Save(ctx, template); err != nil {
+			if err := s.queries(ctx).PutTemplate(ctx, fromTemplate(template)); err != nil {
 				return err
 			}
 		}
 		return nil
+	})
+}
+
+func (s *Storage) ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error) {
+	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (int64, error) {
+		removed, err := s.DeleteAll(ctx)
+		if err != nil {
+			return 0, err
+		}
+		return removed, s.Save(ctx, templates...)
 	})
 }
 

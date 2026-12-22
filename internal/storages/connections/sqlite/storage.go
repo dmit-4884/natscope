@@ -5,13 +5,13 @@ package sqlite
 
 import (
 	"context"
-	"maps"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/connections/sqlite/sqlcgen"
+	"github.com/dmit-4884/natscope/internal/storages/vaulted"
 
 	storage "github.com/dmit-4884/natscope/internal/storages/connections"
 )
@@ -28,22 +28,31 @@ var dbErrors = sqlitedb.Errors{
 
 // Storage is the SQLite connection storage.
 type Storage struct {
-	db    *sqlitedb.DB
-	vault secrets.Vault
+	rows vaulted.Rows
 }
 
 // New returns the connection storage of db, which keeps secrets in vault.
 func New(db *sqlitedb.DB, vault secrets.Vault) *Storage {
-	return &Storage{db: db, vault: vault}
+	return &Storage{rows: vaulted.Rows{DB: db, Vault: vault, Namespace: vaultNamespace}}
 }
 
-func (s *Storage) Save(ctx context.Context, in *entities.SavedConnection) error {
-	return s.db.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := s.queries(ctx).PutConnection(ctx, fromConnection(in)); err != nil {
-			return dbErrors.Translate(err)
+func (s *Storage) Save(ctx context.Context, connections ...*entities.SavedConnection) error {
+	return s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) { return s.add(ctx, connections) })
+}
+
+func (s *Storage) ReplaceAll(ctx context.Context, connections entities.SavedConnections) ([]string, error) {
+	var gone []string
+	err := s.rows.Change(ctx, func(ctx context.Context) (_ []vaulted.Entry, err error) {
+		if gone, err = s.queries(ctx).DeleteConnections(ctx); err != nil {
+			return nil, err
 		}
-		return s.vault.Put(ctx, vaultNamespace, in.Id, secretsOf(in))
+		return s.add(ctx, connections)
 	})
+	if err != nil {
+		return nil, err
+	}
+	s.rows.Forget(ctx, gone...)
+	return gone, nil
 }
 
 func (s *Storage) Get(ctx context.Context, id string) (*entities.SavedConnection, error) {
@@ -100,7 +109,8 @@ func (s *Storage) Update(
 	id string,
 	mutate func(existing *entities.SavedConnection),
 ) (*entities.SavedConnection, error) {
-	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (*entities.SavedConnection, error) {
+	var updated *entities.SavedConnection
+	err := s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) {
 		existing, err := s.Get(ctx, id)
 		if err != nil {
 			return nil, err
@@ -110,13 +120,13 @@ func (s *Storage) Update(
 		if err := s.queries(ctx).PutConnection(ctx, fromConnection(existing)); err != nil {
 			return nil, dbErrors.Translate(err)
 		}
-		// A keychain is slow and may ask the user for permission, so it hears only about changes.
-		after := secretsOf(existing)
-		if maps.Equal(before, after) {
-			return existing, nil
-		}
-		return existing, s.vault.Put(ctx, vaultNamespace, id, after)
+		updated = existing
+		return []vaulted.Entry{{ID: id, Before: before, After: secretsOf(existing)}}, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (s *Storage) SaveProbe(ctx context.Context, id string, probe *entities.ConnectionMeta) error {
@@ -124,17 +134,32 @@ func (s *Storage) SaveProbe(ctx context.Context, id string, probe *entities.Conn
 }
 
 func (s *Storage) Delete(ctx context.Context, id string) error {
-	return s.db.WithTransaction(ctx, func(ctx context.Context) error {
-		if err := dbErrors.RequireRow(s.queries(ctx).DeleteConnection(ctx, id)); err != nil {
-			return err
+	return s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) {
+		existing, err := s.Get(ctx, id)
+		if err != nil {
+			return nil, err
 		}
-		return s.vault.Delete(ctx, vaultNamespace, id)
+		if err := dbErrors.RequireRow(s.queries(ctx).DeleteConnection(ctx, id)); err != nil {
+			return nil, err
+		}
+		return []vaulted.Entry{{ID: id, Before: secretsOf(existing)}}, nil
 	})
+}
+
+func (s *Storage) add(ctx context.Context, connections []*entities.SavedConnection) ([]vaulted.Entry, error) {
+	entries := make([]vaulted.Entry, len(connections))
+	for i, connection := range connections {
+		if err := s.queries(ctx).PutConnection(ctx, fromConnection(connection)); err != nil {
+			return nil, dbErrors.Translate(err)
+		}
+		entries[i] = vaulted.Entry{ID: connection.Id, After: secretsOf(connection)}
+	}
+	return entries, nil
 }
 
 // load completes a row with its secrets.
 func (s *Storage) load(ctx context.Context, row sqlcgen.ConnectionRow) (*entities.SavedConnection, error) {
-	stored, err := s.vault.Get(ctx, vaultNamespace, row.ID)
+	stored, err := s.rows.Vault.Get(ctx, vaultNamespace, row.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -154,5 +179,5 @@ func (s *Storage) loadAll(ctx context.Context, rows []sqlcgen.ConnectionRow) (en
 }
 
 func (s *Storage) queries(ctx context.Context) *sqlcgen.Queries {
-	return sqlcgen.New(s.db.Queryer(ctx))
+	return sqlcgen.New(s.rows.DB.Queryer(ctx))
 }

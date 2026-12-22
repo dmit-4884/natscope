@@ -5,7 +5,6 @@ package connections
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -56,13 +55,8 @@ func (s *Service) Create(
 		return nil, err
 	}
 
-	conn := convert.Convert(in, entities.SavedConnectionNew())
-	conn.DropEmptyGroups()
-
+	conn := newConnection(in)
 	if err := s.storage.Save(ctx, conn); err != nil {
-		s.logger.ErrorContext(ctx, "failed to save connection",
-			slog.String("name", in.Name),
-			slogx.Error(err))
 		return nil, err
 	}
 
@@ -71,6 +65,48 @@ func (s *Service) Create(
 		slog.String("name", in.Name))
 
 	return conn, nil
+}
+
+// CreateAll creates every connection of in, or none when one of them is refused.
+func (s *Service) CreateAll(ctx context.Context, in []*entities.SavedConnectionCreate) error {
+	connections, err := newConnections(in)
+	if err != nil {
+		return err
+	}
+	return s.storage.Save(ctx, connections...)
+}
+
+// ReplaceAll makes in the only connections; the previous ones go with their credentials.
+func (s *Service) ReplaceAll(ctx context.Context, in []*entities.SavedConnectionCreate) error {
+	connections, err := newConnections(in)
+	if err != nil {
+		return err
+	}
+	gone, err := s.storage.ReplaceAll(ctx, connections)
+	if err != nil {
+		return err
+	}
+	for _, id := range gone {
+		s.natService.DisconnectFromPool(id)
+	}
+	return nil
+}
+
+func newConnections(in []*entities.SavedConnectionCreate) (entities.SavedConnections, error) {
+	connections := make(entities.SavedConnections, len(in))
+	for i, item := range in {
+		if err := prepareCreate(item); err != nil {
+			return nil, err
+		}
+		connections[i] = newConnection(item)
+	}
+	return connections, nil
+}
+
+func newConnection(in *entities.SavedConnectionCreate) *entities.SavedConnection {
+	connection := convert.Convert(in, entities.SavedConnectionNew())
+	connection.DropEmptyGroups()
+	return connection
 }
 
 // ValidateCreate checks in as Create would, without saving it.
@@ -141,9 +177,6 @@ func (s *Service) Update(
 
 	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) { existing.ApplyUpdate(in) })
 	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to update connection",
-			slog.String("id", in.Id),
-			slogx.Error(err))
 		return nil, err
 	}
 
@@ -158,23 +191,10 @@ func (s *Service) Update(
 // Delete permanently removes a connection.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.storage.Delete(ctx, id); err != nil {
-		// A missing connection is a client error; don't log it at ERROR.
-		if errors.Is(err, errs.ErrSavedConnectionNotFound) {
-			s.logger.DebugContext(ctx, "delete connection: not found",
-				slog.String("id", id))
-			return err
-		}
-		s.logger.ErrorContext(ctx, "failed to delete connection",
-			slog.String("id", id),
-			slogx.Error(err))
 		return err
 	}
-
 	s.natService.DisconnectFromPool(id)
-
-	s.logger.InfoContext(ctx, "connection deleted",
-		slog.String("id", id))
-
+	s.logger.InfoContext(ctx, "connection deleted", slog.String("id", id))
 	return nil
 }
 
@@ -201,9 +221,6 @@ func (s *Service) Duplicate(
 	conn.Name = strings.TrimSpace(newName)
 
 	if err := s.storage.Save(ctx, conn); err != nil {
-		s.logger.ErrorContext(ctx, "failed to duplicate connection",
-			slog.String("source_id", id),
-			slogx.Error(err))
 		return nil, err
 	}
 

@@ -12,9 +12,13 @@ import (
 
 // Storage keeps saved connections; their secrets go to the vault.
 type Storage interface {
-	// Save stores a connection in place of the one with the same id, whose probe result stays;
-	// errs.ErrConnectionNameAlreadyInUse when the name is taken.
-	Save(ctx context.Context, in *entities.SavedConnection) error
+	// Save adds connections, all of them or none; errs.ErrConnectionNameAlreadyInUse when a name is taken. The probe
+	// result is not saved.
+	Save(ctx context.Context, connections ...*entities.SavedConnection) error
+
+	// ReplaceAll makes connections the only ones, all at once, and returns the ids of those that went with their
+	// secrets and sidebar layouts.
+	ReplaceAll(ctx context.Context, connections entities.SavedConnections) ([]string, error)
 
 	// Get returns a connection; errs.ErrSavedConnectionNotFound when it is not saved.
 	Get(ctx context.Context, id string) (*entities.SavedConnection, error)
@@ -38,7 +42,7 @@ type Storage interface {
 	// SaveProbe replaces the latest probe result; errs.ErrSavedConnectionNotFound when the connection is not saved.
 	SaveProbe(ctx context.Context, id string, probe *entities.ConnectionMeta) error
 
-	// Delete removes a connection with its secrets and its sidebar layout; errs.ErrSavedConnectionNotFound when it is
-	// not saved.
+	// Delete removes a connection with its secrets and sidebar layout; errs.ErrSavedConnectionNotFound when it is not
+	// saved.
 	Delete(ctx context.Context, id string) error
 }

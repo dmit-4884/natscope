@@ -40,12 +40,18 @@ type mockStorage struct {
 	deleteID     string
 	exists       bool
 	names        []string
+	replacement  entities.SavedConnections
+	replaced     []string
 }
 
-func (m *mockStorage) Save(_ context.Context, in *entities.SavedConnection) error {
+func (m *mockStorage) Save(_ context.Context, in ...*entities.SavedConnection) error {
 	m.saveCalled = true
-	m.saveInput = in
+	m.saveInput = in[0]
 	return m.saveErr
+}
+func (m *mockStorage) ReplaceAll(_ context.Context, in entities.SavedConnections) ([]string, error) {
+	m.replacement = in
+	return m.replaced, m.saveErr
 }
 func (m *mockStorage) Get(_ context.Context, id string) (*entities.SavedConnection, error) {
 	m.getCalled = true
@@ -135,8 +141,7 @@ func (m *mockLayouts) Update(
 type mockNATSService struct {
 	natssvc.ConnectionManager
 
-	disconnectCalled bool
-	disconnectID     string
+	disconnected []string
 
 	testResult *entities.TestConnectionResult
 	testErr    error
@@ -145,8 +150,7 @@ type mockNATSService struct {
 }
 
 func (m *mockNATSService) DisconnectFromPool(id string) {
-	m.disconnectCalled = true
-	m.disconnectID = id
+	m.disconnected = append(m.disconnected, id)
 }
 
 func (m *mockNATSService) TestConnection(_ context.Context, in *entities.TestConnectionRequest) (*entities.TestConnectionResult, error) {
@@ -316,8 +320,7 @@ func TestService_Update(t *testing.T) {
 		require.NotNil(t, result)
 		assert.Equal(t, "new", result.Name)
 		assert.True(t, store.updateCalled)
-		assert.True(t, natsSvc.disconnectCalled, "NATS pool should be disconnected")
-		assert.Equal(t, existing.Id, natsSvc.disconnectID)
+		assert.Equal(t, []string{existing.Id}, natsSvc.disconnected, "the next call connects with the new settings")
 	})
 
 	t.Run("GetFails_NotFound", func(t *testing.T) {
@@ -357,8 +360,7 @@ func TestService_Delete(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, store.deleteCalled)
 		assert.Equal(t, existing.Id, store.deleteID)
-		assert.True(t, natsSvc.disconnectCalled)
-		assert.Equal(t, existing.Id, natsSvc.disconnectID)
+		assert.Equal(t, []string{existing.Id}, natsSvc.disconnected)
 	})
 
 	t.Run("StorageError", func(t *testing.T) {
@@ -370,6 +372,45 @@ func TestService_Delete(t *testing.T) {
 		assert.Error(t, err)
 	})
 
+}
+
+func TestService_ReplaceAll(t *testing.T) {
+	t.Parallel()
+	next := func() []*entities.SavedConnectionCreate {
+		return []*entities.SavedConnectionCreate{{Name: "next", URLs: []string{"nats://user:s3cr3t@h:4222"}}}
+	}
+
+	t.Run("closes the replaced connections", func(t *testing.T) {
+		t.Parallel()
+		store, nats := &mockStorage{replaced: []string{"a", "b"}}, &mockNATSService{}
+		require.NoError(t, New(store, &mockLayouts{}, nats, true).ReplaceAll(t.Context(), next()))
+		assert.Equal(t, []string{"a", "b"}, nats.disconnected)
+		require.Len(t, store.replacement, 1)
+		assert.Equal(t, []string{"nats://h:4222"}, store.replacement[0].URLs)
+		assert.Equal(t, new("s3cr3t"), store.replacement[0].Auth.Password)
+	})
+
+	t.Run("keeps them open when nothing changes", func(t *testing.T) {
+		t.Parallel()
+		store, nats := &mockStorage{saveErr: errors.New("disk full")}, &mockNATSService{}
+		svc := New(store, &mockLayouts{}, nats, true)
+		require.Error(t, svc.ReplaceAll(t.Context(), next()))
+		store.saveErr = nil
+		require.ErrorIs(t, svc.ReplaceAll(t.Context(), append(next(), &entities.SavedConnectionCreate{Name: " "})), errs.ErrConnectionNameRequired)
+		assert.Empty(t, nats.disconnected)
+	})
+}
+
+func TestService_CreateAll_RefusesTheWholeSetForOneConnection(t *testing.T) {
+	t.Parallel()
+	store := &mockStorage{}
+	svc := New(store, &mockLayouts{}, nil, true)
+	good := &entities.SavedConnectionCreate{Name: "good", URLs: []string{"nats://h:4222"}}
+
+	require.ErrorIs(t, svc.CreateAll(t.Context(), []*entities.SavedConnectionCreate{good, {Name: " "}}), errs.ErrConnectionNameRequired)
+	assert.False(t, store.saveCalled)
+	require.NoError(t, svc.CreateAll(t.Context(), []*entities.SavedConnectionCreate{good}))
+	assert.True(t, store.saveCalled)
 }
 
 func TestService_Duplicate(t *testing.T) {

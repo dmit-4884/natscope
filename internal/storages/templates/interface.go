@@ -12,11 +12,11 @@ import (
 
 // Storage keeps message templates.
 type Storage interface {
-	// Save stores a template in place of the one with the same id.
-	Save(ctx context.Context, in *entities.MessageTemplate) error
+	// Save stores templates in place of the ones with the same ids, all of them or none.
+	Save(ctx context.Context, templates ...*entities.MessageTemplate) error
 
-	// SaveAll creates templates in one transaction: all of them or none.
-	SaveAll(ctx context.Context, templates entities.MessageTemplates) error
+	// ReplaceAll makes templates the only ones, all at once, and returns how many there were before.
+	ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error)
 
 	// Get returns a template; errs.ErrMessageTemplateNotFound when there is none.
 	Get(ctx context.Context, id string) (*entities.MessageTemplate, error)

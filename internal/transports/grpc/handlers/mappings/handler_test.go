@@ -16,6 +16,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
+	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	mappingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -23,7 +24,9 @@ import (
 
 // --- Mocks ---
 
+// mockMappingsService implements the methods of the service that the handler calls.
 type mockMappingsService struct {
+	mappingssvc.Service
 	createResult  *entities.SubjectMapping
 	createErr     error
 	getResult     *entities.SubjectMapping
@@ -46,9 +49,8 @@ type mockMappingsService struct {
 	deleteID      string
 	replaceCalled bool
 	replaceCount  int
+	keepMatching  bool
 }
-
-func (m *mockMappingsService) ValidateCreate(*entities.SubjectMappingCreate) error { return nil }
 
 func (m *mockMappingsService) Create(_ context.Context, in *entities.SubjectMappingCreate) (*entities.SubjectMapping, error) {
 	m.createCalled = true
@@ -87,8 +89,10 @@ func (m *mockMappingsService) Delete(_ context.Context, id string) error {
 func (m *mockMappingsService) ReplaceAll(
 	_ context.Context,
 	mappings []*entities.SubjectMappingCreate,
+	keepMatching bool,
 ) (*entities.SubjectMappingReplaceResult, error) {
 	m.replaceCalled = true
+	m.keepMatching = keepMatching
 	m.replaceCount = len(mappings)
 	if m.replaceErr != nil {
 		return nil, m.replaceErr
@@ -258,6 +262,7 @@ func TestHandler_BatchSaveMappings(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), resp.Msg.Created)
 		assert.True(t, svc.replaceCalled)
+		assert.True(t, svc.keepMatching, "a saved page keeps the pins it does not send")
 		assert.Equal(t, 2, svc.replaceCount)
 	})
 

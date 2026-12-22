@@ -9,8 +9,6 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/altessa-s/go-normalize"
-
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
@@ -58,23 +56,23 @@ func (s *Service) Get(ctx context.Context) (*entities.UserSettings, error) {
 
 // Update partially updates settings (creates if not exists).
 func (s *Service) Update(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error) {
-	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	return s.save(ctx, func(existing *entities.UserSettings) { existing.ApplyUpdate(in) })
+}
 
-	// Fold export-range-limit 0 back to nil: 0 means "use default", never
-	// "unlimited".
-	if in != nil && in.Messages != nil && in.Messages.ExportRangeLimit != nil && *in.Messages.ExportRangeLimit == 0 {
-		in.Messages.ExportRangeLimit = nil
-	}
+// Replace makes in the only settings; what it leaves unset follows the defaults.
+func (s *Service) Replace(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error) {
+	return s.save(ctx, func(existing *entities.UserSettings) {
+		*existing = *entities.UserSettingsNew()
+		existing.ApplyUpdate(in)
+	})
+}
 
+func (s *Service) save(ctx context.Context, mutate func(existing *entities.UserSettings)) (*entities.UserSettings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	updated, err := s.storage.Update(ctx, func(existing *entities.UserSettings) {
-		existing.ApplyUpdate(in)
-	})
+	updated, err := s.storage.Update(ctx, mutate)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to save settings",
-			slogx.Error(err))
 		return nil, err
 	}
 	s.cached = updated
@@ -90,12 +88,8 @@ func (s *Service) Reset(ctx context.Context) (*entities.UserSettings, error) {
 	defer s.mu.Unlock()
 
 	s.cached = nil
-	if err := s.storage.Delete(ctx); err != nil {
-		if !errors.Is(err, errs.ErrSettingsNotFound) {
-			s.logger.ErrorContext(ctx, "failed to delete settings",
-				slogx.Error(err))
-			return nil, err
-		}
+	if err := s.storage.Delete(ctx); err != nil && !errors.Is(err, errs.ErrSettingsNotFound) {
+		return nil, err
 	}
 
 	s.logger.InfoContext(ctx, "settings reset")

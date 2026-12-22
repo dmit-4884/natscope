@@ -97,13 +97,14 @@ func (s *Storage) Delete(ctx context.Context, id string) error {
 func (s *Storage) ReplaceAll(
 	ctx context.Context,
 	mappings entities.SubjectMappings,
+	keepMatching bool,
 ) (*entities.SubjectMappingReplaceResult, error) {
 	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (*entities.SubjectMappingReplaceResult, error) {
 		stored, err := s.queries(ctx).ListMappings(ctx)
 		if err != nil {
 			return nil, err
 		}
-		plan, err := planReplacement(stored, mappings)
+		plan, err := planReplacement(stored, mappings, keepMatching)
 		if err != nil {
 			return nil, err
 		}

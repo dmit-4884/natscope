@@ -15,12 +15,15 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
+	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
 )
 
 // --- Mocks ---
 
+// mockTemplatesService implements the methods of the service that the handler calls.
 type mockTemplatesService struct {
+	templatessvc.Service
 	createResult *entities.MessageTemplate
 	createErr    error
 	getResult    *entities.MessageTemplate
@@ -50,10 +53,6 @@ func (m *mockTemplatesService) Update(_ context.Context, _ *entities.MessageTemp
 
 func (m *mockTemplatesService) List(_ context.Context, _ *entities.MessageTemplatesList) (*entities.List[entities.MessageTemplates], error) {
 	return m.listResult, m.listErr
-}
-
-func (m *mockTemplatesService) ListAll(context.Context) (entities.MessageTemplates, error) {
-	return m.listResult.Items, m.listErr
 }
 
 func (m *mockTemplatesService) Delete(_ context.Context, _ string) error {

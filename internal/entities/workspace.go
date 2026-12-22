@@ -8,6 +8,10 @@ import "encoding/json"
 // WorkspaceFileVersion is the top-level version of the workspace export format.
 const WorkspaceFileVersion = 1
 
+// WorkspaceFileMaxBytes is the size of the largest workspace file an import reads and an export writes. The contract of
+// WorkspaceService repeats it.
+const WorkspaceFileMaxBytes = 64 << 20
+
 // WorkspaceStrategy selects how an import resolves collisions.
 type WorkspaceStrategy string
 

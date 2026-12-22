@@ -155,7 +155,9 @@ func TestReplaceAll(t *testing.T) {
 	tests := []struct {
 		name string
 		set  entities.SubjectMappings
-		want entities.SubjectMappingReplaceResult
+		// fresh leaves nothing of the stored mappings.
+		fresh bool
+		want  entities.SubjectMappingReplaceResult
 		// pins and types of the mappings left, by pattern
 		pins  map[string]string
 		types map[string]string
@@ -166,6 +168,14 @@ func TestReplaceAll(t *testing.T) {
 			want:  entities.SubjectMappingReplaceResult{Created: 1, Updated: 1, Deleted: 1},
 			pins:  map[string]string{"kept": "old pin", "added": ""},
 			types: map[string]string{"kept": "New", "added": "Added"},
+		},
+		{
+			name:  "a fresh set keeps nothing",
+			set:   entities.SubjectMappings{mapping("kept", "Kept")},
+			fresh: true,
+			want:  entities.SubjectMappingReplaceResult{Created: 1, Deleted: 2},
+			pins:  map[string]string{"kept": ""},
+			types: map[string]string{"kept": "Kept"},
 		},
 		{
 			name:  "a pin of its own wins",
@@ -188,7 +198,7 @@ func TestReplaceAll(t *testing.T) {
 			kept := pinned(mapping("kept", "Kept"), "old pin")
 			save(t, storage, kept, mapping("dropped", "Dropped"))
 
-			got, err := storage.ReplaceAll(t.Context(), tt.set)
+			got, err := storage.ReplaceAll(t.Context(), tt.set, !tt.fresh)
 			require.NoError(t, err)
 			assert.Equal(t, &tt.want, got)
 
@@ -200,10 +210,11 @@ func TestReplaceAll(t *testing.T) {
 				if m.PinnedFingerprint != nil {
 					pins[m.Pattern] = *m.PinnedFingerprint
 				}
-				if m.Pattern == kept.Pattern {
+				if m.Pattern == kept.Pattern && !tt.fresh {
 					assert.Equal(t, kept.Id, m.Id)
 					assert.Equal(t, kept.CreatedAt, m.CreatedAt)
 				}
+				assert.False(t, tt.fresh && m.Id == kept.Id)
 			}
 			assert.Equal(t, tt.pins, pins)
 			assert.Equal(t, tt.types, types)
@@ -217,7 +228,7 @@ func TestReplaceAll_RefusesRepeatedPattern(t *testing.T) {
 	stored := mapping("stored", "Stored")
 	save(t, storage, stored)
 
-	_, err := storage.ReplaceAll(t.Context(), entities.SubjectMappings{mapping("a", "A"), mapping("a", "B")})
+	_, err := storage.ReplaceAll(t.Context(), entities.SubjectMappings{mapping("a", "A"), mapping("a", "B")}, true)
 	require.ErrorIs(t, err, errs.ErrMappingDuplicateInBatch)
 
 	all, err := storage.ListAll(t.Context())

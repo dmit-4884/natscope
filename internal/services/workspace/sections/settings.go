@@ -13,6 +13,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
+	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
 
 // settingsPayload carries the shareable settings sections (no secrets —
@@ -24,12 +25,13 @@ type settingsPayload struct {
 
 // SettingsSection exports/imports the singleton UserSettings.
 type SettingsSection struct {
-	svc settingssvc.Service
+	svc   settingssvc.Service
+	rules workspacesvc.Rules
 }
 
 // NewSettingsSection constructs the settings workspace section.
-func NewSettingsSection(svc settingssvc.Service) *SettingsSection {
-	return &SettingsSection{svc: svc}
+func NewSettingsSection(svc settingssvc.Service, rules workspacesvc.Rules) *SettingsSection {
+	return &SettingsSection{svc: svc, rules: rules}
 }
 
 func (s *SettingsSection) Key() string { return "settings" }
@@ -66,17 +68,9 @@ func (s *SettingsSection) Validate(
 	raw json.RawMessage,
 	_ entities.WorkspaceStrategy,
 ) (entities.WorkspaceSectionReport, error) {
-	var p settingsPayload
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return entities.WorkspaceSectionReport{}, errs.ErrWorkspaceSectionInvalid
-	}
-	if p.Version > sectionVersion {
-		return entities.WorkspaceSectionReport{}, errs.ErrWorkspaceSectionInvalid
-	}
-	// Singleton: import (re)writes the one settings object only when the file
-	// carries settings; empty payload changes nothing.
-	if p.Settings == nil {
-		return entities.WorkspaceSectionReport{}, nil
+	settings, err := s.decode(raw)
+	if err != nil || settings == nil {
+		return entities.WorkspaceSectionReport{}, err
 	}
 	return entities.WorkspaceSectionReport{Updated: 1}, nil
 }
@@ -86,24 +80,31 @@ func (s *SettingsSection) Import(
 	raw json.RawMessage,
 	strategy entities.WorkspaceStrategy,
 ) (entities.WorkspaceSectionResult, error) {
-	var p settingsPayload
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return entities.WorkspaceSectionResult{}, errs.ErrWorkspaceSectionInvalid
+	settings, err := s.decode(raw)
+	if err != nil || settings == nil {
+		return entities.WorkspaceSectionResult{}, err
 	}
-	if p.Version > sectionVersion {
-		return entities.WorkspaceSectionResult{}, errs.ErrWorkspaceSectionInvalid
-	}
-	// Replace resets to defaults first so omitted sections are cleared.
+	save := s.svc.Update
 	if strategy == entities.WorkspaceStrategyReplace {
-		if _, err := s.svc.Reset(ctx); err != nil {
-			return entities.WorkspaceSectionResult{}, err
-		}
+		save = s.svc.Replace
 	}
-	if p.Settings != nil {
-		if _, err := s.svc.Update(ctx, p.Settings); err != nil {
-			return entities.WorkspaceSectionResult{}, err
-		}
-		return entities.WorkspaceSectionResult{Updated: 1}, nil
+	if _, err := save(ctx, settings); err != nil {
+		return entities.WorkspaceSectionResult{}, err
 	}
-	return entities.WorkspaceSectionResult{}, nil
+	return entities.WorkspaceSectionResult{Updated: 1}, nil
+}
+
+// decode returns the settings of the file, nil when it has none.
+func (s *SettingsSection) decode(raw json.RawMessage) (*entities.UserSettingsUpdate, error) {
+	var p settingsPayload
+	if err := json.Unmarshal(raw, &p); err != nil || !supported(p.Version) {
+		return nil, errs.ErrWorkspaceSectionInvalid
+	}
+	if p.Settings == nil {
+		return nil, nil //nolint:nilnil // the file has no settings
+	}
+	if err := s.rules.Settings(p.Settings); err != nil {
+		return nil, &errs.WorkspaceItemError{Item: s.Key(), Cause: err}
+	}
+	return p.Settings, nil
 }

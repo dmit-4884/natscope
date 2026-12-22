@@ -31,6 +31,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/stats"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/streams"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/templates"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/importrules"
 
 	httpfactory "github.com/altessa-s/go-atlas/factory/transport/http/server"
 	httpserver "github.com/altessa-s/go-atlas/transport/http/server"
@@ -38,6 +39,7 @@ import (
 	livesvc "github.com/dmit-4884/natscope/internal/services/live"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	protoService "github.com/dmit-4884/natscope/internal/services/proto/proto"
+	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	grpctransport "github.com/dmit-4884/natscope/internal/transports/grpc"
 	workspaceHandler "github.com/dmit-4884/natscope/internal/transports/grpc/handlers/workspace"
 	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
@@ -52,7 +54,7 @@ import (
 )
 
 // maxRequestBytes caps a single decoded request message to protect the process
-// from memory exhaustion; sized for workspace imports with a wide margin.
+// from memory exhaustion. The workspace handler sets its own cap for imports.
 const maxRequestBytes = 32 << 20 // 32 MiB
 
 // gzipCompression is the name Connect registers its default gzip compression under.
@@ -89,6 +91,7 @@ func TransportsModule() fx.Option {
 		fx.Provide(AsConnectHandler(settings.New)),
 		fx.Provide(AsConnectHandler(templates.New)),
 		fx.Provide(AsConnectHandler(workspaceHandler.New)),
+		fx.Provide(fx.Annotate(importrules.New, fx.As(new(workspacesvc.Rules)))),
 
 		// Wire grouped handlers into the transport before Start runs.
 		fx.Invoke(fx.Annotate(func(handlers []grpctransport.Handler, t *grpctransport.Transport) {
@@ -204,8 +207,6 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 		// vtprotobuf-aware codec: skips reflection for all codegen'd types
 		// except google.rpc.Status (Connect's internal error type).
 		connect.WithCodec(grpchelpers.VTCodec{}),
-		// Bound decoded request size; workspace imports are the largest
-		// legitimate payloads, everything else is far below this cap.
 		connect.WithReadMaxBytes(maxRequestBytes),
 		connect.WithInterceptors(
 			// Validation runs once globally for every RPC; per-handler error

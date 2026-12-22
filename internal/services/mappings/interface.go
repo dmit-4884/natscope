@@ -36,9 +36,9 @@ type Service interface {
 	// Returns errs.ErrMappingNotFound if not found.
 	Delete(ctx context.Context, id string) error
 
-	// ReplaceAll makes items the whole set of mappings, atomically: the stored ones that items leave out are deleted.
-	// An item that maps the pattern and source of a stored mapping updates it and keeps its pin unless it brings its own.
-	ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate) (*entities.SubjectMappingReplaceResult, error)
+	// ReplaceAll makes items the whole set of mappings, all at once. With keepMatching, an item that maps the pattern and
+	// source of a stored mapping updates that and keeps its pin unless it brings its own; the others are deleted.
+	ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate, keepMatching bool) (*entities.SubjectMappingReplaceResult, error)
 
 	// ListAll returns every mapping, oldest first.
 	ListAll(ctx context.Context) (entities.SubjectMappings, error)

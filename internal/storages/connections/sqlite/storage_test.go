@@ -119,6 +119,53 @@ func TestSave_RefusesTakenName(t *testing.T) {
 	assert.Empty(t, stored)
 }
 
+func TestSave_StoresAllOrNone(t *testing.T) {
+	t.Parallel()
+	storage, vault := newStorage(t)
+	a, b := connection("a"), connection("b")
+	require.NoError(t, storage.Save(t.Context(), a, b))
+
+	c, again := connection("c"), connection("a")
+	require.ErrorIs(t, storage.Save(t.Context(), c, again), errs.ErrConnectionNameAlreadyInUse)
+
+	names, err := storage.ListNames(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, names)
+	stored, err := vault.Get(t.Context(), vaultNamespace, c.Id)
+	require.NoError(t, err)
+	assert.Empty(t, stored)
+}
+
+func TestReplaceAll(t *testing.T) {
+	t.Parallel()
+	storage, vault := newStorage(t)
+	a, b := connection("a"), connection("b")
+	require.NoError(t, storage.Save(t.Context(), a, b))
+
+	// The new "a" is another connection: it has no password.
+	next := entities.SavedConnections{
+		entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name, c.URLs = "a", []string{"nats://h:4222"} }),
+		connection("c"),
+	}
+	gone, err := storage.ReplaceAll(t.Context(), next)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{a.Id, b.Id}, gone)
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, next, all)
+	for _, id := range gone {
+		stored, err := vault.Get(t.Context(), vaultNamespace, id)
+		require.NoError(t, err)
+		assert.Empty(t, stored)
+	}
+
+	_, err = storage.ReplaceAll(t.Context(), entities.SavedConnections{connection("twice"), connection("twice")})
+	require.ErrorIs(t, err, errs.ErrConnectionNameAlreadyInUse)
+	kept, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, all, kept, "a refused set changes nothing")
+}
+
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 

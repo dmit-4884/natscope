@@ -5,6 +5,7 @@ package sqlite
 
 import (
 	"cmp"
+	"maps"
 	"time"
 
 	"github.com/altessa-s/go-atlas-core/types/ptr"
@@ -160,12 +161,12 @@ func fromProbe(id string, m *entities.ConnectionMeta) sqlcgen.PutProbeParams {
 	}
 }
 
-// secretsOf collects what goes to the vault, which drops the empty values.
+// secretsOf collects the secrets that are set.
 func secretsOf(c *entities.SavedConnection) map[string]string {
 	auth := cmp.Or(c.Auth, &entities.AuthConfig{})
 	tls := cmp.Or(c.TLS, &entities.TlsConfig{})
 
-	return map[string]string{
+	secrets := map[string]string{
 		secretPassword:    ptr.Unwrap(auth.Password),
 		secretToken:       ptr.Unwrap(auth.Token),
 		secretNkeySeed:    ptr.Unwrap(auth.NkeySeed),
@@ -173,4 +174,6 @@ func secretsOf(c *entities.SavedConnection) map[string]string {
 		secretJWT:         ptr.Unwrap(auth.JWT),
 		secretClientKey:   ptr.Unwrap(tls.ClientKey),
 	}
+	maps.DeleteFunc(secrets, func(_, value string) bool { return value == "" })
+	return secrets
 }

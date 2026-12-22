@@ -24,11 +24,14 @@ type replacement struct {
 	result entities.SubjectMappingReplaceResult
 }
 
-// planReplacement matches mappings with the stored ones by target.
-func planReplacement(stored []sqlcgen.MappingRow, mappings entities.SubjectMappings) (replacement, error) {
-	replaced := make(map[target]sqlcgen.MappingRow, len(stored))
-	for _, row := range stored {
-		replaced[target{row.Pattern, row.SourceID}] = row
+// planReplacement puts mappings in place of the stored ones; with keepMatching those of the same target stay the same
+// mapping.
+func planReplacement(stored []sqlcgen.MappingRow, mappings entities.SubjectMappings, keepMatching bool) (replacement, error) {
+	kept := make(map[target]sqlcgen.MappingRow, len(stored))
+	if keepMatching {
+		for _, row := range stored {
+			kept[target{row.Pattern, row.SourceID}] = row
+		}
 	}
 
 	plan := replacement{put: make([]sqlcgen.MappingRow, 0, len(mappings))}
@@ -41,20 +44,21 @@ func planReplacement(stored []sqlcgen.MappingRow, mappings entities.SubjectMappi
 		seen[key] = true
 
 		row := fromMapping(m)
-		if previous, ok := replaced[key]; ok {
+		if previous, ok := kept[key]; ok {
 			row.ID, row.CreatedAt = previous.ID, previous.CreatedAt
 			if row.PinnedFingerprint == nil {
 				row.PinnedFingerprint = previous.PinnedFingerprint
 			}
-			delete(replaced, key)
 			plan.result.Updated++
 		} else {
 			plan.result.Created++
 		}
 		plan.put = append(plan.put, row)
 	}
-	for _, row := range replaced {
-		plan.remove = append(plan.remove, row.ID)
+	for _, row := range stored {
+		if !keepMatching || !seen[target{row.Pattern, row.SourceID}] {
+			plan.remove = append(plan.remove, row.ID)
+		}
 	}
 	plan.result.Deleted = len(plan.remove)
 	return plan, nil

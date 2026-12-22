@@ -11,13 +11,13 @@ type MessageTemplate struct {
 	BaseEntity
 
 	// Name is the human-readable label.
-	Name string
+	Name string `normalize:"trim"`
 
 	// Subject is the optional subject pattern (NATS wildcards * and > supported).
-	Subject string
+	Subject string `normalize:"trim"`
 
 	// MessageType is the optional fully qualified protobuf message type.
-	MessageType string
+	MessageType string `normalize:"trim"`
 
 	// Data is the stored payload (raw JSON, may include {{helpers}} placeholders).
 	Data string
@@ -62,9 +62,9 @@ type MessageTemplatesList struct {
 
 // MessageTemplateCreate is the create DTO for a template.
 type MessageTemplateCreate struct {
-	Name        string `normalize:"trim"`
-	Subject     string `normalize:"trim"`
-	MessageType string `normalize:"trim"`
+	Name        string
+	Subject     string
+	MessageType string
 	Data        string
 	Headers     map[string]string
 	Wildcards   []string

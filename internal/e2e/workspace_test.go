@@ -4,6 +4,7 @@
 package e2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -12,6 +13,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dmit-4884/natscope/internal/entities"
 
 	mappingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings"
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
@@ -145,8 +148,9 @@ func TestWorkspaceRoundtrip(t *testing.T) {
 	})
 }
 
-// TestWorkspaceImport_DuplicateTemplateNameDeduplicates checks that duplicate names in one import file create one row.
-func TestWorkspaceImport_DuplicateTemplateNameDeduplicates(t *testing.T) {
+// TestWorkspaceImport_KeepsTemplatesOfOneName imports a file twice: names repeat among templates, and the second import
+// updates both.
+func TestWorkspaceImport_KeepsTemplatesOfOneName(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
@@ -155,22 +159,35 @@ func TestWorkspaceImport_DuplicateTemplateNameDeduplicates(t *testing.T) {
 		{"name":"dup-tpl","subject":"s2","data":"b"}
 	]}}}`)
 
-	importResp, err := env.workspace.ImportWorkspace(ctx, connect.NewRequest(&workspacepb.ImportWorkspaceRequest{
-		Payload:  payload,
-		Strategy: workspacepb.Strategy_STRATEGY_MERGE,
-	}))
-	require.NoError(t, err)
-	require.NotEmpty(t, importResp.Msg.GetResults())
+	for range 2 {
+		_, err := env.workspace.ImportWorkspace(ctx, connect.NewRequest(&workspacepb.ImportWorkspaceRequest{
+			Payload:  payload,
+			Strategy: workspacepb.Strategy_STRATEGY_MERGE,
+		}))
+		require.NoError(t, err)
 
-	listResp, err := env.templates.ListTemplates(ctx, connect.NewRequest(&templatespb.ListTemplatesRequest{PageSize: 500}))
-	require.NoError(t, err)
-	count := 0
-	for _, tmpl := range listResp.Msg.GetTemplates() {
-		if tmpl.GetName() == "dup-tpl" {
-			count++
+		listed, err := env.templates.ListTemplates(ctx, connect.NewRequest(&templatespb.ListTemplatesRequest{PageSize: 500}))
+		require.NoError(t, err)
+		var subjects []string
+		for _, template := range listed.Msg.GetTemplates() {
+			subjects = append(subjects, template.GetSubject())
 		}
+		assert.ElementsMatch(t, []string{"s1", "s2"}, subjects)
 	}
-	assert.Equal(t, 1, count, "a duplicate name within one import file must resolve to a single row (last-wins)")
+}
+
+// TestWorkspace_FileSize checks that the contract takes a file of the largest size an export writes, and nothing above.
+func TestWorkspace_FileSize(t *testing.T) {
+	env := setupE2E(t)
+	payload := bytes.Repeat([]byte(" "), entities.WorkspaceFileMaxBytes)
+	copy(payload, `{"version":1,"sections":{}}`)
+
+	resp, err := env.workspace.ValidateWorkspace(t.Context(), connect.NewRequest(&workspacepb.ValidateWorkspaceRequest{Payload: payload}))
+	require.NoError(t, err)
+	assert.Empty(t, resp.Msg.GetReports())
+
+	_, err = env.workspace.ValidateWorkspace(t.Context(), connect.NewRequest(&workspacepb.ValidateWorkspaceRequest{Payload: append(payload, ' ')}))
+	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
 // TestWorkspaceImport_UnknownSectionKeyRejected checks that Import and Validate reject an unknown section key.
@@ -218,7 +235,7 @@ func TestWorkspaceReplace_ABadItemKeepsWhatIsSaved(t *testing.T) {
 
 	tests := map[string]struct{ items, item string }{
 		"connections":   {items: `[{"name":"ok","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]}]`, item: "twice"},
-		"proto_sources": {items: `[{"name":"ok","sourceType":"git"},{"name":"broken","sourceType":"bsr","repository":"buf.build/acme"}]`, item: "broken"},
+		"proto_sources": {items: `[{"name":"ok","sourceType":"git","repository":"https://example.com/shop.git"},{"name":"broken","sourceType":"bsr","repository":"buf.build/acme"}]`, item: "broken"},
 		"mappings":      {items: `[{"pattern":"ok","messageType":"x.Y","sourceId":"s"},{"pattern":"a..b","messageType":"x.Y","sourceId":"s"}]`, item: "a..b"},
 	}
 	for section, tt := range tests {
