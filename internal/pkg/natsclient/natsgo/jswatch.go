@@ -5,7 +5,6 @@ package natsgo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -13,8 +12,6 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // fallbackWindow is how long an uncorrelated async error is still considered
@@ -38,8 +35,8 @@ const (
 	subjConsumerDelete        = "$JS.API.CONSUMER.DELETE.%s."
 	subjConsumerNames         = "$JS.API.CONSUMER.NAMES.%s"
 	subjConsumerList          = "$JS.API.CONSUMER.LIST.%s"
-	subjMsgGet                = "$JS.API.MSG.GET.%s"
-	subjMsgDelete             = "$JS.API.MSG.DELETE.%s"
+	subjMsgGet                = "$JS.API.STREAM.MSG.GET.%s"
+	subjMsgDelete             = "$JS.API.STREAM.MSG.DELETE.%s"
 	subjDirectGet             = "$JS.API.DIRECT.GET.%s"
 	subjDirectGetPrefix       = "$JS.API.DIRECT.GET.%s."
 	subjAccountInfo           = "$JS.API.INFO"
@@ -108,17 +105,11 @@ type jetStreamWatch struct {
 
 var _ jetstream.JetStream = (*jetStreamWatch)(nil)
 
-// translate resolves an operation error to its real cause: a timeout whose
-// origin is an uncorrelated recent permissions violation is replaced by that
-// violation, and everything passes through the configured error wrapper.
+// translate resolves an operation error to its real cause: a timeout is explained by the recent async error, and
+// everything passes through wrapErr.
 func (w *jetStreamWatch) translate(err error) error {
-	if err == nil {
-		return nil
-	}
-	if coreerrs.IsContextDeadlineExceeded(err) || errors.Is(err, nats.ErrTimeout) {
-		if async := w.pw.TakeRecent(fallbackWindow); async != nil {
-			return wrapErr(async)
-		}
+	if isTimeout(err) {
+		return w.pw.explainTimeout(err, fallbackWindow)
 	}
 	return wrapErr(err)
 }

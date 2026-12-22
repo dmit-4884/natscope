@@ -290,7 +290,7 @@ func (c *Client) CreateStream(ctx context.Context, config entities.StreamCreateR
 		})
 	}
 
-	jsConfig := convert.Convert(config, &jetstream.StreamConfig{}, srcDestToJetStream)
+	jsConfig := toJetStreamStreamConfig(config)
 	if err := c.requireFeatures(ctx, streamConfigFeatures(*jsConfig)...); err != nil {
 		return nil, err
 	}
@@ -314,6 +314,12 @@ func (c *Client) UpdateStream(
 	if err := validateNATSNameLength("stream name", name); err != nil {
 		return nil, wrapErr(err)
 	}
+
+	unlock, err := c.configLocks.lock(ctx, name)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	defer unlock()
 
 	stream, err := c.jetStream.Stream(ctx, name)
 	if err != nil {
@@ -449,6 +455,12 @@ func (c *Client) SealStream(ctx context.Context, name string) (*entities.StreamI
 		return nil, wrapErr(err)
 	}
 
+	unlock, err := c.configLocks.lock(ctx, name)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	defer unlock()
+
 	stream, err := c.jetStream.Stream(ctx, name)
 	if err != nil {
 		return nil, wrapErr(err)
@@ -478,9 +490,12 @@ func (c *Client) mergeStreamUpdate(
 	)
 
 	if update.Sources != nil {
-		current.Sources = slices.To(*update.Sources, func(src *entities.StreamSource) *jetstream.StreamSource {
-			return convert.Convert(src, &jetstream.StreamSource{})
-		})
+		current.Sources = slices.To(*update.Sources, toStreamSource)
+	}
+
+	// The server keeps an empty transform in the configuration, where it reads as one that is set.
+	if t := current.SubjectTransform; t != nil && t.Source == "" && t.Destination == "" {
+		current.SubjectTransform = nil
 	}
 
 	if update.Republish != nil {

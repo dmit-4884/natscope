@@ -244,9 +244,9 @@ func (d *diagnosis) connectedDespiteSlowness() {
 	}
 }
 
-// isTimeout reports whether err is a network or context timeout.
+// isTimeout reports whether err is a network, context or NATS timeout.
 func isTimeout(err error) bool {
-	if coreerrs.IsContextDeadlineExceeded(err) {
+	if coreerrs.IsContextDeadlineExceeded(err) || errors.Is(err, nats.ErrTimeout) || errors.Is(err, jetstream.ErrAsyncPublishTimeout) {
 		return true
 	}
 	netErr, ok := errors.AsType[net.Error](err)

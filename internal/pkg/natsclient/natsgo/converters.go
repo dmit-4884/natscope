@@ -10,6 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -59,6 +60,25 @@ func toStreamDetail(info *jetstream.StreamInfo) *entities.StreamInfo {
 	result := toStreamInfo(info)
 	rawJSON, _ := json.Marshal(info) //nolint:errcheck // jetstream.StreamInfo marshals deterministically
 	result.Raw = string(rawJSON)
+	return result
+}
+
+func toJetStreamStreamConfig(config entities.StreamCreateRequest) *jetstream.StreamConfig {
+	jsConfig := convert.Convert(config, &jetstream.StreamConfig{}, srcDestToJetStream, convert.WithIgnoreFields("Mirror", "Sources"))
+	if config.Mirror != nil {
+		jsConfig.Mirror = toStreamSource(config.Mirror)
+	}
+	jsConfig.Sources = slices.To(config.Sources, toStreamSource)
+	return jsConfig
+}
+
+// toStreamSource converts the reference to a source or mirrored stream. Its start time goes out in UTC, because the end
+// of the year 9999 is past what JSON holds in a time zone ahead of it.
+func toStreamSource(src *entities.StreamSource) *jetstream.StreamSource {
+	result := convert.Convert(src, &jetstream.StreamSource{})
+	if result.OptStartTime != nil {
+		result.OptStartTime = new(result.OptStartTime.UTC())
+	}
 	return result
 }
 

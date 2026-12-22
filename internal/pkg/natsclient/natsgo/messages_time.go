@@ -173,17 +173,11 @@ func (c *Client) resolveSeqByTimeConsumer(
 		InactiveThreshold: browseConsumerInactiveThreshold,
 		Name:              timeResConsumerPrefix + nats.NewInbox()[7:],
 	}
-	defer c.trackOwnConsumer(ephCfg.Name)()
-
-	consumer, err := stream.CreateConsumer(ctx, ephCfg)
+	consumer, release, err := c.readConsumer(ctx, stream, ephCfg)
 	if err != nil {
 		return 0, wrapErr(err)
 	}
-	defer func() {
-		cleanupCtx, cancel := corecontext.ApplyTimeout(context.WithoutCancel(ctx), ephemeralCleanupTimeout)
-		defer cancel()
-		_ = stream.DeleteConsumer(cleanupCtx, ephCfg.Name) //nolint:errcheck // best-effort cleanup
-	}()
+	defer release()
 	if ci := consumer.CachedInfo(); ci != nil && ci.NumPending == 0 {
 		return info.State.LastSeq + 1, nil
 	}

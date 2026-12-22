@@ -13,14 +13,18 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nkeys"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // clientEmail is the identity the server maps to a user under verify_and_map.
@@ -128,4 +132,91 @@ func TestDial_MutualTLSWithAnIntermediateUnderVerifyAndMap(t *testing.T) {
 		t.Parallel()
 		require.ErrorContains(t, dial(client.leafPEM), "certificate")
 	})
+}
+
+func TestDial_UnusableKeyMaterialIsNamed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		saved entities.SavedConnection
+		want  string
+	}{
+		{"nkey seed", entities.SavedConnection{Auth: &entities.AuthConfig{Method: entities.AuthMethodNKey, NkeySeed: new("SECRETSEED")}}, "NKey seed"},
+		{"auth method", entities.SavedConnection{Auth: &entities.AuthConfig{Method: 99}}, "auth method 99"},
+		{"credentials that are empty", entities.SavedConnection{Auth: &entities.AuthConfig{Method: entities.AuthMethodCredentials}}, "no user JWT"},
+		{"credentials without a JWT", withCredentials(credsBlock("USER NKEY SEED", "SUSECRET")), "no user JWT"},
+		{"credentials that are a lone seed", withCredentials("SUSECRET"), "no user JWT"},
+		{"credentials without a seed", withCredentials(credsBlock("NATS USER JWT", "SECRET.SECRET.SECRET")), "no valid NKey seed"},
+		{"credentials with a broken seed", withCredentials(credsBlock("NATS USER JWT", "a.b.c") + credsBlock("USER NKEY SEED", "SUSECRET")), "no valid NKey seed"},
+		{"a seed without its JWT", entities.SavedConnection{Auth: &entities.AuthConfig{
+			Method: entities.AuthMethodCredentials, NkeySeed: new("SUSECRET"),
+		}}, "no user JWT"},
+		{"a JWT without its seed", entities.SavedConnection{Auth: &entities.AuthConfig{
+			Method: entities.AuthMethodCredentials, JWT: new("SECRET.SECRET.SECRET"),
+		}}, "no valid NKey seed"},
+		{"a JWT with a broken seed", entities.SavedConnection{Auth: &entities.AuthConfig{
+			Method: entities.AuthMethodCredentials, JWT: new("a.b.c"), NkeySeed: new("SUSECRET"),
+		}}, "no valid NKey seed"},
+		{"CA certificate", entities.SavedConnection{TLS: &entities.TlsConfig{CaCert: new("SECRET")}}, "CA certificate"},
+		{"client key", entities.SavedConnection{TLS: &entities.TlsConfig{ClientCert: new("x"), ClientKey: new("SECRET")}}, "client certificate and key"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tt.saved.URLs = []string{"nats://127.0.0.1:1"}
+			_, err := NewDialer().Dial(t.Context(), &tt.saved)
+			require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
+			assert.ErrorContains(t, err, tt.want)
+			assert.NotContains(t, err.Error(), "SECRET")
+		})
+	}
+}
+
+func withCredentials(text string) entities.SavedConnection {
+	return entities.SavedConnection{Auth: &entities.AuthConfig{Method: entities.AuthMethodCredentials, Credentials: &text}}
+}
+
+// credsBlock returns a part of a .creds file.
+func credsBlock(title, content string) string {
+	return "-----BEGIN " + title + "-----\n" + content + "\n------END " + title + "------\n\n"
+}
+
+func TestBuildAuthOptions_SignsInWithCredentials(t *testing.T) {
+	t.Parallel()
+	user, err := nkeys.CreateUser()
+	require.NoError(t, err)
+	seed, err := user.Seed()
+	require.NoError(t, err)
+	const token = "eyJ0eXAi.eyJqdGki.c2lnbmF0dXJl"
+	creds := credsBlock("NATS USER JWT", token) + "*** IMPORTANT ***\n\n" + credsBlock("USER NKEY SEED", string(seed))
+
+	tests := []struct {
+		name string
+		auth entities.AuthConfig
+	}{
+		{"a .creds file", entities.AuthConfig{Credentials: &creds}},
+		{"a .creds file without its last line break", entities.AuthConfig{Credentials: new(strings.TrimSpace(creds))}},
+		{"a .creds file with Windows line breaks", entities.AuthConfig{Credentials: new(strings.ReplaceAll(creds, "\n", "\r\n"))}},
+		{"a JWT and its seed", entities.AuthConfig{JWT: new(token), NkeySeed: new(string(seed))}},
+		{"a .creds file wins over the pair", entities.AuthConfig{Credentials: &creds, JWT: new("x"), NkeySeed: new("y")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tt.auth.Method = entities.AuthMethodCredentials
+
+			opts, err := buildAuthOptions(&tt.auth)
+
+			require.NoError(t, err)
+			require.Len(t, opts, 1)
+			var options nats.Options
+			require.NoError(t, opts[0](&options))
+			got, err := options.UserJWT()
+			require.NoError(t, err)
+			assert.Equal(t, token, got)
+			signature, err := options.SignatureCB([]byte("nonce"))
+			require.NoError(t, err)
+			assert.NoError(t, user.Verify([]byte("nonce"), signature))
+		})
+	}
 }

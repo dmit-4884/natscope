@@ -277,6 +277,19 @@ func (pw *PermissionWatcher) begin(ctx context.Context, waiter *permissionWaiter
 	}, refused
 }
 
+// explainTimeout names the cause of err, a call that timed out: a permissions violation retained within window takes
+// its place, any other retained async error joins it.
+func (pw *PermissionWatcher) explainTimeout(err error, window time.Duration) error {
+	async := pw.TakeRecent(window)
+	if async == nil {
+		return wrapErr(err)
+	}
+	if v, ok := ParsePermissionViolation(async); ok {
+		return v.asError(async)
+	}
+	return wrapErr(errors.Join(err, async))
+}
+
 // TakeRecent returns and clears the last uncorrelated async error when it
 // arrived within window; an older retained error is discarded.
 func (pw *PermissionWatcher) TakeRecent(window time.Duration) error {

@@ -1532,3 +1532,23 @@ func TestApplyConsumerUpdate_Priority(t *testing.T) {
 		assert.Nil(t, result.FilterSubjects)
 	})
 }
+
+func TestMergeStreamUpdate_AnEmptySubjectTransformRemovesIt(t *testing.T) {
+	t.Parallel()
+	current := jetstream.StreamConfig{SubjectTransform: &jetstream.SubjectTransformConfig{Source: "a.>", Destination: "b.>"}}
+
+	kept := (&Client{}).mergeStreamUpdate(current, entities.StreamUpdateRequest{})
+	assert.Equal(t, current.SubjectTransform, kept.SubjectTransform)
+
+	cleared := (&Client{}).mergeStreamUpdate(current, entities.StreamUpdateRequest{SubjectTransform: &entities.SubjectTransformConfig{}})
+	assert.Nil(t, cleared.SubjectTransform)
+}
+
+func TestMergeStreamUpdate_DropsAStoredEmptySubjectTransform(t *testing.T) {
+	t.Parallel()
+	stored := jetstream.StreamConfig{SubjectTransform: &jetstream.SubjectTransformConfig{}}
+
+	merged := (&Client{}).mergeStreamUpdate(stored, entities.StreamUpdateRequest{Description: new("d")})
+
+	assert.Nil(t, merged.SubjectTransform)
+}

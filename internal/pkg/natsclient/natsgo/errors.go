@@ -6,6 +6,7 @@ package natsgo
 import (
 	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/nats-io/nats.go"
@@ -43,7 +44,8 @@ func noAnswer(err error) error {
 }
 
 // natsSentinelMap maps NATS/JetStream SDK sentinels → domain errs sentinels,
-// matched via errors.Is.
+// matched via errors.Is. The first match wins, so the sentinels of a bucket come
+// before those of the stream behind it, which the SDK reports along with them.
 var natsSentinelMap = []struct {
 	src, dst error
 }{
@@ -52,6 +54,7 @@ var natsSentinelMap = []struct {
 	{nats.ErrConnectionDraining, errs.ErrNATSConnectionClosed},
 	{nats.ErrDisconnected, errs.ErrNATSConnectionClosed},
 	{nats.ErrTimeout, errs.ErrNATSTimeout},
+	{jetstream.ErrAsyncPublishTimeout, errs.ErrNATSTimeout},
 	{nats.ErrAuthorization, errs.ErrNATSAuthorizationViolation},
 	{nats.ErrAuthExpired, errs.ErrNATSAuthorizationViolation},
 	{nats.ErrAuthRevoked, errs.ErrNATSAuthorizationViolation},
@@ -59,6 +62,9 @@ var natsSentinelMap = []struct {
 	{nats.ErrPermissionViolation, errs.ErrNATSPermissionViolation},
 
 	// JetStream entities
+	{jetstream.ErrBadBucket, errs.ErrNotAKVOrObjectBucket},
+	{jetstream.ErrBucketNotFound, errs.ErrBucketNotFound},
+	{jetstream.ErrBucketExists, errs.ErrBucketExists},
 	{jetstream.ErrStreamNotFound, errs.ErrStreamNotFound},
 	{jetstream.ErrStreamNameAlreadyInUse, errs.ErrStreamNameInUse},
 	{jetstream.ErrConsumerNotFound, errs.ErrConsumerNotFound},
@@ -67,8 +73,6 @@ var natsSentinelMap = []struct {
 	{jetstream.ErrJetStreamNotEnabled, errs.ErrJetStreamNotEnabled},
 	{jetstream.ErrJetStreamNotEnabledForAccount, errs.ErrJetStreamNotEnabled},
 	{nats.ErrNoResponders, errs.ErrJetStreamNotEnabled},
-	{jetstream.ErrBucketNotFound, errs.ErrBucketNotFound},
-	{jetstream.ErrBucketExists, errs.ErrBucketExists},
 	{jetstream.ErrKeyNotFound, errs.ErrKeyNotFound},
 	{jetstream.ErrKeyDeleted, errs.ErrKeyNotFound},
 	{jetstream.ErrNoKeysFound, errs.ErrNoKeysFound},
@@ -137,6 +141,11 @@ func wrapErr(err error) error {
 
 	if coreerrs.IsContextDeadlineExceeded(err) {
 		return errors.Join(errs.ErrNATSTimeout, err)
+	}
+
+	// The SDK passes on the socket error of a write that found the connection broken; a dial has its own sentinel.
+	if opErr, ok := errors.AsType[*net.OpError](err); ok && opErr != nil && !errors.Is(err, errs.ErrNATSConnectionFailed) {
+		return errors.Join(errs.ErrNATSConnectionClosed, err)
 	}
 
 	// JetStream APIError → *errs.NATSAPIError so transport can errors.As without

@@ -20,7 +20,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	corecontext "github.com/altessa-s/go-atlas-core/context"
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
@@ -160,18 +159,12 @@ func (c *Client) scanConsumerFrom(
 		InactiveThreshold: browseConsumerInactiveThreshold,
 		MemoryStorage:     true,
 	}
-	defer c.trackOwnConsumer(cfg.Name)()
-
-	consumer, err := stream.CreateConsumer(ctx, cfg)
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
 		yield(nil, wrapErr(err))
 		return 0, false
 	}
-	defer func() {
-		cleanupCtx, cancel := corecontext.ApplyTimeout(context.WithoutCancel(ctx), ephemeralCleanupTimeout)
-		defer cancel()
-		_ = stream.DeleteConsumer(cleanupCtx, cfg.Name) //nolint:errcheck // best-effort cleanup
-	}()
+	defer release()
 	if info := consumer.CachedInfo(); info != nil && info.NumPending == 0 {
 		return 0, false
 	}
@@ -234,11 +227,8 @@ func (c *Client) scanConsumerFrom(
 			return resume(), true
 		}
 		if empty++; empty >= scanEmptyFetches {
-			if async := c.takeAsyncError(wait * scanEmptyFetches); async != nil {
-				yield(nil, async)
-			} else {
-				yield(nil, wrapErr(fmt.Errorf("%w: the consumer has messages left but the server sent none", errs.ErrNATSTimeout)))
-			}
+			err := fmt.Errorf("%w: the consumer has messages left but the server sent none", errs.ErrNATSTimeout)
+			yield(nil, c.permWatch.explainTimeout(err, wait*scanEmptyFetches))
 			return 0, false
 		}
 	}

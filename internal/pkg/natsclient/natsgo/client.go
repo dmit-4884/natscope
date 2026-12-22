@@ -83,8 +83,10 @@ type Client struct {
 
 	defaultTimeout time.Duration
 
-	// putObjectLocks serializes PutObject per (bucket, name).
-	putObjectLocks sync.Map
+	// objectLocks serializes the uploads of an object, configLocks the calls that read the configuration of a stream or
+	// consumer and write it back changed.
+	objectLocks keyedLocks
+	configLocks keyedLocks
 
 	// overviews coalesces concurrent consumers overview listings.
 	overviews singleflight.Group
@@ -157,16 +159,6 @@ func (c *Client) RTT() (time.Duration, error) {
 		return 0, wrapErr(err)
 	}
 	return time.Since(start), nil
-}
-
-// takeAsyncError returns the last uncorrelated async error if it occurred
-// within the given window, wrapped to domain sentinels; the fallback for
-// operations not going through the watched JetStream client.
-func (c *Client) takeAsyncError(within time.Duration) error {
-	if err := c.permWatch.TakeRecent(within); err != nil {
-		return wrapErr(err)
-	}
-	return nil
 }
 
 // apiSubject returns a JetStream API subject on the client's API prefix, e.g. apiSubject("STREAM.LIST").
