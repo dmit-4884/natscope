@@ -21,6 +21,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27"
+          check-latest: true # patch releases fix vulnerabilities in net/http
 
       - uses: actions/setup-node@v7
         with:
