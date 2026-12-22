@@ -251,8 +251,6 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 	return t, nil
 }
 
-// newHTTPServer creates and initializes an HTTP server for internal endpoints
-// (health checks, metrics, pprof). Returns nil if HTTP is not configured.
 // compressionOption leaves responses on a loopback listener uncompressed and compresses only sizeable ones elsewhere.
 func compressionOption(loopback bool) connect.HandlerOption {
 	if loopback {
@@ -261,7 +259,9 @@ func compressionOption(loopback bool) connect.HandlerOption {
 	return connect.WithCompressMinBytes(compressMinBytes)
 }
 
-func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle) (*httpserver.Server, error) {
+// newHTTPServer creates and initializes an HTTP server for internal endpoints
+// (health checks, metrics, pprof). Returns nil if HTTP is not configured.
+func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle, exporter *metricsExporter) (*httpserver.Server, error) {
 	if !cfg.IsHttpConfigured() {
 		return nil, nil //nolint:nilnil
 	}
@@ -287,8 +287,11 @@ func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle) (*httpserver.Server, 
 		}
 	}
 
+	// UseMeter precedes WithMiddlewares, which hands the meter to the metrics middleware.
 	builder := httpfactory.New(cfg.Http).
 		UseLogger(lgr).
+		UseMeter(exporter.collector).
+		UseMetricsHandler(exporter.handler).
 		WithMiddlewares()
 	if wideBind {
 		builder = builder.WithoutPprof()

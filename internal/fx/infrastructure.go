@@ -7,6 +7,7 @@ package fx
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -14,6 +15,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/altessa-s/go-atlas-core/errors"
+	"github.com/altessa-s/go-atlas/config/observability"
 	"github.com/altessa-s/go-atlas/observability/metrics"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
@@ -22,6 +24,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 
 	metricsfactory "github.com/altessa-s/go-atlas/factory/observability/metrics"
+	promfactory "github.com/altessa-s/go-atlas/factory/observability/metrics/adapters/prometheus"
+	promadapter "github.com/altessa-s/go-atlas/observability/metrics/adapters/prometheus"
 	slogx "github.com/altessa-s/go-slogx"
 	natsgo "github.com/dmit-4884/natscope/internal/pkg/natsclient/natsgo"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
@@ -41,7 +45,7 @@ const dataDirPerm = 0o700
 // InfrastructureModule provides core infrastructure components.
 func InfrastructureModule() fx.Option {
 	return fx.Module("infrastructure",
-		fx.Provide(newMetricsCollector),
+		fx.Provide(newMetricsExporter),
 		fx.Provide(newSecretsVault),
 		fx.Provide(newBboltDB),
 		fx.Provide(fx.Annotate(natsgo.NewDialer, fx.As(new(natsclient.Dialer)))),
@@ -121,17 +125,29 @@ func newBboltDB(cfg *appconfig.Config, lc fx.Lifecycle) (*bbstore.DB, error) {
 	return db, nil
 }
 
-// newMetricsCollector creates a metrics collector from configuration.
-// Returns a no-op collector when metrics are not configured.
-func newMetricsCollector(cfg *appconfig.Config, lc fx.Lifecycle) (metrics.Collector, error) {
-	collector, err := metricsfactory.New(cfg.Metrics).Build()
+// metricsExporter pairs the metrics collector with the handler that serves its metrics.
+type metricsExporter struct {
+	collector metrics.Collector
+	handler   http.Handler
+}
+
+// newMetricsExporter creates the collector from configuration, a no-op one when metrics are off.
+// The handler then serves the default Prometheus registry (Go runtime and process metrics).
+func newMetricsExporter(cfg *appconfig.Config, lc fx.Lifecycle) (*metricsExporter, error) {
+	collector, handler, err := metricsfactory.New(cfg.Metrics).
+		UseAdapter(observabilityconfig.MetricsTypePrometheus, promfactory.Builder()).
+		UseLogger(slog.Default().With(slogx.Module("infra:metrics"))).
+		BuildWithHandler()
 	if err != nil {
 		return nil, errors.WrapOperation(err, "create metrics collector")
+	}
+	if handler == nil {
+		handler = promadapter.DefaultHandler()
 	}
 
 	lc.Append(fx.StopHook(collector.Shutdown))
 
-	return collector, nil
+	return &metricsExporter{collector: collector, handler: handler}, nil
 }
 
 // newNATSService creates a new NATS service with lazy connection support.
