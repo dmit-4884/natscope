@@ -7,7 +7,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   /** Button size */
   size?: ButtonSize
-  /** Show loading spinner and disable button */
+  /** Show loading spinner and ignore clicks; the button keeps the focus, so the keyboard stays where it was */
   loading?: boolean
   /** Icon to show on the left side */
   icon?: ReactNode
@@ -55,23 +55,24 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       className,
       children,
       type = 'button',
+      onClick,
       ...props
     },
     ref
   ) => {
-    const isDisabled = disabled || loading
-
     return (
       <button
         ref={ref}
         type={type}
-        disabled={isDisabled}
+        disabled={disabled}
+        aria-disabled={loading || undefined}
+        onClick={loading ? (event) => event.preventDefault() : onClick}
         className={cn(
           buttonClassName(variant, size),
           // Full width
           fullWidth && 'w-full',
           // Loading state
-          loading && 'relative text-transparent',
+          loading && 'relative text-transparent cursor-not-allowed',
           className
         )}
         {...props}

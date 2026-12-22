@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { useSubmit } from '@/hooks/useSubmit'
 import { toast } from '@/utils/toast'
 import { getErrorMessage } from '@/api/errors'
 import { publishMessage, validateJSON, type ValidationResult } from '@/api/publish'
@@ -18,6 +19,8 @@ import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
 import { HeadersEditor, type HeaderEntry } from './publish/HeadersEditor'
 import { isValidHeaderName } from './publish/headerValidation'
+import { checkPayload } from './publish/payloadCheck'
+import { PayloadNote } from './publish/PayloadNote'
 import { EncodingModeSelector, type EncodingMode } from './publish/EncodingModeSelector'
 import { ValidationResultDisplay } from './publish/ValidationResultDisplay'
 import { TemplateMenu } from './publish/TemplateMenu'
@@ -95,23 +98,34 @@ export default function PublishContent({
 
   const queryClient = useQueryClient()
 
-  const {
-    messageType: mappedMessageType,
-    sourceId: mappedSourceId,
-    framing: mappedFraming,
-    pinnedFingerprint: mappedFingerprint,
-  } = useSubjectMappingEntity(subjectPattern || null)
-  const isJsonMode = encodingMode === 'json' || (!mappedMessageType && encodingMode !== 'proto')
-  const messageType = isJsonMode ? undefined : mappedMessageType
-  const sourceId = isJsonMode ? undefined : mappedSourceId ?? undefined
-  const schemaFingerprint = isJsonMode ? undefined : mappedFingerprint
-
   const patternHasWildcards = useMemo(() => hasWildcards(subjectPattern), [subjectPattern])
   const patternSegments = useMemo(() => parsePattern(subjectPattern), [subjectPattern])
   const finalSubject = useMemo(
     () => (subjectPattern ? buildSubject(subjectPattern, wildcardValues) : ''),
     [subjectPattern, wildcardValues],
   )
+  const unfilledWildcards = useMemo(() => {
+    const slots = countWildcards(subjectPattern)
+    let missing = 0
+    for (let i = 0; i < slots; i++) {
+      if (!(wildcardValues[i] ?? '').trim()) missing++
+    }
+    return missing
+  }, [subjectPattern, wildcardValues])
+  /** The subject to look things up by: the one to publish to, or the pattern while a wildcard is empty. */
+  const lookupSubject = unfilledWildcards === 0 ? finalSubject : subjectPattern
+
+  const {
+    messageType: mappedMessageType,
+    sourceId: mappedSourceId,
+    framing: mappedFraming,
+    pinnedFingerprint: mappedFingerprint,
+  } = useSubjectMappingEntity(lookupSubject || null)
+  const isJsonMode = encodingMode === 'json' || (!mappedMessageType && encodingMode !== 'proto')
+  const messageType = isJsonMode ? undefined : mappedMessageType
+  const sourceId = isJsonMode ? undefined : mappedSourceId ?? undefined
+  const schemaFingerprint = isJsonMode ? undefined : mappedFingerprint
+
 
   const payloadBytes = useMemo(() => new TextEncoder().encode(messageJson).length, [messageJson])
   const payloadOversize = !!maxMsgSize && maxMsgSize > 0 && payloadBytes > maxMsgSize
@@ -174,6 +188,7 @@ export default function PublishContent({
     if (!messageJson.includes('{{')) return jsonSyntaxError(messageJson)
     return helperJsonCheck?.value === messageJson ? helperJsonCheck.error : null
   }, [messageJson, helperJsonCheck])
+  const payload = checkPayload(messageJson, jsonError, messageType ?? undefined)
 
   const handleUseExample = async () => {
     if (!mappedMessageType || !mappedSourceId) return
@@ -194,18 +209,16 @@ export default function PublishContent({
     if (!subjectPattern) return
     setPrefillLoading(true)
     try {
-      const allSlotsFilled = !patternHasWildcards || wildcardValues.every((v) => v.trim())
-      const subjectFilter = allSlotsFilled ? finalSubject : subjectPattern
       const res = await getMessages(streamName, {
         connection_id: connectionId,
-        subject_filter: subjectFilter,
+        subject_filter: lookupSubject,
         direction: 'backward',
         limit: 1,
         max_payload_bytes: 0,
       })
       const msg = res.messages[0]
       if (!msg) {
-        toast.info(`No messages found for ${subjectFilter} yet`)
+        toast.info(`No messages found for ${lookupSubject} yet`)
         return
       }
       let body: string
@@ -271,15 +284,6 @@ export default function PublishContent({
           : 'invalid'
         : 'none'
 
-  const unfilledWildcards = useMemo(() => {
-    const slots = countWildcards(subjectPattern)
-    let missing = 0
-    for (let i = 0; i < slots; i++) {
-      if (!(wildcardValues[i] ?? '').trim()) missing++
-    }
-    return missing
-  }, [subjectPattern, wildcardValues])
-
   const hasInvalidHeaderName = useMemo(
     () => headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim())),
     [headers],
@@ -304,21 +308,22 @@ export default function PublishContent({
   const publishDisabledReason = useMemo(() => {
     if (!subjectPattern) return 'Select a subject pattern'
     if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
-    if (!incrementMode && !messageJson.trim()) return 'Message body is empty'
-    if (!incrementMode && jsonError) return 'Fix the JSON syntax error below'
+    if (!incrementMode && payload.error) return 'Fix the payload below'
     if (hasInvalidHeaderName) return 'Fix the invalid header name below'
     if (optionsError) return optionsError
     return null
-  }, [subjectPattern, unfilledWildcards, incrementMode, messageJson, jsonError, hasInvalidHeaderName, optionsError])
+  }, [subjectPattern, unfilledWildcards, incrementMode, payload.error, hasInvalidHeaderName, optionsError])
 
   const canPublish = publishDisabledReason === null
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
     if (!canPublish) return
     try {
       const shared: Record<string, string> = {}
       const processedSubject = processHelpers(finalSubject, shared)
-      const data = incrementMode ? null : minifyJson(processHelpers(messageJson, shared))
+      const body = processHelpers(messageJson, shared)
+      const isJson = body.trim() !== '' && jsonSyntaxError(body) === null
+      const data = incrementMode ? null : isJson ? minifyJson(body) : body
       // Headers share the SAME `shared` map as subject/body so {{uuid}}
       // expands per-publish (else JetStream dedups it away).
       const userHeaders = Object.fromEntries(
@@ -331,7 +336,7 @@ export default function PublishContent({
       }
       const headersMap = { ...userHeaders, ...options.headers }
 
-      publishMutation.mutate({
+      await publishMutation.mutateAsync({
         connection_id: connectionId,
         subject: processedSubject,
         subject_pattern: subjectPattern,
@@ -343,16 +348,17 @@ export default function PublishContent({
         headers: Object.keys(headersMap).length > 0 ? headersMap : undefined,
       })
     } catch {
-      toast.error('Invalid JSON format')
+      /* toasted by the mutation */
     }
   }
+  const { submit: publish } = useSubmit(handlePublish)
 
   // Tab-wide Cmd/Ctrl+Enter publish; defaultPrevented check avoids a double
   // publish (the JSON editor handles it first).
   const handleContainerKeyDown = (e: React.KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
       e.preventDefault()
-      handlePublish()
+      publish(e)
     }
   }
 
@@ -417,8 +423,8 @@ export default function PublishContent({
   return (
     <div className="p-4 space-y-4" onKeyDown={handleContainerKeyDown}>
       <div>
-        <div className="flex items-center justify-between mb-2">
-          <label className="block text-sm font-medium text-gray-700">Subject Pattern</label>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span className="block text-sm font-medium text-gray-700">Subject Pattern</span>
           <TemplateMenu
             subjectPattern={subjectPattern}
             messageType={messageType || ''}
@@ -468,7 +474,7 @@ export default function PublishContent({
             <TemplateJsonEditor
               value={messageJson}
               onChange={onMessageJsonChange}
-              error={jsonError ?? undefined}
+              error={payload.error ?? undefined}
               onUseExample={handleUseExample}
               exampleLoading={exampleLoading}
               exampleDisabled={protoLoading || !mappedMessageType}
@@ -478,8 +484,9 @@ export default function PublishContent({
               sizeLimitBytes={maxMsgSize}
               schema={completionSchema}
               height="h-96"
-              onSubmit={handlePublish}
+              onSubmit={publish}
             />
+            {!incrementMode && <PayloadNote note={payload.note} />}
             {payloadOversize && (
               <div
                 className="mt-2 px-3 py-2 bg-status-warning-bg border border-amber-200 rounded-lg text-xs text-amber-800"
@@ -507,7 +514,7 @@ export default function PublishContent({
             canPublish={canPublish}
             disabledReason={publishDisabledReason}
             isPublishing={publishMutation.isPending}
-            onPublish={handlePublish}
+            onPublish={publish}
           />
         </>
       )}

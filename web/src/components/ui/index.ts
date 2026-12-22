@@ -11,6 +11,7 @@
 
 // Core components
 export { Button, type ButtonProps } from './Button'
+export { SubmitButton, type SubmitButtonProps } from './SubmitButton'
 export { buttonClassName } from './buttonStyles'
 export { Input, type InputProps } from './Input'
 export { NumberInput, type NumberInputProps } from './NumberInput'

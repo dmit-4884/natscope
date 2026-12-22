@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Modal } from './Modal'
 import { Button } from './Button'
+import { SubmitButton } from './SubmitButton'
 import { Input } from './Input'
 import { Alert } from './Alert'
 
@@ -31,8 +32,8 @@ export interface DestructiveConfirmProps {
   extra?: ReactNode
   /** Called when the dialog should close without confirming. */
   onCancel: () => void
-  /** Called when the user clicks the confirm button. */
-  onConfirm: () => void
+  /** Called when the user confirms; return the promise of the action so the button stays locked until it settles. */
+  onConfirm: () => unknown
 }
 
 // Both tones render as an amber Alert; the Alert palette has no dedicated
@@ -97,14 +98,14 @@ export function DestructiveConfirm({
         <Button variant="secondary" onClick={onCancel} disabled={isPending}>
           {cancelLabel}
         </Button>
-        <Button
+        <SubmitButton
           variant={tone === 'danger' ? 'danger' : 'primary'}
-          onClick={onConfirm}
+          onSubmit={onConfirm}
           disabled={isConfirmDisabled}
           loading={isPending}
         >
           {confirmLabel}
-        </Button>
+        </SubmitButton>
       </Modal.Footer>
     </Modal>
   )

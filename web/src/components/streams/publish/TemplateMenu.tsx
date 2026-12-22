@@ -84,14 +84,14 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   const total = templates.length
   const totalMatching = result.contextual.length + result.rest.length
 
-  const handleSaveSubmit = (values: TemplateValues) => {
-    createMutation.mutate(values, {
-      onSuccess: () => {
-        setShowSaveModal(false)
-        toast.success(`Template "${values.name}" saved`)
-      },
-      onError: (e) => toast.error(`Failed to save: ${getErrorMessage(e)}`),
-    })
+  const handleSaveSubmit = async (values: TemplateValues) => {
+    try {
+      await createMutation.mutateAsync(values)
+      setShowSaveModal(false)
+      toast.success(`Template "${values.name}" saved`)
+    } catch (e) {
+      toast.error(`Failed to save: ${getErrorMessage(e)}`)
+    }
   }
 
   const handleLoad = (template: MessageTemplate) => {
