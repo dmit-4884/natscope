@@ -14,6 +14,7 @@ export interface TlsConfigInput {
  * Domain TLS settings → proto TlsConfig.
  *  - explicit: true — always emit an object (even empty) so the backend
  *    treats it as a replace; empty collapses to nil. Propagates "Remove TLS".
+ *    A blank field is absent: a blank client key means "keep the stored one".
  *  - explicit: false — undefined when nothing set; used by Test on unsaved.
  */
 export function toApiTlsConfig(
@@ -28,9 +29,9 @@ export function toApiTlsConfig(
     tls.tlsFirst
   if (!hasContent && !opts.explicit) return undefined
   return create(TlsConfigSchema, {
-    caCert: tls.caCert.trim(),
-    clientCert: tls.clientCert.trim(),
-    clientKey: tls.clientKey.trim(),
+    caCert: tls.caCert.trim() || undefined,
+    clientCert: tls.clientCert.trim() || undefined,
+    clientKey: tls.clientKey.trim() || undefined,
     skipVerify: tls.skipVerify,
     tlsFirst: tls.tlsFirst,
   })
