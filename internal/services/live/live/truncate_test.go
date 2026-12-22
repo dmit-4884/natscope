@@ -4,9 +4,11 @@
 package live
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
@@ -149,5 +151,39 @@ func TestMessageHandler_BoundsBufferedBytes(t *testing.T) {
 	handle(&entities.NatsMessage{Subject: "small", Data: make([]byte, 100)})
 	if len(ch) != 1 || sess.bufferedBytes.Load() != 100 {
 		t.Fatalf("small payload: buffered=%d bytes=%d, want 1 and 100", len(ch), sess.bufferedBytes.Load())
+	}
+}
+
+// TestTruncateLiveMessage_CutsBetweenCharacters moves the cut through every byte of a three-byte character.
+func TestTruncateLiveMessage_CutsBetweenCharacters(t *testing.T) {
+	t.Parallel()
+	for shift := range 3 {
+		text := strings.Repeat("a", shift) + strings.Repeat("\u20ac", 4096)
+		for name, decoded := range map[string]string{"valid JSON": `"` + text + `"`, "broken JSON": text} {
+			lm := &entities.LiveMessage{NatsMessage: entities.NatsMessage{Data: []byte(text)}, Decoded: &decoded}
+
+			truncateLiveMessage(lm, 1024)
+
+			var preview string
+			if err := json.Unmarshal([]byte(*lm.Decoded), &preview); err != nil {
+				t.Fatalf("%s, shift %d: %v", name, shift, err)
+			}
+			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < livePreviewBytes-utf8.UTFMax {
+				t.Errorf("%s, shift %d: the preview of %d bytes ends in %q", name, shift, len(preview), preview[len(preview)-8:])
+			}
+			if n := len(lm.NatsMessage.Data); !utf8.Valid(lm.NatsMessage.Data) || n <= 1024-utf8.UTFMax || n > 1024 {
+				t.Errorf("shift %d: the payload is cut to %d bytes inside a character", shift, n)
+			}
+		}
+	}
+}
+
+func TestClipBytes_KeepsBinaryData(t *testing.T) {
+	t.Parallel()
+	data := bytes.Repeat([]byte{0xff, 0x80, 0x80, 0x80, 0x80, 0x80}, 10)
+	for limit := 1; limit <= len(data); limit++ {
+		if got := clipBytes(data, limit); !bytes.Equal(got, data[:limit]) {
+			t.Fatalf("limit %d: got %d bytes", limit, len(got))
+		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
@@ -151,6 +152,31 @@ func TestBase64DecodedLen(t *testing.T) {
 		got := base64DecodedLen(base64.StdEncoding.EncodeToString(raw))
 		if got != c.raw {
 			t.Errorf("base64DecodedLen for %d raw bytes = %d", c.raw, got)
+		}
+	}
+}
+
+// TestTruncateMessages_CutsThePreviewBetweenCharacters moves the cut through every byte of a three-byte character.
+func TestTruncateMessages_CutsThePreviewBetweenCharacters(t *testing.T) {
+	t.Parallel()
+	for shift := range 3 {
+		text := strings.Repeat("a", shift) + strings.Repeat("\u20ac", 4096)
+		for name, decoded := range map[string]string{
+			"valid JSON":  `"` + text + `"`,
+			"broken JSON": text,
+			"long JSON":   `"` + strings.Repeat(text, 10) + `"`,
+		} {
+			msg := &entities.Message{Decoded: json.RawMessage(decoded)}
+
+			truncateMessages([]*entities.Message{msg}, 1024)
+
+			var preview string
+			if err := json.Unmarshal(msg.Decoded, &preview); err != nil {
+				t.Fatalf("%s, shift %d: %v", name, shift, err)
+			}
+			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < decodedPreviewBytes-utf8.UTFMax {
+				t.Errorf("%s, shift %d: the preview of %d bytes ends in %q", name, shift, len(preview), preview[len(preview)-8:])
+			}
 		}
 	}
 }

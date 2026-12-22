@@ -14,7 +14,7 @@ service LiveService {
   rpc Subscribe(SubscribeRequest) returns (stream LiveEvent) {}
 
   // Opens a server-streaming watch of a KeyValue bucket that delivers its changes from now on in batches. The first
-  // batch is empty and confirms the watch is running.
+  // batch is empty and confirms the watch is running. Deleting the bucket ends the watch with NOT_FOUND.
   rpc WatchKV(WatchKVRequest) returns (stream WatchKVEvent) {}
 }
 

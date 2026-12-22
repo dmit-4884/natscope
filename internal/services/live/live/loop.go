@@ -8,11 +8,12 @@ import (
 	"context"
 	"encoding/json"
 	"time"
-
-	"github.com/altessa-s/go-atlas-core/runtime/panics"
+	"unicode/utf8"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 )
 
 // truncateLiveMessage caps the raw byte payload to maxBytes and drops any
@@ -22,7 +23,7 @@ func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 		return
 	}
 	if len(lm.NatsMessage.Data) > maxBytes {
-		lm.NatsMessage.Data = bytes.Clone(lm.NatsMessage.Data[:maxBytes])
+		lm.NatsMessage.Data = clipBytes(lm.NatsMessage.Data, maxBytes)
 		lm.Truncated = true
 	}
 	if lm.Decoded != nil && len(*lm.Decoded) > maxBytes {
@@ -34,12 +35,16 @@ func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 	}
 }
 
+// clipBytes returns the start of data in at most limit bytes. It ends before a character that does not fit: the UI takes
+// text with half a character at its end for binary data. The result shares no memory with data.
+func clipBytes(data []byte, limit int) []byte {
+	start := data[:min(len(data), limit+utf8.UTFMax)]
+	return []byte(corestrings.TruncateBytes(string(start), limit, ""))
+}
+
 const (
 	livePreviewLines = 20
 	livePreviewBytes = 2 * 1024
-
-	// emitStallTimeout bounds a single emit (stream.Send) to a client that stopped reading.
-	emitStallTimeout = 10 * time.Second
 )
 
 // buildLivePreviewText returns a JSON-encoded text preview so the live
@@ -48,26 +53,19 @@ func buildLivePreviewText(raw json.RawMessage) string {
 	var indented bytes.Buffer
 	var text string
 	if err := json.Indent(&indented, raw, "", "  "); err != nil {
-		text = clipLiveText(string(raw)) + "\n…"
+		text = corestrings.TruncateBytes(string(raw), livePreviewBytes, "") + "\n…"
 	} else {
 		text = indented.String()
 		if idx := nthLineIndex(text, livePreviewLines); idx > 0 {
 			text = text[:idx]
 		}
-		text = clipLiveText(text) + "\n…"
+		text = corestrings.TruncateBytes(text, livePreviewBytes, "") + "\n…"
 	}
 	encoded, err := json.Marshal(text)
 	if err != nil {
 		return ""
 	}
 	return string(encoded)
-}
-
-func clipLiveText(s string) string {
-	if len(s) <= livePreviewBytes {
-		return s
-	}
-	return s[:livePreviewBytes]
 }
 
 func nthLineIndex(s string, n int) int {
@@ -80,21 +78,6 @@ func nthLineIndex(s string, n int) int {
 		}
 	}
 	return -1
-}
-
-// emitWithDeadline runs emit on a goroutine and gives up after emitStallTimeout.
-func emitWithDeadline(ctx context.Context, emit func(*entities.LiveEvent) error, ev *entities.LiveEvent) error {
-	done := make(chan error, 1)
-	go func() {
-		defer panics.Handle(ctx)
-		done <- emit(ev)
-	}()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(emitStallTimeout):
-		return errs.ErrLiveConsumerStalled
-	}
 }
 
 type loopLimits struct {
@@ -143,7 +126,7 @@ func (s *Service) runLoop(
 		}
 		ev := &entities.LiveEvent{Batch: &entities.LiveBatch{Messages: batch}}
 		batch = make([]*entities.LiveMessage, 0, maxBatchSize)
-		return emitWithDeadline(ctx, emit, ev)
+		return emit(ev)
 	}
 
 	// resetDecoderIfDirty reloads the decoder after a proto reload and notifies the client.
@@ -153,7 +136,7 @@ func (s *Service) runLoop(
 			return nil
 		}
 		decoder.Reset()
-		return emitWithDeadline(ctx, emit, &entities.LiveEvent{ProtoReload: &entities.LiveProtoReload{}})
+		return emit(&entities.LiveEvent{ProtoReload: &entities.LiveProtoReload{}})
 	}
 
 	for {
@@ -167,7 +150,7 @@ func (s *Service) runLoop(
 			return errs.ErrLiveConnectionLost
 
 		case denied := <-sess.denials:
-			if err := emitWithDeadline(ctx, emit, &entities.LiveEvent{Error: denied}); err != nil {
+			if err := emit(&entities.LiveEvent{Error: denied}); err != nil {
 				return err
 			}
 
@@ -202,7 +185,7 @@ func (s *Service) runLoop(
 					MessagesDropped:   sess.messagesDropped.Load(),
 				},
 			}
-			if err := emitWithDeadline(ctx, emit, ev); err != nil {
+			if err := emit(ev); err != nil {
 				return err
 			}
 
@@ -212,7 +195,7 @@ func (s *Service) runLoop(
 			}
 			if down := s.natsService.LinkDown(sess.connectionID); down != linkDown {
 				linkDown = down
-				if err := emitWithDeadline(ctx, emit, &entities.LiveEvent{Connection: &entities.LiveConnection{Connected: !down}}); err != nil {
+				if err := emit(&entities.LiveEvent{Connection: &entities.LiveConnection{Connected: !down}}); err != nil {
 					return err
 				}
 			}
