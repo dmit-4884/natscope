@@ -32,9 +32,12 @@ type Storage interface {
 	// Delete removes a mapping; errs.ErrMappingNotFound when there is none.
 	Delete(ctx context.Context, id string) error
 
-	// ReplaceAll makes mappings, all of them with new ids, the whole set in one transaction. With keepMatching, one that
-	// maps the pattern and source of a stored mapping updates that: it takes over the id and creation time, and the pin
-	// unless it brings its own. The other stored mappings are deleted. errs.ErrMappingDuplicateInBatch when the set
-	// repeats a pattern and source.
-	ReplaceAll(ctx context.Context, mappings entities.SubjectMappings, keepMatching bool) (*entities.SubjectMappingReplaceResult, error)
+	// Merge adds mappings, all of them with new ids, in one transaction. One that maps the pattern and source of a stored
+	// mapping updates that: it takes over the id and creation time, and the pin unless it brings its own. Other stored
+	// mappings stay. errs.ErrMappingDuplicateInBatch when the set repeats a pattern and source.
+	Merge(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingMergeResult, error)
+
+	// ReplaceAll makes mappings the only ones in one transaction and returns how many there were before.
+	// errs.ErrMappingDuplicateInBatch when the set repeats a pattern and source.
+	ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error)
 }

@@ -145,90 +145,67 @@ func TestLists(t *testing.T) {
 	assert.Nil(t, page.NextCursor)
 }
 
-func TestReplaceAll(t *testing.T) {
+func TestMerge(t *testing.T) {
 	t.Parallel()
-	pinned := func(m *entities.SubjectMapping, fingerprint string) *entities.SubjectMapping {
-		m.PinnedFingerprint = &fingerprint
-		return m
-	}
+	storage := sqlite.New(storagetest.Open(t))
+	kept, other := mapping("kept", "Kept"), mapping("other", "Other")
+	kept.PinnedFingerprint = new("old pin")
+	save(t, storage, kept, other)
 
-	tests := []struct {
-		name string
-		set  entities.SubjectMappings
-		// fresh leaves nothing of the stored mappings.
-		fresh bool
-		want  entities.SubjectMappingReplaceResult
-		// pins and types of the mappings left, by pattern
-		pins  map[string]string
-		types map[string]string
-	}{
-		{
-			name:  "creates, updates and deletes",
-			set:   entities.SubjectMappings{mapping("kept", "New"), mapping("added", "Added")},
-			want:  entities.SubjectMappingReplaceResult{Created: 1, Updated: 1, Deleted: 1},
-			pins:  map[string]string{"kept": "old pin", "added": ""},
-			types: map[string]string{"kept": "New", "added": "Added"},
-		},
-		{
-			name:  "a fresh set keeps nothing",
-			set:   entities.SubjectMappings{mapping("kept", "Kept")},
-			fresh: true,
-			want:  entities.SubjectMappingReplaceResult{Created: 1, Deleted: 2},
-			pins:  map[string]string{"kept": ""},
-			types: map[string]string{"kept": "Kept"},
-		},
-		{
-			name:  "a pin of its own wins",
-			set:   entities.SubjectMappings{pinned(mapping("kept", "Kept"), "new pin")},
-			want:  entities.SubjectMappingReplaceResult{Updated: 1, Deleted: 1},
-			pins:  map[string]string{"kept": "new pin"},
-			types: map[string]string{"kept": "Kept"},
-		},
-		{
-			name:  "an empty set deletes everything",
-			want:  entities.SubjectMappingReplaceResult{Deleted: 2},
-			pins:  map[string]string{},
-			types: map[string]string{},
-		},
+	result, err := storage.Merge(t.Context(), entities.SubjectMappings{mapping("kept", "New"), mapping("added", "Added")})
+	require.NoError(t, err)
+	assert.Equal(t, &entities.SubjectMappingMergeResult{Created: 1, Updated: 1}, result)
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	types := map[string]string{}
+	for _, m := range all {
+		types[m.Pattern] = m.MessageType
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			storage := sqlite.New(storagetest.Open(t))
-			kept := pinned(mapping("kept", "Kept"), "old pin")
-			save(t, storage, kept, mapping("dropped", "Dropped"))
+	assert.Equal(t, map[string]string{"kept": "New", "other": "Other", "added": "Added"}, types)
+	got, err := storage.Get(t.Context(), kept.Id)
+	require.NoError(t, err)
+	assert.Equal(t, kept.CreatedAt, got.CreatedAt)
+	assert.Equal(t, new("old pin"), got.PinnedFingerprint)
 
-			got, err := storage.ReplaceAll(t.Context(), tt.set, !tt.fresh)
-			require.NoError(t, err)
-			assert.Equal(t, &tt.want, got)
-
-			all, err := storage.ListAll(t.Context())
-			require.NoError(t, err)
-			pins, types := map[string]string{}, map[string]string{}
-			for _, m := range all {
-				pins[m.Pattern], types[m.Pattern] = "", m.MessageType
-				if m.PinnedFingerprint != nil {
-					pins[m.Pattern] = *m.PinnedFingerprint
-				}
-				if m.Pattern == kept.Pattern && !tt.fresh {
-					assert.Equal(t, kept.Id, m.Id)
-					assert.Equal(t, kept.CreatedAt, m.CreatedAt)
-				}
-				assert.False(t, tt.fresh && m.Id == kept.Id)
-			}
-			assert.Equal(t, tt.pins, pins)
-			assert.Equal(t, tt.types, types)
-		})
-	}
+	pinned := mapping("kept", "New")
+	pinned.PinnedFingerprint = new("new pin")
+	_, err = storage.Merge(t.Context(), entities.SubjectMappings{pinned})
+	require.NoError(t, err)
+	got, err = storage.Get(t.Context(), kept.Id)
+	require.NoError(t, err)
+	assert.Equal(t, new("new pin"), got.PinnedFingerprint, "a pin of its own wins")
 }
 
-func TestReplaceAll_RefusesRepeatedPattern(t *testing.T) {
+func TestReplaceAll(t *testing.T) {
+	t.Parallel()
+	storage := sqlite.New(storagetest.Open(t))
+	stored := mapping("kept", "Kept")
+	stored.PinnedFingerprint = new("pin")
+	save(t, storage, stored, mapping("dropped", "Dropped"))
+
+	next := entities.SubjectMappings{mapping("b", "B"), mapping("kept", "Kept"), mapping("a", "A")}
+	removed, err := storage.ReplaceAll(t.Context(), next)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), removed)
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, next, all, "nothing of the stored ones, in the order of the set")
+
+	removed, err = storage.ReplaceAll(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), removed)
+}
+
+func TestSets_RefuseARepeatedPattern(t *testing.T) {
 	t.Parallel()
 	storage := sqlite.New(storagetest.Open(t))
 	stored := mapping("stored", "Stored")
 	save(t, storage, stored)
+	twice := entities.SubjectMappings{mapping("a", "A"), mapping("a", "B")}
 
-	_, err := storage.ReplaceAll(t.Context(), entities.SubjectMappings{mapping("a", "A"), mapping("a", "B")}, true)
+	_, err := storage.Merge(t.Context(), twice)
+	require.ErrorIs(t, err, errs.ErrMappingDuplicateInBatch)
+	_, err = storage.ReplaceAll(t.Context(), twice)
 	require.ErrorIs(t, err, errs.ErrMappingDuplicateInBatch)
 
 	all, err := storage.ListAll(t.Context())

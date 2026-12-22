@@ -141,51 +141,27 @@ func (s *MappingsSection) Import(
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
-	plan, all, err := s.plan(ctx, items)
+	plan, _, err := s.plan(ctx, items)
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
-	if err := s.checkItems(plan, strategy, func(m plannedMapping) string { return m.sourceID }); err != nil {
+	if err = s.checkItems(plan, strategy, func(m plannedMapping) string { return m.sourceID }); err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
 
 	if strategy == entities.WorkspaceStrategyReplace {
 		set := slices.To(plan, func(m plannedMapping) *entities.SubjectMappingCreate { return m.item.create(m.sourceID) })
-		if _, err := s.svc.ReplaceAll(ctx, set, false); err != nil {
+		var removed int64
+		if removed, err = s.svc.ReplaceAll(ctx, set); err != nil {
 			return entities.WorkspaceSectionResult{}, err
 		}
-		return entities.WorkspaceSectionResult{Created: int32(len(set)), Deleted: int32(len(all))}, nil
+		return entities.WorkspaceSectionResult{Created: int32(len(set)), Deleted: int32(removed)}, nil
 	}
-	set, updated := merged(plan, all)
-	if _, err := s.svc.ReplaceAll(ctx, set, true); err != nil {
+	result, err := s.svc.Merge(ctx, slices.To(plan, plannedMapping.merged))
+	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
-	return entities.WorkspaceSectionResult{Created: int32(len(items)) - updated, Updated: updated}, nil
-}
-
-// merged returns all the local mappings with the file's in place of those they stand for, and how many those are.
-func merged(plan []plannedMapping, all entities.SubjectMappings) (set []*entities.SubjectMappingCreate, updated int32) {
-	replaced := make(map[*entities.SubjectMapping]*entities.SubjectMappingCreate, len(plan))
-	for _, m := range plan {
-		if m.existing == nil {
-			set = append(set, m.item.create(m.sourceID))
-			continue
-		}
-		in := m.item.create(m.existing.SourceID)
-		// A pin names a schema of the file's source, which the local mapping may not use.
-		if m.sourceID != m.existing.SourceID {
-			in.PinnedFingerprint = nil
-		}
-		replaced[m.existing] = in
-	}
-	for _, m := range all {
-		if in, ok := replaced[m]; ok {
-			set = append(set, in)
-		} else {
-			set = append(set, convert.Convert(m, &entities.SubjectMappingCreate{}))
-		}
-	}
-	return set, int32(len(replaced))
+	return entities.WorkspaceSectionResult{Created: int32(result.Created), Updated: int32(result.Updated)}, nil
 }
 
 // plannedMapping is a file's mapping with its source resolved to a local id and the local mapping it stands for, if any.
@@ -193,6 +169,17 @@ type plannedMapping struct {
 	item     mappingItem
 	sourceID string
 	existing *entities.SubjectMapping
+}
+
+// merged is the mapping a merge saves: with the source of the local one it stands for. A pin names a schema of the file's
+// source, which the local mapping may not use.
+func (m plannedMapping) merged() *entities.SubjectMappingCreate {
+	if m.existing == nil || m.existing.SourceID == m.sourceID {
+		return m.item.create(m.sourceID)
+	}
+	in := m.item.create(m.existing.SourceID)
+	in.PinnedFingerprint = nil
+	return in
 }
 
 // plan pairs the file's mappings with the local ones, which it returns too. A mapping is its pattern and source; one

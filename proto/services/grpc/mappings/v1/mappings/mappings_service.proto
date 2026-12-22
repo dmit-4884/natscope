@@ -22,7 +22,8 @@ service MappingsService {
   // Deletes a subject-to-protobuf-type mapping by its unique identifier.
   rpc DeleteMapping(DeleteMappingRequest) returns (DeleteMappingResponse) {}
 
-  // Replaces all existing mappings with the provided set in a single atomic operation.
+  // Adds mappings in one transaction. One that maps the pattern and source of a stored mapping updates it; the stored
+  // mappings the request does not name stay as they are.
   rpc BatchSaveMappings(BatchSaveMappingsRequest) returns (BatchSaveMappingsResponse) {}
 
   // Computes resolvability health for the given mapping ids. UI uses this lazily
@@ -113,8 +114,7 @@ message DeleteMappingResponse {}
 
 // Defines the request message for bulk saving subject mappings.
 message BatchSaveMappingsRequest {
-  // Required. List of mapping items to save. Replaces all existing mappings
-  // atomically; an empty list deletes them all.
+  // Required. Mappings to add or update, all of them or none.
   repeated MappingBulkItem mappings = 1;
 }
 
@@ -145,9 +145,6 @@ message BatchSaveMappingsResponse {
 
   // Required. Number of existing mappings updated during the bulk operation.
   int32 updated = 2;
-
-  // Required. Number of mappings removed during the bulk operation (those not in the new set).
-  int32 deleted = 3;
 }
 
 // Defines the request message for computing health states of multiple mappings.

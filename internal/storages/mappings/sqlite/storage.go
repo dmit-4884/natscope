@@ -94,34 +94,36 @@ func (s *Storage) Delete(ctx context.Context, id string) error {
 	return dbErrors.RequireRow(s.queries(ctx).DeleteMapping(ctx, id))
 }
 
-func (s *Storage) ReplaceAll(
-	ctx context.Context,
-	mappings entities.SubjectMappings,
-	keepMatching bool,
-) (*entities.SubjectMappingReplaceResult, error) {
-	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (*entities.SubjectMappingReplaceResult, error) {
+func (s *Storage) Merge(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingMergeResult, error) {
+	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (*entities.SubjectMappingMergeResult, error) {
 		stored, err := s.queries(ctx).ListMappings(ctx)
 		if err != nil {
 			return nil, err
 		}
-		plan, err := planReplacement(stored, mappings, keepMatching)
+		rows, result, err := mergeRows(stored, mappings)
 		if err != nil {
 			return nil, err
 		}
-		return &plan.result, s.apply(ctx, plan)
+		return result, s.put(ctx, rows...)
 	})
 }
 
-// apply makes the stored mappings match plan.
-func (s *Storage) apply(ctx context.Context, plan replacement) error {
-	queries := s.queries(ctx)
-	for _, id := range plan.remove {
-		if _, err := queries.DeleteMapping(ctx, id); err != nil {
-			return err
-		}
+func (s *Storage) ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error) {
+	if err := checkTargets(mappings); err != nil {
+		return 0, err
 	}
-	for _, row := range plan.put {
-		if err := queries.PutMapping(ctx, sqlcgen.PutMappingParams(row)); err != nil {
+	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (int64, error) {
+		removed, err := s.queries(ctx).DeleteMappings(ctx)
+		if err != nil {
+			return 0, err
+		}
+		return removed, s.put(ctx, slices.To(mappings, fromMapping)...)
+	})
+}
+
+func (s *Storage) put(ctx context.Context, rows ...sqlcgen.MappingRow) error {
+	for _, row := range rows {
+		if err := s.queries(ctx).PutMapping(ctx, sqlcgen.PutMappingParams(row)); err != nil {
 			return dbErrors.Translate(err)
 		}
 	}

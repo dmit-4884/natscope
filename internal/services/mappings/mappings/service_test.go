@@ -6,8 +6,11 @@ package mappings
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,14 +30,13 @@ type mockStorage struct {
 	listAllResult entities.SubjectMappings
 	listAllErr    error
 	deleteErr     error
-	replaceErr    error
-	replaceResult *entities.SubjectMappingReplaceResult
+	setErr        error
 
 	saveCalled    bool
 	deleteCalled  bool
 	deleteID      string
-	replaceCalled bool
-	replaceItems  entities.SubjectMappings
+	setCalled     bool
+	setItems      entities.SubjectMappings
 	listAllCalled bool
 }
 
@@ -74,20 +76,18 @@ func (m *mockStorage) Update(
 	return existing, m.Save(ctx, existing)
 }
 
-func (m *mockStorage) ReplaceAll(
-	_ context.Context,
-	mappings entities.SubjectMappings,
-	_ bool,
-) (*entities.SubjectMappingReplaceResult, error) {
-	m.replaceCalled = true
-	m.replaceItems = mappings
-	if m.replaceErr != nil {
-		return nil, m.replaceErr
+func (m *mockStorage) Merge(_ context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingMergeResult, error) {
+	m.setCalled = true
+	m.setItems = mappings
+	if m.setErr != nil {
+		return nil, m.setErr
 	}
-	if m.replaceResult != nil {
-		return m.replaceResult, nil
-	}
-	return &entities.SubjectMappingReplaceResult{}, nil
+	return &entities.SubjectMappingMergeResult{Created: len(mappings)}, nil
+}
+
+func (m *mockStorage) ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error) {
+	_, err := m.Merge(ctx, mappings)
+	return 0, err
 }
 
 // --- Tests ---
@@ -290,96 +290,96 @@ func TestService_Delete(t *testing.T) {
 	})
 }
 
-func TestService_ReplaceAll(t *testing.T) {
+// TestService_Sets checks what Merge and ReplaceAll do with a set before they store it.
+func TestService_Sets(t *testing.T) {
 	t.Parallel()
+	calls := map[string]func(*Service, []*entities.SubjectMappingCreate) error{
+		"Merge": func(s *Service, items []*entities.SubjectMappingCreate) error {
+			_, err := s.Merge(context.Background(), items)
+			return err
+		},
+		"ReplaceAll": func(s *Service, items []*entities.SubjectMappingCreate) error {
+			_, err := s.ReplaceAll(context.Background(), items)
+			return err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := &mockStorage{}
+			require.NoError(t, call(New(store), []*entities.SubjectMappingCreate{{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "}}))
+			require.Len(t, store.setItems, 1)
+			assert.NotEmpty(t, store.setItems[0].Id)
+			assert.Equal(t, "sp.x", store.setItems[0].Pattern)
+			assert.Equal(t, "api.v1.Order", store.setItems[0].MessageType)
+			assert.Equal(t, "src-1", store.setItems[0].SourceID)
 
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
+			for want, bad := range map[error]*entities.SubjectMappingCreate{
+				errs.ErrMappingSourceIDRequired: {Pattern: "a.*", MessageType: "TypeA", SourceID: "  "},
+				errs.ErrMappingPatternRequired:  {Pattern: "   ", MessageType: "TypeA", SourceID: "src-1"},
+			} {
+				store := &mockStorage{}
+				require.ErrorIs(t, call(New(store), []*entities.SubjectMappingCreate{bad}), want)
+				assert.False(t, store.setCalled)
+			}
+			require.Error(t, call(New(&mockStorage{setErr: errors.New("db error")}), nil))
+		})
+	}
+}
 
-		mappings := []*entities.SubjectMappingCreate{
-			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"},
-			{Pattern: "b.*", MessageType: "TypeB", SourceID: "src-1"},
-		}
+// slowList is a storage whose first listing after hold starts waits, as a slow disk would make it.
+type slowList struct {
+	mockStorage
+	mu      sync.Mutex
+	stored  entities.SubjectMappings
+	reached chan struct{}
+	hold    chan struct{}
+}
 
-		_, err := svc.ReplaceAll(t.Context(), mappings, true)
-		require.NoError(t, err)
-		assert.True(t, store.replaceCalled)
-	})
+func (s *slowList) ListAll(context.Context) (entities.SubjectMappings, error) {
+	s.mu.Lock()
+	read, reached := slices.Clone(s.stored), s.reached
+	s.reached = nil
+	s.mu.Unlock()
+	if reached != nil {
+		close(reached)
+		<-s.hold
+	}
+	return read, nil
+}
 
-	t.Run("GivesEveryMappingAnId", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
+func (s *slowList) Save(_ context.Context, m *entities.SubjectMapping) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stored = append(s.stored, m)
+	return nil
+}
 
-		mappings := []*entities.SubjectMappingCreate{
-			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"},
-		}
+// TestService_ASlowReloadDoesNotHideALaterMapping lets a second mapping in while the first one's reload has read the
+// mappings and not yet published them.
+func TestService_ASlowReloadDoesNotHideALaterMapping(t *testing.T) {
+	t.Parallel()
+	store := &slowList{hold: make(chan struct{})}
+	svc := New(store)
+	reached := make(chan struct{})
+	store.mu.Lock()
+	store.reached = reached
+	store.mu.Unlock()
+	create := func(pattern string) {
+		_, err := svc.Create(context.Background(), &entities.SubjectMappingCreate{Pattern: pattern, MessageType: "T", SourceID: "s"})
+		assert.NoError(t, err)
+	}
 
-		_, err := svc.ReplaceAll(t.Context(), mappings, true)
-		require.NoError(t, err)
-		require.Len(t, store.replaceItems, 1)
-		assert.NotEmpty(t, store.replaceItems[0].Id)
-	})
+	var group sync.WaitGroup
+	group.Go(func() { create("first") })
+	<-reached
+	group.Go(func() { create("second") })
+	require.Eventually(t, func() bool { store.mu.Lock(); defer store.mu.Unlock(); return len(store.stored) == 2 }, time.Second, time.Millisecond)
+	time.Sleep(20 * time.Millisecond) // the second reload gets its chance to run past the first
+	close(store.hold)
+	group.Wait()
 
-	t.Run("MissingSourceID", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
-
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
-			{Pattern: "a.*", MessageType: "TypeA"},
-		}, true)
-		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
-	})
-
-	t.Run("TrimsAndRejectsWhitespaceOnlySourceID", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
-
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
-			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: "  "},
-		}, true)
-		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
-		assert.False(t, store.replaceCalled)
-	})
-
-	t.Run("RejectsWhitespaceOnlyPattern", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
-
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
-			{Pattern: "   ", MessageType: "api.v1.Order", SourceID: "src-1"},
-		}, true)
-		assert.ErrorIs(t, err, errs.ErrMappingPatternRequired)
-	})
-
-	t.Run("TrimsPatternBeforeStorage", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{}
-		svc := New(store)
-
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
-			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "},
-		}, true)
-		require.NoError(t, err)
-		require.Len(t, store.replaceItems, 1)
-		assert.Equal(t, "sp.x", store.replaceItems[0].Pattern)
-		assert.Equal(t, "api.v1.Order", store.replaceItems[0].MessageType)
-		assert.Equal(t, "src-1", store.replaceItems[0].SourceID)
-	})
-
-	t.Run("StorageError", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{replaceErr: errors.New("db error")}
-		svc := New(store)
-
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{}, true)
-		assert.Error(t, err)
-	})
+	assert.NotNil(t, svc.Resolver(t.Context()).Resolve("second"))
 }
 
 func TestService_ListAll(t *testing.T) {
