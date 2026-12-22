@@ -22,22 +22,24 @@ type URLCredentials struct {
 }
 
 // SplitCredentials removes the userinfo from every URL and returns the cleaned
-// URLs plus the single credential set they carried, or nil when none did. URLs
-// embedding different credentials yield [errs.ErrConnectionURLCredentialsMixed].
-// A URL with "@" that fails to parse yields [errs.ErrConnectionURLInvalid].
+// URLs plus the single credential set they carried, or nil when none did. An
+// entry may list several servers separated by commas, as nats.go accepts; each
+// becomes a URL of its own. URLs embedding different credentials yield
+// [errs.ErrConnectionURLCredentialsMixed]. A URL with "@" that fails to parse
+// yields [errs.ErrConnectionURLInvalid].
 func SplitCredentials(urls []string) ([]string, *URLCredentials, error) {
 	if len(urls) == 0 {
 		return urls, nil, nil
 	}
 
-	out := make([]string, len(urls))
+	var out []string
 	var found *URLCredentials
-	for i, raw := range urls {
+	for _, raw := range splitServers(urls) {
 		cleaned, creds, err := splitOne(raw)
 		if err != nil {
 			return nil, nil, err
 		}
-		out[i] = cleaned
+		out = append(out, cleaned)
 		if creds == nil {
 			continue
 		}
@@ -56,25 +58,42 @@ func StripCredentials(urls []string) []string {
 	if len(urls) == 0 {
 		return urls
 	}
-	out := make([]string, len(urls))
-	for i, raw := range urls {
+	var out []string
+	for _, raw := range splitServers(urls) {
 		cleaned, _, err := splitOne(raw)
 		if err != nil {
-			out[i] = MaskURL(raw)
-			continue
+			cleaned = MaskURL(raw)
 		}
-		out[i] = cleaned
+		out = append(out, cleaned)
 	}
 	return out
 }
 
-// MaskURL replaces a URL's userinfo with "***" so it is safe to log. Operates on
-// the raw string so input net/url rejects is masked too: this must fail closed.
+// splitServers gives every server of a comma-separated entry an entry of its own.
+func splitServers(urls []string) []string {
+	var out []string
+	for _, entry := range urls {
+		for server := range strings.SplitSeq(entry, ",") {
+			if server = strings.TrimSpace(server); server != "" {
+				out = append(out, server)
+			}
+		}
+	}
+	return out
+}
+
+// MaskURL replaces a URL's userinfo with "***" so it is safe to log, in every
+// part of a comma-separated list. Operates on the raw string so input net/url
+// rejects is masked too: this must fail closed.
 func MaskURL(raw string) string {
 	if !strings.Contains(raw, "@") {
 		return raw
 	}
-	return maskAuthority(raw)
+	servers := strings.Split(raw, ",")
+	for i, server := range servers {
+		servers[i] = maskAuthority(server)
+	}
+	return strings.Join(servers, ",")
 }
 
 // MaskURLs masks every URL and joins them comma-separated for use as one log field.
