@@ -122,27 +122,37 @@ export async function updateMapping(id: string, patch: MappingPatch): Promise<Ma
   return toMappingItem(response.mapping!)
 }
 
-export async function bulkSaveMappings(
-  items: Array<{ pattern: string; messageType: string; sourceId: string; framing?: Framing }>,
-): Promise<{ created: number; updated: number; deleted: number }> {
-  for (const item of items) {
-    if (!item.sourceId) {
-      throw new Error('bulkSaveMappings: every item must have sourceId')
-    }
+interface MappingImportRow {
+  pattern: string
+  messageType: string
+  sourceId: string
+  framing?: Framing
+}
+
+/**
+ * Adds the rows, updating a mapping with the same pattern and source. BatchSaveMappings replaces the whole set in one
+ * transaction, so the current mappings are sent back along with the imported ones.
+ */
+export async function importMappings(rows: MappingImportRow[]): Promise<{ created: number; updated: number }> {
+  if (rows.some((row) => !row.sourceId)) {
+    throw new Error('importMappings: every row must have sourceId')
   }
+  const { items, total } = await listMappings()
+  if (items.length < total) {
+    throw new Error(`Only ${items.length} of ${total} existing mappings could be read, so nothing was imported`)
+  }
+  const merged = new Map<string, MappingImportRow>()
+  for (const row of [...items, ...rows]) merged.set(`${row.pattern.trim()}\x00${row.sourceId.trim()}`, row)
+
   const response = await mappingsClient.batchSaveMappings({
-    mappings: items.map((item) => ({
-      pattern: item.pattern,
-      messageType: item.messageType,
-      sourceId: item.sourceId,
-      framing: framingToProto(item.framing),
+    mappings: [...merged.values()].map((row) => ({
+      pattern: row.pattern,
+      messageType: row.messageType,
+      sourceId: row.sourceId,
+      framing: framingToProto(row.framing),
     })),
   })
-  return {
-    created: response.created,
-    updated: response.updated,
-    deleted: response.deleted,
-  }
+  return { created: response.created, updated: response.updated }
 }
 
 export async function deleteMapping(id: string): Promise<void> {

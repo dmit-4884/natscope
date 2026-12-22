@@ -25,7 +25,7 @@ interface Options {
   connections: SavedConnection[]
   mappings: MappingItem[]
   createConnection: (req: CreateConnectionRequest) => Promise<unknown>
-  bulkSaveMappings: (next: MappingRow[]) => Promise<unknown>
+  importMappings: (rows: MappingRow[]) => Promise<unknown>
 }
 
 function importedLabel(label: unknown): ConnectionLabel | undefined {
@@ -60,7 +60,7 @@ export function useConnectionImportExport({
   connections,
   mappings,
   createConnection,
-  bulkSaveMappings,
+  importMappings,
 }: Options) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -165,7 +165,7 @@ export function useConnectionImportExport({
             valid.push({ pattern: m.pattern, messageType: m.messageType, sourceId: m.sourceId, framing })
           }
           if (valid.length > 0) {
-            await bulkSaveMappings(valid)
+            await importMappings(valid)
           }
         }
 

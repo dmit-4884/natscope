@@ -17,11 +17,14 @@ const keys = vi.hoisted(() => ({
   },
   watchEnabled: [] as boolean[],
   revisions: {} as Record<string, number>,
+  keyError: null as Error | null,
+  refetchKey: vi.fn(),
 }))
 
 const entries: Record<string, { key: string; value: string; revision: number; created: number; operation: string; ttl?: number }> = {
   alpha: { key: 'alpha', value: btoa('first value'), revision: 1, created: 0, operation: 'PUT' },
   beta: { key: 'beta', value: btoa('second value'), revision: 2, created: 0, operation: 'PUT' },
+  blob: { key: 'blob', value: btoa('\x08\x96\x01\xff\xfe'), revision: 4, created: 0, operation: 'PUT' },
   session: { key: 'session', value: btoa('s'), revision: 3, created: Date.UTC(2026, 9, 9, 12, 0, 0), operation: 'PUT', ttl: 90_000_000_000 },
 }
 
@@ -50,8 +53,10 @@ vi.mock('@/contexts/kv', async (importOriginal) => ({
     return { data: keys.list, isLoading: false, error: null, refetch: vi.fn() }
   },
   useKVKey: (_conn: string, _bucket: string, key?: string) => ({
-    data: key ? { ...entries[key], revision: keys.revisions[key] ?? entries[key].revision } : undefined,
+    data: key && !keys.keyError ? { ...entries[key], revision: keys.revisions[key] ?? entries[key].revision } : undefined,
     isLoading: false,
+    error: key ? keys.keyError : null,
+    refetch: keys.refetchKey,
   }),
   useKVWatch: (_conn: string, _bucket: string, _filter: string, enabled: boolean) => {
     keys.watchEnabled.push(enabled)
@@ -88,6 +93,8 @@ describe('KVStorePage', () => {
     keys.watch = { status: 'live', error: undefined, changes: [], restart: vi.fn() }
     keys.watchEnabled = []
     keys.revisions = {}
+    keys.keyError = null
+    keys.refetchKey.mockReset()
     mutation.mutateAsync.mockReset()
   })
 
@@ -186,6 +193,31 @@ describe('KVStorePage', () => {
     expect(mutation.mutateAsync.mock.calls[0][0]).toMatchObject({ key: 'alpha', expectedRevision: 1 })
   })
 
+  it('shows why a value could not be read, with a retry and nothing to save', () => {
+    keys.keyError = new Error('timed out')
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
+
+    expect(screen.getByRole('alert')).toHaveTextContent('timed out')
+    expect(screen.queryByLabelText('Key value')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save Value' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(keys.refetchKey).toHaveBeenCalled()
+  })
+
+  it('shows a binary value read-only', () => {
+    keys.list = { keys: ['blob'], truncated: false }
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'blob' }))
+
+    expect(screen.getByTestId('kv-binary-value')).toHaveTextContent(/not UTF-8 text.*read-only/)
+    expect(screen.getByText(/08 96 01 ff fe/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Key value')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save Value' })).not.toBeInTheDocument()
+  })
+
   it('creates a key with a TTL when the bucket allows one', async () => {
     keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 1_000_000_000 }]
     mutation.mutateAsync.mockResolvedValue({ revision: 1 })
@@ -197,7 +229,7 @@ describe('KVStorePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Key' }))
 
     await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalled())
-    expect(mutation.mutateAsync.mock.calls[0][0]).toMatchObject({ key: 'session.1', ttl: 90_000_000_000 })
+    expect(mutation.mutateAsync.mock.calls[0][0]).toMatchObject({ key: 'session.1', ttl: 90_000_000_000, createOnly: true })
   })
 
   it('warns when the TTL is below the bucket marker TTL', () => {

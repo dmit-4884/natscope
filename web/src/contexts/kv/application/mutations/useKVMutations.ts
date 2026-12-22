@@ -103,14 +103,16 @@ export function usePutKVKey(connectionId: string | undefined, bucket: string | u
       value,
       expectedRevision,
       ttl,
+      createOnly,
     }: {
       key: string
       value: string | Uint8Array | api.KVProtoValue
       expectedRevision?: number
       ttl?: number
+      createOnly?: boolean
     }) => {
       if (!connectionId || !bucket) throw new Error('No connection or bucket')
-      return api.putKVKey(connectionId, bucket, key, value, expectedRevision, ttl)
+      return api.putKVKey(connectionId, bucket, key, value, expectedRevision, ttl, createOnly)
     },
     onSuccess: (result, { key }) => {
       toast.success(`Key "${key}" saved (revision ${result.revision})`)
@@ -121,8 +123,10 @@ export function usePutKVKey(connectionId: string | undefined, bucket: string | u
       // Header "{n} keys | {bytes}" reads from the bucket list — refresh too.
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
-    onError: (error: Error) => {
+    onError: (error: Error, { key }) => {
       toast.error(`Failed to save key: ${getErrorMessage(error)}`)
+      // A refused write usually means the value moved on; load it so the user can see and rebase on it.
+      queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
     },
   })
 }

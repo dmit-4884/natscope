@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { createMapping, bulkSaveMappings, deleteMapping, updateMapping, type MappingPatch } from '@/api/mappings'
+import { createMapping, importMappings, deleteMapping, updateMapping, type MappingPatch } from '@/api/mappings'
 import type { Framing } from '@/api/framing'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { mappingKeys } from '../queries/mappingKeys'
@@ -39,11 +39,11 @@ export function useCreateMapping() {
   })
 }
 
-export function useBulkSaveMappings() {
+export function useImportMappings() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: bulkSaveMappings,
+    mutationFn: importMappings,
     onSuccess: () => invalidateMappings(queryClient),
   })
 }

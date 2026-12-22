@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { decodeBase64ToUtf8, decodeBase64ToBytes, encodeBytesToBase64 } from './base64'
+import { decodeBase64ToText, decodeBase64ToUtf8, decodeBase64ToBytes, encodeBytesToBase64 } from './base64'
 
 describe('base64 utils', () => {
   describe('decodeBase64ToUtf8', () => {
@@ -58,5 +58,17 @@ describe('base64 utils', () => {
       const decoded = decodeBase64ToBytes(encoded)
       expect(decoded).toEqual(bytes)
     })
+  })
+})
+
+describe('decodeBase64ToText', () => {
+  it('returns null for bytes that are not UTF-8', () => {
+    expect(decodeBase64ToText(btoa('\x08\x96\x01\xff\xfe'))).toBeNull()
+  })
+
+  it('gives text that encodes back to the same bytes, a BOM included', () => {
+    const base64 = encodeBytesToBase64(new Uint8Array([0xef, 0xbb, 0xbf, 0xd0, 0x9f]))
+
+    expect(encodeBytesToBase64(new TextEncoder().encode(decodeBase64ToText(base64) ?? ''))).toBe(base64)
   })
 })
