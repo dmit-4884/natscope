@@ -4,6 +4,7 @@
 package entities
 
 import (
+	"cmp"
 	"log/slog"
 	"strings"
 	"time"
@@ -71,6 +72,18 @@ func (a *AuthConfig) IsEmpty() bool {
 		emptyOrNil(a.JWT)
 }
 
+// keepSecrets fills the secrets a does not set with those of stored. Another method has no use for them.
+func (a *AuthConfig) keepSecrets(stored *AuthConfig) {
+	if a == nil || stored == nil || a.Method != stored.Method {
+		return
+	}
+	a.Password = cmp.Or(a.Password, stored.Password)
+	a.Token = cmp.Or(a.Token, stored.Token)
+	a.NkeySeed = cmp.Or(a.NkeySeed, stored.NkeySeed)
+	a.Credentials = cmp.Or(a.Credentials, stored.Credentials)
+	a.JWT = cmp.Or(a.JWT, stored.JWT)
+}
+
 // TlsConfig holds TLS configuration for a NATS connection.
 type TlsConfig struct {
 	CaCert     *string
@@ -108,6 +121,14 @@ func (t *TlsConfig) IsEmpty() bool {
 		emptyOrNil(t.ClientKey) &&
 		!t.SkipVerify &&
 		!t.TlsFirst
+}
+
+// keepSecrets fills a client key t does not set with that of stored, as long as there is a certificate to use it with.
+func (t *TlsConfig) keepSecrets(stored *TlsConfig) {
+	if t == nil || stored == nil || t.ClientCert == nil {
+		return
+	}
+	t.ClientKey = cmp.Or(t.ClientKey, stored.ClientKey)
 }
 
 // ConnectionConfig holds connection behavior settings.
@@ -287,14 +308,17 @@ func SavedConnectionNew(init ...func(*SavedConnection)) *SavedConnection {
 	return c
 }
 
-// ApplyUpdate merges the update then collapses empty sub-trees to nil, since
-// converter treats a non-nil zero sub-tree as a full replace, not "no override".
+// ApplyUpdate merges the update: a group of settings it brings replaces the stored one. A secret left out of the group
+// stays, since clients never receive the stored ones and cannot send them back.
 func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) {
 	if c == nil || req == nil {
 		return
 	}
 
+	auth, tls := c.Auth, c.TLS
 	convert.Convert(req, c, convert.WithValueMode(convert.IgnoreNilValues))
+	c.Auth.keepSecrets(auth)
+	c.TLS.keepSecrets(tls)
 
 	c.DropEmptyGroups()
 	c.Touch()

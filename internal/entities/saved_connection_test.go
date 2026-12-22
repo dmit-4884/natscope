@@ -135,6 +135,67 @@ func TestSavedConnection_ApplyUpdate(t *testing.T) {
 	})
 }
 
+// TestSavedConnection_ApplyUpdate_Secrets checks what an edit does to stored secrets: a client never receives them, so it
+// sends a group of settings without the ones it did not change.
+func TestSavedConnection_ApplyUpdate_Secrets(t *testing.T) {
+	t.Parallel()
+	userPass := func(username, password *string) *AuthConfig {
+		return &AuthConfig{Method: AuthMethodUserPass, Username: username, Password: password}
+	}
+
+	auth := map[string]struct{ stored, update, want *AuthConfig }{
+		"a password left out stays": {
+			stored: userPass(new("bob"), new("old")), update: userPass(new("alice"), nil), want: userPass(new("alice"), new("old")),
+		},
+		"a new password wins": {
+			stored: userPass(new("bob"), new("old")), update: userPass(new("bob"), new("new")), want: userPass(new("bob"), new("new")),
+		},
+		"every kind of secret stays": {
+			stored: &AuthConfig{Method: AuthMethodCredentials, Token: new("t"), NkeySeed: new("n"), Credentials: new("c"), JWT: new("j")},
+			update: &AuthConfig{Method: AuthMethodCredentials},
+			want:   &AuthConfig{Method: AuthMethodCredentials, Token: new("t"), NkeySeed: new("n"), Credentials: new("c"), JWT: new("j")},
+		},
+		"another method drops the secrets of the old one": {
+			stored: userPass(new("bob"), new("old")),
+			update: &AuthConfig{Method: AuthMethodToken, Token: new("t")},
+			want:   &AuthConfig{Method: AuthMethodToken, Token: new("t")},
+		},
+		"no authentication drops them": {stored: userPass(new("bob"), new("old")), update: &AuthConfig{Method: AuthMethodNone}},
+		"an empty group drops them":    {stored: userPass(new("bob"), new("old")), update: &AuthConfig{}},
+		"no group changes nothing":     {stored: userPass(new("bob"), new("old")), want: userPass(new("bob"), new("old"))},
+	}
+	for name, tt := range auth {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := SavedConnectionNew(func(c *SavedConnection) { c.Auth = tt.stored })
+			c.ApplyUpdate(&SavedConnectionUpdate{Auth: tt.update})
+			assert.Equal(t, tt.want, c.Auth)
+		})
+	}
+
+	tls := map[string]struct{ stored, update, want *TlsConfig }{
+		"a client key left out stays": {
+			stored: &TlsConfig{ClientCert: new("cert"), ClientKey: new("key")},
+			update: &TlsConfig{ClientCert: new("cert"), TlsFirst: true},
+			want:   &TlsConfig{ClientCert: new("cert"), ClientKey: new("key"), TlsFirst: true},
+		},
+		"without its certificate it goes": {
+			stored: &TlsConfig{ClientCert: new("cert"), ClientKey: new("key")},
+			update: &TlsConfig{CaCert: new("ca")},
+			want:   &TlsConfig{CaCert: new("ca")},
+		},
+		"an empty group removes TLS": {stored: &TlsConfig{ClientCert: new("cert"), ClientKey: new("key")}, update: &TlsConfig{}},
+	}
+	for name, tt := range tls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := SavedConnectionNew(func(c *SavedConnection) { c.TLS = tt.stored })
+			c.ApplyUpdate(&SavedConnectionUpdate{TLS: tt.update})
+			assert.Equal(t, tt.want, c.TLS)
+		})
+	}
+}
+
 func TestSavedConnection_PrimaryURL(t *testing.T) {
 	t.Parallel()
 
