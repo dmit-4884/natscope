@@ -334,6 +334,9 @@ func liftURLCredentials(urls []string, auth *entities.AuthConfig) ([]string, *en
 	if err != nil {
 		return nil, nil, err
 	}
+	if len(cleaned) > maxServers {
+		return nil, nil, errs.InvalidRequest("a connection takes %d servers at most, and this one has %d", maxServers, len(cleaned))
+	}
 	if creds == nil {
 		return cleaned, auth, nil
 	}
@@ -342,6 +345,9 @@ func liftURLCredentials(urls []string, auth *entities.AuthConfig) ([]string, *en
 	}
 	return cleaned, authFromURLCredentials(creds), nil
 }
+
+// maxServers is the most servers a connection takes, as in the API contract. An entry with a list counts each of them.
+const maxServers = 32
 
 // authFromURLCredentials maps lifted URL credentials onto the auth method.
 func authFromURLCredentials(creds *natsutil.URLCredentials) *entities.AuthConfig {
