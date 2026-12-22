@@ -2,14 +2,24 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { CloseIcon, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
 import { parseIntOr } from '@/utils/numbers'
+import { validateSubject } from '../streams/config/streamConfigUtils'
 import { toDatetimeLocal, minutesAgoLocal } from './jumpToTime'
 import { EMPTY_FILTERS } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
 const ANCHOR_GAP_PX = 4
+/** With less room than this under its button the panel takes the whole height, over the button. */
+const MIN_ANCHORED_HEIGHT_PX = 320
+
+/** A stream sequence from what is typed: from 1 up to the largest whole number JavaScript holds. */
+function toSequence(text: string): number | null {
+  return text ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, parseIntOr(text, 1))) : null
+}
 
 interface AdvancedFiltersProps {
   filters: FilterValues
+  /** The live view shows new messages, so the fields that pick a place in the history are left out. */
+  live?: boolean
   availableSubjects?: string[]
   onFiltersChange: (filters: FilterValues) => void
   onClose: () => void
@@ -17,6 +27,7 @@ interface AdvancedFiltersProps {
 
 export default function AdvancedFilters({
   filters,
+  live = false,
   availableSubjects = [],
   onFiltersChange,
   onClose,
@@ -33,17 +44,24 @@ export default function AdvancedFilters({
       const panel = panelRef.current
       const anchor = panel?.parentElement?.getBoundingClientRect()
       if (!panel || !anchor) return
-      const top = anchor.bottom + ANCHOR_GAP_PX
+      // The visual viewport is the part an on-screen keyboard leaves free.
+      const height = window.visualViewport?.height ?? window.innerHeight
+      const below = anchor.bottom + ANCHOR_GAP_PX
+      const top = height - below - VIEWPORT_MARGIN_PX >= MIN_ANCHORED_HEIGHT_PX ? below : VIEWPORT_MARGIN_PX
       const rightmost = window.innerWidth - panel.offsetWidth - VIEWPORT_MARGIN_PX
       setPlace({
         top,
         left: Math.max(VIEWPORT_MARGIN_PX, Math.min(anchor.left, rightmost)),
-        maxHeight: window.innerHeight - top - VIEWPORT_MARGIN_PX,
+        maxHeight: height - top - VIEWPORT_MARGIN_PX,
       })
     }
     fit()
     window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
+    window.visualViewport?.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      window.visualViewport?.removeEventListener('resize', fit)
+    }
   }, [])
 
   // Resync the local draft when the parent's filters actually change (e.g. a
@@ -87,7 +105,10 @@ export default function AdvancedFilters({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [showSubjectSuggestions, onClose])
 
+  const subjectError = validateSubject(localFilters.subject)
+
   const handleApply = () => {
+    if (subjectError) return
     onFiltersChange(localFilters)
     onClose()
   }
@@ -108,7 +129,7 @@ export default function AdvancedFilters({
       }}
       style={place}
       // Fixed, because the message list clips whatever is wider than itself.
-      className="fixed w-80 max-w-[calc(100vw-16px)] flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-30"
+      className="fixed w-80 max-w-[calc(100vw-16px)] flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-dropdown"
     >
       {/* Header */}
       <div className="shrink-0 px-4 py-3 border-b bg-surface-secondary flex items-center justify-between">
@@ -145,6 +166,8 @@ export default function AdvancedFilters({
               onChange={(e) => setLocalFilters({ ...localFilters, subject: e.target.value })}
               onFocus={() => setShowSubjectSuggestions(true)}
               placeholder="e.g., orders.* or analytics.>"
+              aria-invalid={!!subjectError}
+              aria-describedby={subjectError ? 'filter-subject-error' : undefined}
               className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
             />
             {/* Suggestions dropdown */}
@@ -186,6 +209,11 @@ export default function AdvancedFilters({
               </div>
             )}
           </div>
+          {subjectError && (
+            <p id="filter-subject-error" className="mt-1 text-xs text-status-error-text">
+              {subjectError}
+            </p>
+          )}
         </div>
 
         {/* Content Filter (payload search) */}
@@ -215,7 +243,7 @@ export default function AdvancedFilters({
             {localFilters.contentRegex
               ? 'RE2 syntax, matched as written; start with (?i) to ignore case.'
               : 'Ignores case. Looks in the decoded and the raw payload.'}{' '}
-            The server searches the whole stream.
+            {live ? 'Applies to new messages.' : 'The server searches the whole stream.'}
           </p>
         </div>
 
@@ -234,6 +262,8 @@ export default function AdvancedFilters({
           <p className="mt-1 text-xs text-content-muted">The name ignores case; a value must match exactly.</p>
         </div>
 
+        {!live && (
+        <>
         {/* Start Sequence Filter */}
         <div>
           <label htmlFor="filter-start-sequence" className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1.5">
@@ -245,13 +275,9 @@ export default function AdvancedFilters({
           <input
             id="filter-start-sequence"
             type="number"
+            min={1}
             value={localFilters.startSequence ?? ''}
-            onChange={(e) =>
-              setLocalFilters({
-                ...localFilters,
-                startSequence: e.target.value ? parseInt(e.target.value, 10) : null,
-              })
-            }
+            onChange={(e) => setLocalFilters({ ...localFilters, startSequence: toSequence(e.target.value) })}
             placeholder="e.g., 1000"
             className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
@@ -266,12 +292,7 @@ export default function AdvancedFilters({
             type="number"
             min={1}
             value={localFilters.stopSequence ?? ''}
-            onChange={(e) =>
-              setLocalFilters({
-                ...localFilters,
-                stopSequence: e.target.value ? Math.max(1, parseIntOr(e.target.value, 1)) : null,
-              })
-            }
+            onChange={(e) => setLocalFilters({ ...localFilters, stopSequence: toSequence(e.target.value) })}
             placeholder="e.g., 500"
             className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
@@ -376,6 +397,8 @@ export default function AdvancedFilters({
           />
           <p className="mt-1 text-xs text-content-muted">Messages published after this minute (or before it, newest first) are left out.</p>
         </div>
+        </>
+        )}
       </div>
 
       {/* Actions */}
@@ -397,7 +420,8 @@ export default function AdvancedFilters({
           </button>
           <button
             type="submit"
-            className="px-3 py-1.5 text-sm bg-accent text-content-inverse hover:bg-accent-hover rounded-md"
+            disabled={!!subjectError}
+            className="disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-sm bg-accent text-content-inverse hover:bg-accent-hover rounded-md"
           >
             Apply
           </button>

@@ -4,6 +4,7 @@ import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
 import { formatBytes, formatTimeWithMs, formatTimestamp } from '@/utils/formatters'
+import { plural } from '@/utils/plural'
 import { getSubjectColor } from '@/utils/subjectColors'
 import { CheckIcon, ReplyIcon } from '@/components/ui'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
@@ -13,7 +14,11 @@ import { getPayloadPreview, livePayloadPreview, type LiveMessage } from './messa
 type AnyMessage = Message | LiveMessage
 
 const STACKED_BELOW_PX = 560
-const STACKED_ROW_HEIGHT = 56
+/** Row heights in pixels; a stacked row shows two lines. */
+const ROW_HEIGHT = { wide: { comfortable: 52, compact: 36 }, stacked: { comfortable: 56, compact: 42 } }
+/** Closer to the top than this the live feed counts as scrolled to its newest message. */
+const AT_TOP_PX = 50
+const RECEIVED_WIDTH = { relative: 'w-28', absolute: 'w-40', iso: 'w-60' }
 
 interface RowProps {
   msg: AnyMessage
@@ -25,7 +30,7 @@ interface RowProps {
   compareMode: boolean
   rowHeight: number
   stacked: boolean
-  cellPadding: string
+  compact: boolean
   streamName: string
   connectionId: string | null
   timestampFormat: 'relative' | 'absolute' | 'iso'
@@ -71,7 +76,7 @@ const MessageRow = memo(function MessageRow({
   compareMode,
   rowHeight,
   stacked,
-  cellPadding,
+  compact,
   streamName,
   connectionId,
   timestampFormat,
@@ -84,6 +89,8 @@ const MessageRow = memo(function MessageRow({
   onFocusIndex,
 }: RowProps) {
   const rowRef = useRef<HTMLDivElement | null>(null)
+  const cellPadding = compact ? 'px-3 py-1' : 'px-3 py-2'
+  const receivedWidth = RECEIVED_WIDTH[mode === 'history' ? timestampFormat : 'relative']
   const isHistory = mode === 'history'
   const subjectColor = getSubjectColor(msg.subject)
   const hasSequence = showSequence && (isHistory || !!msg.sequence)
@@ -190,7 +197,7 @@ const MessageRow = memo(function MessageRow({
               {received}
             </div>
           </div>
-          <div className="mt-1 flex items-center gap-2 text-xs text-content-tertiary">
+          <div className={`${compact ? '' : 'mt-1'} flex items-center gap-2 text-xs text-content-secondary`}>
             {hasSequence && (
               <div className="shrink-0 font-mono" role="gridcell">
                 #{msg.sequence}
@@ -223,7 +230,7 @@ const MessageRow = memo(function MessageRow({
               <LivePayload message={msg as LiveMessage} />
             </div>
           )}
-          <div className={`${cellPadding} text-sm text-content-secondary w-28 shrink-0 font-mono`} role="gridcell">
+          <div className={`${cellPadding} text-sm text-content-secondary ${receivedWidth} shrink-0 font-mono whitespace-nowrap`} role="gridcell">
             {received}
           </div>
           <div className={`${cellPadding} text-sm text-content-secondary w-24 shrink-0 whitespace-nowrap text-right`} role="gridcell">
@@ -242,14 +249,14 @@ interface Props {
   newMessageIds: Set<string>
   compareMode: boolean
   isCompareSelected: (msg: Message) => boolean
-  rowHeight: number
-  cellPadding: string
+  compact: boolean
   streamName: string
   connectionId: string | null
   timestampFormat: 'relative' | 'absolute' | 'iso'
   showSequence?: boolean
   showPayload?: boolean
-  autoScrollRef: React.MutableRefObject<boolean>
+  /** Keep the newest message in view in the live feed, unless the user scrolled away from the top. */
+  autoScroll: boolean
   onSelectHistory: (msg: Message) => void
   onSelectLive: (msg: LiveMessage) => void
   onCompareSelect: (msg: Message) => void
@@ -262,23 +269,25 @@ export function MessageVirtualTable({
   newMessageIds,
   compareMode,
   isCompareSelected,
-  rowHeight: wideRowHeight,
-  cellPadding,
+  compact,
   streamName,
   connectionId,
   timestampFormat,
   showSequence = true,
   showPayload = false,
-  autoScrollRef,
+  autoScroll,
   onSelectHistory,
   onSelectLive,
   onCompareSelect,
 }: Props) {
   const parentRef = useRef<HTMLDivElement>(null!)
   const stacked = useNarrowElement(parentRef, STACKED_BELOW_PX)
-  const rowHeight = stacked ? STACKED_ROW_HEIGHT : wideRowHeight
+  const rowHeight = ROW_HEIGHT[stacked ? 'stacked' : 'wide'][compact ? 'compact' : 'comfortable']
   const prevFirstIdRef = useRef<string | null>(null)
+  const atTopRef = useRef(true)
   const [showScrollTop, setShowScrollTop] = useState(false)
+  /** Live messages that arrived above the visible rows. */
+  const [unseen, setUnseen] = useState(0)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const isHistory = mode === 'history'
 
@@ -288,17 +297,17 @@ export function MessageVirtualTable({
     [isHistory],
   )
 
-  // Scroll-top indicator + realtime auto-scroll pause
   useEffect(() => {
     const el = parentRef.current
     if (!el) return
     const handler = () => {
       setShowScrollTop(el.scrollTop > 200)
-      if (mode === 'realtime') autoScrollRef.current = el.scrollTop < 50
+      atTopRef.current = el.scrollTop < AT_TOP_PX
+      if (el.scrollTop === 0) setUnseen(0)
     }
     el.addEventListener('scroll', handler)
     return () => el.removeEventListener('scroll', handler)
-  }, [mode, autoScrollRef])
+  }, [])
 
   useLayoutEffect(() => {
     if (mode !== 'realtime') return
@@ -306,14 +315,17 @@ export function MessageVirtualTable({
     const prevFirstId = prevFirstIdRef.current
     prevFirstIdRef.current = firstId
     const el = parentRef.current
+    if (firstId === null) setUnseen(0)
     if (firstId === null || firstId === prevFirstId || !el) return
-    if (autoScrollRef.current) {
-      el.scrollTo({ top: 0 })
+    if (autoScroll && atTopRef.current) {
+      el.scrollTop = 0
       return
     }
     const inserted = messages.findIndex((m) => idOf(m) === prevFirstId)
-    if (inserted > 0) el.scrollTop += inserted * rowHeight
-  }, [messages, mode, autoScrollRef, idOf, rowHeight])
+    if (inserted <= 0) return
+    el.scrollTop += inserted * rowHeight
+    if (el.scrollTop > 0) setUnseen((count) => count + inserted)
+  }, [messages, mode, autoScroll, idOf, rowHeight])
 
   const rowVirtualizer = useVirtualizer({
     count: messages.length,
@@ -426,14 +438,20 @@ export function MessageVirtualTable({
   }
 
   return (
-    <>
+    <div
+      className="relative flex-1 min-h-0 flex flex-col"
+      role="grid"
+      aria-label={streamName ? `Messages in ${streamName}` : 'Received messages'}
+      aria-rowcount={messages.length}
+      onKeyDown={handleGridKeyDown}
+    >
       {!stacked && (
         <div className="bg-surface-secondary flex border-b text-xs font-medium text-content-secondary uppercase" role="row">
-          {!showPayload && <div className="w-8 shrink-0" />}
+          {!showPayload && <div className="w-8 shrink-0" role="columnheader" aria-label="Bookmark" />}
           {showSequence && <div className="px-3 py-2 w-20 shrink-0" role="columnheader">Seq</div>}
           <div className={`px-3 py-2 ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'}`} role="columnheader">Subject</div>
           {showPayload && <div className="px-3 py-2 flex-[3] min-w-0" role="columnheader">Payload</div>}
-          <div className="px-3 py-2 w-28 shrink-0" role="columnheader">Received</div>
+          <div className={`px-3 py-2 ${RECEIVED_WIDTH[isHistory ? timestampFormat : 'relative']} shrink-0`} role="columnheader">Received</div>
           <div className="px-3 py-2 w-24 shrink-0 text-right" role="columnheader">Size</div>
         </div>
       )}
@@ -441,10 +459,8 @@ export function MessageVirtualTable({
       <div
         ref={parentRef}
         className="flex-1 min-h-0 overflow-auto relative focus:outline-none"
-        role="grid"
-        aria-label={streamName ? `Messages in ${streamName}` : 'Received messages'}
-        aria-rowcount={messages.length}
-        onKeyDown={handleGridKeyDown}
+        role="rowgroup"
+        data-testid="message-rows"
       >
         <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
           {rowVirtualizer.getVirtualItems().map((virtualItem) => {
@@ -467,7 +483,7 @@ export function MessageVirtualTable({
                 compareMode={compareMode}
                 rowHeight={virtualItem.size}
                 stacked={stacked}
-                cellPadding={cellPadding}
+                compact={compact}
                 streamName={streamName}
                 connectionId={connectionId}
                 timestampFormat={timestampFormat}
@@ -482,20 +498,30 @@ export function MessageVirtualTable({
             )
           })}
         </div>
-
-        {showScrollTop && (
-          <button
-            onClick={scrollToTop}
-            className="absolute bottom-4 right-4 p-2 bg-surface-primary border border-border-strong rounded-full shadow-lg hover:bg-surface-secondary transition-colors z-10"
-            title="Scroll to top"
-            aria-label="Scroll to top"
-          >
-            <svg className="w-5 h-5 text-content-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
-            </svg>
-          </button>
-        )}
       </div>
-    </>
+
+      {mode === 'realtime' && unseen > 0 && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          data-testid="feed-unseen"
+          className="absolute top-10 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full border border-blue-200 bg-accent-light text-accent-text text-xs font-medium shadow-lg hover:bg-accent-muted z-10"
+        >
+          ↑ {plural(unseen, 'new message')}
+        </button>
+      )}
+      {showScrollTop && (
+        <button
+          onClick={scrollToTop}
+          className="absolute bottom-4 right-4 p-2 bg-surface-primary border border-border-strong rounded-full shadow-lg hover:bg-surface-secondary transition-colors z-10"
+          title="Scroll to top"
+          aria-label="Scroll to top"
+        >
+          <svg className="w-5 h-5 text-content-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+          </svg>
+        </button>
+      )}
+    </div>
   )
 }

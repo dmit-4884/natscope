@@ -135,7 +135,7 @@ export default function StreamStatsHeader({ streamName, connectionId }: StreamSt
       ref={containerRef}
       data-testid="stream-stats"
       className={cn(
-        'relative px-4 py-2 bg-surface-primary border-b flex items-center gap-y-1 text-sm',
+        'relative px-4 py-2 bg-surface-primary border-b flex items-center gap-y-1 text-sm short:hidden',
         level === FULL ? 'gap-x-6' : 'gap-x-4',
         level >= LEVELS.length ? 'flex-wrap' : 'overflow-hidden',
       )}

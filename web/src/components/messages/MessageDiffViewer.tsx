@@ -1,13 +1,15 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import { diffJson, diffLines, type Change } from 'diff'
+import { diffJson, type Change } from 'diff'
 import { type Message } from '@/types/nats'
 import { useStreamMessage } from '@/contexts/messages'
 import { QueryErrorState, Spinner } from '@/components/ui'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
-import { formatTimestamp } from '@/utils/formatters'
+import { formatDateTime } from '@/utils/formatters'
 import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 import { usePreferencesStore } from '@/stores/preferencesStore'
+import { WindowedRows } from '../common/WindowedRows'
+import { lineDiff, type LineDiff } from './lineDiff'
 
 interface MessageDiffViewerProps {
   messageA: Message | null
@@ -116,112 +118,88 @@ function computeSideBySideLines(changes: Change[]): { left: DiffLine[]; right: D
   return { left, right }
 }
 
+const DIFF_ROW_HEIGHT_PX = 20
+
+const LINE_BACKGROUND: Record<DiffLine['type'], string> = {
+  added: 'bg-status-success-light',
+  removed: 'bg-status-error-light',
+  unchanged: '',
+}
+
+function LineNumber({ value }: { value?: number }) {
+  return (
+    <div className="w-12 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-tertiary bg-surface-secondary border-r border-border">
+      {value ?? ''}
+    </div>
+  )
+}
+
+/** One side of a line in the side-by-side view; `own` is the change this side shows. */
+function SideCell({ line, lineNumber, own, sign }: { line: DiffLine; lineNumber?: number; own: DiffLine['type']; sign: string }) {
+  const background = line.type === 'unchanged' ? '' : line.type === own ? LINE_BACKGROUND[own] : 'bg-surface-secondary'
+  return (
+    <div className={`flex min-w-0 text-xs font-mono ${background}`}>
+      <LineNumber value={lineNumber} />
+      <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">{line.type === own ? sign : ''}</div>
+      <div className="px-2 py-0.5 whitespace-pre flex-1 min-w-0 overflow-x-auto">{line.content}</div>
+    </div>
+  )
+}
+
 function DiffBody({ changes, mode, labelA, labelB, emptyText }: { changes: Change[]; mode: DiffMode; labelA: string; labelB: string; emptyText: string }) {
   const unifiedLines = useMemo(() => computeDiffLines(changes), [changes])
   const sideBySide = useMemo(() => computeSideBySideLines(changes), [changes])
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const hasChanges = changes.some((c) => c.added || c.removed)
 
-  return !hasChanges ? (
-      <div className="text-center py-8 text-content-tertiary text-sm">
-        {emptyText}
-      </div>
-    ) : mode === 'unified' ? (
-      <div className="border rounded-lg overflow-hidden">
-        <div className="max-h-[50vh] overflow-auto">
-          {unifiedLines.map((line, idx) => (
-            <div
-              key={idx}
-              className={`flex text-xs font-mono ${
-                line.type === 'added'
-                  ? 'bg-[#dcfce7]'
-                  : line.type === 'removed'
-                    ? 'bg-[#fee2e2]'
-                    : ''
-              }`}
-            >
-              <div className="w-10 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-muted bg-surface-secondary border-r border-border">
-                {line.oldLineNum ?? ''}
-              </div>
-              <div className="w-10 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-muted bg-surface-secondary border-r border-border">
-                {line.newLineNum ?? ''}
-              </div>
-              <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">
-                {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
-              </div>
-              <div className="px-2 py-0.5 whitespace-pre flex-1 overflow-x-auto">
-                {line.content}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    ) : (
-      <div className="border rounded-lg overflow-hidden">
-        <div className="flex max-h-[50vh] overflow-auto">
-          {/* Left side (Message A) */}
-          <div className="flex-1 border-r border-border overflow-x-auto">
-            <div className="text-2xs font-medium text-content-muted px-3 py-1 bg-surface-secondary border-b border-border sticky top-0">
-              {labelA}
-            </div>
-            <div className="min-w-fit">
-              {sideBySide.left.map((line, idx) => (
-                <div
-                  key={idx}
-                  className={`flex text-xs font-mono ${
-                    line.type === 'added'
-                      ? 'bg-status-success-bg/30'
-                      : line.type === 'removed'
-                        ? 'bg-[#fee2e2]'
-                        : ''
-                  }`}
-                >
-                  <div className="w-10 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-muted bg-surface-secondary border-r border-border">
-                    {line.oldLineNum ?? ''}
-                  </div>
-                  <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">
-                    {line.type === 'removed' ? '-' : ''}
-                  </div>
-                  <div className="px-2 py-0.5 whitespace-pre flex-1">
-                    {line.content}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+  if (!hasChanges) return <div className="text-center py-8 text-content-tertiary text-sm">{emptyText}</div>
 
-          {/* Right side (Message B) */}
-          <div className="flex-1 overflow-x-auto">
-            <div className="text-2xs font-medium text-content-muted px-3 py-1 bg-surface-secondary border-b border-border sticky top-0">
-              {labelB}
-            </div>
-            <div className="min-w-fit">
-              {sideBySide.right.map((line, idx) => (
-                <div
-                  key={idx}
-                  className={`flex text-xs font-mono ${
-                    line.type === 'added'
-                      ? 'bg-[#dcfce7]'
-                      : line.type === 'removed'
-                        ? 'bg-status-error-bg/30'
-                        : ''
-                  }`}
-                >
-                  <div className="w-10 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-muted bg-surface-secondary border-r border-border">
-                    {line.newLineNum ?? ''}
-                  </div>
+  return (
+    <div className="border rounded-lg overflow-hidden">
+      <div ref={setScroller} tabIndex={0} role="region" aria-label="Differences" className="max-h-[50vh] overflow-auto">
+        {mode === 'unified' ? (
+          <WindowedRows
+            count={unifiedLines.length}
+            scroller={scroller}
+            rowHeight={DIFF_ROW_HEIGHT_PX}
+            measured
+            renderRow={(index) => {
+              const line = unifiedLines[index]
+              return (
+                <div className={`flex text-xs font-mono ${LINE_BACKGROUND[line.type]}`}>
+                  <LineNumber value={line.oldLineNum} />
+                  <LineNumber value={line.newLineNum} />
                   <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">
-                    {line.type === 'added' ? '+' : ''}
+                    {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
                   </div>
-                  <div className="px-2 py-0.5 whitespace-pre flex-1">
-                    {line.content}
-                  </div>
+                  <div className="px-2 py-0.5 whitespace-pre flex-1 min-w-0 overflow-x-auto">{line.content}</div>
                 </div>
-              ))}
+              )
+            }}
+          />
+        ) : (
+          <>
+            <div className="sticky top-0 z-10 grid grid-cols-2 text-2xs font-medium text-content-tertiary bg-surface-secondary border-b border-border">
+              <div className="px-3 py-1 border-r border-border">{labelA}</div>
+              <div className="px-3 py-1">{labelB}</div>
             </div>
-          </div>
-        </div>
+            <WindowedRows
+              count={sideBySide.left.length}
+              scroller={scroller}
+              rowHeight={DIFF_ROW_HEIGHT_PX}
+              measured
+              renderRow={(index) => (
+                <div className="grid grid-cols-2 divide-x divide-border">
+                  <SideCell line={sideBySide.left[index]} lineNumber={sideBySide.left[index].oldLineNum} own="removed" sign="-" />
+                  <SideCell line={sideBySide.right[index]} lineNumber={sideBySide.right[index].newLineNum} own="added" sign="+" />
+                </div>
+              )}
+            />
+          </>
+        )}
       </div>
-    )
+    </div>
+  )
 }
 
 export default function MessageDiffViewer({
@@ -315,7 +293,7 @@ export default function MessageDiffViewer({
     return {
       sequence: { a: listA.sequence, b: listB.sequence },
       subject: { a: listA.subject, b: listB.subject },
-      timestamp: { a: formatTimestamp(listA.timestamp, 'absolute'), b: formatTimestamp(listB.timestamp, 'absolute') },
+      timestamp: { a: formatDateTime(listA.timestamp), b: formatDateTime(listB.timestamp) },
     }
   }, [listA, listB])
 
@@ -325,17 +303,16 @@ export default function MessageDiffViewer({
     return diffJson(messageA.headers ?? {}, messageB.headers ?? {})
   }, [messageA, messageB])
 
-  const payloadChanges = useMemo(() => {
+  const payloadDiff = useMemo((): LineDiff | null => {
     if (!messageA || !messageB) return null
 
     const payloadA = getPayloadString(messageA)
     const payloadB = getPayloadString(messageB)
 
-    // diffJson when both parse as JSON, else diffLines
     try {
-      return diffJson(sortedJson(payloadA), sortedJson(payloadB))
+      return lineDiff(sortedJson(payloadA), sortedJson(payloadB), true)
     } catch {
-      return diffLines(payloadA, payloadB)
+      return lineDiff(payloadA, payloadB)
     }
   }, [messageA, messageB])
 
@@ -404,7 +381,7 @@ export default function MessageDiffViewer({
         <div className="absolute bottom-0 left-0 w-3 h-3 cursor-sw-resize z-10" onMouseDown={(e) => handleResizeStart(e, 'sw')} />
         <div className="absolute bottom-0 right-0 w-3 h-3 cursor-se-resize z-10" onMouseDown={(e) => handleResizeStart(e, 'se')} />
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-border flex-shrink-0">
           <h2 className="text-lg font-semibold text-content-primary">Message Diff</h2>
           <div className="flex items-center gap-3">
             <div className="flex rounded-lg border border-border overflow-hidden text-xs">
@@ -501,8 +478,14 @@ export default function MessageDiffViewer({
               )}
               <div className="px-6 py-4">
                 <h3 className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-3">Payload</h3>
+                {payloadDiff?.coarse && (
+                  <p className="mb-2 text-xs text-content-secondary">
+                    These payloads differ in too many lines to pair them, so the changed part is shown as one block per
+                    message.
+                  </p>
+                )}
                 <DiffBody
-                  changes={payloadChanges ?? []}
+                  changes={payloadDiff?.changes ?? []}
                   mode={mode}
                   labelA={`Message A (seq ${listA.sequence})`}
                   labelB={`Message B (seq ${listB.sequence})`}

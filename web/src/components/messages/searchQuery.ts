@@ -15,10 +15,19 @@ export const EMPTY_FILTERS: FilterValues = {
   stopDate: null,
 }
 
-const headerName = (header: string) => header.split('=')[0].trim()
+/** Reads the header filter, "Name" or "Name=value"; null when it is empty. */
+export function headerCondition(header: string): { name: string; value?: string } | null {
+  const [name, ...value] = header.split('=')
+  return name.trim() ? { name: name.trim(), value: value.length > 0 ? value.join('=').trim() : undefined } : null
+}
+
+/** The filters that apply to messages as they arrive; the others pick a place in the history. */
+export function liveFilters(filters: FilterValues): FilterValues {
+  return { ...filters, startSequence: null, startDate: null, stopSequence: null, stopDate: null }
+}
 
 export function isSearchFilter(filters: FilterValues): boolean {
-  return !!filters.contentFilter.trim() || !!headerName(filters.header) || filters.stopSequence != null || !!filters.stopDate
+  return !!filters.contentFilter.trim() || !!headerCondition(filters.header) || filters.stopSequence != null || !!filters.stopDate
 }
 
 export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 'backward'): SearchQuery | null {
@@ -28,7 +37,7 @@ export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 
   const stopTime = parseStartDate(filters.stopDate)
   const direction = startTime != null ? 'forward' : listDirection
   const forward = direction === 'forward'
-  const [name, ...value] = filters.header.split('=')
+  const header = headerCondition(filters.header)
   const text = filters.contentFilter.trim() && filters.contentRegex ? filters.contentFilter : filters.contentFilter.trim()
   const subject = filters.subject.trim()
 
@@ -38,9 +47,9 @@ export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 
     query.text = text
     query.regex = filters.contentRegex
   }
-  if (name.trim()) {
-    query.header_name = name.trim()
-    query.header_value = value.length > 0 ? value.join('=').trim() : undefined
+  if (header) {
+    query.header_name = header.name
+    query.header_value = header.value
   }
   if (filters.startSequence != null) query[forward ? 'from_seq' : 'to_seq'] = filters.startSequence
   if (filters.stopSequence != null) query[forward ? 'to_seq' : 'from_seq'] = filters.stopSequence

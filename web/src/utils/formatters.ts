@@ -64,7 +64,7 @@ export function formatTimestamp(
       return `${Math.floor(diff / 86400000)}d ago`
     }
     case 'iso':
-      return format(d, 'yyyy-MM-dd HH:mm:ss')
+      return format(d, "yyyy-MM-dd'T'HH:mm:ssxxx")
     case 'absolute':
     default:
       return format(d, 'dd.MM.yy HH:mm:ss')

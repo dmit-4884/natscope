@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type { Message } from '@/types/nats'
 import { Modal, DownloadIcon } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
@@ -11,7 +11,7 @@ import { createExportSerializer } from './exportFormat'
 import { walkRange } from './exportRange'
 import { withFullPayloads } from './fullPayloads'
 
-type ExportScope = 'filtered' | 'all' | 'range'
+type ExportScope = 'loaded' | 'range'
 
 // Range-walk page size; matches backend DefaultMaxMessageLimit (500) — higher
 // is clamped server-side.
@@ -34,8 +34,8 @@ interface ExportOptions {
 interface ExportDialogProps {
   isOpen: boolean
   onClose: () => void
+  /** The messages of the list, with its filters applied. */
   messages: Message[]
-  filteredMessages?: Message[]
   streamName: string
   totalCount?: number
   /** Connection id — required for the server-side "range" export walk. */
@@ -50,7 +50,6 @@ export default function ExportDialog({
   isOpen,
   onClose,
   messages,
-  filteredMessages,
   streamName,
   totalCount,
   connectionId,
@@ -60,7 +59,7 @@ export default function ExportDialog({
   const msgPolicy = useMessagesPolicy()
   const [options, setOptions] = useState<ExportOptions>(() => ({
     format: msgPolicy.defaultExportFormat,
-    scope: 'filtered',
+    scope: 'loaded',
     includeMetadata: true,
     includeHeaders: false,
     includeDecoded: true,
@@ -78,24 +77,7 @@ export default function ExportDialog({
 
   const rangeLimit = options.rangeLimit || Math.min(msgPolicy.exportRangeLimit, MAX_RANGE_LIMIT)
 
-  const messagesToExport = useMemo(() => {
-    switch (options.scope) {
-      case 'filtered':
-        return filteredMessages || messages
-      case 'all':
-        return messages
-      default:
-        return messages
-    }
-  }, [options.scope, messages, filteredMessages])
-
-  const exportCount = useMemo(() => {
-    const count = messagesToExport.length
-    if (options.limit && count > options.limit) {
-      return options.limit
-    }
-    return count
-  }, [messagesToExport, options.limit])
+  const exportCount = Math.min(messages.length, options.limit || messages.length)
 
   const serializerOptions = () => ({
     format: options.format,
@@ -189,8 +171,7 @@ export default function ExportDialog({
     }
     setIsExporting(true)
     try {
-      const limit = options.limit || messagesToExport.length
-      const selected = messagesToExport.slice(0, limit)
+      const selected = messages.slice(0, exportCount)
       const { messages: exported, missing } = connectionId
         ? await withFullPayloads(selected, (sequence) => getMessage(connectionId, streamName, sequence))
         : { messages: selected, missing: selected.filter((m) => m.truncated).length }
@@ -221,6 +202,8 @@ export default function ExportDialog({
               {(['json', 'ndjson', 'csv'] as ExportFormat[]).map((format) => (
                 <button
                   key={format}
+                  type="button"
+                  aria-pressed={options.format === format}
                   onClick={() => patchOptions({ format })}
                   className={`px-3 py-2 text-sm font-medium rounded-md border transition-colors ${
                     options.format === format
@@ -247,26 +230,13 @@ export default function ExportDialog({
                 <input
                   type="radio"
                   name="scope"
-                  value="filtered"
-                  checked={options.scope === 'filtered'}
-                  onChange={() => patchOptions({ scope: 'filtered' })}
+                  value="loaded"
+                  checked={options.scope === 'loaded'}
+                  onChange={() => patchOptions({ scope: 'loaded' })}
                   className="text-accent focus:ring-border-focus"
                 />
                 <span className="text-sm text-gray-700">
-                  Filtered messages ({(filteredMessages || messages).length})
-                </span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
-                  name="scope"
-                  value="all"
-                  checked={options.scope === 'all'}
-                  onChange={() => patchOptions({ scope: 'all' })}
-                  className="text-accent focus:ring-border-focus"
-                />
-                <span className="text-sm text-gray-700">
-                  All loaded messages ({messages.length})
+                  Messages in the list ({messages.length})
                   {totalCount && totalCount > messages.length && (
                     <span className="text-content-muted ml-1">
                       of {totalCount} in stream

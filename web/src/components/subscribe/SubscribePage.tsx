@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useMappingItems } from '@/contexts/mappings'
 import { useDisplayPreferences } from '@/contexts/settings'
@@ -99,7 +99,6 @@ export default function SubscribePage() {
   const display = useDisplayPreferences()
   const { data: mappings = [] } = useMappingItems()
   const { rightPanelPct, containerRef, separatorProps } = useResizablePanel()
-  const autoScrollRef = useRef(true)
 
   const allStreamSubjects = useAllStreamSubjects(connectionId)
   // KV and object buckets are streams on $ subjects; they stay typeable but are not worth suggesting first.
@@ -181,14 +180,13 @@ export default function SubscribePage() {
         newMessageIds={live.newMessageIds.size > MAX_HIGHLIGHTED ? NO_HIGHLIGHT : live.newMessageIds}
         compareMode={false}
         isCompareSelected={NO_COMPARE}
-        rowHeight={isCompact ? 36 : 44}
-        cellPadding={isCompact ? 'px-3 py-1' : 'px-3 py-2'}
+        compact={isCompact}
         streamName=""
         connectionId={connectionId}
         timestampFormat={display.timestampFormat as 'relative' | 'absolute' | 'iso'}
         showSequence={false}
         showPayload
-        autoScrollRef={autoScrollRef}
+        autoScroll={display.autoScrollLive}
         onSelectHistory={NOOP}
         onSelectLive={selectLive}
         onCompareSelect={NOOP}
@@ -201,7 +199,7 @@ export default function SubscribePage() {
       <div className="px-4 border-b border-border py-3 sm:px-6 sm:pt-4">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-content-primary">Subscribe</h2>
+            <h1 className="text-lg font-semibold text-content-primary">Subscribe</h1>
             <p className="hidden text-sm text-content-tertiary mt-0.5 sm:block">
               Watch messages live as they are published. The list starts when you subscribe; earlier messages are not shown.
             </p>

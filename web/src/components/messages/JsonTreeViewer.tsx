@@ -3,9 +3,11 @@ import { CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { copyText } from '@/utils/clipboard'
-import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
+import { ExactNumber, stringifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { WindowedRows, type WindowedRowsHandle } from '../common/WindowedRows'
+import { leafText, matchingRows, treeRows, type Expansion, type TreeRow } from './jsonTree'
 
 interface JsonTreeViewerProps {
   data: unknown
@@ -24,40 +26,6 @@ interface JsonTreeViewerProps {
   loadFullError?: string | null
 }
 
-interface TreeNodeProps {
-  keyName: string | number | null
-  value: unknown
-  path: string
-  depth: number
-  isLast: boolean
-  expandedPaths: Set<string>
-  toggleExpand: (path: string) => void
-  searchTerm: string
-  maxInitialDepth: number
-  showTypeLabels: boolean
-  jsonIndentSize: number
-}
-
-const childPath = (path: string, key: string | number): string => {
-  const segment = String(key).replace(/~/g, '~0').replace(/\./g, '~1')
-  return path ? `${path}.${segment}` : segment
-}
-
-// Try to parse a string as JSON object/array.
-const tryParseJsonString = (value: unknown): { parsed: unknown; isJsonString: boolean } => {
-  if (typeof value !== 'string') return { parsed: null, isJsonString: false }
-  const trimmed = value.trim()
-  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-    try {
-      const parsed = parseJson(trimmed)
-      if (typeof parsed === 'object' && parsed !== null) {
-        return { parsed, isJsonString: true }
-      }
-    } catch { /* not valid JSON */ }
-  }
-  return { parsed: null, isJsonString: false }
-}
-
 // Get value type for styling
 const getValueType = (value: unknown): string => {
   if (value === null) return 'null'
@@ -67,31 +35,17 @@ const getValueType = (value: unknown): string => {
   return typeof value
 }
 
-// Get display value
-const getDisplayValue = (value: unknown, type: string): string => {
-  if (type === 'string') return `"${value}"`
-  if (type === 'null') return 'null'
-  if (type === 'undefined') return 'undefined'
-  if (type === 'boolean') return value ? 'true' : 'false'
-  if (type === 'number' || type === 'bigint') return String(value)
-  return String(value)
-}
-
-
 // Value color classes (simple dark theme)
 const valueColorClasses: Record<string, string> = {
   string: 'text-green-400',
   number: 'text-blue-400',
   boolean: 'text-yellow-400',
-  null: 'text-content-tertiary',
-  undefined: 'text-content-tertiary',
+  null: 'text-content-on-dark',
+  undefined: 'text-content-on-dark',
 }
 
-// Check if string matches search
-const matchesSearch = (str: string, searchTerm: string): boolean => {
-  if (!searchTerm) return false
-  return str.toLowerCase().includes(searchTerm.toLowerCase())
-}
+/** A longer string scrolls in a box of its own; one inline span of it thrashes the layout. */
+const LONG_LEAF_CHARS = 50_000
 
 let cachedTerm = ''
 let cachedRegex: RegExp | null = null
@@ -120,302 +74,107 @@ const HighlightText: React.FC<{ text: string; searchTerm: string }> = ({ text, s
   )
 }
 
-const TreeNode: React.FC<TreeNodeProps> = memo(function TreeNode({
-  keyName,
-  value,
-  path,
-  depth,
-  isLast,
-  expandedPaths,
-  toggleExpand,
-  searchTerm,
-  maxInitialDepth,
-  showTypeLabels,
-  jsonIndentSize,
-}) {
-  void isLast // Part of interface, unused in rendering
-  const type = getValueType(value)
-  const isExpandable = type === 'object' || type === 'array'
-  const isExpanded = expandedPaths.has(path)
+interface TreeLineProps {
+  row: TreeRow
+  onToggle: (path: string) => void
+  searchTerm: string
+  /** The match the search stands on. */
+  current: boolean
+  showTypeLabels: boolean
+  jsonIndentSize: number
+}
 
-  // Whether this node or descendants match search.
-  const hasSearchMatch = useMemo(() => {
-    if (!searchTerm) return false
-    const keyMatches = keyName !== null && matchesSearch(String(keyName), searchTerm)
-    if (keyMatches) return true
-    if (!isExpandable) {
-      return matchesSearch(getDisplayValue(value, type), searchTerm)
-    }
-    return false
-  }, [keyName, value, type, isExpandable, searchTerm])
+const INDENT_PX = 16
+const ROW_HEIGHT_PX = 24
 
-  const handleKeyClick = useCallback(() => {
-    if (path) {
-      copyText(path, `Copied path: ${path}`)
-    }
-  }, [path])
+const TreeLine = memo(function TreeLine({ row, onToggle, searchTerm, current, showTypeLabels, jsonIndentSize }: TreeLineProps) {
+  const { path, depth, key, value, children, isArray, isJsonString, expanded } = row
+  const isBranch = children !== null
+  const text = isBranch ? '' : leafText(value)
+  const holds = (part: string) => searchTerm !== '' && part.toLowerCase().includes(searchTerm.toLowerCase())
+  const keyMatches = key !== null && holds(String(key))
+  const mark = current ? 'bg-yellow-500/50' : 'bg-yellow-500/20'
 
-  const handleValueClick = useCallback(() => {
-    const valueToCopy = isExpandable
-      ? stringifyJson(value, jsonIndentSize)
-      : String(value)
-    copyText(valueToCopy, 'Copied value')
-  }, [value, isExpandable, jsonIndentSize])
+  const copyValue = () =>
+    copyText(typeof value === 'object' && value !== null ? stringifyJson(value, jsonIndentSize) : String(value), 'Copied value')
 
-  // Detect embedded JSON in string value; before early return to respect hooks
-  // rules.
-  const jsonStringParsed = useMemo(() => tryParseJsonString(value), [value])
-
-  // For objects and arrays.
-  if (isExpandable) {
-    const entries = type === 'array'
-      ? (value as unknown[]).map((v, i) => [i, v] as const)
-      : Object.entries(value as Record<string, unknown>)
-    const count = entries.length
-    const label = type === 'array' ? `Array (${count})` : `Object (${plural(count, 'key')})`
-
-    return (
-      <div className={`${depth > 0 ? 'ml-4' : ''}`}>
-        <div className="flex items-center group">
-          <button
-            onClick={() => toggleExpand(path)}
-            aria-label={isExpanded ? 'Collapse' : 'Expand'}
-            className="w-4 h-4 flex items-center justify-center text-content-tertiary hover:text-gray-300 mr-1"
-          >
-            <svg
-              className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path d="M6 6L14 10L6 14V6Z" />
-            </svg>
-          </button>
-
-          {keyName !== null && (
-            <>
-              <button
-                type="button"
-                onClick={handleKeyClick}
-                className={`cursor-pointer hover:bg-gray-700 px-1 rounded text-gray-200 ${
-                  hasSearchMatch ? 'bg-yellow-500/20' : ''
-                }`}
-                title="Click to copy path"
-              >
-                <HighlightText text={String(keyName)} searchTerm={searchTerm} />
-              </button>
-              <span className="text-content-secondary mx-1">:</span>
-            </>
-          )}
-
-          {showTypeLabels && (
-            <button
-              type="button"
-              onClick={handleValueClick}
-              className="text-content-tertiary text-xs cursor-pointer hover:bg-gray-700 px-1 rounded"
-              title="Click to copy value"
-            >
-              {label}
-            </button>
-          )}
-
-          {!isExpanded && (
-            <span className="text-content-secondary ml-2 text-xs">
-              {type === 'array' ? '[...]' : '{...}'}
-            </span>
-          )}
-        </div>
-
-        {isExpanded && (
-          <div className="border-l border-gray-800 ml-2">
-            {entries.map(([k, v], index) => (
-              <TreeNode
-                key={childPath(path, k)}
-                keyName={k}
-                value={v}
-                path={childPath(path, k)}
-                depth={depth + 1}
-                isLast={index === entries.length - 1}
-                expandedPaths={expandedPaths}
-                toggleExpand={toggleExpand}
-                searchTerm={searchTerm}
-                maxInitialDepth={maxInitialDepth}
-                showTypeLabels={showTypeLabels}
-                jsonIndentSize={jsonIndentSize}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // Render embedded JSON string as expandable tree
-  if (jsonStringParsed.isJsonString) {
-    const parsed = jsonStringParsed.parsed
-    const entries = Array.isArray(parsed)
-      ? (parsed as unknown[]).map((v, i) => [i, v] as const)
-      : Object.entries(parsed as Record<string, unknown>)
-    const count = entries.length
-    const label = Array.isArray(parsed) ? `JSON string — Array (${count})` : `JSON string — Object (${plural(count, 'key')})`
-
-    return (
-      <div className={`${depth > 0 ? 'ml-4' : ''}`}>
-        <div className="flex items-center group">
-          <button
-            onClick={() => toggleExpand(path)}
-            aria-label={isExpanded ? 'Collapse' : 'Expand'}
-            className="w-4 h-4 flex items-center justify-center text-content-tertiary hover:text-gray-300 mr-1"
-          >
-            <svg
-              className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-90' : ''}`}
-              fill="currentColor"
-              viewBox="0 0 20 20"
-            >
-              <path d="M6 6L14 10L6 14V6Z" />
-            </svg>
-          </button>
-
-          {keyName !== null && (
-            <>
-              <button
-                type="button"
-                onClick={handleKeyClick}
-                className={`cursor-pointer hover:bg-gray-700 px-1 rounded text-gray-200 ${
-                  hasSearchMatch ? 'bg-yellow-500/20' : ''
-                }`}
-                title="Click to copy path"
-              >
-                <HighlightText text={String(keyName)} searchTerm={searchTerm} />
-              </button>
-              <span className="text-content-secondary mx-1">:</span>
-            </>
-          )}
-
-          {showTypeLabels && (
-            <button
-              type="button"
-              onClick={handleValueClick}
-              className="text-orange-400/80 text-xs cursor-pointer hover:bg-gray-700 px-1 rounded"
-              title="Click to copy value"
-            >
-              {label}
-            </button>
-          )}
-
-          {!isExpanded && (
-            <span className="text-content-secondary ml-2 text-xs">
-              {Array.isArray(parsed) ? '[...]' : '{...}'}
-            </span>
-          )}
-        </div>
-
-        {isExpanded && (
-          <div className="border-l border-orange-900/40 ml-2">
-            {entries.map(([k, v], index) => (
-              <TreeNode
-                key={childPath(path, k)}
-                keyName={k}
-                value={v}
-                path={childPath(path, k)}
-                depth={depth + 1}
-                isLast={index === entries.length - 1}
-                expandedPaths={expandedPaths}
-                toggleExpand={toggleExpand}
-                searchTerm={searchTerm}
-                maxInitialDepth={maxInitialDepth}
-                showTypeLabels={showTypeLabels}
-                jsonIndentSize={jsonIndentSize}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // items-start + flex-wrap (not items-center): baseline math made multi-MB
-  // string values paint invisible until hover.
-  const displayValue = getDisplayValue(value, type)
-  const colorClass = valueColorClasses[type] || 'text-content-muted'
-  // Heavy leaf (>50 KB string): render in scrollable <pre> with
-  // content-visibility:auto, else a single inline span thrashes layout/paint.
-  const heavyLeaf = !isExpandable && type === 'string' && displayValue.length > 50_000
+  const size = isArray ? `Array (${children})` : `Object (${plural(children ?? 0, 'key')})`
 
   return (
-    <div className={`flex items-start flex-wrap ${depth > 0 ? 'ml-4' : ''} py-0.5`}>
-      <span className="w-4 mr-1 shrink-0" /> {/* Spacing to align with expandable nodes */}
+    <div
+      className={`relative flex flex-nowrap min-h-6 ${isBranch ? 'items-center' : 'items-start'}`}
+      style={{ paddingLeft: depth * INDENT_PX }}
+    >
+      {/* One guide line per level. */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0"
+        style={{
+          width: depth * INDENT_PX,
+          background: `repeating-linear-gradient(to right, transparent 0 8px, #1f2937 8px 9px, transparent 9px ${INDENT_PX}px)`,
+        }}
+      />
+      {isBranch ? (
+        <button
+          type="button"
+          onClick={() => onToggle(path)}
+          aria-label={expanded ? 'Collapse' : 'Expand'}
+          aria-expanded={expanded}
+          className="w-4 h-4 shrink-0 flex items-center justify-center text-content-on-dark hover:text-gray-200 mr-1"
+        >
+          <svg className={`w-3 h-3 transition-transform ${expanded ? 'rotate-90' : ''}`} fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6 6L14 10L6 14V6Z" />
+          </svg>
+        </button>
+      ) : (
+        <span className="w-4 mr-1 shrink-0" />
+      )}
 
-      {keyName !== null && (
+      {key !== null && (
         <>
           <button
             type="button"
-            onClick={handleKeyClick}
-            className={`cursor-pointer hover:bg-gray-700 px-1 rounded text-gray-200 shrink-0 ${
-              hasSearchMatch ? 'bg-yellow-500/20' : ''
-            }`}
+            onClick={() => copyText(path, `Copied path: ${path}`)}
+            className={`cursor-pointer hover:bg-gray-700 px-1 rounded text-gray-200 text-left ${
+              isBranch ? 'whitespace-nowrap' : 'shrink-0 max-w-[60%] break-all'
+            } ${keyMatches ? mark : ''}`}
             title="Click to copy path"
           >
-            <HighlightText text={String(keyName)} searchTerm={searchTerm} />
+            <HighlightText text={String(key)} searchTerm={searchTerm} />
           </button>
-          <span className="text-content-secondary mx-1 shrink-0">:</span>
+          <span className="text-content-on-dark mx-1 shrink-0">:</span>
         </>
       )}
 
-      {heavyLeaf ? (
-        <button
-          type="button"
-          onClick={handleValueClick}
-          className={`cursor-pointer hover:bg-gray-700 px-1 rounded break-all whitespace-pre-wrap text-left min-w-0 max-h-64 overflow-auto scrollbar-dark m-0 font-mono text-sm w-full ${colorClass}`}
-          // content-visibility skips painting off-screen glyphs — required so
-          // multi-MB values don't freeze the tree.
-          style={{ contentVisibility: 'auto', containIntrinsicSize: '0 256px' }}
-          title={`${formatCount(displayValue.length)} chars — click to copy full value`}
-        >
-          {displayValue}
-        </button>
+      {isBranch ? (
+        <>
+          {showTypeLabels && (
+            <button
+              type="button"
+              onClick={copyValue}
+              className={`${isJsonString ? 'text-orange-400' : 'text-content-on-dark'} text-xs whitespace-nowrap cursor-pointer hover:bg-gray-700 px-1 rounded`}
+              title="Click to copy value"
+            >
+              {isJsonString ? `JSON string — ${size}` : size}
+            </button>
+          )}
+          {!expanded && <span className="text-content-on-dark ml-2 text-xs">{isArray ? '[...]' : '{...}'}</span>}
+        </>
       ) : (
         <button
           type="button"
-          onClick={handleValueClick}
-          className={`cursor-pointer hover:bg-gray-700 px-1 rounded break-all text-left min-w-0 ${colorClass} ${
-            hasSearchMatch && !isExpandable ? 'bg-yellow-500/20' : ''
-          }`}
-          title="Click to copy value"
+          onClick={copyValue}
+          className={`cursor-pointer hover:bg-gray-700 px-1 rounded break-all text-left min-w-[8rem] ${valueColorClasses[getValueType(value)] ?? 'text-content-on-dark'} ${
+            text.length > LONG_LEAF_CHARS ? 'max-h-64 w-full overflow-auto scrollbar-dark whitespace-pre-wrap' : ''
+          } ${holds(text) ? mark : ''}`}
+          title={text.length > LONG_LEAF_CHARS ? `${formatCount(text.length)} chars — click to copy full value` : 'Click to copy value'}
         >
-          <HighlightText text={displayValue} searchTerm={searchTerm} />
+          {text.length > LONG_LEAF_CHARS ? text : <HighlightText text={text} searchTerm={searchTerm} />}
         </button>
       )}
     </div>
   )
 })
-
-const getAllPaths = (obj: unknown, prefix = '', maxDepth = Infinity, depth = 0): string[] => {
-  const paths: string[] = []
-  if (depth > maxDepth) return paths
-
-  if (obj === null || typeof obj !== 'object' || obj instanceof ExactNumber) {
-    const { parsed, isJsonString } = tryParseJsonString(obj)
-    if (isJsonString) {
-      paths.push(prefix)
-      paths.push(...getAllPaths(parsed, prefix, maxDepth, depth + 1))
-    }
-    return paths
-  }
-
-  if (Array.isArray(obj)) {
-    paths.push(prefix)
-    obj.forEach((item, index) => {
-      paths.push(...getAllPaths(item, childPath(prefix, index), maxDepth, depth + 1))
-    })
-  } else {
-    paths.push(prefix)
-    Object.entries(obj as Record<string, unknown>).forEach(([key, value]) => {
-      paths.push(...getAllPaths(value, childPath(prefix, key), maxDepth, depth + 1))
-    })
-  }
-
-  return paths
-}
 
 const JsonTreeViewer = memo(function JsonTreeViewer({
   data,
@@ -435,13 +194,15 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
   // hidden) since they need a parsed object.
   const isStringPreview = typeof data === 'string'
   const [searchTerm, setSearchTerm] = useState('')
-  const initialPaths = () => (defaultExpanded ? new Set(getAllPaths(data, '', maxInitialDepth)) : new Set(['']))
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(initialPaths)
+  const initialExpansion = (): Expansion => ({ depth: defaultExpanded ? maxInitialDepth : 0, toggled: new Set() })
+  const [expansion, setExpansion] = useState(initialExpansion)
   const [expandedFor, setExpandedFor] = useState({ data, defaultExpanded, maxInitialDepth })
   if (expandedFor.data !== data || expandedFor.defaultExpanded !== defaultExpanded || expandedFor.maxInitialDepth !== maxInitialDepth) {
     setExpandedFor({ data, defaultExpanded, maxInitialDepth })
-    setExpandedPaths(initialPaths())
+    setExpansion(initialExpansion())
   }
+  const nested = useMemo(() => ({ data, cache: new Map<string, object | null>() }), [data]).cache
+  const rows = useMemo(() => (isStringPreview ? [] : treeRows(data, expansion, nested)), [data, isStringPreview, expansion, nested])
   const [contentHeight, setContentHeight] = useState(initialHeight)
   const [showTypeLabels, setShowTypeLabels] = useState(true)
   const isDraggingResize = useRef(false)
@@ -481,29 +242,15 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
     document.body.style.userSelect = 'none'
   }, [contentHeight])
 
-  // Toggle single path
   const toggleExpand = useCallback((path: string) => {
-    setExpandedPaths(prev => {
-      const next = new Set(prev)
-      if (next.has(path)) {
-        next.delete(path)
-      } else {
-        next.add(path)
-      }
-      return next
+    setExpansion(({ depth, toggled }) => {
+      const next = new Set(toggled)
+      if (!next.delete(path)) next.add(path)
+      return { depth, toggled: next }
     })
   }, [])
-
-  // Expand all
-  const expandAll = useCallback(() => {
-    const allPaths = getAllPaths(data)
-    setExpandedPaths(new Set(allPaths))
-  }, [data])
-
-  // Collapse all
-  const collapseAll = useCallback(() => {
-    setExpandedPaths(new Set(['']))
-  }, [])
+  const expandAll = useCallback(() => setExpansion({ depth: Infinity, toggled: new Set() }), [])
+  const collapseAll = useCallback(() => setExpansion({ depth: 0, toggled: new Set() }), [])
 
   // Copy entire JSON
   const copyAll = useCallback(() => {
@@ -518,28 +265,28 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
     }
   }, [debouncedSearch, expandAll])
 
-  const jsonString = useMemo(
-    () => (isStringPreview ? '' : stringifyJson(data)),
-    [data, isStringPreview],
-  )
-
-  // Count matches
-  const matchCount = useMemo(() => {
-    if (!debouncedSearch || !jsonString) return 0
-    const regex = new RegExp(debouncedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
-    const matches = jsonString.match(regex)
-    return matches?.length || 0
-  }, [jsonString, debouncedSearch])
+  const matches = useMemo(() => matchingRows(rows, debouncedSearch), [rows, debouncedSearch])
+  const [position, setPosition] = useState({ term: '', at: 0 })
+  const at = position.term === debouncedSearch ? Math.min(position.at, Math.max(0, matches.length - 1)) : 0
+  const currentRow = matches[at]
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const rowsRef = useRef<WindowedRowsHandle>(null)
+  useEffect(() => {
+    if (currentRow !== undefined) rowsRef.current?.scrollToRow(currentRow)
+  }, [currentRow])
+  const step = (by: number) => {
+    if (matches.length > 0) setPosition({ term: debouncedSearch, at: (at + by + matches.length) % matches.length })
+  }
 
   return (
     <div className="bg-surface-inverse rounded-lg border border-gray-800">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-gray-800/50 border-b border-gray-800">
-        <div className="flex items-center gap-2">
-          {title && <span className="font-medium text-sm text-content-muted">{title}</span>}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 bg-gray-800/50 border-b border-gray-800">
+        <div className="flex min-w-0 items-center gap-2">
+          {title && <span className="truncate font-medium text-sm text-content-on-dark">{title}</span>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           {searchable && (
             <div className="relative">
               <Tooltip content={isStringPreview ? 'Search disabled in preview — load full payload' : ''}>
@@ -548,14 +295,20 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    step(e.shiftKey ? -1 : 1)
+                  }}
+                  aria-label="Search the payload; Enter goes to the next match"
                   placeholder="Search..."
                   disabled={isStringPreview}
-                  className="w-32 px-2 py-1 text-xs bg-gray-800 border border-gray-700 rounded text-gray-300 placeholder-content-secondary focus:outline-none focus:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-32 pl-2 pr-12 py-1 text-xs bg-gray-800 border border-gray-700 rounded text-gray-300 placeholder-content-on-dark focus:outline-none focus:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </Tooltip>
               {searchTerm && !isStringPreview && (
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-content-tertiary">
-                  {matchCount}
+                <span data-testid="json-matches" className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-content-on-dark">
+                  {matches.length > 0 ? `${at + 1}/${matches.length}` : '0'}
                 </span>
               )}
             </div>
@@ -565,7 +318,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
             <button
               onClick={() => setShowTypeLabels(prev => !prev)}
               disabled={isStringPreview}
-              className={`p-1 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${showTypeLabels ? 'text-content-tertiary hover:text-gray-300' : 'text-blue-400 bg-blue-400/10'}`}
+              className={`p-1 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${showTypeLabels ? 'text-content-on-dark hover:text-gray-300' : 'text-blue-400 bg-blue-400/10'}`}
               aria-label={isStringPreview ? 'Available after loading full payload' : (showTypeLabels ? 'Hide type annotations' : 'Show type annotations')}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -578,7 +331,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
             <button
               onClick={expandAll}
               disabled={isStringPreview}
-              className="p-1 text-content-tertiary hover:text-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1 text-content-on-dark hover:text-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label={isStringPreview ? 'Available after loading full payload' : 'Expand all'}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -591,7 +344,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
             <button
               onClick={collapseAll}
               disabled={isStringPreview}
-              className="p-1 text-content-tertiary hover:text-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1 text-content-on-dark hover:text-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label={isStringPreview ? 'Available after loading full payload' : 'Collapse all'}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -605,7 +358,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
               onClick={() => isStringPreview
                 ? copyText(data as string, 'Copied preview')
                 : copyAll()}
-              className="p-1 text-content-tertiary hover:text-gray-300 rounded"
+              className="p-1 text-content-on-dark hover:text-gray-300 rounded"
               aria-label={isStringPreview ? 'Copy preview text' : 'Copy JSON'}
             >
               <CopyIcon className="w-4 h-4" />
@@ -662,24 +415,29 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
 
       {/* Body — tree for structured data, <pre> for the truncate preview snippet. */}
       <div
+        ref={setScroller}
         className="p-3 font-mono text-sm overflow-auto scrollbar-dark"
         style={{ height: contentHeight }}
       >
         {isStringPreview ? (
           <pre className="whitespace-pre text-gray-200 leading-relaxed">{data as string}</pre>
         ) : (
-          <TreeNode
-            keyName={null}
-            value={data}
-            path=""
-            depth={0}
-            isLast={true}
-            expandedPaths={expandedPaths}
-            toggleExpand={toggleExpand}
-            searchTerm={debouncedSearch}
-            maxInitialDepth={maxInitialDepth}
-            showTypeLabels={showTypeLabels}
-            jsonIndentSize={jsonIndentSize}
+          <WindowedRows
+            count={rows.length}
+            scroller={scroller}
+            rowHeight={ROW_HEIGHT_PX}
+            measured
+            handle={rowsRef}
+            renderRow={(index) => (
+              <TreeLine
+                row={rows[index]}
+                onToggle={toggleExpand}
+                searchTerm={debouncedSearch}
+                current={index === currentRow}
+                showTypeLabels={showTypeLabels}
+                jsonIndentSize={jsonIndentSize}
+              />
+            )}
           />
         )}
       </div>

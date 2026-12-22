@@ -207,7 +207,6 @@ export class LiveStreamClient {
         return
       }
 
-      logger.error('gRPC stream error:', err)
       this.onError?.({
         message: errorMessage,
         code: 'stream_error',
@@ -221,12 +220,14 @@ export class LiveStreamClient {
         connectErr.code === Code.NotFound ||
         connectErr.code === Code.FailedPrecondition
       if (isFatal) {
-        logger.warn('Fatal error, not reconnecting:', errorMessage)
+        logger.error('The live stream cannot go on:', err)
         this.currentSubscription = null
         this.onDisconnect?.()
         return
       }
 
+      // A dropped stream is no fault of the page: the feed shows that it reconnects.
+      logger.info('The live stream dropped:', errorMessage)
       if (!this.intentionalClose && this.currentSubscription === key) {
         this.scheduleReconnect(target)
       }

@@ -1,6 +1,6 @@
 import type { ExportFormat } from '@/contexts/settings'
 import type { Message } from '@/types/nats'
-import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { decodeBase64ToText } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
 
 export interface ExportSerializeOptions {
@@ -24,52 +24,58 @@ const MIME: Record<ExportFormat, string> = {
   csv: 'text/csv',
 }
 
-function parsePayload(msg: Message): unknown {
+/** What `data` is: the JSON of the payload, the JSON form of a decoded Protobuf message, the text, or the bytes as base64. */
+type PayloadEncoding = 'json' | 'protobuf' | 'text' | 'base64'
+
+interface ExportedPayload {
+  encoding: PayloadEncoding
+  data: unknown
+}
+
+function exportPayload(msg: Message, options: ExportSerializeOptions): ExportedPayload {
+  if (options.includeDecoded && msg.decoded) return { encoding: 'protobuf', data: msg.decoded }
+  const text = decodeBase64ToText(msg.data_base64)
+  if (text === null) return { encoding: 'base64', data: msg.data_base64 }
   try {
-    return parseJson(decodeBase64ToUtf8(msg.data_base64))
+    return { encoding: 'json', data: parseJson(text) }
   } catch {
-    return msg.data_base64
+    return { encoding: 'text', data: text }
   }
 }
 
 function formatMessage(msg: Message, options: ExportSerializeOptions): unknown {
-  if (!options.includeMetadata) {
-    if (options.includeDecoded && msg.decoded) return msg.decoded
-    return parsePayload(msg)
-  }
-
-  const formatted: Record<string, unknown> = {
+  const payload = exportPayload(msg, options)
+  // Bare payloads: JSON and text stand for themselves, bytes carry their marker.
+  if (!options.includeMetadata) return payload.encoding === 'base64' ? payload : payload.data
+  return {
     sequence: msg.sequence,
     subject: msg.subject,
     timestamp: msg.timestamp,
+    ...(options.includeHeaders && msg.headers ? { headers: msg.headers } : {}),
+    ...payload,
+    ...(payload.encoding === 'protobuf' ? { decoded_type: msg.decoded_type } : {}),
   }
-  if (options.includeHeaders && msg.headers) formatted.headers = msg.headers
-  if (options.includeDecoded && msg.decoded) {
-    formatted.data = msg.decoded
-    formatted.decoded_type = msg.decoded_type
-  } else {
-    formatted.data = parsePayload(msg)
-  }
-  return formatted
 }
 
 function escapeCsvValue(value: string): string {
   // Guard against CSV formula injection: a leading =, +, - or @ makes
   // spreadsheet apps evaluate the cell as a formula. Prefix with a single
-  // quote to force text.
-  const safe = /^[=+\-@]/.test(value) ? `'${value}` : value
-  if (safe.includes(',') || safe.includes('"') || safe.includes('\n')) {
+  // quote to force text; a plain number is no formula.
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d+(\.\d+)?$/.test(value) ? `'${value}` : value
+  if (/[",\r\n]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`
   }
   return safe
 }
 
-function csvRow(formatted: unknown, options: ExportSerializeOptions): string {
-  if (!options.includeMetadata) return escapeCsvValue(stringifyJson(formatted))
-  const typed = formatted as Record<string, unknown>
-  const row = [String(typed.sequence || ''), escapeCsvValue(String(typed.subject || '')), String(typed.timestamp || '')]
-  if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(typed.headers || {})))
-  row.push(escapeCsvValue(stringifyJson(typed.data)))
+function csvRow(msg: Message, options: ExportSerializeOptions): string {
+  const { encoding, data } = exportPayload(msg, options)
+  const row: string[] = []
+  if (options.includeMetadata) {
+    row.push(String(msg.sequence || ''), escapeCsvValue(msg.subject), String(msg.timestamp || ''))
+    if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(msg.headers ?? {})))
+  }
+  row.push(encoding, escapeCsvValue(encoding === 'json' || encoding === 'protobuf' ? stringifyJson(data) : String(data)))
   return row.join(',')
 }
 
@@ -79,7 +85,7 @@ function csvHeader(options: ExportSerializeOptions): string {
     headers.push('sequence', 'subject', 'timestamp')
     if (options.includeHeaders) headers.push('headers')
   }
-  headers.push('data')
+  headers.push('encoding', 'data')
   return headers.join(',')
 }
 
@@ -116,7 +122,7 @@ export function createExportSerializer(options: ExportSerializeOptions): ExportS
       return {
         ...base,
         begin: () => `${csvHeader(options)}\n`,
-        chunk: (messages) => messages.map((msg) => `${csvRow(formatMessage(msg, options), options)}\n`).join(''),
+        chunk: (messages) => messages.map((msg) => `${csvRow(msg, options)}\n`).join(''),
         end: () => '',
       }
   }

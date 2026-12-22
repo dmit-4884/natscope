@@ -27,7 +27,7 @@ describe('createExportSerializer', () => {
   it('builds the same pretty JSON array whatever the paging', () => {
     const all = pages.flat()
     const expected = JSON.stringify(
-      all.map((m) => ({ sequence: m.sequence, subject: m.subject, timestamp: m.timestamp, data: JSON.parse(atob(m.data_base64)) })),
+      all.map((m) => ({ sequence: m.sequence, subject: m.subject, timestamp: m.timestamp, encoding: 'json', data: JSON.parse(atob(m.data_base64)) })),
       null,
       2,
     )
@@ -50,9 +50,33 @@ describe('createExportSerializer', () => {
   it('writes a csv header once, then a row per message, formula-safe', () => {
     const out = run({ ...base, format: 'csv' }, [[msg(1, 'x', { subject: '=cmd' })], [msg(2, 'y')]])
     const lines = out.split('\n').filter(Boolean)
-    expect(lines[0]).toBe('sequence,subject,timestamp,data')
+    expect(lines[0]).toBe('sequence,subject,timestamp,encoding,data')
     expect(lines).toHaveLength(3)
     expect(lines[1]).toContain(`'`)
+  })
+
+  it('says what the data is, so text, bytes and a JSON string cannot be mixed up', () => {
+    const texts = [msg(1, 'aGVsbG8='), msg(2, 0, { data_base64: btoa('aGVsbG8=') }), msg(3, 0, { data_base64: btoa('\xff\xfe') })]
+    const decoded = msg(4, 0, { decoded: { id: 7 }, decoded_type: 'shop.Order' })
+    const rows = run({ ...base, format: 'ndjson' }, [[...texts, decoded]]).trim().split('\n').map((line) => JSON.parse(line))
+
+    expect(rows.map(({ encoding, data }) => [encoding, data])).toEqual([
+      ['json', 'aGVsbG8='],
+      ['text', 'aGVsbG8='],
+      ['base64', btoa('\xff\xfe')],
+      ['protobuf', { id: 7 }],
+    ])
+    expect(rows[3].decoded_type).toBe('shop.Order')
+  })
+
+  it('writes text to csv as it is and leaves a negative number a number', () => {
+    const out = run({ ...base, format: 'csv', includeMetadata: false }, [[msg(1, 0, { data_base64: btoa('two, words') }), msg(2, -5)]])
+    expect(out).toBe('encoding,data\ntext,"two, words"\njson,-5\n')
+  })
+
+  it('marks the bytes among bare payloads', () => {
+    const out = run({ ...base, format: 'ndjson', includeMetadata: false }, [[msg(1, { a: 1 }), msg(2, 0, { data_base64: btoa('\xff') })]])
+    expect(out.trim().split('\n').map((line) => JSON.parse(line))).toEqual([{ a: 1 }, { encoding: 'base64', data: btoa('\xff') }])
   })
 
   it('includes headers only when asked', () => {

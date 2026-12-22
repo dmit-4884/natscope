@@ -3,6 +3,7 @@ import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon } from '@/components
 import Tooltip from '@/components/common/Tooltip'
 import { plural } from '@/utils/plural'
 import type { FilterValues } from '@/types/messages'
+import { liveFilters } from '../searchQuery'
 import FilterChips from '../FilterChips'
 import AdvancedFilters from '../AdvancedFilters'
 import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit, type LiveStatus } from './messageListUtils'
@@ -71,14 +72,15 @@ export function MessageToolbar(props: Props) {
     onOpenExport,
   } = props
 
+  const applied = mode === 'realtime' ? liveFilters(filters) : filters
   const hasActiveFilters = !!(
-    filters.subject ||
-    filters.startSequence ||
-    filters.startDate ||
-    filters.contentFilter ||
-    filters.header ||
-    filters.stopSequence ||
-    filters.stopDate
+    applied.subject ||
+    applied.startSequence ||
+    applied.startDate ||
+    applied.contentFilter ||
+    applied.header ||
+    applied.stopSequence ||
+    applied.stopDate
   )
 
   return (
@@ -111,6 +113,7 @@ export function MessageToolbar(props: Props) {
             {showFiltersPanel && (
               <AdvancedFilters
                 filters={filters}
+                live={mode === 'realtime'}
                 availableSubjects={availableSubjects}
                 onFiltersChange={onFiltersChange}
                 onClose={onToggleFiltersPanel}
@@ -121,7 +124,7 @@ export function MessageToolbar(props: Props) {
           <span className="text-sm text-content-secondary whitespace-nowrap shrink-0">{plural(messageCount, 'message')}</span>
 
           <div className="min-w-0 flex-1 overflow-hidden">
-            <FilterChips filters={filters} onRemoveFilter={onRemoveFilter} onClearAll={onClearAllFilters} />
+            <FilterChips filters={applied} onRemoveFilter={onRemoveFilter} onClearAll={onClearAllFilters} />
           </div>
         </div>
 
@@ -214,6 +217,7 @@ export function MessageToolbar(props: Props) {
             <>
               <button
                 onClick={onToggleCompareMode}
+                aria-pressed={compareMode}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors flex items-center gap-1.5 ${
                   compareMode
                     ? 'bg-accent-light border-blue-200 text-accent'
@@ -233,9 +237,10 @@ export function MessageToolbar(props: Props) {
             </>
           )}
 
-          <div className="flex rounded-md overflow-hidden border border-border-strong">
+          <div role="group" aria-label="View mode" className="flex rounded-md overflow-hidden border border-border-strong">
             <button
               onClick={() => onModeChange('realtime')}
+              aria-pressed={mode === 'realtime'}
               className={`px-3 py-1.5 text-sm font-medium transition-colors flex items-center gap-1.5 ${
                 mode === 'realtime' ? 'bg-accent text-content-inverse' : 'bg-surface-primary text-gray-700 hover:bg-surface-secondary'
               }`}
@@ -250,6 +255,7 @@ export function MessageToolbar(props: Props) {
             </button>
             <button
               onClick={() => onModeChange('history')}
+              aria-pressed={mode === 'history'}
               className={`px-3 py-1.5 text-sm font-medium transition-colors ${
                 mode === 'history' ? 'bg-accent text-content-inverse' : 'bg-surface-primary text-gray-700 hover:bg-surface-secondary'
               }`}

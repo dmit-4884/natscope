@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMessages, Subject } from '@/contexts/messages'
+import { useMessages } from '@/contexts/messages'
 import { type StreamScope, isScopeReady } from '@/stores/streamTabState'
 import { setNavQuery, useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
 import { useStreamDetail, streamKeys } from '@/contexts/streams'
 import type { Message } from '@/types/nats'
 import type { FilterValues, SelectedMessage } from '@/types/messages'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
-import { formatDateTime } from '@/utils/formatters'
+import { formatBytes, formatDateTime } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { RefreshIcon } from '@/components/ui'
 import {
@@ -35,6 +35,7 @@ import {
 } from './unified/MessageListStates'
 import { MessageVirtualTable } from './unified/MessageVirtualTable'
 import { useHistoryRefreshOnModeChange } from './unified/useHistoryRefreshOnModeChange'
+import { toLiveFilter } from './unified/liveFilter'
 import { useLiveSubscription } from './unified/useLiveSubscription'
 import { useLoadMoreMessages } from './unified/useLoadMoreMessages'
 import { useMessageSearch, type MessageSearch } from './unified/useMessageSearch'
@@ -80,15 +81,6 @@ export default function UnifiedMessageList({
   const msgSettings = useMessagesPolicy()
   const liveSettings = useLivePolicy()
   const updateSettingsMutation = useUpdateSettings()
-
-  const isCompact = display.density === 'compact'
-  const rowHeight = isCompact ? 36 : 52
-  const cellPadding = isCompact ? 'px-3 py-1' : 'px-3 py-2'
-
-  const autoScrollRef = useRef(display.autoScrollLive)
-  useEffect(() => {
-    autoScrollRef.current = display.autoScrollLive
-  }, [display.autoScrollLive])
 
   const [view, setView] = useMessagesViewEntry(scope)
   const mode: ViewMode = view.mode ?? (display.defaultViewMode === 'realtime' ? 'realtime' : 'history')
@@ -176,6 +168,8 @@ export default function UnifiedMessageList({
   // NATS pub/sub (no ack/consume); banner explains no backlog replay.
   const isWorkQueueStream = streamDetail?.config?.retention?.toLowerCase() === 'workqueue'
 
+  const liveFilter = useMemo(() => toLiveFilter(filters), [filters])
+
   // Live subscription (only runs when mode === 'realtime')
   const {
     liveMessages,
@@ -195,7 +189,7 @@ export default function UnifiedMessageList({
     enabled: mode === 'realtime',
     initialLimit: 50,
     maxDisplayRate: liveSettings.maxDisplayRate,
-    subjectFilter: filters.subject || undefined,
+    accepts: liveFilter.accepts,
   })
 
   useHistoryRefreshOnModeChange(mode, connectionId, streamName)
@@ -211,15 +205,8 @@ export default function UnifiedMessageList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamName])
 
-  const filteredLiveMessages = useMemo(() => {
-    if (!filters.subject) return liveMessages
-    const pattern = filters.subject
-    if (pattern.includes('*') || pattern.includes('>')) {
-      return liveMessages.filter((msg) => Subject.fromTrusted(msg.subject).matchesPattern(pattern))
-    }
-    const lower = pattern.toLowerCase()
-    return liveMessages.filter((msg) => msg.subject.toLowerCase().includes(lower))
-  }, [liveMessages, filters.subject])
+  // A filter set while the feed runs also applies to what is on screen already.
+  const filteredLiveMessages = useMemo(() => liveMessages.filter(liveFilter.accepts), [liveMessages, liveFilter])
 
   const historyLoading = mode === 'history' && !searchActive && (isLoading || (isFetching && !historyData))
   const shownHistory = searchActive ? search.messages : historyMessages
@@ -324,6 +311,7 @@ export default function UnifiedMessageList({
   // The backend refuses on purpose (would drain the queue); WorkQueueWarning
   // below already explains it and offers the fix, so the red alert is noise.
   const isWorkQueueConsumerError = isWorkQueue && getErrorReason(error) === 'NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED'
+  const historyFailed = mode === 'history' && !searchWanted && !!error && !isWorkQueueConsumerError
   const canLoadMore = mode === 'history' && !searchActive && hasMore
   const loadMoreButton = (
     <button
@@ -381,15 +369,21 @@ export default function UnifiedMessageList({
         />
       )}
 
-      {mode === 'history' && !searchWanted && error && !isWorkQueueConsumerError && (
+      {historyFailed && (
         <div className="px-4 py-2">
           <ErrorAlert message={getErrorMessage(error)} />
         </div>
       )}
-      {mode === 'realtime' && liveError && (
+      {mode === 'realtime' && (liveFilter.error ?? liveError) && (
         <div className="px-4 py-2">
-          <ErrorAlert message={liveError} />
+          <ErrorAlert message={(liveFilter.error ?? liveError)!} />
         </div>
+      )}
+      {mode === 'realtime' && filters.contentFilter.trim() && msgSettings.maxPayloadBytesInList > 0 && (
+        <p className="px-4 py-1 text-xs text-content-tertiary border-b">
+          The payload filter sees the first {formatBytes(msgSettings.maxPayloadBytesInList)} of each live message, the
+          preview payload cap set in Preferences.
+        </p>
       )}
 
       {isWorkQueue && <WorkQueueWarning onSwitchToRealtime={() => setMode('realtime')} />}
@@ -434,7 +428,7 @@ export default function UnifiedMessageList({
 
       {!historyLoading &&
         (displayMessages.length === 0 ? (
-          searchActive ? (
+          historyFailed ? null : searchActive ? (
             <div className="flex-1 flex items-center justify-center p-6 text-sm text-content-tertiary" data-testid="search-empty">
               {searchEmptyText(search)}
             </div>
@@ -455,12 +449,11 @@ export default function UnifiedMessageList({
               newMessageIds={newMessageIds}
               compareMode={compareMode}
               isCompareSelected={isCompareSelected}
-              rowHeight={rowHeight}
-              cellPadding={cellPadding}
+              compact={display.density === 'compact'}
               streamName={streamName}
               connectionId={connectionId}
               timestampFormat={display.timestampFormat as 'relative' | 'absolute' | 'iso'}
-              autoScrollRef={autoScrollRef}
+              autoScroll={display.autoScrollLive}
               onSelectHistory={handleSelectHistoryMessage}
               onSelectLive={handleSelectLiveMessage}
               onCompareSelect={handleCompareSelect}
