@@ -50,12 +50,13 @@ func New(service livesvc.Service) *Handler {
 }
 
 // HTTPHandler returns the Connect route + handler; live errors use the shared
-// interceptor.
+// interceptor. A client that stops reading loses its stream.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
 		grpchelpers.NewHandlerErrorInterceptor(nil),
 	))
-	return liveconnect.NewLiveServiceHandler(h, opts...)
+	path, handler := liveconnect.NewLiveServiceHandler(h, opts...)
+	return path, limitWrites(handler, writeTimeout)
 }
 
 // Subscribe is the server-streaming endpoint: hands the session to the live

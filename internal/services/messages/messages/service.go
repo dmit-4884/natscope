@@ -12,6 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 	slogx "github.com/altessa-s/go-slogx"
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -230,20 +231,13 @@ func buildPreviewText(raw json.RawMessage) string {
 	var indented bytes.Buffer
 	if err := json.Indent(&indented, input, "", "  "); err != nil {
 		// Input was truncated mid-token — fall back to compact clip.
-		return clipText(string(raw)) + "\n…"
+		return corestrings.TruncateBytes(string(raw), decodedPreviewBytes, "") + "\n…"
 	}
 	text := indented.String()
 	if idx := nthIndex(text, '\n', decodedPreviewLines); idx > 0 {
 		text = text[:idx]
 	}
-	return clipText(text) + "\n…"
-}
-
-func clipText(s string) string {
-	if len(s) <= decodedPreviewBytes {
-		return s
-	}
-	return s[:decodedPreviewBytes]
+	return corestrings.TruncateBytes(text, decodedPreviewBytes, "") + "\n…"
 }
 
 func nthIndex(s string, c byte, n int) int {

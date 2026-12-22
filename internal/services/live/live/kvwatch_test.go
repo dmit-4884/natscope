@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -78,7 +79,11 @@ func (e *emitted) last() entities.KVWatchEvent {
 }
 
 func kvWatchService(kv *fakeKVWatch) *Service {
-	return New(nil, &fakeSubscriber{}, kv, fakeCodec{}, fakeSettings{})
+	return kvWatchServiceOver(&fakeSubscriber{}, kv)
+}
+
+func kvWatchServiceOver(link *fakeSubscriber, kv *fakeKVWatch) *Service {
+	return New(nil, link, kv, fakeCodec{}, fakeSettings{})
 }
 
 func TestWatchKV_BatchesChangesAndCutsLongValues(t *testing.T) {
@@ -211,4 +216,77 @@ func TestWatchKV_StaysOnlineWhenAHealthCheckFailsForAnotherReason(t *testing.T) 
 		cancel()
 		assert.NoError(t, <-done)
 	})
+}
+
+func TestWatchKV_ReportsTheLinkDownAndBack(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		kv, link := &fakeKVWatch{changes: make(chan entities.KVChange)}, &fakeSubscriber{}
+		ctx, cancel := context.WithCancel(t.Context())
+		out := &emitted{}
+		done := make(chan error, 1)
+		go func() {
+			done <- kvWatchServiceOver(link, kv).WatchKV(ctx, &entities.KVWatchRequest{Bucket: "cfg"}, out.emit)
+		}()
+
+		kv.changes <- entities.KVChange{Key: "a", Operation: "put"}
+		link.down.Store(true)
+		kv.setBucketErr(errs.ErrNATSConnectionClosed)
+		time.Sleep(2 * batchInterval)
+		synctest.Wait()
+		require.Len(t, out.events, 3)
+		assert.Len(t, out.events[1].Changes, 1, "the change seen before the drop goes out first")
+		assert.Equal(t, entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: true}, out.events[2])
+
+		time.Sleep(2 * kvHealthInterval)
+		synctest.Wait()
+		require.Len(t, out.events, 3, "a link that stays down is reported once")
+
+		link.down.Store(false)
+		kv.setBucketErr(nil)
+		time.Sleep(kvHealthInterval)
+		synctest.Wait()
+		require.Len(t, out.events, 4)
+		assert.Equal(t, entities.KVWatchEvent{Changes: []entities.KVChange{}}, out.events[3])
+
+		cancel()
+		assert.NoError(t, <-done)
+	})
+}
+
+func TestWatchKV_EndsWhenTheBucketIsDeleted(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		kv := &fakeKVWatch{changes: make(chan entities.KVChange)}
+		done := make(chan error, 1)
+		go func() {
+			done <- kvWatchService(kv).WatchKV(t.Context(), &entities.KVWatchRequest{Bucket: "cfg"}, (&emitted{}).emit)
+		}()
+
+		kv.setBucketErr(errors.Join(errs.ErrBucketNotFound, errs.ErrStreamNotFound))
+		time.Sleep(kvHealthInterval)
+		synctest.Wait()
+
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, errs.ErrBucketNotFound)
+		default:
+			t.Fatal("the watch of a deleted bucket goes on")
+		}
+	})
+}
+
+func TestWatchKV_CutsALongTextBetweenCharacters(t *testing.T) {
+	t.Parallel()
+	kv := &fakeKVWatch{changes: make(chan entities.KVChange, 1)}
+	text := "x" + strings.Repeat("\u0436", kvWatchValueBytes)
+	kv.changes <- entities.KVChange{Key: "a", Operation: "put", Value: []byte(text), Size: len(text)}
+	close(kv.changes)
+	out := &emitted{}
+
+	err := kvWatchService(kv).WatchKV(t.Context(), &entities.KVWatchRequest{Bucket: "cfg"}, out.emit)
+
+	require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
+	require.Len(t, out.all(), 1)
+	assert.Equal(t, text[:kvWatchValueBytes-1], string(out.all()[0].Value))
 }

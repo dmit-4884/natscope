@@ -5,6 +5,7 @@ package live
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -25,9 +26,9 @@ const (
 	kvHealthTimeout = 3 * time.Second
 )
 
-// WatchKV sends the changes of a bucket in batches until ctx ends, emit fails or the connection drops the watch.
-// The first frame is empty and confirms the watch is running; a frame without changes also reports the bucket's
-// stream going offline and coming back.
+// WatchKV sends the changes of a bucket in batches until ctx ends, emit fails, the connection drops the watch or the
+// bucket is deleted, which ends it with errs.ErrBucketNotFound. The first frame is empty and confirms the watch is
+// running; a frame without changes also reports the bucket's stream going offline and coming back.
 func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit func(entities.KVWatchEvent) error) error {
 	changes, err := s.natsService.WatchKV(ctx, in.ConnectionID, in.Bucket, in.Filter)
 	if err != nil {
@@ -53,6 +54,17 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 		return emit(entities.KVWatchEvent{Changes: out})
 	}
 
+	report := func(now bool) error {
+		if now == offline {
+			return nil
+		}
+		offline = now
+		if err := flush(); err != nil {
+			return err
+		}
+		return emit(entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: offline})
+	}
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -69,7 +81,7 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 			}
 			offline = false
 			if len(change.Value) > kvWatchValueBytes {
-				change.Value = change.Value[:kvWatchValueBytes]
+				change.Value = clipBytes(change.Value, kvWatchValueBytes)
 			}
 			batch = append(batch, change)
 			if len(batch) >= maxBatchSize {
@@ -81,34 +93,33 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 			if err := flush(); err != nil {
 				return err
 			}
+			if s.natsService.LinkDown(in.ConnectionID) {
+				if err := report(true); err != nil {
+					return err
+				}
+			}
 		case <-health.C:
-			now, known := s.bucketOffline(ctx, in)
-			if !known || now == offline {
-				continue
-			}
-			offline = now
-			if err := flush(); err != nil {
-				return err
-			}
-			if err := emit(entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: offline}); err != nil {
-				return err
+			bucketErr := s.checkBucket(ctx, in)
+			switch {
+			case bucketErr == nil, errs.IsOffline(bucketErr):
+				if err := report(bucketErr != nil); err != nil {
+					return err
+				}
+			case errors.Is(bucketErr, errs.ErrBucketNotFound):
+				if err := flush(); err != nil {
+					return err
+				}
+				return bucketErr
 			}
 		}
 	}
 }
 
-// bucketOffline reports whether the server says the bucket's stream is offline; known is false when the check
-// failed for another reason, which leaves the watch's state as it is.
-func (s *Service) bucketOffline(ctx context.Context, in *entities.KVWatchRequest) (offline, known bool) {
+// checkBucket reads the watched bucket. An error other than an offline stream or a missing bucket says nothing about
+// the watch.
+func (s *Service) checkBucket(ctx context.Context, in *entities.KVWatchRequest) error {
 	ctx, cancel := corecontext.WithMaxTimeout(ctx, kvHealthTimeout)
 	defer cancel()
 	_, err := s.natsService.GetKVBucket(ctx, in.ConnectionID, in.Bucket)
-	switch {
-	case err == nil:
-		return false, true
-	case errs.IsOffline(err):
-		return true, true
-	default:
-		return false, false
-	}
+	return err
 }
