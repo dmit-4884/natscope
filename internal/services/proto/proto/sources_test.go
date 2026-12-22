@@ -394,7 +394,7 @@ func TestRefreshSource_SkipsWhenTheRefChanged(t *testing.T) {
 	_, _, err = env.svc.SelectRef(t.Context(), src.Id, "v2")
 	require.NoError(t, err)
 
-	got, _, err := env.svc.refreshRef(t.Context(), stale, *stale.SelectedRef)
+	got, _, err := env.svc.switchRef(t.Context(), src.Id, *stale.SelectedRef, stale)
 	require.NoError(t, err)
 	assert.Equal(t, "v2", got.SelectedRef.Name, "a refresh that started before the switch does not undo it")
 }
@@ -643,7 +643,7 @@ func TestConcurrentUpdatesOfASourceAllStay(t *testing.T) {
 		assert.NoError(t, err)
 	})
 	wg.Go(func() {
-		env.svc.recordCompile(t.Context(), src.Id, true, "", 7, 1, nil, nil, "", nil)
+		env.svc.recordCompile(t.Context(), src.Id, &build{schema: &entities.ProtoDescriptor{MessageTypes: make([]string, 7)}})
 	})
 	wg.Wait()
 
@@ -948,7 +948,7 @@ func TestRecordCompile_OutlivesTheRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	env.svc.recordCompile(ctx, src.Id, false, "fetch timed out", 0, 0, nil, nil, "", nil)
+	env.svc.recordCompile(ctx, src.Id, &build{problem: "fetch timed out"})
 
 	got, err := env.svc.GetSource(t.Context(), src.Id)
 	require.NoError(t, err)

@@ -23,7 +23,11 @@ func (s *Service) Start(ctx context.Context) {
 		s.logger.WarnContext(ctx, "startup: list sources failed", slogx.Error(err))
 		return
 	}
-	s.RestoreWatchers(ctx)
+	for _, src := range sources {
+		if watchable(src) {
+			_, _ = s.followDirectory(ctx, src.Id) //nolint:errcheck // the compile that follows puts the error on the source
+		}
+	}
 
 	bg := context.WithoutCancel(ctx)
 	go func() {
@@ -57,7 +61,7 @@ func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
 		return
 	}
 	if tracksRef {
-		if _, _, err := s.activateRef(ctx, src.Id, *src.SelectedRef); err != nil {
+		if _, _, err := s.switchRef(ctx, src.Id, *src.SelectedRef, src); err != nil {
 			s.logger.WarnContext(ctx, "startup: build source schema failed", slog.String("source_id", src.Id), slogx.Error(err))
 		}
 		return
@@ -67,32 +71,18 @@ func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
 
 // catchUp compiles a watched local source whose files changed since its schema was built.
 func (s *Service) catchUp(ctx context.Context, sourceID string) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID)
-	if err == nil {
-		_, err = s.compileLocal(ctx, src, true)
-	}
-	if err != nil {
+	if _, err := s.compileLocal(ctx, sourceID, true); err != nil {
 		s.logger.WarnContext(ctx, "build watched source schema failed", slog.String("source_id", sourceID), slogx.Error(err))
 	}
 }
 
-// watchLocal watches the directory of an enabled local source and builds the schema of the files already there, so the
-// source decodes without waiting for a file change, a refresh or a restart.
-func (s *Service) watchLocal(ctx context.Context, src *entities.ProtoSource) {
-	if !src.Enabled {
-		return
-	}
-	if s.fileWatcher != nil {
-		_ = s.fileWatcher.Watch(src.Id, *src.LocalPath) //nolint:errcheck // the compile puts the error on the source
-	}
-	s.warmUpInBackground(ctx, src)
-}
-
-func (s *Service) warmUpInBackground(ctx context.Context, src *entities.ProtoSource) {
+func (s *Service) catchUpInBackground(ctx context.Context, sourceID string) {
 	bg := context.WithoutCancel(ctx)
 	go func() {
 		defer panics.Handle(bg)
-		s.warmUp(bg, src)
+		ctx, cancel := corecontext.ApplyTimeout(bg, startupCompileTimeout)
+		defer cancel()
+		s.catchUp(ctx, sourceID)
 	}()
 }
 

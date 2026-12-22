@@ -123,9 +123,40 @@ func TestParseModule(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
-	for _, bad := range []string{"", "buf.build/acme", "buf.build//payments", "buf.build/acme/payments/extra"} {
-		_, err := bsr.ParseModule(bad)
-		require.ErrorIs(t, err, errs.ErrInvalidRequest, bad)
+}
+
+func TestParseModule_Refuses(t *testing.T) {
+	t.Parallel()
+	const shape = "looks like buf.build/owner/module"
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"nothing", "", shape},
+		{"no module", "buf.build/acme", shape},
+		{"no owner", "buf.build//payments", shape},
+		{"too many parts", "buf.build/acme/payments/extra", shape},
+		{"no host", "https://:443/acme/payments", shape},
+		{"a label", "buf.build/acme/payments:main", shape},
+		{"credentials", "https://alice:SECRET@registry.example/acme/payments", "no user or password"},
+		{"a user", "https://SECRET@registry.example/acme/payments", "no user or password"},
+		{"credentials without a scheme", "alice:SECRET@registry.example/acme/payments", "no user or password"},
+		{"credentials in the owner", "registry.example/alice:SECRET@acme/payments", shape},
+		{"credentials that do not parse", "https://alice:SEC%RET@registry.example/acme/payments", shape},
+		{"a query", "https://registry.example/acme/payments?token=SECRET", "no query or fragment"},
+		{"an empty query", "https://registry.example/acme/payments?", "no query or fragment"},
+		{"a fragment", "registry.example/acme/payments#SECRET", "no query or fragment"},
+		{"another scheme", "ftp://registry.example/acme/payments", "https or http"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := bsr.ParseModule(tt.in)
+			require.ErrorIs(t, err, errs.ErrInvalidRequest)
+			require.ErrorContains(t, err, tt.want)
+			assert.NotContains(t, err.Error(), "SEC")
+		})
 	}
 }
 

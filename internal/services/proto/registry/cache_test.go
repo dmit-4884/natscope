@@ -134,21 +134,40 @@ func TestGetOrBuild_MissThenHit(t *testing.T) {
 	assert.Equal(t, 1, stub.tagCalls["src\x00v1"])
 }
 
-func TestInvalidate_ForcesRebuild(t *testing.T) {
+// heldDescriptors lets a test act between the load of a descriptor and the use of it.
+type heldDescriptors struct {
+	*stubDescriptors
+	loaded func()
+}
+
+func (h *heldDescriptors) Get(ctx context.Context, sourceID, revision string) (*entities.ProtoDescriptor, error) {
+	d, err := h.stubDescriptors.Get(ctx, sourceID, revision)
+	if loaded := h.loaded; loaded != nil {
+		h.loaded = nil
+		loaded()
+	}
+	return d, err
+}
+
+func TestInvalidateSource_AParseItOvertookIsNotUsedAgain(t *testing.T) {
 	t.Parallel()
-	stub := newStub()
-	stub.put("src", "v1", descriptorSetBytes(t, "test.pkg", "Thing"))
+	stub := &heldDescriptors{stubDescriptors: newStub()}
+	old := stub.put("src", "local", descriptorSetBytes(t, "test.pkg", "Old"))
+	delete(stub.byFP, old.Fingerprint)
 	c := NewCache(stub)
+	stub.loaded = func() {
+		stub.put("src", "local", descriptorSetBytes(t, "test.pkg", "New"))
+		c.InvalidateSource("src")
+	}
 
-	first, err := c.GetOrBuild(t.Context(), "src", "v1")
+	_, err := c.GetOrBuild(t.Context(), "src", "local")
 	require.NoError(t, err)
 
-	c.Invalidate("src", "v1")
-
-	second, err := c.GetOrBuild(t.Context(), "src", "v1")
+	snap, err := c.GetOrBuild(t.Context(), "src", "local")
 	require.NoError(t, err)
-	assert.NotSame(t, first, second, "invalidated entry must be rebuilt")
-	assert.Equal(t, 2, stub.tagCalls["src\x00v1"])
+	assert.Contains(t, snap.Schema.Messages, "test.pkg.New")
+	_, err = c.GetByFingerprint(t.Context(), "src", old.Fingerprint)
+	assert.ErrorIs(t, err, errs.ErrMappingDescriptorMissing, "the replaced schema is gone for a pin as well")
 }
 
 func TestInvalidateSource_DropsOnlyThatSource(t *testing.T) {
@@ -235,11 +254,10 @@ func TestGetByFingerprint_NotFound(t *testing.T) {
 	assert.ErrorIs(t, err, errs.ErrMappingDescriptorMissing)
 }
 
-func TestSnapshotKey(t *testing.T) {
+func TestCache_KeysOfOneSourceAreNotThoseOfAnother(t *testing.T) {
 	t.Parallel()
-
-	assert.Equal(t, "src\x00v1", snapshotKey("src", "v1"))
-	assert.NotEqual(t, snapshotKey("src", "a:b"), snapshotKey("src:a", "b"))
+	c := NewCache(newStub())
+	assert.NotEqual(t, c.key("src", "a:b"), c.key("src:a", "b"))
 }
 
 func TestCache_EvictsOldestBeyondLimit(t *testing.T) {
@@ -257,8 +275,8 @@ func TestCache_EvictsOldestBeyondLimit(t *testing.T) {
 	}
 
 	size := c.entries.Len()
-	oldestStillCached := c.entries.Has(snapshotKey("src", "v0"))
-	newestCached := c.entries.Has(snapshotKey("src", "v"+strconv.Itoa(total-1)))
+	oldestStillCached := c.entries.Has(c.key("src", "v0"))
+	newestCached := c.entries.Has(c.key("src", "v"+strconv.Itoa(total-1)))
 
 	assert.LessOrEqual(t, size, maxCachedSnapshots, "cache must stay bounded")
 	assert.False(t, oldestStillCached, "the oldest snapshot must be evicted first")
@@ -278,11 +296,11 @@ func TestCache_EvictedEntryIsRebuiltNotLost(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	before := stub.tagCalls[snapshotKey("src", "v0")]
+	before := stub.tagCalls["src\x00v0"]
 	snap, err := c.GetOrBuild(ctx, "src", "v0")
 
 	require.NoError(t, err)
 	require.NotNil(t, snap)
-	assert.Greater(t, stub.tagCalls[snapshotKey("src", "v0")], before,
+	assert.Greater(t, stub.tagCalls["src\x00v0"], before,
 		"an evicted snapshot must be rebuilt from storage, not dropped")
 }

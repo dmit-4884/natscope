@@ -29,11 +29,7 @@ func (s *Service) onFileWatcherChange(ctx context.Context, sourceID string) {
 	if !source.Enabled || !source.WatcherEnabled {
 		return
 	}
-	if source.LocalPath == nil || *source.LocalPath == "" {
-		return
-	}
-
-	if outcome, err := s.compileLocal(ctx, source, false); err != nil {
+	if outcome, err := s.compileLocal(ctx, sourceID, false); err != nil {
 		s.logger.Error("filewatcher: recompile failed",
 			slog.String("source_id", sourceID), slogx.Error(err))
 	} else if !outcome.Valid {

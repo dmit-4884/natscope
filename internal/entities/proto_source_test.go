@@ -246,3 +246,26 @@ func TestProtoSources_IDs(t *testing.T) {
 		assert.Empty(t, sources.IDs())
 	})
 }
+
+func TestProtoSource_FullRef(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		sourceType SourceType
+		ref        *ProtoRef
+		want       string
+	}{
+		{"nothing selected", SourceTypeGit, nil, ""},
+		{"branch", SourceTypeGit, &ProtoRef{Name: "release", Kind: RefKindBranch}, "refs/heads/release"},
+		{"tag", SourceTypeGit, &ProtoRef{Name: "release", Kind: RefKindTag}, "refs/tags/release"},
+		{"commit", SourceTypeGit, &ProtoRef{Name: "abc", Kind: RefKindCommit}, "abc"},
+		{"label", SourceTypeBSR, &ProtoRef{Name: "main", Kind: RefKindLabel}, "main"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src := &ProtoSource{SourceType: tt.sourceType, SelectedRef: tt.ref}
+			assert.Equal(t, tt.want, src.FullRef())
+		})
+	}
+}

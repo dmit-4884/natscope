@@ -55,34 +55,23 @@ func (s *Service) resolveBSRRef(ctx context.Context, src *entities.ProtoSource, 
 	return entities.ProtoRef{Name: ref, Kind: kind, Revision: commit}, nil
 }
 
-func (s *Service) storeBSRRevision(
-	ctx context.Context,
-	src *entities.ProtoSource,
-	ref entities.ProtoRef,
-) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
+func (s *Service) buildBSRRevision(ctx context.Context, src *entities.ProtoSource, ref entities.ProtoRef) (*build, error) {
 	m, err := bsr.ParseModule(src.Repository)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	schema, err := s.bsrRegistry.Schema(ctx, m, ptr.Unwrap(src.Token), ref.Revision)
 	if err != nil {
-		s.recordCompile(ctx, src.Id, false, err.Error(), 0, 0, nil, nil, "", nil)
-		return nil, nil, err
+		return &build{problem: err.Error()}, err
 	}
 	set, parsed, err := protoutils.NormalizeDescriptorSet(schema.DescriptorSet)
 	if err != nil {
-		diags := []entities.CompileDiagnostic{{Severity: entities.DiagnosticError, Message: "registry returned a broken descriptor set: " + err.Error()}}
-		s.recordCompile(ctx, src.Id, false, diags[0].Message, 0, 0, diags, nil, "", nil)
-		return nil, &entities.CompileOutcome{Diagnostics: diags}, nil
+		return failedBuild([]entities.CompileDiagnostic{{
+			Severity: entities.DiagnosticError,
+			Message:  "registry returned a broken descriptor set: " + err.Error(),
+		}}, 0), nil
 	}
-	messageTypes := parsed.MessagesIn(schema.OwnFiles)
-	d, err := s.saveSchema(ctx, src.Id, ref.Revision, set, messageTypes, schema.OwnFiles, "", "")
-	if err != nil {
-		return nil, nil, err
-	}
-	files := parsed.Files.NumFiles()
-	s.recordCompile(ctx, src.Id, true, "", len(messageTypes), files, nil, nil, "", nil)
-	return d, &entities.CompileOutcome{Valid: true, MessageTypes: len(messageTypes), FileDescriptors: files}, nil
+	return buildSet(src.Id, ref.Revision, set, parsed, schema.OwnFiles), nil
 }
 
 func (s *Service) validateModule(ctx context.Context, module string, token *string) error {

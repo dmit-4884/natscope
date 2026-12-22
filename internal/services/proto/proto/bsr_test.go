@@ -199,6 +199,25 @@ func TestBSR_Errors(t *testing.T) {
 	assert.Nil(t, current.ActiveSchema)
 }
 
+func TestBSR_TheModuleHoldsNoSecret(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	const withSecret = "https://alice:secret@registry.example/acme/payments"
+	_, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+		Name: "secret", SourceType: entities.SourceTypeBSR, Repository: withSecret,
+	})
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
+
+	src := env.createBSR(t, "buf.build/acme/payments")
+	for _, bad := range []string{withSecret, "buf.build/acme", ""} {
+		_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: &bad})
+		require.ErrorIs(t, err, errs.ErrInvalidRequest, bad)
+	}
+	src, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: new("buf.build/acme/orders")})
+	require.NoError(t, err)
+	assert.Equal(t, "buf.build/acme/orders", src.Repository)
+}
+
 func TestValidateRepository_BSR(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
