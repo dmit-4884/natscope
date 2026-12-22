@@ -109,10 +109,13 @@ type SourceManager interface {
 	// ListSources returns sources for a user with pagination.
 	ListSources(ctx context.Context, in *entities.ProtoSourcesList) (*entities.List[entities.ProtoSources], error)
 
+	// ListAllSources returns every source, oldest first.
+	ListAllSources(ctx context.Context) (entities.ProtoSources, error)
+
 	// UpdateSource updates a proto source; ErrProtoSourceNotFound if absent.
 	UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error)
 
-	// DeleteSource soft-deletes a proto source; ErrProtoSourceNotFound if absent.
+	// DeleteSource deletes a proto source with its token, schemas and files; ErrProtoSourceNotFound if absent.
 	DeleteSource(ctx context.Context, id string) error
 
 	// ValidateRepository probes a Git repo; outcome is always in the result, error

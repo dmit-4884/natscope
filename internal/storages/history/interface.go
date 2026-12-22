@@ -10,15 +10,14 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// Storage defines the contract for publish history storage.
+// Storage keeps publish history entries.
 type Storage interface {
-	// Save creates a new history entry.
+	// Save adds an entry.
 	Save(ctx context.Context, in *entities.PublishHistory) error
 
-	// List returns history entries with pagination.
+	// List returns one page of the entries that match the filters, newest first.
 	List(ctx context.Context, in *entities.PublishHistoryList) (*entities.List[entities.PublishHistories], error)
 
-	// Prune keeps the newest limit entries once more than limit+slack exist and
-	// returns how many were removed.
+	// Prune keeps the newest limit entries once more than limit+slack exist and returns how many it removed.
 	Prune(ctx context.Context, limit, slack int) (int64, error)
 }

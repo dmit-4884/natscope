@@ -82,7 +82,7 @@ func (t *Toolset) resolveSubject(ctx context.Context, _ *mcp.CallToolRequest, in
 }
 
 func (t *Toolset) listMappings(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, listMappingsOutput, error) {
-	all, err := t.mappings.GetAll(ctx)
+	all, err := t.mappings.ListAll(ctx)
 	if err != nil {
 		return nil, listMappingsOutput{}, err
 	}

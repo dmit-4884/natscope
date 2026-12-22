@@ -123,19 +123,19 @@ func (h *Handler) DeleteMapping(
 	return connect.NewResponse(&mappingspb.DeleteMappingResponse{}), nil
 }
 
-// BatchSaveMappings creates or updates multiple mappings at once.
+// BatchSaveMappings replaces the whole set of mappings.
 func (h *Handler) BatchSaveMappings(
 	ctx context.Context,
 	req *connect.Request[mappingspb.BatchSaveMappingsRequest],
 ) (*connect.Response[mappingspb.BatchSaveMappingsResponse], error) {
 	in := req.Msg
-	mappingEntities := slices.To(in.Mappings, func(m *mappingspb.MappingBulkItem) *entities.SubjectMapping {
-		mapping := convert.Convert(m, entities.SubjectMappingNew(), convert.WithIgnoreFields("Framing"))
-		mapping.Framing = grpchelpers.FramingFromProto(m.Framing)
-		return mapping
+	items := slices.To(in.Mappings, func(m *mappingspb.MappingBulkItem) *entities.SubjectMappingCreate {
+		item := convert.Convert(m, &entities.SubjectMappingCreate{}, convert.WithIgnoreFields("Framing"))
+		item.Framing = grpchelpers.FramingFromProto(m.Framing)
+		return item
 	})
 
-	result, err := h.mappingsService.BulkSave(ctx, mappingEntities)
+	result, err := h.mappingsService.ReplaceAll(ctx, items)
 	if err != nil {
 		return nil, err
 	}

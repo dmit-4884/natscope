@@ -11,17 +11,16 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore/bbstoretest"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
-	templatesBbolt "github.com/dmit-4884/natscope/internal/storages/templates/bbolt"
+	templatessqlite "github.com/dmit-4884/natscope/internal/storages/templates/sqlite"
 )
 
-// setupService wires the real Service over an isolated in-memory bbolt store.
+// setupService wires the real Service over a database of its own.
 func setupService(t *testing.T) templatessvc.Service {
 	t.Helper()
-	store, err := templatesBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
+	store := templatessqlite.New(storagetest.Open(t))
 	return New(store)
 }
 
@@ -208,9 +207,11 @@ func TestBulkCreate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 
-	out, err := svc.List(t.Context(), &entities.MessageTemplatesList{})
+	all, err := svc.ListAll(t.Context())
 	require.NoError(t, err)
-	assert.Len(t, out.Items, 2)
+	require.Len(t, all, 2)
+	assert.Equal(t, "one", all[0].Name)
+	assert.Equal(t, "two", all[1].Name)
 }
 
 func TestBulkCreate_WhitespaceOnlyNameRejected(t *testing.T) {
@@ -221,7 +222,11 @@ func TestBulkCreate_WhitespaceOnlyNameRejected(t *testing.T) {
 		{Name: "one"},
 		{Name: "   "},
 	})
-	assert.ErrorIs(t, err, errs.ErrMessageTemplateNameRequired)
+	require.ErrorIs(t, err, errs.ErrMessageTemplateNameRequired)
+
+	all, err := svc.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, all, "a refused item keeps the others out too")
 }
 
 func TestDeleteAll(t *testing.T) {

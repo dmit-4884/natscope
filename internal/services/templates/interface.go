@@ -21,11 +21,14 @@ type Service interface {
 
 	List(ctx context.Context, in *entities.MessageTemplatesList) (*entities.List[entities.MessageTemplates], error)
 
+	// ListAll returns every template in the order of their last updates.
+	ListAll(ctx context.Context) (entities.MessageTemplates, error)
+
 	// Delete returns errs.ErrMessageTemplateNotFound if absent.
 	Delete(ctx context.Context, id string) error
 
-	// BulkCreate inserts each input as a new template (fresh ids/timestamps);
-	// returns count created.
+	// BulkCreate creates a template for every item, or none when one of them is
+	// refused; returns how many it created.
 	BulkCreate(ctx context.Context, in []*entities.MessageTemplateCreate) (int, error)
 
 	// DeleteAll removes every stored template; returns deleted count.

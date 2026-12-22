@@ -19,23 +19,23 @@ import (
 // --- Mocks ---
 
 type mockStorage struct {
-	saveErr        error
-	getResult      *entities.SubjectMapping
-	getErr         error
-	listResult     *entities.List[entities.SubjectMappings]
-	listErr        error
-	listAllResult  entities.SubjectMappings
-	listAllErr     error
-	deleteErr      error
-	bulkSaveErr    error
-	bulkSaveResult *entities.SubjectMappingBulkSaveResult
+	saveErr       error
+	getResult     *entities.SubjectMapping
+	getErr        error
+	listResult    *entities.List[entities.SubjectMappings]
+	listErr       error
+	listAllResult entities.SubjectMappings
+	listAllErr    error
+	deleteErr     error
+	replaceErr    error
+	replaceResult *entities.SubjectMappingReplaceResult
 
-	saveCalled     bool
-	deleteCalled   bool
-	deleteID       string
-	bulkSaveCalled bool
-	bulkSaveItems  entities.SubjectMappings
-	listAllCalled  bool
+	saveCalled    bool
+	deleteCalled  bool
+	deleteID      string
+	replaceCalled bool
+	replaceItems  entities.SubjectMappings
+	listAllCalled bool
 }
 
 func (m *mockStorage) Save(_ context.Context, _ *entities.SubjectMapping) error {
@@ -57,20 +57,36 @@ func (m *mockStorage) Delete(_ context.Context, id string) error {
 	m.deleteID = id
 	return m.deleteErr
 }
-func (m *mockStorage) Exists(_ context.Context, _ string) (bool, error) { return false, nil }
-func (m *mockStorage) BulkSave(
+
+// Update applies mutate to getResult and stores it through Save, like the real storage's transaction.
+func (m *mockStorage) Update(
+	ctx context.Context,
+	id string,
+	mutate func(*entities.SubjectMapping) error,
+) (*entities.SubjectMapping, error) {
+	existing, err := m.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := mutate(existing); err != nil {
+		return nil, err
+	}
+	return existing, m.Save(ctx, existing)
+}
+
+func (m *mockStorage) ReplaceAll(
 	_ context.Context,
 	mappings entities.SubjectMappings,
-) (*entities.SubjectMappingBulkSaveResult, error) {
-	m.bulkSaveCalled = true
-	m.bulkSaveItems = mappings
-	if m.bulkSaveErr != nil {
-		return nil, m.bulkSaveErr
+) (*entities.SubjectMappingReplaceResult, error) {
+	m.replaceCalled = true
+	m.replaceItems = mappings
+	if m.replaceErr != nil {
+		return nil, m.replaceErr
 	}
-	if m.bulkSaveResult != nil {
-		return m.bulkSaveResult, nil
+	if m.replaceResult != nil {
+		return m.replaceResult, nil
 	}
-	return &entities.SubjectMappingBulkSaveResult{}, nil
+	return &entities.SubjectMappingReplaceResult{}, nil
 }
 
 // --- Tests ---
@@ -273,7 +289,7 @@ func TestService_Delete(t *testing.T) {
 	})
 }
 
-func TestService_BulkSave(t *testing.T) {
+func TestService_ReplaceAll(t *testing.T) {
 	t.Parallel()
 
 	t.Run("Success", func(t *testing.T) {
@@ -281,30 +297,29 @@ func TestService_BulkSave(t *testing.T) {
 		store := &mockStorage{}
 		svc := New(store)
 
-		mappings := entities.SubjectMappings{
+		mappings := []*entities.SubjectMappingCreate{
 			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"},
 			{Pattern: "b.*", MessageType: "TypeB", SourceID: "src-1"},
 		}
 
-		_, err := svc.BulkSave(t.Context(), mappings)
+		_, err := svc.ReplaceAll(t.Context(), mappings)
 		require.NoError(t, err)
-		assert.True(t, store.bulkSaveCalled)
+		assert.True(t, store.replaceCalled)
 	})
 
-	t.Run("GeneratesIdForEmptyId", func(t *testing.T) {
+	t.Run("GivesEveryMappingAnId", func(t *testing.T) {
 		t.Parallel()
 		store := &mockStorage{}
 		svc := New(store)
 
-		mappings := entities.SubjectMappings{
-			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"}, // No Id set
+		mappings := []*entities.SubjectMappingCreate{
+			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"},
 		}
 
-		_, err := svc.BulkSave(t.Context(), mappings)
+		_, err := svc.ReplaceAll(t.Context(), mappings)
 		require.NoError(t, err)
-		assert.Empty(t, mappings[0].Id, "input must not be mutated")
-		require.Len(t, store.bulkSaveItems, 1)
-		assert.NotEmpty(t, store.bulkSaveItems[0].Id, "Id should be generated for the storage call")
+		require.Len(t, store.replaceItems, 1)
+		assert.NotEmpty(t, store.replaceItems[0].Id)
 	})
 
 	t.Run("MissingSourceID", func(t *testing.T) {
@@ -312,7 +327,7 @@ func TestService_BulkSave(t *testing.T) {
 		store := &mockStorage{}
 		svc := New(store)
 
-		_, err := svc.BulkSave(t.Context(), entities.SubjectMappings{
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: "a.*", MessageType: "TypeA"},
 		})
 		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
@@ -323,11 +338,11 @@ func TestService_BulkSave(t *testing.T) {
 		store := &mockStorage{}
 		svc := New(store)
 
-		_, err := svc.BulkSave(t.Context(), entities.SubjectMappings{
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: "  "},
 		})
 		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
-		assert.False(t, store.bulkSaveCalled)
+		assert.False(t, store.replaceCalled)
 	})
 
 	t.Run("RejectsWhitespaceOnlyPattern", func(t *testing.T) {
@@ -335,7 +350,7 @@ func TestService_BulkSave(t *testing.T) {
 		store := &mockStorage{}
 		svc := New(store)
 
-		_, err := svc.BulkSave(t.Context(), entities.SubjectMappings{
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: "   ", MessageType: "api.v1.Order", SourceID: "src-1"},
 		})
 		assert.ErrorIs(t, err, errs.ErrMappingPatternRequired)
@@ -346,27 +361,27 @@ func TestService_BulkSave(t *testing.T) {
 		store := &mockStorage{}
 		svc := New(store)
 
-		_, err := svc.BulkSave(t.Context(), entities.SubjectMappings{
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "},
 		})
 		require.NoError(t, err)
-		require.Len(t, store.bulkSaveItems, 1)
-		assert.Equal(t, "sp.x", store.bulkSaveItems[0].Pattern)
-		assert.Equal(t, "api.v1.Order", store.bulkSaveItems[0].MessageType)
-		assert.Equal(t, "src-1", store.bulkSaveItems[0].SourceID)
+		require.Len(t, store.replaceItems, 1)
+		assert.Equal(t, "sp.x", store.replaceItems[0].Pattern)
+		assert.Equal(t, "api.v1.Order", store.replaceItems[0].MessageType)
+		assert.Equal(t, "src-1", store.replaceItems[0].SourceID)
 	})
 
 	t.Run("StorageError", func(t *testing.T) {
 		t.Parallel()
-		store := &mockStorage{bulkSaveErr: errors.New("db error")}
+		store := &mockStorage{replaceErr: errors.New("db error")}
 		svc := New(store)
 
-		_, err := svc.BulkSave(t.Context(), entities.SubjectMappings{})
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{})
 		assert.Error(t, err)
 	})
 }
 
-func TestService_GetAll(t *testing.T) {
+func TestService_ListAll(t *testing.T) {
 	t.Parallel()
 
 	t.Run("Success", func(t *testing.T) {
@@ -377,7 +392,7 @@ func TestService_GetAll(t *testing.T) {
 		store := &mockStorage{listAllResult: expected}
 		svc := New(store)
 
-		result, err := svc.GetAll(t.Context())
+		result, err := svc.ListAll(t.Context())
 		require.NoError(t, err)
 		assert.Len(t, result, 1)
 		assert.True(t, store.listAllCalled)
@@ -388,7 +403,7 @@ func TestService_GetAll(t *testing.T) {
 		store := &mockStorage{listAllErr: errors.New("db error")}
 		svc := New(store)
 
-		_, err := svc.GetAll(t.Context())
+		_, err := svc.ListAll(t.Context())
 		assert.Error(t, err)
 	})
 }
@@ -413,4 +428,49 @@ func TestService_OnChangeCallback(t *testing.T) {
 	require.Error(t, err)
 	svc.Resolver(t.Context())
 	assert.Equal(t, int32(1), calls.Load(), "failed mutations and reads must not notify")
+}
+
+// leavingStorage saves a mapping as the client goes away, and like a database refuses the reads of a canceled request.
+type leavingStorage struct {
+	mockStorage
+	leave context.CancelFunc
+}
+
+func (s *leavingStorage) Save(_ context.Context, in *entities.SubjectMapping) error {
+	s.listAllResult = append(s.listAllResult, in)
+	s.leave()
+	return nil
+}
+
+func (s *leavingStorage) ListAll(ctx context.Context) (entities.SubjectMappings, error) {
+	return s.listAllResult, ctx.Err()
+}
+
+func TestResolver_SeesAChangeWhoseClientHasGone(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	svc := New(&leavingStorage{leave: cancel})
+
+	_, err := svc.Create(ctx, &entities.SubjectMappingCreate{Pattern: "orders.*", MessageType: "api.v1.Order", SourceID: "src-1"})
+	require.NoError(t, err)
+
+	assert.NotNil(t, svc.Resolver(t.Context()).Resolve("orders.new"))
+}
+
+func TestResolver_StaysWhenTheReloadFails(t *testing.T) {
+	t.Parallel()
+	store := &mockStorage{listAllResult: entities.SubjectMappings{{Pattern: "orders.*", MessageType: "api.v1.Order", SourceID: "src-1"}}}
+	svc := New(store)
+	store.listAllErr = errors.New("disk failure")
+
+	require.NoError(t, svc.Delete(t.Context(), "other"))
+
+	assert.NotNil(t, svc.Resolver(t.Context()).Resolve("orders.new"))
+}
+
+func TestResolver_IsEmptyWhenTheMappingsNeverLoaded(t *testing.T) {
+	t.Parallel()
+	svc := New(&mockStorage{listAllErr: errors.New("disk failure")})
+
+	assert.Nil(t, svc.Resolver(t.Context()).Resolve("orders.new"))
 }

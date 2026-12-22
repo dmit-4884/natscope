@@ -36,13 +36,12 @@ type Service interface {
 	// Returns errs.ErrMappingNotFound if not found.
 	Delete(ctx context.Context, id string) error
 
-	// BulkSave replaces the full (pattern, source_id) set atomically: existing
-	// mappings absent from the given set are deleted. Returns per-outcome counts.
-	BulkSave(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingBulkSaveResult, error)
+	// ReplaceAll makes items the whole set of mappings, atomically: the stored ones that items leave out are deleted.
+	// An item that maps the pattern and source of a stored mapping updates it and keeps its pin unless it brings its own.
+	ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate) (*entities.SubjectMappingReplaceResult, error)
 
-	// GetAll returns all mappings (cache → storage fallback).
-	// Used for server-side message decoding.
-	GetAll(ctx context.Context) (entities.SubjectMappings, error)
+	// ListAll returns every mapping, oldest first.
+	ListAll(ctx context.Context) (entities.SubjectMappings, error)
 
 	// Resolver returns the current immutable mapping resolver; safe to hold
 	// across goroutines. Swapped atomically on every mutation.

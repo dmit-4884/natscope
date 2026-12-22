@@ -4,12 +4,10 @@
 package proto
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -45,7 +43,7 @@ func (s *Service) SelectRef(ctx context.Context, sourceID, ref string) (*entitie
 
 // RefreshSource rebuilds the active schema: re-resolves the selected ref or recompiles the files.
 func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -77,25 +75,23 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 
 // ListRevisions returns the stored schemas of a source, newest first.
 func (s *Service) ListRevisions(ctx context.Context, sourceID string) ([]entities.SchemaRevision, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
-	stored, err := s.descriptorsStorage.ListBySource(ctx, sourceID)
+	revisions, err := s.descriptorsStorage.ListRevisions(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
 	active, _ := activeRevision(src) //nolint:errcheck // no active revision marks nothing active
-	out := make([]entities.SchemaRevision, 0, len(stored))
-	for _, d := range stored {
-		out = append(out, *schemaRevision(d, d.Revision == active))
+	for i := range revisions {
+		revisions[i].Active = revisions[i].Revision == active
 	}
-	slices.SortFunc(out, func(a, b entities.SchemaRevision) int { return cmp.Compare(b.CompiledAt, a.CompiledAt) })
-	return out, nil
+	return revisions, nil
 }
 
 func (s *Service) refSource(ctx context.Context, sourceID string) (*entities.ProtoSource, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +134,7 @@ func (s *Service) switchRef(
 	unlock := s.compileLocks.lock(sourceID)
 	defer unlock()
 
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,7 +143,7 @@ func (s *Service) switchRef(
 		return current, &entities.CompileOutcome{Valid: true}, getErr
 	}
 
-	d, err := s.descriptorsStorage.GetBySourceRevision(ctx, sourceID, ref.Revision)
+	d, err := s.descriptorsStorage.Get(ctx, sourceID, ref.Revision)
 	if rebuild && err == nil && d.CompileSettings != compileSettings(src) {
 		err = errs.ErrProtoDescriptorNotFound
 	}
@@ -175,7 +171,7 @@ func (s *Service) switchRef(
 
 	s.patchSource(ctx, sourceID, func(src *entities.ProtoSource) {
 		src.SelectedRef = &ref
-		src.ActiveSchema = schemaRevision(d, true)
+		src.ActiveSchema = activeSchema(d)
 	})
 	s.registryCache.InvalidateSource(sourceID)
 	s.notifyReload(ctx)
@@ -194,7 +190,7 @@ func (s *Service) compileGitRevision(
 	src *entities.ProtoSource,
 	ref entities.ProtoRef,
 ) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
-	fileSet, err := s.fileSetsStorage.GetBySourceRevision(ctx, src.Id, ref.Revision)
+	fileSet, err := s.fileSetsStorage.Get(ctx, src.Id, ref.Revision)
 	fetched := errors.Is(err, errs.ErrProtoFileSetNotFound)
 	switch {
 	case fetched:
@@ -203,13 +199,13 @@ func (s *Service) compileGitRevision(
 			s.recordCompile(ctx, src.Id, false, fetchErr.Error(), 0, 0, nil, nil, "", nil)
 			return nil, nil, fetchErr
 		}
-		fileSet = entities.ProtoFileSetNew(func(fs *entities.ProtoFileSet) {
-			fs.SourceID = src.Id
-			fs.Revision = res.Revision
-			fs.Files = res.Files
-			fs.Configs = res.Configs
-			fs.FetchedAt = time.Now().UTC()
-		})
+		fileSet = &entities.ProtoFileSet{
+			SourceID:  src.Id,
+			Revision:  res.Revision,
+			Files:     res.Files,
+			Configs:   res.Configs,
+			FetchedAt: time.Now().UTC(),
+		}
 	case err != nil:
 		return nil, nil, err
 	}

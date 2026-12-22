@@ -59,7 +59,7 @@ func (s *Service) compileLocal(ctx context.Context, source *entities.ProtoSource
 
 	digest := filesDigest(walk.Files, walk.Configs)
 	if onlyChanged && source.LastCompile != nil && source.LastCompile.Ok {
-		stored, getErr := s.descriptorsStorage.GetBySourceRevision(ctx, source.Id, LocalRevision)
+		stored, getErr := s.descriptorsStorage.Get(ctx, source.Id, LocalRevision)
 		if getErr == nil && stored.FilesDigest == digest && stored.CompileSettings == compileSettings(source) {
 			return &entities.CompileOutcome{Valid: true, MessageTypes: len(stored.MessageTypes)}, nil
 		}
@@ -85,7 +85,7 @@ func (s *Service) compileLocal(ctx context.Context, source *entities.ProtoSource
 		return nil, err
 	}
 	s.recordCompile(ctx, source.Id, true, "", len(d.MessageTypes), len(out.FDS),
-		diags, out.Roots, string(out.Origin), schemaRevision(d, true))
+		diags, out.Roots, string(out.Origin), activeSchema(d))
 	s.notifyReload(ctx)
 
 	return &entities.CompileOutcome{

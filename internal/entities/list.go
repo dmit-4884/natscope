@@ -3,11 +3,7 @@
 
 package entities
 
-import (
-	"time"
-
-	"github.com/altessa-s/go-atlas-core/types/ptr"
-)
+import "github.com/altessa-s/go-atlas-core/types/ptr"
 
 // DefaultListLimit is the default number of items per page.
 const DefaultListLimit int64 = 50
@@ -55,10 +51,4 @@ type List[T ListItems] struct {
 
 	// NextCursor points to the next page. Nil if this is the last page.
 	NextCursor *string
-}
-
-// SoftDelete carries data for soft-deleting an entity.
-type SoftDelete struct {
-	Id           string
-	NewUpdatedAt time.Time
 }

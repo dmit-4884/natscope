@@ -16,7 +16,7 @@ import (
 )
 
 func (s *Service) mappingSource(ctx context.Context, sourceID string) (*entities.ProtoSource, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if errors.Is(err, errs.ErrProtoSourceNotFound) {
 		return nil, errs.ErrMappingSourceNotFound
 	}
@@ -70,7 +70,7 @@ func (s *Service) resolveDescriptorForMapping(
 }
 
 func (s *Service) activeSnapshots(ctx context.Context) []*registry.Snapshot {
-	sources, err := s.allSources(ctx)
+	sources, err := s.sourcesStorage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "list sources failed", slogx.Error(err))
 		return nil

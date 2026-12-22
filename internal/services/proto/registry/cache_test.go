@@ -35,7 +35,7 @@ func newStub() *stubDescriptors {
 	}
 }
 
-func (s *stubDescriptors) GetBySourceRevision(_ context.Context, sourceID, revision string) (*entities.ProtoDescriptor, error) {
+func (s *stubDescriptors) Get(_ context.Context, sourceID, revision string) (*entities.ProtoDescriptor, error) {
 	key := sourceID + "\x00" + revision
 	s.tagCalls[key]++
 	d, ok := s.byTag[key]

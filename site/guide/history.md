@@ -31,5 +31,5 @@ To turn a recurring entry into a named preset, load it into the form and click *
 
 ## Storage
 
-History lives in the local bbolt database with the rest of your workspace, so it survives restarts and
+History lives in the local SQLite database with the rest of your workspace, so it survives restarts and
 stays on your machine. See [Data locations](/reference/data-locations).

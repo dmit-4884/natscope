@@ -5,7 +5,6 @@ package entities
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -38,15 +37,4 @@ func TestListBase_GetLimit(t *testing.T) {
 			assert.Equal(t, tt.want, l.GetLimit())
 		})
 	}
-}
-
-func TestSoftDelete(t *testing.T) {
-	t.Parallel()
-
-	sd := SoftDelete{
-		Id:           "test-id",
-		NewUpdatedAt: time.UnixMilli(123456).UTC(),
-	}
-	assert.Equal(t, "test-id", sd.Id)
-	assert.Equal(t, time.UnixMilli(123456).UTC(), sd.NewUpdatedAt)
 }

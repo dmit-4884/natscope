@@ -1,0 +1,174 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/connections/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/connections/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          connection: ConnectionRow
+        overrides:
+          - {column: connections.read_only, go_type: bool}
+          - {column: connections.tls_skip_verify, go_type: bool}
+          - {column: connections.tls_first, go_type: bool}
+          - {column: connections.no_echo, go_type: bool}
+          - {column: connections.no_randomize, go_type: bool}
+          - {column: connections.ignore_discovered_servers, go_type: bool}
+          - {column: connections.retry_on_failed_connect, go_type: bool}
+          - {column: connections.probe_success, go_type: {type: bool, pointer: true}}
+          - {column: connections.probe_jetstream_enabled, go_type: {type: bool, pointer: true}}
+          - {column: connections.label_color, go_type: {type: int32, pointer: true}}
+          - {column: connections.auth_method, go_type: int32}
+          - {column: connections.max_reconnects, go_type: {type: int32, pointer: true}}
+          - {column: connections.reconnect_buf_size, go_type: {type: int32, pointer: true}}
+          - {column: connections.max_pings_outstanding, go_type: {type: int32, pointer: true}}
+          - {column: connections.connect_timeout, go_type: {import: time, type: Duration, pointer: true}}
+          - {column: connections.reconnect_wait, go_type: {import: time, type: Duration, pointer: true}}
+          - {column: connections.ping_interval, go_type: {import: time, type: Duration, pointer: true}}
+          - {column: connections.urls, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/layouts/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/layouts/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          sidebar_layout: LayoutRow
+        overrides:
+          - {column: sidebar_layouts.*_pinned, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+          - {column: sidebar_layouts.*_order, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/settings/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/settings/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          setting: SettingsRow
+        overrides:
+          - {column: settings.default_page_size, go_type: {type: int32, pointer: true}}
+          - {column: settings.max_payload_bytes_in_list, go_type: {type: int32, pointer: true}}
+          - {column: settings.export_range_limit, go_type: {type: int32, pointer: true}}
+          - {column: settings.max_display_rate, go_type: {type: int32, pointer: true}}
+          - {column: settings.payload_preview_len, go_type: {type: int32, pointer: true}}
+          - {column: settings.json_indent_size, go_type: {type: int32, pointer: true}}
+          - {column: settings.publish_timeout_sec, go_type: {type: int32, pointer: true}}
+          - {column: settings.detect_types, go_type: {type: bool, pointer: true}}
+          - {column: settings.auto_scroll_live, go_type: {type: bool, pointer: true}}
+          - {column: settings.confirm_*, go_type: {type: bool, pointer: true}}
+          - {column: settings.secure_delete_default, go_type: {type: bool, pointer: true}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/templates/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/templates/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          template: TemplateRow
+        overrides:
+          - {column: templates.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringMap}}
+          - {column: templates.wildcards, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/history/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/history/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          publish_history: EntryRow
+        overrides:
+          - {column: publish_history.payload_truncated, go_type: bool}
+          - {column: publish_history.success, go_type: bool}
+          - {column: publish_history.duplicate, go_type: bool}
+          - {column: publish_history.payload_size, go_type: int}
+          - {column: publish_history.sequence, go_type: {type: uint64, pointer: true}}
+          - {column: publish_history.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringMap}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/mappings/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/mappings/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          mapping: MappingRow
+        overrides:
+          - {column: mappings.framing_schema_id, go_type: int32}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/proto/sources/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/proto/sources/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          proto_source: SourceRow
+        overrides:
+          - {column: proto_sources.enabled, go_type: bool}
+          - {column: proto_sources.watcher_enabled, go_type: bool}
+          - {column: proto_sources.compile_ok, go_type: {type: bool, pointer: true}}
+          - {column: proto_sources.active_message_count, go_type: {type: int32, pointer: true}}
+          - {column: proto_sources.compile_message_count, go_type: {type: int32, pointer: true}}
+          - {column: proto_sources.compile_file_count, go_type: {type: int32, pointer: true}}
+          - {column: proto_sources.import_roots, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+          - {column: proto_sources.exclude_prefixes, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+          - {column: proto_sources.compile_roots, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings, pointer: true}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/proto/descriptors/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/proto/descriptors/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          proto_schema: SchemaRow
+        overrides:
+          - {column: proto_schemas.message_types, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+          - {column: proto_schemas.target_files, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/proto/filesets/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/proto/filesets/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          proto_file_set: FileSetRow
+          proto_file: FileRow
+        overrides:
+          - {column: proto_files.config, go_type: bool}
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/proto/conflicts/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/proto/conflicts/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          proto_conflict: ConflictRow

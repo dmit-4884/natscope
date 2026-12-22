@@ -27,6 +27,7 @@ type fakeSection struct {
 
 	lastStrategy entities.WorkspaceStrategy
 	importCalls  int
+	onImport     func()
 }
 
 func (f *fakeSection) Key() string { return f.key }
@@ -38,10 +39,13 @@ func (f *fakeSection) Validate(_ context.Context, _ json.RawMessage, s entities.
 	f.lastStrategy = s
 	return f.report, nil
 }
-func (f *fakeSection) Import(_ context.Context, _ json.RawMessage, s entities.WorkspaceStrategy) (entities.WorkspaceSectionResult, error) {
+func (f *fakeSection) Import(ctx context.Context, _ json.RawMessage, s entities.WorkspaceStrategy) (entities.WorkspaceSectionResult, error) {
 	f.lastStrategy = s
 	f.importCalls++
-	return f.result, nil
+	if f.onImport != nil {
+		f.onImport()
+	}
+	return f.result, ctx.Err()
 }
 
 func newSvc(secs ...workspacesvc.Section) *Service { return New(secs) }
@@ -128,6 +132,23 @@ func TestImport_PassesStrategyAndSkipsUnknown(t *testing.T) {
 	// Unknown section is reported with a warning, not applied.
 	require.Contains(t, byKey, "unknownX")
 	assert.NotEmpty(t, byKey["unknownX"].Warnings)
+}
+
+// TestImport_FinishesWhenTheClientHasGone guards a replace import, which has deleted the old workspace by then.
+func TestImport_FinishesWhenTheClientHasGone(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	connections := &fakeSection{key: "connections", onImport: cancel}
+	templates := &fakeSection{key: "templates"}
+	svc := newSvc(connections, templates)
+
+	results, err := svc.Import(ctx, buildFile(t, map[string]any{"connections": nil, "templates": nil}), nil, entities.WorkspaceStrategyReplace)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, templates.importCalls)
+	for _, r := range results {
+		assert.Empty(t, r.Warnings, r.Key)
+	}
 }
 
 func TestValidate_UnknownSectionFlagged(t *testing.T) {

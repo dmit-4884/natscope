@@ -142,12 +142,11 @@ func TestWalkProtoTree(t *testing.T) {
 		assert.Error(t, err)
 	})
 
-	t.Run("file count and sizes populated", func(t *testing.T) {
+	t.Run("reads the content", func(t *testing.T) {
 		root := writeTree(t, map[string]string{"a.proto": "12345"})
 		res, err := WalkProtoTree(root, WalkOptions{})
 		require.NoError(t, err)
 		require.Len(t, res.Files, 1)
-		assert.EqualValues(t, 5, res.Files[0].Size)
 		assert.Equal(t, "12345", res.Files[0].Content)
 	})
 }

@@ -294,10 +294,14 @@ func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) {
 		return
 	}
 
-	convert.Convert(req, c,
-		convert.WithValueMode(convert.IgnoreNilValues),
-		convert.WithIgnoreFields("etag"))
+	convert.Convert(req, c, convert.WithValueMode(convert.IgnoreNilValues))
 
+	c.DropEmptyGroups()
+	c.Touch()
+}
+
+// DropEmptyGroups sets the groups without content to nil, so "nothing configured" has one form.
+func (c *SavedConnection) DropEmptyGroups() {
 	if c.Auth.IsEmpty() {
 		c.Auth = nil
 	}
@@ -316,8 +320,6 @@ func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) {
 	if c.Label.IsEmpty() {
 		c.Label = nil
 	}
-
-	c.BeforeUpdate()
 }
 
 // PrimaryURL returns the first URL or empty string.

@@ -59,7 +59,7 @@ func NewConnectionsSection(svc connectionssvc.Service) *ConnectionsSection {
 func (s *ConnectionsSection) Key() string { return "connections" }
 
 func (s *ConnectionsSection) Describe(ctx context.Context) (entities.WorkspaceSectionInfo, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionInfo{}, err
 	}
@@ -67,7 +67,7 @@ func (s *ConnectionsSection) Describe(ctx context.Context) (entities.WorkspaceSe
 }
 
 func (s *ConnectionsSection) Export(ctx context.Context) (json.RawMessage, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (s *ConnectionsSection) Import(
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
@@ -129,8 +129,8 @@ func (s *ConnectionsSection) Import(
 
 	var res entities.WorkspaceSectionResult
 	if strategy == entities.WorkspaceStrategyReplace {
-		// Delete before create: the active-name unique index rejects a create that
-		// collides with a not-yet-deleted record.
+		// Delete before create: names are unique, so a new connection could collide
+		// with one about to go.
 		for _, c := range all {
 			if dErr := s.svc.Delete(ctx, c.Id); dErr != nil {
 				return res, dErr
@@ -199,16 +199,8 @@ func redactConnection(c *entities.SavedConnection) connectionItem {
 	return *item
 }
 
-func (s *ConnectionsSection) all(ctx context.Context) (entities.SavedConnections, error) {
-	res, err := s.svc.List(ctx, &entities.SavedConnectionsList{Limit: new(listAllLimit)})
-	if err != nil {
-		return nil, err
-	}
-	return res.Items, nil
-}
-
 func (s *ConnectionsSection) existingNames(ctx context.Context) (map[string]struct{}, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}

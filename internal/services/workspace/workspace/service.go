@@ -14,7 +14,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
 
@@ -107,8 +106,9 @@ func (s *Service) Validate(
 	return reports, nil
 }
 
-// Import applies the requested keys. A section failure is recorded as a
-// warning rather than aborting; context cancellation is the exception.
+// Import applies the requested keys and records a section failure as a
+// warning. It runs to the end even when the caller goes away: a replace import
+// deletes before it creates, and stopping halfway would lose the workspace.
 func (s *Service) Import(
 	ctx context.Context,
 	payload []byte,
@@ -119,6 +119,7 @@ func (s *Service) Import(
 	if err != nil {
 		return nil, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	selected = orderForApply(selected)
 	results := make([]entities.WorkspaceSectionResult, 0, len(selected))
 	for _, k := range selected {
@@ -133,12 +134,6 @@ func (s *Service) Import(
 		res, iErr := sec.Import(ctx, file.Sections[k], normalizeStrategy(strategy))
 		res.Key = k
 		if iErr != nil {
-			// Canceled/expired context aborts the run, surfacing as the RPC error;
-			// already-applied results returned alongside.
-			if ctx.Err() != nil || coreerrs.IsContextCanceledOrDeadlineExceeded(iErr) {
-				results = append(results, res)
-				return results, iErr
-			}
 			res.Warnings = append(res.Warnings, "import failed: "+iErr.Error())
 		}
 		results = append(results, res)

@@ -10,31 +10,35 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// Storage defines the contract for saved connections storage.
+// Storage keeps saved connections; their secrets go to the vault.
 type Storage interface {
-	// Save creates a connection; errs.ErrConnectionNameAlreadyInUse if name taken.
+	// Save stores a connection in place of the one with the same id, whose probe result stays;
+	// errs.ErrConnectionNameAlreadyInUse when the name is taken.
 	Save(ctx context.Context, in *entities.SavedConnection) error
 
-	// Get returns a connection by Id; errs.ErrConnectionNotFound if missing.
-	Get(ctx context.Context, id string, includeDeleted ...bool) (*entities.SavedConnection, error)
+	// Get returns a connection; errs.ErrSavedConnectionNotFound when it is not saved.
+	Get(ctx context.Context, id string) (*entities.SavedConnection, error)
 
-	// Exists reports whether a connection with id is saved, without reading its
-	// secrets from the vault.
-	Exists(ctx context.Context, id string, includeDeleted ...bool) (bool, error)
+	// Exists reports whether a connection is saved, without reading its secrets.
+	Exists(ctx context.Context, id string) (bool, error)
 
-	// List returns connections with pagination.
+	// List returns one page of connections, newest first.
 	List(ctx context.Context, in *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error)
 
-	// Update loads the connection by id, applies mutate and persists the result in one transaction.
-	// errs.ErrSavedConnectionNotFound if missing. mutate reports whether it replaced the Auth/TLS
-	// subtree, so stale vault secrets are purged.
-	Update(
-		ctx context.Context,
-		id string,
-		mutate func(existing *entities.SavedConnection) (authReplaced, tlsReplaced bool),
-	) (*entities.SavedConnection, error)
+	// ListAll returns every connection, oldest first.
+	ListAll(ctx context.Context) (entities.SavedConnections, error)
 
-	// Delete permanently removes a connection; errs.ErrConnectionNotFound if
-	// missing.
+	// ListNames returns the names of all connections, without reading their secrets.
+	ListNames(ctx context.Context) ([]string, error)
+
+	// Update applies mutate to a saved connection in one transaction; errs.ErrSavedConnectionNotFound when it is not
+	// saved, errs.ErrConnectionNameAlreadyInUse when the new name is taken. A secret mutate removes leaves the vault.
+	Update(ctx context.Context, id string, mutate func(existing *entities.SavedConnection)) (*entities.SavedConnection, error)
+
+	// SaveProbe replaces the latest probe result; errs.ErrSavedConnectionNotFound when the connection is not saved.
+	SaveProbe(ctx context.Context, id string, probe *entities.ConnectionMeta) error
+
+	// Delete removes a connection with its secrets and its sidebar layout; errs.ErrSavedConnectionNotFound when it is
+	// not saved.
 	Delete(ctx context.Context, id string) error
 }

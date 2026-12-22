@@ -120,6 +120,7 @@ func setupE2EWith(t *testing.T, configure func(*appconfig.Config)) *e2eEnv {
 			fx.Supply(slog.Default()),
 
 			fxmodules.InfrastructureModule(),
+			fxmodules.StoragesModule(),
 			fxmodules.TransportsModule(),
 			fxmodules.ServicesModule(),
 		)

@@ -17,15 +17,15 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore/bbstoretest"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
-	conflictsBbolt "github.com/dmit-4884/natscope/internal/storages/proto/conflicts/bbolt"
-	descriptorsBbolt "github.com/dmit-4884/natscope/internal/storages/proto/descriptors/bbolt"
-	filesetsBbolt "github.com/dmit-4884/natscope/internal/storages/proto/filesets/bbolt"
-	sourcesBbolt "github.com/dmit-4884/natscope/internal/storages/proto/sources/bbolt"
+	conflictssqlite "github.com/dmit-4884/natscope/internal/storages/proto/conflicts/sqlite"
+	descriptorssqlite "github.com/dmit-4884/natscope/internal/storages/proto/descriptors/sqlite"
+	filesetssqlite "github.com/dmit-4884/natscope/internal/storages/proto/filesets/sqlite"
+	sourcessqlite "github.com/dmit-4884/natscope/internal/storages/proto/sources/sqlite"
 )
 
 const (
@@ -109,7 +109,7 @@ func (g *fakeGit) Fetch(_ context.Context, _ string, ref entities.ProtoRef) (*gi
 	}
 	return &gitfetchersvc.FetchResult{
 		Revision: ref.Revision,
-		Files:    []entities.ProtoFileEntry{{Path: "shop.proto", Content: content, Size: int64(len(content))}},
+		Files:    []entities.ProtoFileEntry{{Path: "shop.proto", Content: content}},
 	}, nil
 }
 
@@ -155,9 +155,9 @@ type testEnv struct {
 	git         *fakeGit
 	bsr         *fakeBSR
 	watcher     *fakeWatcher
-	descriptors *descriptorsBbolt.Storage
-	fileSets    *filesetsBbolt.Storage
-	sources     *sourcesBbolt.Storage
+	descriptors *descriptorssqlite.Storage
+	fileSets    *filesetssqlite.Storage
+	sources     *sourcessqlite.Storage
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -167,19 +167,16 @@ func newTestEnv(t *testing.T) *testEnv {
 
 func newTestEnvWithVault(t *testing.T, vault secrets.Vault) *testEnv {
 	t.Helper()
-	ctx := t.Context()
-	db := bbstoretest.NewMemoryDB(t)
-	sources, err := sourcesBbolt.New(ctx, db, vault)
-	require.NoError(t, err)
-	fileSets, err := filesetsBbolt.New(ctx, db)
-	require.NoError(t, err)
-	descriptors, err := descriptorsBbolt.New(ctx, db)
-	require.NoError(t, err)
-	conflicts, err := conflictsBbolt.New(ctx, db)
-	require.NoError(t, err)
-
-	env := &testEnv{git: newFakeGit(), bsr: newFakeBSR(), watcher: &fakeWatcher{}, descriptors: descriptors, fileSets: fileSets, sources: sources}
-	env.svc = New(sources, fileSets, descriptors, conflicts, env.git, env.bsr, nil, env.watcher)
+	db := storagetest.Open(t)
+	env := &testEnv{
+		git:         newFakeGit(),
+		bsr:         newFakeBSR(),
+		watcher:     &fakeWatcher{},
+		descriptors: descriptorssqlite.New(db),
+		fileSets:    filesetssqlite.New(db),
+		sources:     sourcessqlite.New(db, vault),
+	}
+	env.svc = New(env.sources, env.fileSets, env.descriptors, conflictssqlite.New(db), env.git, env.bsr, nil, env.watcher)
 	return env
 }
 
@@ -205,6 +202,22 @@ func (e *testEnv) createLocal(t *testing.T, files map[string]string) (*entities.
 	})
 	require.NoError(t, err)
 	return src, dir
+}
+
+// backdateSchema sets the compile time of a local source's schema to the epoch, which the next compile overwrites.
+func (e *testEnv) backdateSchema(t *testing.T, sourceID string) {
+	t.Helper()
+	schema, err := e.descriptors.Get(t.Context(), sourceID, LocalRevision)
+	require.NoError(t, err)
+	schema.CompiledAt = 0
+	require.NoError(t, e.descriptors.Save(t.Context(), schema))
+}
+
+func (e *testEnv) compiledSinceBackdate(t *testing.T, sourceID string) bool {
+	t.Helper()
+	schema, err := e.descriptors.Get(t.Context(), sourceID, LocalRevision)
+	require.NoError(t, err)
+	return schema.CompiledAt != 0
 }
 
 func writeTree(t *testing.T, dir string, files map[string]string) {
@@ -371,7 +384,7 @@ func TestSelectRef_CompileErrorKeepsPreviousSchema(t *testing.T) {
 	assert.Equal(t, "aaa", got.ActiveSchema.Revision)
 	assert.False(t, got.LastCompile.Ok)
 
-	_, err = env.fileSets.GetBySourceRevision(t.Context(), src.Id, "bad")
+	_, err = env.fileSets.Get(t.Context(), src.Id, "bad")
 	assert.ErrorIs(t, err, errs.ErrProtoFileSetNotFound, "files of a broken revision are not kept")
 }
 
@@ -477,10 +490,10 @@ func TestDeleteSource_PurgesSchemasAndFiles(t *testing.T) {
 
 	require.NoError(t, env.svc.DeleteSource(t.Context(), src.Id))
 
-	schemas, err := env.descriptors.ListBySource(t.Context(), src.Id)
+	schemas, err := env.descriptors.ListRevisions(t.Context(), src.Id)
 	require.NoError(t, err)
 	assert.Empty(t, schemas)
-	_, err = env.fileSets.GetBySourceRevision(t.Context(), src.Id, "aaa")
+	_, err = env.fileSets.Get(t.Context(), src.Id, "aaa")
 	require.ErrorIs(t, err, errs.ErrProtoFileSetNotFound)
 	assert.Empty(t, messageNames(env.svc, t, src.Id))
 }
@@ -532,15 +545,10 @@ func TestStart_CatchesUpWithFilesEditedWhileStopped(t *testing.T) {
 	require.NoError(t, err)
 	_, err = env.sources.Update(t.Context(), src.Id, func(src *entities.ProtoSource) { src.WatcherEnabled = true })
 	require.NoError(t, err)
-	schemaID := func() string {
-		d, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
-		require.NoError(t, err)
-		return d.Id
-	}
-	built := schemaID()
+	env.backdateSchema(t, src.Id)
 
 	env.svc.catchUp(t.Context(), src.Id)
-	assert.Equal(t, built, schemaID(), "unchanged files are not compiled again")
+	assert.False(t, env.compiledSinceBackdate(t, src.Id), "unchanged files are not compiled again")
 
 	writeTree(t, dir, map[string]string{"shop.proto": orderV2})
 	restarted := New(env.sources, env.fileSets, env.descriptors, env.svc.conflictsStorage, env.git, env.bsr, nil, env.watcher)
@@ -564,16 +572,13 @@ func TestCatchUp_CompilesAgain(t *testing.T) {
 			src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
 			_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
 			require.NoError(t, err)
-			before, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
-			require.NoError(t, err)
+			env.backdateSchema(t, src.Id)
 			_, err = env.sources.Update(t.Context(), src.Id, change)
 			require.NoError(t, err)
 
 			env.svc.catchUp(t.Context(), src.Id)
 
-			after, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
-			require.NoError(t, err)
-			assert.NotEqual(t, before.Id, after.Id)
+			assert.True(t, env.compiledSinceBackdate(t, src.Id))
 		})
 	}
 }
@@ -896,4 +901,19 @@ func TestResolveDescriptorForMapping_PinnedSourceDisabled(t *testing.T) {
 	require.NoError(t, err)
 	_, err = env.svc.resolveDescriptorForMapping(t.Context(), m)
 	require.ErrorIs(t, err, errs.ErrMappingSourceDisabled, "a pin does not bypass a disabled source")
+}
+
+func TestRecordCompile_OutlivesTheRequest(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src := env.createGit(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	env.svc.recordCompile(ctx, src.Id, false, "fetch timed out", 0, 0, nil, nil, "", nil)
+
+	got, err := env.svc.GetSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	require.NotNil(t, got.LastCompile)
+	assert.Equal(t, new("fetch timed out"), got.LastCompile.Error)
 }

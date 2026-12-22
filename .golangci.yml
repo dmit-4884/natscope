@@ -80,6 +80,16 @@ linters:
           deny:
             - pkg: io/ioutil
               desc: 'replaced by io and os packages since Go 1.16: https://tip.golang.org/doc/go1.16#ioutil'
+        database_stays_behind_sqlitedb:
+          list-mode: lax
+          files:
+            - '!**/internal/pkg/sqlitedb/**'
+            - '!**/sqlcgen/**'
+          deny:
+            - pkg: database/sql
+              desc: storages reach the database through internal/pkg/sqlitedb
+            - pkg: github.com/ncruces/go-sqlite3
+              desc: storages reach the database through internal/pkg/sqlitedb
     dogsled:
       max-blank-identifiers: 2
     errcheck:

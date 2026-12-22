@@ -14,9 +14,13 @@ Default `~/.natscope/data`, overridden with `STORAGE__LOCAL__DATA_DIR`.
 
 | File | What it holds |
 |------|---------------|
-| `natscope.bolt` | The bbolt database: connections, proto sources and versions, subject mappings, templates, publish history, bookmarks, settings. One bucket per domain, one JSON document per row. |
+| `natscope.db` | The SQLite database: connections, sidebar layouts, proto sources with their files and schemas, subject mappings, templates, publish history and settings. |
+| `natscope.db-wal` | Its write-ahead log, present while Natscope runs. It holds the latest changes, so never delete or copy one file without the other. |
 | `secrets.vault` | The encrypted secret vault, present only when the `file` backend is in use. |
 | `vault.key` | The vault encryption key, written only when `SECRETS__FILE_KEY` is unset. |
+
+One Natscope process uses a data directory at a time. A second one stops at startup and names the locked
+file.
 
 On a keychain backend, the secrets sit in the OS keychain instead and neither vault file exists. See
 [Secrets](/reference/secrets).
@@ -48,8 +52,8 @@ upgrades.
 
 ## What to back up
 
-**Back up `natscope.bolt`.** It carries your whole workspace. Stop Natscope first so bbolt is not
-mid-write.
+**Back up `natscope.db`.** It carries your whole workspace. Stop Natscope first: on exit it moves the
+write-ahead log into the database, and one file is all you need to copy.
 
 **Back up `vault.key` separately, or not at all.** Copying it next to `secrets.vault` defeats the point
 of encrypting the vault. If you set `SECRETS__FILE_KEY`, store that key in a password manager instead.

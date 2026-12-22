@@ -11,8 +11,7 @@ import (
 
 // StorageConfig is the storage backend configuration.
 type StorageConfig struct {
-	// Local data directory holding the bbolt file; DataDir defaults to
-	// ~/.natscope/data.
+	// Local is the data directory that holds the database file.
 	Local *LocalStorageConfig `yaml:"local" default:"-"`
 }
 

@@ -169,7 +169,7 @@ func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
 			return nil
 		}
 
-		entry := entities.ProtoFileEntry{Path: rel, Content: string(content), Size: info.Size()}
+		entry := entities.ProtoFileEntry{Path: rel, Content: string(content)}
 		if isProto {
 			res.Files = append(res.Files, entry)
 		} else {

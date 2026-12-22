@@ -20,7 +20,7 @@ func (s *Service) onFileWatcherChange(ctx context.Context, sourceID string) {
 	defer cancel()
 	defer panics.Handle(ctx)
 
-	source, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	source, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		s.logger.Error("filewatcher: failed to get source",
 			slog.String("source_id", sourceID), slogx.Error(err))

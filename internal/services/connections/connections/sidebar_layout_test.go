@@ -84,42 +84,19 @@ func TestService_UpdateSidebarLayout(t *testing.T) {
 
 	t.Run("unknown connection", func(t *testing.T) {
 		t.Parallel()
-		layouts := &mockLayouts{}
-		svc := New(&mockStorage{}, layouts, nil, true)
+		svc := New(&mockStorage{}, &mockLayouts{updateErr: errs.ErrSavedConnectionNotFound}, nil, true)
 
 		_, err := svc.UpdateSidebarLayout(t.Context(), &entities.SidebarLayoutUpdate{
 			ConnectionID: "conn-1",
 			Streams:      &entities.SectionLayout{Pinned: []string{"ORDERS"}},
 		})
 		require.ErrorIs(t, err, errs.ErrSavedConnectionNotFound)
-		assert.Empty(t, layouts.layouts, "no layout is stored for an unknown connection")
-	})
-}
-
-func TestService_DeleteRemovesSidebarLayout(t *testing.T) {
-	t.Parallel()
-
-	t.Run("layout is deleted with the connection", func(t *testing.T) {
-		t.Parallel()
-		layouts := &mockLayouts{}
-		svc := New(&mockStorage{}, layouts, &mockNATSService{}, true)
-
-		require.NoError(t, svc.Delete(t.Context(), "conn-1"))
-		assert.Equal(t, []string{"conn-1"}, layouts.deleted)
-	})
-
-	t.Run("a layout failure does not fail the delete", func(t *testing.T) {
-		t.Parallel()
-		layouts := &mockLayouts{deleteErr: errors.New("disk full")}
-		svc := New(&mockStorage{}, layouts, &mockNATSService{}, true)
-
-		require.NoError(t, svc.Delete(t.Context(), "conn-1"))
 	})
 }
 
 func TestCliContexts_HostDirectoryOffForRemoteAccess(t *testing.T) {
 	t.Parallel()
-	svc := New(&mockStorage{listResult: &entities.List[entities.SavedConnections]{}}, &mockLayouts{}, nil, false)
+	svc := New(&mockStorage{}, &mockLayouts{}, nil, false)
 
 	_, err := svc.ListCliContexts(t.Context(), nil)
 	require.ErrorIs(t, err, errs.ErrCliContextsHostDisabled)
@@ -133,7 +110,7 @@ func TestCliContexts_HostDirectoryOffForRemoteAccess(t *testing.T) {
 
 func TestCliContexts_ImportKeepsGoingPastAFailedSave(t *testing.T) {
 	t.Parallel()
-	store := &mockStorage{listResult: &entities.List[entities.SavedConnections]{}, saveErr: errors.New("disk full")}
+	store := &mockStorage{saveErr: errors.New("disk full")}
 	svc := New(store, &mockLayouts{}, nil, false)
 	files := []entities.CliContextFile{
 		{Name: "a.json", Content: []byte(`{"url":"nats://a:4222"}`)},
@@ -150,7 +127,7 @@ func TestCliContexts_ImportKeepsGoingPastAFailedSave(t *testing.T) {
 
 func TestCliContexts_ImportTakesTheFirstOfTwoUploadsWithOneName(t *testing.T) {
 	t.Parallel()
-	store := &mockStorage{listResult: &entities.List[entities.SavedConnections]{}}
+	store := &mockStorage{}
 	svc := New(store, &mockLayouts{}, nil, false)
 	files := []entities.CliContextFile{
 		{Name: "dup.json", Content: []byte(`{"url":"nats://first:4222"}`)},

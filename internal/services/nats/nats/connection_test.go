@@ -35,7 +35,7 @@ func (d *fakeDialer) Dial(context.Context, *entities.SavedConnection) (natsclien
 
 type fakeStore struct{ connectionsStorage.Storage }
 
-func (fakeStore) Get(context.Context, string, ...bool) (*entities.SavedConnection, error) {
+func (fakeStore) Get(context.Context, string) (*entities.SavedConnection, error) {
 	return &entities.SavedConnection{}, nil
 }
 

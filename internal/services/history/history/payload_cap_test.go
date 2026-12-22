@@ -9,9 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore/bbstoretest"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
-	historyBbolt "github.com/dmit-4884/natscope/internal/storages/history/bbolt"
+	historysqlite "github.com/dmit-4884/natscope/internal/storages/history/sqlite"
 )
 
 // TestRecord_PayloadTruncated: over-cap payloads store truncated with the flag
@@ -19,10 +19,7 @@ import (
 func TestRecord_PayloadTruncated(t *testing.T) {
 	t.Parallel()
 
-	storage, err := historyBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	if err != nil {
-		t.Fatalf("new history storage: %v", err)
-	}
+	storage := historysqlite.New(storagetest.Open(t))
 	svc := New(storage)
 
 	huge := strings.Repeat("x", entities.HistoryPayloadPreviewBytes*4)
@@ -52,10 +49,7 @@ func TestRecord_PayloadTruncated(t *testing.T) {
 func TestRecord_PayloadTruncatedAtRuneBoundary(t *testing.T) {
 	t.Parallel()
 
-	storage, err := historyBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	if err != nil {
-		t.Fatalf("new history storage: %v", err)
-	}
+	storage := historysqlite.New(storagetest.Open(t))
 	svc := New(storage)
 
 	// "é" is two bytes; placed to straddle the exact cap boundary.
@@ -86,10 +80,7 @@ func TestRecord_PayloadTruncatedAtRuneBoundary(t *testing.T) {
 func TestRecord_PayloadSmallNoTruncation(t *testing.T) {
 	t.Parallel()
 
-	storage, err := historyBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	if err != nil {
-		t.Fatalf("new history storage: %v", err)
-	}
+	storage := historysqlite.New(storagetest.Open(t))
 	svc := New(storage)
 
 	got, err := svc.Record(t.Context(), &entities.PublishHistoryCreate{

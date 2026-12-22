@@ -178,7 +178,8 @@ func (s *Service) publishTimeout(ctx context.Context) time.Duration {
 }
 
 // recordHistory persists one publish attempt: ack is nil and errMsg set when it
-// failed. History errors are best-effort since the publish has already settled.
+// failed. The publish has settled by then: a client that has gone does not keep
+// it out of history, and a history error is only logged.
 func (s *Service) recordHistory(
 	ctx context.Context,
 	in *entities.PublishRequest,
@@ -186,6 +187,7 @@ func (s *Service) recordHistory(
 	payloadSize int,
 	errMsg *string,
 ) {
+	ctx = context.WithoutCancel(ctx)
 	encoding := entities.EncodingTypeJSON
 	var msgType string
 	switch {

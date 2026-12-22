@@ -22,7 +22,7 @@ import (
 // DescriptorsLookup is the minimal storage contract the cache needs, defined
 // locally to keep this package free of storage-layer imports.
 type DescriptorsLookup interface {
-	GetBySourceRevision(ctx context.Context, sourceID, revision string) (*entities.ProtoDescriptor, error)
+	Get(ctx context.Context, sourceID, revision string) (*entities.ProtoDescriptor, error)
 	GetByFingerprint(ctx context.Context, sourceID, fingerprint string) (*entities.ProtoDescriptor, error)
 }
 
@@ -57,7 +57,7 @@ func (c *Cache) GetOrBuild(ctx context.Context, sourceID, revision string) (*Sna
 	}
 
 	return c.entries.GetOrCompute(ctx, snapshotKey(sourceID, revision), func(ctx context.Context) (*Snapshot, error) {
-		d, err := c.descriptors.GetBySourceRevision(ctx, sourceID, revision)
+		d, err := c.descriptors.Get(ctx, sourceID, revision)
 		if err != nil {
 			if errors.Is(err, errs.ErrProtoDescriptorNotFound) {
 				return nil, errs.ErrMappingDescriptorMissing

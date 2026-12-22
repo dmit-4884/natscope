@@ -26,19 +26,7 @@ func NewConnections(svc connectionssvc.Service) *Connections {
 
 // List returns every saved connection.
 func (c *Connections) List(ctx context.Context) (entities.SavedConnections, error) {
-	var all entities.SavedConnections
-	req := &entities.SavedConnectionsList{Limit: new(entities.MaxListLimit)}
-	for {
-		page, err := c.svc.List(ctx, req)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, page.Items...)
-		if page.NextCursor == nil || *page.NextCursor == "" {
-			return all, nil
-		}
-		req.Cursor = *page.NextCursor
-	}
+	return c.svc.ListAll(ctx)
 }
 
 // Resolve maps a connection id or name (case-insensitive) to its id; an empty ref selects the only saved connection.

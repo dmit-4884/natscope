@@ -4,9 +4,12 @@
 package run
 
 import (
-	"errors"
-	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseMemoryLimit(t *testing.T) {
@@ -40,15 +43,17 @@ func TestParseMemoryLimit(t *testing.T) {
 	}
 }
 
-func TestRootCause(t *testing.T) {
-	leaf := errors.New("refusing to bind 0.0.0.0:4280 without authentication")
-	wrapped := fmt.Errorf("could not build value group grpc.Handler: %w", leaf)
-	wrapped = fmt.Errorf(`could not build arguments for function "reflect".makeFuncStub: %w`, wrapped)
+func TestRun_StartupErrorNamesTheFile(t *testing.T) {
+	dir := t.TempDir()
+	database := filepath.Join(dir, "natscope.db")
+	require.NoError(t, os.Mkdir(database, 0o700), "a directory in place of the database")
+	config := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(config, []byte("node: {id: test}\nsecrets: {backend: file}\nstorage: {local: {dataDir: '"+dir+"'}}\n"), 0o600))
+	app := NewApp()
+	app.configPath = config
 
-	if got := rootCause(wrapped); !errors.Is(got, leaf) || got.Error() != leaf.Error() {
-		t.Errorf("rootCause() = %v, want %v", got, leaf)
-	}
-	if got := rootCause(leaf); got != leaf {
-		t.Errorf("rootCause() on an already-leaf error = %v, want it unchanged", got)
-	}
+	err := app.run(t.Context())
+
+	require.ErrorContains(t, err, "create database file "+database)
+	assert.NotContains(t, err.Error(), "could not build arguments", "the wiring of the application is no concern of the user")
 }

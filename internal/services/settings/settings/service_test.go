@@ -10,16 +10,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore/bbstoretest"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
-	settingsBbolt "github.com/dmit-4884/natscope/internal/storages/settings/bbolt"
+	settingssqlite "github.com/dmit-4884/natscope/internal/storages/settings/sqlite"
 )
 
 func setupService(t *testing.T) settingssvc.Service {
 	t.Helper()
-	store, err := settingsBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
+	store := settingssqlite.New(storagetest.Open(t))
 	return New(store)
 }
 

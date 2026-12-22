@@ -57,9 +57,7 @@ func (s *Service) Create(
 	}
 
 	conn := convert.Convert(in, entities.SavedConnectionNew())
-	if conn.Label.IsEmpty() {
-		conn.Label = nil
-	}
+	conn.DropEmptyGroups()
 
 	if err := s.storage.Save(ctx, conn); err != nil {
 		s.logger.ErrorContext(ctx, "failed to save connection",
@@ -113,6 +111,11 @@ func (s *Service) List(
 	return s.storage.List(ctx, in)
 }
 
+// ListAll returns every connection, oldest first.
+func (s *Service) ListAll(ctx context.Context) (entities.SavedConnections, error) {
+	return s.storage.ListAll(ctx)
+}
+
 // Update merges via SavedConnection.ApplyUpdate (merge +
 // collapse-empty-subtrees).
 func (s *Service) Update(
@@ -136,14 +139,7 @@ func (s *Service) Update(
 	}
 	in.URLs, in.Auth = urls, auth
 
-	// A lifted URL credential counts as an Auth replace too.
-	authReplaced := in.Auth != nil
-	tlsReplaced := in.TLS != nil
-
-	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) (bool, bool) {
-		existing.ApplyUpdate(in)
-		return authReplaced, tlsReplaced
-	})
+	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) { existing.ApplyUpdate(in) })
 	if err != nil {
 		s.logger.ErrorContext(ctx, "failed to update connection",
 			slog.String("id", in.Id),
@@ -175,12 +171,6 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	}
 
 	s.natService.DisconnectFromPool(id)
-
-	if err := s.layouts.Delete(ctx, id); err != nil && !errors.Is(err, errs.ErrSidebarLayoutNotFound) {
-		s.logger.WarnContext(ctx, "failed to delete sidebar layout",
-			slog.String("id", id),
-			slogx.Error(err))
-	}
 
 	s.logger.InfoContext(ctx, "connection deleted",
 		slog.String("id", id))
@@ -291,15 +281,9 @@ func settingsOf(c *entities.ConnectionConfig) connectionSettings {
 	}
 }
 
-// recordTestResult writes a probe result to Meta in one storage transaction without bumping
-// timestamps/ETag; errors are logged.
+// recordTestResult saves a probe result, even when the caller has gone; a failure is only logged.
 func (s *Service) recordTestResult(ctx context.Context, id string, result *entities.TestConnectionResult) {
-	_, err := s.storage.Update(ctx, id, func(existing *entities.SavedConnection) (bool, bool) {
-		existing.Meta = entities.NewConnectionMetaFromTestResult(result)
-		// Meta-only write: keep existing vault secrets.
-		return false, false
-	})
-	if err != nil {
+	if err := s.storage.SaveProbe(context.WithoutCancel(ctx), id, entities.NewConnectionMetaFromTestResult(result)); err != nil {
 		s.logger.WarnContext(ctx, "failed to persist test meta",
 			slog.String("id", id),
 			slogx.Error(err))
