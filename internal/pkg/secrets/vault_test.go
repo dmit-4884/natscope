@@ -6,82 +6,50 @@ package secrets_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/zalando/go-keyring"
 
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 )
 
-func TestKeyringRoundTrip(t *testing.T) {
+// TestVaults checks what every vault promises. It is not parallel: the keychain mock is global.
+func TestVaults(t *testing.T) {
 	keyring.MockInit()
-	v := secrets.NewKeyring("natscope-test")
-	ctx := t.Context()
+	inKeychain, err := secrets.NewKeyring("natscope-test")
+	require.NoError(t, err)
+	inFile, err := secrets.NewFile(t.TempDir(), "")
+	require.NoError(t, err)
 
-	if err := v.Put(ctx, "connections", "c1", map[string]string{
-		"auth.password": "pw", "auth.token": "tok",
-	}); err != nil {
-		t.Fatalf("put: %v", err)
-	}
-	got, err := v.Get(ctx, "connections", "c1")
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	if got["auth.password"] != "pw" || got["auth.token"] != "tok" {
-		t.Fatalf("round trip: %v", got)
-	}
-}
+	for name, vault := range map[string]secrets.Vault{"keyring": inKeychain, "file": inFile, "memory": secrets.NewMemory()} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			get := func(id string) map[string]string {
+				got, err := vault.Get(ctx, "connections", id)
+				require.NoError(t, err)
+				return got
+			}
+			assert.Equal(t, map[string]string{}, get("missing"))
+			require.NoError(t, vault.Delete(ctx, "connections", "missing"))
 
-func TestKeyringGetMissingReturnsEmpty(t *testing.T) {
-	keyring.MockInit()
-	v := secrets.NewKeyring("natscope-test")
-	got, err := v.Get(t.Context(), "connections", "nope")
-	if err != nil {
-		t.Fatalf("get missing: %v", err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("want empty, got %v", got)
-	}
-}
+			require.NoError(t, vault.Put(ctx, "connections", "a", map[string]string{"password": "pw", "token": "", "key": "k"}))
+			require.NoError(t, vault.Put(ctx, "proto_sources", "a", map[string]string{"token": "t"}))
+			assert.Equal(t, map[string]string{"password": "pw", "key": "k"}, get("a"), "empty values are dropped")
+			get("a")["password"] = "changed by the caller"
+			assert.Equal(t, "pw", get("a")["password"])
 
-func TestKeyringPutEmptyDeletes(t *testing.T) {
-	keyring.MockInit()
-	v := secrets.NewKeyring("natscope-test")
-	ctx := t.Context()
-	if err := v.Put(ctx, "connections", "c1", map[string]string{"auth.password": "pw"}); err != nil {
-		t.Fatalf("seed: %v", err)
-	}
-	// An all-empty set clears any stored secrets for the entity.
-	if err := v.Put(ctx, "connections", "c1", map[string]string{"auth.password": ""}); err != nil {
-		t.Fatalf("put empty: %v", err)
-	}
-	got, _ := v.Get(ctx, "connections", "c1")
-	if len(got) != 0 {
-		t.Fatalf("want cleared, got %v", got)
-	}
-}
+			require.NoError(t, vault.Put(ctx, "connections", "a", map[string]string{"password": "new"}))
+			assert.Equal(t, map[string]string{"password": "new"}, get("a"), "a set replaces the previous one")
 
-func TestKeyringDeleteIdempotent(t *testing.T) {
-	keyring.MockInit()
-	v := secrets.NewKeyring("natscope-test")
-	if err := v.Delete(t.Context(), "connections", "ghost"); err != nil {
-		t.Fatalf("delete missing should be nil: %v", err)
-	}
-}
+			require.NoError(t, vault.Put(ctx, "connections", "a", map[string]string{"password": ""}))
+			assert.Empty(t, get("a"), "a set without values removes the entry")
 
-func TestMemoryRoundTrip(t *testing.T) {
-	v := secrets.NewMemory()
-	ctx := t.Context()
-	if err := v.Put(ctx, "ns", "id", map[string]string{"k": "val"}); err != nil {
-		t.Fatalf("put: %v", err)
-	}
-	got, _ := v.Get(ctx, "ns", "id")
-	if got["k"] != "val" {
-		t.Fatalf("memory round trip: %v", got)
-	}
-	if err := v.Delete(ctx, "ns", "id"); err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	got, _ = v.Get(ctx, "ns", "id")
-	if len(got) != 0 {
-		t.Fatalf("after delete: %v", got)
+			require.NoError(t, vault.Put(ctx, "connections", "a", map[string]string{"password": "pw"}))
+			require.NoError(t, vault.Delete(ctx, "connections", "a"))
+			assert.Empty(t, get("a"))
+			other, err := vault.Get(ctx, "proto_sources", "a")
+			require.NoError(t, err)
+			assert.Equal(t, map[string]string{"token": "t"}, other, "another namespace is untouched")
+		})
 	}
 }

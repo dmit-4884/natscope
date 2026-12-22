@@ -6,10 +6,11 @@ package fx
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 
-	"github.com/zalando/go-keyring"
 	"go.uber.org/fx"
 
 	"github.com/altessa-s/go-atlas-core/errors"
@@ -60,42 +61,46 @@ func InfrastructureModule() fx.Option {
 	)
 }
 
-// newSecretsVault picks the vault that keeps every secret out of the
-// database: the OS keychain when usable, otherwise the encrypted file vault
-// (headless Linux, containers).
+// newSecretsVault opens the vault that keeps every secret out of the database: the OS keychain, or the encrypted file
+// vault on hosts without one (headless Linux, containers).
 func newSecretsVault(cfg *appconfig.Config) (secrets.Vault, error) {
-	lgr := slog.Default().With(slogx.Module("infra:secrets"))
-
 	switch cfg.SecretsBackend() {
 	case appconfig.SecretsBackendKeyring:
-		if err := probeKeyring(keychainServiceName); err != nil {
-			return nil, errors.WrapOperation(err, "OS keychain unavailable (secrets.backend: keyring)")
+		vault, err := secrets.NewKeyring(keychainServiceName)
+		if err != nil {
+			return nil, errors.WrapOperation(err, "open the OS keychain (secrets.backend: keyring)")
 		}
-		return secrets.NewKeyring(keychainServiceName), nil
+		return vault, nil
 	case appconfig.SecretsBackendFile:
-		lgr.Info("using encrypted file vault for secrets",
-			slog.String("dir", cfg.ResolveDataDir()))
-		return secrets.NewFile(cfg.ResolveDataDir(), cfg.SecretsFileKey())
-	default: // auto
-		kr := secrets.NewKeyring(keychainServiceName)
-		if kr.Available() {
-			return kr, nil
-		}
-		lgr.Warn("OS keychain unavailable — falling back to the encrypted file vault; "+
-			"keep secrets.vault and vault.key private (both are user-only)",
-			slog.String("dir", cfg.ResolveDataDir()))
-		return secrets.NewFile(cfg.ResolveDataDir(), cfg.SecretsFileKey())
+		return newFileVault(cfg)
+	default:
+		return newAutoVault(cfg)
 	}
 }
 
-// probeKeyring round-trips a throwaway entry through the OS keychain and returns the raw error.
-func probeKeyring(service string) error {
-	const probeAccount = "secret/_probe/_probe"
-	if err := keyring.Set(service, probeAccount, "ok"); err != nil {
-		return err
+// newAutoVault prefers the OS keychain. A data directory stays with the vault it started with, because the other one
+// has none of its secrets.
+func newAutoVault(cfg *appconfig.Config) (secrets.Vault, error) {
+	if secrets.HasFile(cfg.ResolveDataDir()) {
+		return newFileVault(cfg)
 	}
-	_ = keyring.Delete(service, probeAccount) //nolint:errcheck // best-effort cleanup
-	return nil
+	vault, err := secrets.NewKeyring(keychainServiceName)
+	if err == nil {
+		return vault, nil
+	}
+	if _, statErr := os.Stat(cfg.DatabasePath()); statErr == nil && cfg.SecretsFileKey() == "" {
+		return nil, fmt.Errorf("%w, and the secrets of %s are in it: unlock it and start again, "+
+			"or set SECRETS__BACKEND=file to go on without them", err, cfg.ResolveDataDir())
+	}
+	slog.Default().With(slogx.Module("infra:secrets")).Warn("OS keychain unavailable, secrets go to an encrypted file; "+
+		"keep secrets.vault and vault.key private", slogx.Error(err))
+	return newFileVault(cfg)
+}
+
+func newFileVault(cfg *appconfig.Config) (secrets.Vault, error) {
+	slog.Default().With(slogx.Module("infra:secrets")).Info("using encrypted file vault for secrets",
+		slog.String("dir", cfg.ResolveDataDir()))
+	return secrets.NewFile(cfg.ResolveDataDir(), cfg.SecretsFileKey())
 }
 
 // metricsExporter pairs the metrics collector with the handler that serves its metrics.

@@ -59,6 +59,16 @@ type File struct {
 	data map[string]map[string]string
 }
 
+// HasFile reports whether dir keeps its secrets in a [File] vault.
+func HasFile(dir string) bool {
+	for _, name := range []string{fileVaultName, fileKeyName} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // NewFile opens (or initializes) the encrypted vault under dir. hexKey is an
 // out-of-band hex AES-256 key; empty uses the key file beside the vault,
 // generated when missing. A missing vault file yields an empty vault.
@@ -95,8 +105,9 @@ func (f *File) Put(ctx context.Context, namespace, id string, secrets map[string
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.data[account(namespace, id)] = clean
-	return f.persist()
+	next := maps.Clone(f.data)
+	next[account(namespace, id)] = clean
+	return f.replace(next)
 }
 
 // Get returns a copy of the entity's secrets, or an empty map.
@@ -116,8 +127,9 @@ func (f *File) Delete(_ context.Context, namespace, id string) error {
 	if _, ok := f.data[account(namespace, id)]; !ok {
 		return nil
 	}
-	delete(f.data, account(namespace, id))
-	return f.persist()
+	next := maps.Clone(f.data)
+	delete(next, account(namespace, id))
+	return f.replace(next)
 }
 
 // load decrypts the vault file into memory; a missing file is an empty vault.
@@ -150,9 +162,18 @@ func (f *File) load() error {
 	return nil
 }
 
-// persist encrypts and atomically replaces the vault file. Callers hold f.mu.
-func (f *File) persist() error {
-	plain, err := json.Marshal(f.data)
+// replace makes data the content of the vault once the file holds it. Callers hold f.mu.
+func (f *File) replace(data map[string]map[string]string) error {
+	if err := f.persist(data); err != nil {
+		return err
+	}
+	f.data = data
+	return nil
+}
+
+// persist encrypts data and atomically replaces the vault file.
+func (f *File) persist(data map[string]map[string]string) error {
+	plain, err := json.Marshal(data)
 	if err != nil {
 		return coreerrs.WrapOperation(err, "marshal vault")
 	}
