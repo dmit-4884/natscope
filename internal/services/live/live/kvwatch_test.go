@@ -232,22 +232,24 @@ func TestWatchKV_ReportsTheLinkDownAndBack(t *testing.T) {
 		kv.changes <- entities.KVChange{Key: "a", Operation: "put"}
 		link.down.Store(true)
 		kv.setBucketErr(errs.ErrNATSConnectionClosed)
-		time.Sleep(2 * batchInterval)
+		time.Sleep(3 * batchInterval)
 		synctest.Wait()
-		require.Len(t, out.events, 3)
+		offline := entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: true}
+		require.Len(t, out.events, 4)
 		assert.Len(t, out.events[1].Changes, 1, "the change seen before the drop goes out first")
-		assert.Equal(t, entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: true}, out.events[2])
+		assert.Equal(t, offline, out.events[2])
+		assert.Equal(t, offline, out.events[3], "the event that follows a batch keeps the state")
 
 		time.Sleep(2 * kvHealthInterval)
 		synctest.Wait()
-		require.Len(t, out.events, 3, "a link that stays down is reported once")
+		require.Len(t, out.events, 4, "a link that stays down is reported once")
 
 		link.down.Store(false)
 		kv.setBucketErr(nil)
 		time.Sleep(kvHealthInterval)
 		synctest.Wait()
-		require.Len(t, out.events, 4)
-		assert.Equal(t, entities.KVWatchEvent{Changes: []entities.KVChange{}}, out.events[3])
+		require.Len(t, out.events, 5)
+		assert.Equal(t, entities.KVWatchEvent{Changes: []entities.KVChange{}}, out.events[4])
 
 		cancel()
 		assert.NoError(t, <-done)

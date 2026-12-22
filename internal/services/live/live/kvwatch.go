@@ -44,13 +44,14 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 	defer health.Stop()
 
 	var batch []entities.KVChange
+	trailing := false // see runLoop
 	offline := false
 	flush := func() error {
 		if len(batch) == 0 {
 			return nil
 		}
 		out := batch
-		batch = nil
+		batch, trailing = nil, true
 		return emit(entities.KVWatchEvent{Changes: out})
 	}
 
@@ -90,6 +91,12 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 				}
 			}
 		case <-ticker.C:
+			if trailing && len(batch) == 0 {
+				trailing = false
+				if err := emit(entities.KVWatchEvent{Changes: []entities.KVChange{}, Offline: offline}); err != nil {
+					return err
+				}
+			}
 			if err := flush(); err != nil {
 				return err
 			}
