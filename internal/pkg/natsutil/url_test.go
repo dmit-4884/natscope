@@ -87,6 +87,12 @@ func TestSplitCredentials(t *testing.T) {
 			wantCreds: &URLCredentials{Username: "bob", Password: "s3cr3t"},
 		},
 		{
+			name:      "ServersInOneEntry",
+			urls:      []string{"nats://bob:s3cr3t@h1:4222, nats://bob:s3cr3t@h2:4222,", "h3"},
+			wantURLs:  []string{"nats://h1:4222", "nats://h2:4222", "h3"},
+			wantCreds: &URLCredentials{Username: "bob", Password: "s3cr3t"},
+		},
+		{
 			name:     "Empty",
 			urls:     nil,
 			wantURLs: nil,
@@ -167,10 +173,10 @@ func TestStripCredentials(t *testing.T) {
 	got := StripCredentials([]string{
 		"nats://bob:s3cr3t@h1:4222",
 		"nats://h2:4222",
-		"nats://tok3n@h3:4222",
+		"nats://tok3n@h3:4222,nats://bob:s3cr3t@h4:4222",
 	})
 
-	assert.Equal(t, []string{"nats://h1:4222", "nats://h2:4222", "nats://h3:4222"}, got)
+	assert.Equal(t, []string{"nats://h1:4222", "nats://h2:4222", "nats://h3:4222", "nats://h4:4222"}, got)
 }
 
 func TestStripCredentialsNeverFailsOnMixed(t *testing.T) {
@@ -197,6 +203,7 @@ func TestMaskURL(t *testing.T) {
 		{name: "BareToken", raw: "nats://tok3n@h1:4222", want: "nats://***@h1:4222"},
 		{name: "WithPath", raw: "wss://bob:s3cr3t@h1:443/nats", want: "wss://***@h1:443/nats"},
 		{name: "SchemeLess", raw: "bob:s3cr3t@h1:4222", want: "***@h1:4222"},
+		{name: "ServersInOneEntry", raw: "nats://bob:s3cr3t@h1,h2,tok3n@h3", want: "nats://***@h1,h2,***@h3"},
 		{name: "AtInPathOnlyIsLeftAlone", raw: "wss://h1:443/a@b", want: "wss://h1:443/a@b"},
 		{name: "AtInTokenKeepsHostIntact", raw: "nats://to@ken@h1:4222", want: "nats://***@h1:4222"},
 		{name: "Empty", raw: "", want: ""},
