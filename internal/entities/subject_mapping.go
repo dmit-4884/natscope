@@ -121,9 +121,8 @@ type SubjectMappingHealth struct {
 	Detail string
 }
 
-// SubjectMappingReplaceResult counts what replacing the whole set of mappings changed.
-type SubjectMappingReplaceResult struct {
+// SubjectMappingMergeResult counts what adding a set of mappings changed.
+type SubjectMappingMergeResult struct {
 	Created int
 	Updated int
-	Deleted int
 }

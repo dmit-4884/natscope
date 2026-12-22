@@ -129,23 +129,14 @@ interface MappingImportRow {
   framing?: Framing
 }
 
-/**
- * Adds the rows, updating a mapping with the same pattern and source. BatchSaveMappings replaces the whole set in one
- * transaction, so the current mappings are sent back along with the imported ones.
- */
+/** Adds the rows in one transaction, updating a mapping with the same pattern and source. */
 export async function importMappings(rows: MappingImportRow[]): Promise<{ created: number; updated: number }> {
   if (rows.some((row) => !row.sourceId)) {
     throw new Error('importMappings: every row must have sourceId')
   }
-  const { items, total } = await listMappings()
-  if (items.length < total) {
-    throw new Error(`Only ${items.length} of ${total} existing mappings could be read, so nothing was imported`)
-  }
-  const merged = new Map<string, MappingImportRow>()
-  for (const row of [...items, ...rows]) merged.set(`${row.pattern.trim()}\x00${row.sourceId.trim()}`, row)
-
+  const byTarget = new Map(rows.map((row) => [`${row.pattern.trim()}\x00${row.sourceId.trim()}`, row]))
   const response = await mappingsClient.batchSaveMappings({
-    mappings: [...merged.values()].map((row) => ({
+    mappings: [...byTarget.values()].map((row) => ({
       pattern: row.pattern,
       messageType: row.messageType,
       sourceId: row.sourceId,

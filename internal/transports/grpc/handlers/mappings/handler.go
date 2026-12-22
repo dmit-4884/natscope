@@ -123,7 +123,7 @@ func (h *Handler) DeleteMapping(
 	return connect.NewResponse(&mappingspb.DeleteMappingResponse{}), nil
 }
 
-// BatchSaveMappings replaces the whole set of mappings.
+// BatchSaveMappings adds mappings to the stored ones.
 func (h *Handler) BatchSaveMappings(
 	ctx context.Context,
 	req *connect.Request[mappingspb.BatchSaveMappingsRequest],
@@ -135,14 +135,13 @@ func (h *Handler) BatchSaveMappings(
 		return item
 	})
 
-	result, err := h.mappingsService.ReplaceAll(ctx, items, true)
+	result, err := h.mappingsService.Merge(ctx, items)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&mappingspb.BatchSaveMappingsResponse{
 		Created: int32(result.Created),
 		Updated: int32(result.Updated),
-		Deleted: int32(result.Deleted),
 	}), nil
 }
 

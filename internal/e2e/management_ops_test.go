@@ -5,6 +5,7 @@ package e2e
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -164,7 +165,7 @@ func TestManagementOps(t *testing.T) {
 		require.Error(t, err, "a sealed object bucket must reject new objects")
 	})
 
-	t.Run("mappings batch save (created/updated/deleted) and health check", func(t *testing.T) {
+	t.Run("mappings batch save (created/updated) and health check", func(t *testing.T) {
 		createResp, err := env.mappings.BatchSaveMappings(ctx, connect.NewRequest(&mappingspb.BatchSaveMappingsRequest{
 			Mappings: []*mappingspb.MappingBulkItem{
 				{Pattern: "batch.a", MessageType: "x.A", SourceId: "s"},
@@ -174,10 +175,8 @@ func TestManagementOps(t *testing.T) {
 		require.NoError(t, err)
 		assert.EqualValues(t, 2, createResp.Msg.GetCreated())
 		assert.EqualValues(t, 0, createResp.Msg.GetUpdated())
-		assert.EqualValues(t, 0, createResp.Msg.GetDeleted())
 
-		// Second call replaces the whole set: "batch.a" updated (same pattern+source),
-		// "batch.b" dropped (absent from new set), "batch.c" created.
+		// The second call updates "batch.a" (same pattern and source), adds "batch.c" and leaves "batch.b" alone.
 		updateResp, err := env.mappings.BatchSaveMappings(ctx, connect.NewRequest(&mappingspb.BatchSaveMappingsRequest{
 			Mappings: []*mappingspb.MappingBulkItem{
 				{Pattern: "batch.a", MessageType: "x.A2", SourceId: "s"},
@@ -187,24 +186,22 @@ func TestManagementOps(t *testing.T) {
 		require.NoError(t, err)
 		assert.EqualValues(t, 1, updateResp.Msg.GetCreated(), "batch.c is new")
 		assert.EqualValues(t, 1, updateResp.Msg.GetUpdated(), "batch.a already existed")
-		assert.EqualValues(t, 1, updateResp.Msg.GetDeleted(), "batch.b dropped from the new set")
 
 		listResp, err := env.mappings.ListMappings(ctx, connect.NewRequest(&mappingspb.ListMappingsRequest{PageSize: 500}))
 		require.NoError(t, err)
 		var ids []string
 		for _, m := range listResp.Msg.GetMappings() {
-			if m.GetPattern() == "batch.a" || m.GetPattern() == "batch.c" {
+			if strings.HasPrefix(m.GetPattern(), "batch.") {
 				ids = append(ids, m.GetId())
 			}
-			assert.NotEqual(t, "batch.b", m.GetPattern(), "batch.b must have been deleted by the replace")
 		}
-		require.Len(t, ids, 2)
+		require.Len(t, ids, 3)
 
 		healthResp, err := env.mappings.BatchCheckMappingHealth(ctx, connect.NewRequest(&mappingspb.BatchCheckMappingHealthRequest{
 			Ids: ids,
 		}))
 		require.NoError(t, err)
-		assert.Len(t, healthResp.Msg.GetItems(), 2)
+		assert.Len(t, healthResp.Msg.GetItems(), 3)
 	})
 
 	t.Run("templates batch create and delete all", func(t *testing.T) {

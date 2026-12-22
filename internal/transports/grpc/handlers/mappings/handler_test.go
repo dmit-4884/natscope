@@ -27,29 +27,28 @@ import (
 // mockMappingsService implements the methods of the service that the handler calls.
 type mockMappingsService struct {
 	mappingssvc.Service
-	createResult  *entities.SubjectMapping
-	createErr     error
-	getResult     *entities.SubjectMapping
-	getErr        error
-	updateResult  *entities.SubjectMapping
-	updateErr     error
-	listResult    *entities.List[entities.SubjectMappings]
-	listErr       error
-	deleteErr     error
-	replaceErr    error
-	replaceResult *entities.SubjectMappingReplaceResult
-	getAllResult  entities.SubjectMappings
-	getAllErr     error
+	createResult *entities.SubjectMapping
+	createErr    error
+	getResult    *entities.SubjectMapping
+	getErr       error
+	updateResult *entities.SubjectMapping
+	updateErr    error
+	listResult   *entities.List[entities.SubjectMappings]
+	listErr      error
+	deleteErr    error
+	mergeErr     error
+	mergeResult  *entities.SubjectMappingMergeResult
+	getAllResult entities.SubjectMappings
+	getAllErr    error
 
-	gotCreate     *entities.SubjectMappingCreate
-	gotUpdate     *entities.SubjectMappingUpdate
-	gotBulk       entities.SubjectMappings
-	createCalled  bool
-	deleteCalled  bool
-	deleteID      string
-	replaceCalled bool
-	replaceCount  int
-	keepMatching  bool
+	gotCreate    *entities.SubjectMappingCreate
+	gotUpdate    *entities.SubjectMappingUpdate
+	gotBulk      entities.SubjectMappings
+	createCalled bool
+	deleteCalled bool
+	deleteID     string
+	mergeCalled  bool
+	mergeCount   int
 }
 
 func (m *mockMappingsService) Create(_ context.Context, in *entities.SubjectMappingCreate) (*entities.SubjectMapping, error) {
@@ -86,21 +85,19 @@ func (m *mockMappingsService) Delete(_ context.Context, id string) error {
 	return m.deleteErr
 }
 
-func (m *mockMappingsService) ReplaceAll(
+func (m *mockMappingsService) Merge(
 	_ context.Context,
 	mappings []*entities.SubjectMappingCreate,
-	keepMatching bool,
-) (*entities.SubjectMappingReplaceResult, error) {
-	m.replaceCalled = true
-	m.keepMatching = keepMatching
-	m.replaceCount = len(mappings)
-	if m.replaceErr != nil {
-		return nil, m.replaceErr
+) (*entities.SubjectMappingMergeResult, error) {
+	m.mergeCalled = true
+	m.mergeCount = len(mappings)
+	if m.mergeErr != nil {
+		return nil, m.mergeErr
 	}
-	if m.replaceResult != nil {
-		return m.replaceResult, nil
+	if m.mergeResult != nil {
+		return m.mergeResult, nil
 	}
-	return &entities.SubjectMappingReplaceResult{Created: len(mappings)}, nil
+	return &entities.SubjectMappingMergeResult{Created: len(mappings)}, nil
 }
 
 func (m *mockMappingsService) ListAll(_ context.Context) (entities.SubjectMappings, error) {
@@ -261,14 +258,13 @@ func TestHandler_BatchSaveMappings(t *testing.T) {
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), resp.Msg.Created)
-		assert.True(t, svc.replaceCalled)
-		assert.True(t, svc.keepMatching, "a saved page keeps the pins it does not send")
-		assert.Equal(t, 2, svc.replaceCount)
+		assert.True(t, svc.mergeCalled)
+		assert.Equal(t, 2, svc.mergeCount)
 	})
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		svc := &mockMappingsService{replaceErr: errors.New("db error")}
+		svc := &mockMappingsService{mergeErr: errors.New("db error")}
 		handler := New(svc, &stubProtoService{})
 
 		_, err := handler.BatchSaveMappings(t.Context(), connect.NewRequest(&mappingspb.BatchSaveMappingsRequest{

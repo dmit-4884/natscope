@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"sync"
 	"sync/atomic"
 
 	"github.com/altessa-s/go-convert"
@@ -27,6 +28,8 @@ type Service struct {
 	storage  storage.Storage
 	logger   *slog.Logger
 	resolver atomic.Pointer[natsutil.MappingResolver]
+	// reload keeps a slow read of the mappings from replacing the resolver of a later one.
+	reload   sync.Mutex
 	onChange atomic.Pointer[func()]
 }
 
@@ -126,13 +129,37 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// ReplaceAll makes items the whole set of mappings, all at once; with keepMatching those of the same pattern and source
-// stay the same mappings.
-func (s *Service) ReplaceAll(
-	ctx context.Context,
-	items []*entities.SubjectMappingCreate,
-	keepMatching bool,
-) (*entities.SubjectMappingReplaceResult, error) {
+// Merge adds items to the stored mappings and updates those of the same pattern and source.
+func (s *Service) Merge(ctx context.Context, items []*entities.SubjectMappingCreate) (*entities.SubjectMappingMergeResult, error) {
+	mappings, err := s.newMappings(items)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.storage.Merge(ctx, mappings)
+	if err != nil {
+		return nil, err
+	}
+	s.logger.InfoContext(ctx, "mappings merged", slog.Int("created", result.Created), slog.Int("updated", result.Updated))
+	s.afterMutation(ctx)
+	return result, nil
+}
+
+// ReplaceAll makes items the only mappings and returns how many there were before.
+func (s *Service) ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate) (int64, error) {
+	mappings, err := s.newMappings(items)
+	if err != nil {
+		return 0, err
+	}
+	removed, err := s.storage.ReplaceAll(ctx, mappings)
+	if err != nil {
+		return 0, err
+	}
+	s.logger.InfoContext(ctx, "mappings replaced", slog.Int("created", len(mappings)), slog.Int64("deleted", removed))
+	s.afterMutation(ctx)
+	return removed, nil
+}
+
+func (s *Service) newMappings(items []*entities.SubjectMappingCreate) (entities.SubjectMappings, error) {
 	mappings := make(entities.SubjectMappings, len(items))
 	for i, item := range items {
 		if err := s.ValidateCreate(item); err != nil {
@@ -140,19 +167,7 @@ func (s *Service) ReplaceAll(
 		}
 		mappings[i] = convert.Convert(item, entities.SubjectMappingNew())
 	}
-
-	result, err := s.storage.ReplaceAll(ctx, mappings, keepMatching)
-	if err != nil {
-		return nil, err
-	}
-
-	s.logger.InfoContext(ctx, "mappings replaced",
-		slog.Int("created", result.Created),
-		slog.Int("updated", result.Updated),
-		slog.Int("deleted", result.Deleted))
-
-	s.afterMutation(ctx)
-	return result, nil
+	return mappings, nil
 }
 
 // ListAll returns every mapping, oldest first.
@@ -184,6 +199,8 @@ func (s *Service) afterMutation(ctx context.Context) {
 
 // rebuildResolver reloads all mappings and atomically swaps the cached resolver, which stays when the reload fails.
 func (s *Service) rebuildResolver(ctx context.Context) {
+	s.reload.Lock()
+	defer s.reload.Unlock()
 	all, err := s.storage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "failed to load mappings for resolver rebuild",
