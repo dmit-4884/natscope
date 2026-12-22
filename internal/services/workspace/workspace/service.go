@@ -17,10 +17,13 @@ import (
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
 
+const mebibyte = 1 << 20
+
 // Service is the registry-driven workspace coordinator.
 type Service struct {
 	sections map[string]workspacesvc.Section
 	order    []string // section keys, sorted for stable output
+	maxBytes int      // size limit of an exported file
 }
 
 // New builds the service from registered sections; duplicate keys resolve
@@ -38,7 +41,7 @@ func New(sections []workspacesvc.Section) *Service {
 		order = append(order, k)
 	}
 	sort.Strings(order)
-	return &Service{sections: m, order: order}
+	return &Service{sections: m, order: order, maxBytes: entities.WorkspaceFileMaxBytes}
 }
 
 // ListSections returns each section's self-description in key order; a failed
@@ -56,7 +59,8 @@ func (s *Service) ListSections(ctx context.Context) ([]entities.WorkspaceSection
 	return out, nil
 }
 
-// Export builds a workspace file from the requested keys (empty = all).
+// Export builds a workspace file from the requested keys (empty = all). It refuses to write one an import would not
+// read.
 func (s *Service) Export(ctx context.Context, keys []string) ([]byte, error) {
 	selected, err := s.selectExportKeys(keys)
 	if err != nil {
@@ -68,13 +72,19 @@ func (s *Service) Export(ctx context.Context, keys []string) ([]byte, error) {
 		Sections:   make(map[string]json.RawMessage, len(selected)),
 	}
 	for _, k := range selected {
-		raw, err := s.sections[k].Export(ctx)
-		if err != nil {
+		if file.Sections[k], err = s.sections[k].Export(ctx); err != nil {
 			return nil, err
 		}
-		file.Sections[k] = raw
 	}
-	return json.MarshalIndent(file, "", "  ")
+	payload, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if len(payload) > s.maxBytes {
+		return nil, errs.InvalidRequest("the file would take %d MiB, and an import reads %d MiB at most: export fewer sections at a time",
+			(len(payload)+mebibyte-1)/mebibyte, s.maxBytes/mebibyte)
+	}
+	return payload, nil
 }
 
 // Validate dry-runs an import.
@@ -107,8 +117,8 @@ func (s *Service) Validate(
 }
 
 // Import applies the requested keys and records a section failure as a
-// warning. It runs to the end even when the caller goes away: a replace import
-// deletes before it creates, and stopping halfway would lose the workspace.
+// warning. It runs to the end even when the caller goes away, so that the
+// sections of one file do not part.
 func (s *Service) Import(
 	ctx context.Context,
 	payload []byte,

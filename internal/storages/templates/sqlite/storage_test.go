@@ -53,6 +53,22 @@ func TestSave_KeepsEveryField(t *testing.T) {
 	}
 }
 
+func TestReplaceAll(t *testing.T) {
+	t.Parallel()
+	storage := sqlite.New(storagetest.Open(t))
+	kept, dropped := template("kept"), template("dropped")
+	require.NoError(t, storage.Save(t.Context(), kept, dropped))
+
+	kept.Subject = "changed"
+	next := entities.MessageTemplates{kept, template("added")}
+	removed, err := storage.ReplaceAll(t.Context(), next)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), removed)
+	all, err := storage.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.ElementsMatch(t, next, all)
+}
+
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 	storage := sqlite.New(storagetest.Open(t))

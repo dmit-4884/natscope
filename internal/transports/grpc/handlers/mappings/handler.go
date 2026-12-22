@@ -135,7 +135,7 @@ func (h *Handler) BatchSaveMappings(
 		return item
 	})
 
-	result, err := h.mappingsService.ReplaceAll(ctx, items)
+	result, err := h.mappingsService.ReplaceAll(ctx, items, true)
 	if err != nil {
 		return nil, err
 	}

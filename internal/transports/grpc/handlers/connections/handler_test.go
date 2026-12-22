@@ -15,13 +15,16 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
+	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // --- Mocks ---
 
+// mockConnService implements the methods of the service that the handler calls.
 type mockConnService struct {
+	connectionssvc.Service
 	createResult *entities.SavedConnection
 	createErr    error
 	getResult    *entities.SavedConnection
@@ -69,18 +72,12 @@ func (m *mockConnService) Create(_ context.Context, in *entities.SavedConnection
 	return conn, m.createErr
 }
 
-func (m *mockConnService) ValidateCreate(*entities.SavedConnectionCreate) error { return nil }
-
 func (m *mockConnService) Get(_ context.Context, _ string) (*entities.SavedConnection, error) {
 	return m.getResult, m.getErr
 }
 
 func (m *mockConnService) List(_ context.Context, _ *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error) {
 	return m.listResult, m.listErr
-}
-
-func (m *mockConnService) ListAll(context.Context) (entities.SavedConnections, error) {
-	return m.listResult.Items, m.listErr
 }
 
 func (m *mockConnService) Update(_ context.Context, _ *entities.SavedConnectionUpdate) (*entities.SavedConnection, error) {

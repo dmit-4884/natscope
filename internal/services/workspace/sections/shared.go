@@ -27,57 +27,54 @@ type itemsPayload[T any] struct {
 }
 
 func newItemsPayload[T any](items []T) itemsPayload[T] {
-	return itemsPayload[T]{Version: sectionVersion, Items: items}
+	return itemsPayload[T]{Version: sectionVersion, Items: append([]T{}, items...)}
 }
 
-// decodeItems parses the envelope; malformed or newer-than-this-build payloads
-// are rejected rather than parsed into garbage.
+// decodeItems parses the envelope. A section without a version, such as null or {}, is refused: on replace it would
+// read as "delete everything".
 func decodeItems[T any](raw json.RawMessage) ([]T, error) {
 	var p itemsPayload[T]
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return nil, errs.ErrWorkspaceSectionInvalid
-	}
-	if p.Version > sectionVersion {
+	if err := json.Unmarshal(raw, &p); err != nil || !supported(p.Version) {
 		return nil, errs.ErrWorkspaceSectionInvalid
 	}
 	return p.Items, nil
 }
 
-// upsertPlan computes Validate dry-run counts for upsert-by-name merge vs
-// clear-and-create replace; merge never deletes existing rows.
-func upsertPlan(
-	existing map[string]struct{},
-	incoming []string,
-	strategy entities.WorkspaceStrategy,
-) (created, updated, deleted int32, conflicts []string) {
-	for _, name := range incoming {
-		if _, ok := existing[name]; ok {
-			conflicts = append(conflicts, name)
-		}
-	}
-	if strategy == entities.WorkspaceStrategyReplace {
-		return int32(len(incoming)), 0, int32(len(existing)), conflicts
-	}
-	updated = int32(len(conflicts))
-	created = int32(len(incoming)) - updated
-	return created, updated, 0, conflicts
+func supported(version int) bool {
+	return version >= 1 && version <= sectionVersion
 }
 
-// createOnlyPlan is the Validate dry-run for sections that only create on
-// merge (existing secrets stay untouched); replace clears and recreates.
-func createOnlyPlan(
+// newcomers returns the items an import has to create. Merge leaves out those whose name exists, replace none; both
+// report the names that do.
+func newcomers[T any](
+	items []T,
+	name func(T) string,
 	existing map[string]struct{},
-	incoming []string,
 	strategy entities.WorkspaceStrategy,
-) (created, deleted int32, conflicts []string) {
-	for _, name := range incoming {
-		if _, ok := existing[name]; ok {
-			conflicts = append(conflicts, name)
+) (create []T, conflicts []string) {
+	for _, item := range items {
+		_, exists := existing[name(item)]
+		if exists {
+			conflicts = append(conflicts, name(item))
+		}
+		if !exists || strategy == entities.WorkspaceStrategyReplace {
+			create = append(create, item)
 		}
 	}
-	if strategy == entities.WorkspaceStrategyReplace {
-		return int32(len(incoming)), int32(len(existing)), conflicts
+	return create, conflicts
+}
+
+// checkEach runs check on every item and refuses a name used twice; it runs before an import changes anything.
+func checkEach[T any](items []T, name func(T) string, taken error, check func(T) error) error {
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if err := check(item); err != nil {
+			return &errs.WorkspaceItemError{Item: name(item), Cause: err}
+		}
+		if _, twice := seen[name(item)]; twice {
+			return &errs.WorkspaceItemError{Item: name(item), Cause: taken}
+		}
+		seen[name(item)] = struct{}{}
 	}
-	// Merge: only the non-colliding names are created; collisions are skipped.
-	return int32(len(incoming) - len(conflicts)), 0, conflicts
+	return nil
 }

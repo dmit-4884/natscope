@@ -6,14 +6,16 @@ package sections
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
-	"github.com/altessa-s/go-atlas-core/collections/maps"
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
+	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
 
 type templateItem struct {
@@ -28,12 +30,13 @@ type templateItem struct {
 // TemplatesSection exports/imports publish templates, keyed by name. No
 // secrets.
 type TemplatesSection struct {
-	svc templatessvc.Service
+	svc   templatessvc.Service
+	rules workspacesvc.Rules
 }
 
 // NewTemplatesSection constructs the templates workspace section.
-func NewTemplatesSection(svc templatessvc.Service) *TemplatesSection {
-	return &TemplatesSection{svc: svc}
+func NewTemplatesSection(svc templatessvc.Service, rules workspacesvc.Rules) *TemplatesSection {
+	return &TemplatesSection{svc: svc, rules: rules}
 }
 
 func (s *TemplatesSection) Key() string { return "templates" }
@@ -62,20 +65,13 @@ func (s *TemplatesSection) Validate(
 	raw json.RawMessage,
 	strategy entities.WorkspaceStrategy,
 ) (entities.WorkspaceSectionReport, error) {
-	items, err := decodeItems[templateItem](raw)
+	plan, err := s.plan(ctx, raw, strategy)
 	if err != nil {
 		return entities.WorkspaceSectionReport{}, err
 	}
-	existing, err := s.existingNames(ctx)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	created, updated, deleted, conflicts := upsertPlan(
-		existing,
-		slices.To(items, func(i templateItem) string { return i.Name }),
-		strategy,
-	)
-	return entities.WorkspaceSectionReport{Created: created, Updated: updated, Deleted: deleted, Conflicts: conflicts}, nil
+	return entities.WorkspaceSectionReport{
+		Created: plan.created(), Updated: plan.updated, Deleted: plan.removed, Conflicts: plan.conflicts,
+	}, nil
 }
 
 func (s *TemplatesSection) Import(
@@ -83,78 +79,70 @@ func (s *TemplatesSection) Import(
 	raw json.RawMessage,
 	strategy entities.WorkspaceStrategy,
 ) (entities.WorkspaceSectionResult, error) {
+	plan, err := s.plan(ctx, raw, strategy)
+	if err != nil {
+		return entities.WorkspaceSectionResult{}, err
+	}
+	if strategy == entities.WorkspaceStrategyReplace {
+		_, err = s.svc.ReplaceAll(ctx, plan.templates)
+	} else {
+		err = s.svc.SaveAll(ctx, plan.templates)
+	}
+	if err != nil {
+		return entities.WorkspaceSectionResult{}, err
+	}
+	return entities.WorkspaceSectionResult{Created: plan.created(), Updated: plan.updated, Deleted: plan.removed}, nil
+}
+
+// templatesPlan is what an import of a file changes.
+type templatesPlan struct {
+	templates entities.MessageTemplates
+	updated   int32
+	removed   int32
+	conflicts []string
+}
+
+func (p templatesPlan) created() int32 { return int32(len(p.templates)) - p.updated }
+
+// plan checks the file against the stored templates. Names repeat among templates, so on merge each stored one stands
+// for a single item of the same name, in the order of both lists.
+func (s *TemplatesSection) plan(
+	ctx context.Context,
+	raw json.RawMessage,
+	strategy entities.WorkspaceStrategy,
+) (templatesPlan, error) {
 	items, err := decodeItems[templateItem](raw)
 	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
+		return templatesPlan{}, err
 	}
-
 	all, err := s.svc.ListAll(ctx)
 	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
+		return templatesPlan{}, err
 	}
+	stored := slices.GroupBy(all, func(t *entities.MessageTemplate) string { return t.Name })
 
-	var res entities.WorkspaceSectionResult
-	if strategy == entities.WorkspaceStrategyReplace {
-		// Create first, then delete pre-existing by id (not DeleteAll, which
-		// would wipe the new rows); a mid-import failure leaves originals intact.
-		for _, it := range items {
-			if _, cErr := s.svc.Create(ctx, convert.Convert(&it, &entities.MessageTemplateCreate{})); cErr != nil {
-				return res, cErr
-			}
-			res.Created++
-		}
-		for _, t := range all {
-			if dErr := s.svc.Delete(ctx, t.Id); dErr != nil {
-				return res, dErr
-			}
-			res.Deleted++
-		}
-		return res, nil
-	}
-
-	// Merge: upsert by name, updating existing IN PLACE (preserves id/CreatedAt)
-	// rather than delete-and-recreate.
-	byName := maps.FromSliceWith(all, func(t *entities.MessageTemplate) (string, *entities.MessageTemplate) {
-		return t.Name, t
-	})
-	if byName == nil {
-		byName = make(map[string]*entities.MessageTemplate, len(items))
+	var plan templatesPlan
+	replace := strategy == entities.WorkspaceStrategyReplace
+	if replace {
+		plan.removed = int32(len(all))
 	}
 	for _, it := range items {
-		if ex, ok := byName[it.Name]; ok {
-			upd, uErr := s.svc.Update(ctx, toTemplateUpdate(ex.Id, &it))
-			if uErr != nil {
-				return res, uErr
-			}
-			// Same-name items in one file resolve last-wins.
-			byName[it.Name] = upd
-			res.Updated++
-			continue
+		it.Name = strings.TrimSpace(it.Name)
+		if err := s.rules.Template(convert.Convert(it, &entities.MessageTemplateCreate{})); err != nil {
+			return templatesPlan{}, &errs.WorkspaceItemError{Item: it.Name, Cause: err}
 		}
-		created, cErr := s.svc.Create(ctx, convert.Convert(&it, &entities.MessageTemplateCreate{}))
-		if cErr != nil {
-			return res, cErr
+		same := stored[it.Name]
+		if len(same) > 0 {
+			plan.conflicts = append(plan.conflicts, it.Name)
 		}
-		byName[it.Name] = created
-		res.Created++
+		template := entities.MessageTemplateNew()
+		if len(same) > 0 && !replace {
+			template, stored[it.Name] = same[0], same[1:]
+			plan.updated++
+		}
+		template.ApplyUpdate(convert.Convert(it, &entities.MessageTemplateUpdate{}))
+		template.Headers, template.Wildcards = it.Headers, it.Wildcards
+		plan.templates = append(plan.templates, template)
 	}
-	return res, nil
-}
-
-// toTemplateUpdate builds an in-place merge update, preserving id/CreatedAt
-// while replacing editable fields.
-func toTemplateUpdate(id string, it *templateItem) *entities.MessageTemplateUpdate {
-	upd := convert.Convert(it, &entities.MessageTemplateUpdate{})
-	upd.Id = id
-	return upd
-}
-
-func (s *TemplatesSection) existingNames(ctx context.Context) (map[string]struct{}, error) {
-	all, err := s.svc.ListAll(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return maps.FromSliceWith(all, func(t *entities.MessageTemplate) (string, struct{}) {
-		return t.Name, struct{}{}
-	}), nil
+	return plan, nil
 }

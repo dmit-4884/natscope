@@ -77,6 +77,7 @@ func (m *mockStorage) Update(
 func (m *mockStorage) ReplaceAll(
 	_ context.Context,
 	mappings entities.SubjectMappings,
+	_ bool,
 ) (*entities.SubjectMappingReplaceResult, error) {
 	m.replaceCalled = true
 	m.replaceItems = mappings
@@ -302,7 +303,7 @@ func TestService_ReplaceAll(t *testing.T) {
 			{Pattern: "b.*", MessageType: "TypeB", SourceID: "src-1"},
 		}
 
-		_, err := svc.ReplaceAll(t.Context(), mappings)
+		_, err := svc.ReplaceAll(t.Context(), mappings, true)
 		require.NoError(t, err)
 		assert.True(t, store.replaceCalled)
 	})
@@ -316,7 +317,7 @@ func TestService_ReplaceAll(t *testing.T) {
 			{Pattern: "a.*", MessageType: "TypeA", SourceID: "src-1"},
 		}
 
-		_, err := svc.ReplaceAll(t.Context(), mappings)
+		_, err := svc.ReplaceAll(t.Context(), mappings, true)
 		require.NoError(t, err)
 		require.Len(t, store.replaceItems, 1)
 		assert.NotEmpty(t, store.replaceItems[0].Id)
@@ -329,7 +330,7 @@ func TestService_ReplaceAll(t *testing.T) {
 
 		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: "a.*", MessageType: "TypeA"},
-		})
+		}, true)
 		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
 	})
 
@@ -340,7 +341,7 @@ func TestService_ReplaceAll(t *testing.T) {
 
 		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: "  "},
-		})
+		}, true)
 		assert.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
 		assert.False(t, store.replaceCalled)
 	})
@@ -352,7 +353,7 @@ func TestService_ReplaceAll(t *testing.T) {
 
 		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: "   ", MessageType: "api.v1.Order", SourceID: "src-1"},
-		})
+		}, true)
 		assert.ErrorIs(t, err, errs.ErrMappingPatternRequired)
 	})
 
@@ -363,7 +364,7 @@ func TestService_ReplaceAll(t *testing.T) {
 
 		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{
 			{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "},
-		})
+		}, true)
 		require.NoError(t, err)
 		require.Len(t, store.replaceItems, 1)
 		assert.Equal(t, "sp.x", store.replaceItems[0].Pattern)
@@ -376,7 +377,7 @@ func TestService_ReplaceAll(t *testing.T) {
 		store := &mockStorage{replaceErr: errors.New("db error")}
 		svc := New(store)
 
-		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{})
+		_, err := svc.ReplaceAll(t.Context(), []*entities.SubjectMappingCreate{}, true)
 		assert.Error(t, err)
 	})
 }

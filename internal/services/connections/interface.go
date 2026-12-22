@@ -17,6 +17,12 @@ type Service interface {
 	// ValidateCreate checks in as Create would, without saving it; a taken name is not checked.
 	ValidateCreate(in *entities.SavedConnectionCreate) error
 
+	// CreateAll creates every connection of in, or none when one of them is refused.
+	CreateAll(ctx context.Context, in []*entities.SavedConnectionCreate) error
+
+	// ReplaceAll makes in the only connections, all at once; the previous ones go with their credentials.
+	ReplaceAll(ctx context.Context, in []*entities.SavedConnectionCreate) error
+
 	// Get returns errs.ErrSavedConnectionNotFound if not found.
 	Get(ctx context.Context, id string) (*entities.SavedConnection, error)
 

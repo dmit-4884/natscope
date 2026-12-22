@@ -25,6 +25,9 @@ import (
 	workspaceconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace/grpc_workspaceconnect"
 )
 
+// maxRequestBytes fits a workspace file of the largest size in either encoding of the RPC: JSON carries bytes as base64.
+const maxRequestBytes = entities.WorkspaceFileMaxBytes/3*4 + 1<<20
+
 // Handler implements the Connect WorkspaceServiceHandler interface.
 type Handler struct {
 	service workspacesvc.Service
@@ -38,7 +41,7 @@ func New(service workspacesvc.Service) *Handler {
 // HTTPHandler returns the Connect route + handler, registering
 // StatusErrorConvert as the per-handler error interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
+	opts = append(opts, connect.WithReadMaxBytes(maxRequestBytes), connect.WithInterceptors(
 		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)

@@ -15,12 +15,15 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
+	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 )
 
 // --- Mocks ---
 
+// mockSettingsService implements the methods of the service that the handler calls.
 type mockSettingsService struct {
+	settingssvc.Service
 	getResult    *entities.UserSettings
 	getErr       error
 	updateResult *entities.UserSettings

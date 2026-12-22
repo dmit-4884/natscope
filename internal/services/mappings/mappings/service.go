@@ -6,8 +6,6 @@ package mappings
 import (
 	"cmp"
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"sync/atomic"
 
@@ -56,10 +54,6 @@ func (s *Service) Create(
 	mapping := convert.Convert(in, entities.SubjectMappingNew())
 
 	if err := s.storage.Save(ctx, mapping); err != nil {
-		s.logger.ErrorContext(ctx, "failed to save mapping",
-			slog.String("pattern", in.Pattern),
-			slog.String("source_id", in.SourceID),
-			slogx.Error(err))
 		return nil, err
 	}
 
@@ -104,9 +98,6 @@ func (s *Service) Update(
 		return validateMapping(existing.Pattern, existing.MessageType, existing.Framing)
 	})
 	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to update mapping",
-			slog.String("id", in.Id),
-			slogx.Error(err))
 		return nil, err
 	}
 
@@ -125,15 +116,6 @@ func (s *Service) List(
 // Delete deletes a mapping.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.storage.Delete(ctx, id); err != nil {
-		// Deleting a missing id is a client race; don't log it at ERROR.
-		if errors.Is(err, errs.ErrMappingNotFound) {
-			s.logger.DebugContext(ctx, "delete mapping: not found",
-				slog.String("id", id))
-		} else {
-			s.logger.ErrorContext(ctx, "failed to delete mapping",
-				slog.String("id", id),
-				slogx.Error(err))
-		}
 		return err
 	}
 
@@ -144,10 +126,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// ReplaceAll makes items the whole set of mappings, atomically: the stored ones that items leave out are deleted.
+// ReplaceAll makes items the whole set of mappings, all at once; with keepMatching those of the same pattern and source
+// stay the same mappings.
 func (s *Service) ReplaceAll(
 	ctx context.Context,
 	items []*entities.SubjectMappingCreate,
+	keepMatching bool,
 ) (*entities.SubjectMappingReplaceResult, error) {
 	mappings := make(entities.SubjectMappings, len(items))
 	for i, item := range items {
@@ -157,11 +141,8 @@ func (s *Service) ReplaceAll(
 		mappings[i] = convert.Convert(item, entities.SubjectMappingNew())
 	}
 
-	result, err := s.storage.ReplaceAll(ctx, mappings)
+	result, err := s.storage.ReplaceAll(ctx, mappings, keepMatching)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to replace mappings",
-			slog.Int("count", len(mappings)),
-			slogx.Error(err))
 		return nil, err
 	}
 
@@ -222,7 +203,7 @@ func validateMapping(pattern, messageType string, framing entities.Framing) erro
 		return errs.ErrMappingMessageTypeRequired
 	}
 	if !framing.Valid() {
-		return fmt.Errorf("%w: unknown framing %q", errs.ErrInvalidRequest, framing.Kind)
+		return errs.InvalidRequest("unknown framing %q", framing.Kind)
 	}
 	return natsutil.ValidateSubjectPattern(pattern)
 }

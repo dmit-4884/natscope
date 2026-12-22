@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
@@ -94,6 +95,17 @@ func TestExport_EmptyKeysMeansAll(t *testing.T) {
 	assert.Len(t, file.Sections, 2)
 }
 
+func TestExport_RefusesWhatAnImportWouldNotRead(t *testing.T) {
+	t.Parallel()
+	svc := newSvc(&fakeSection{key: "templates", exported: json.RawMessage(`{"version":1}`)})
+	payload, err := svc.Export(t.Context(), nil)
+	require.NoError(t, err)
+
+	svc.maxBytes = len(payload) - 1
+	_, err = svc.Export(t.Context(), nil)
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
+}
+
 func buildFile(t *testing.T, sections map[string]any) []byte {
 	t.Helper()
 	raw := map[string]json.RawMessage{}
@@ -134,7 +146,7 @@ func TestImport_PassesStrategyAndSkipsUnknown(t *testing.T) {
 	assert.NotEmpty(t, byKey["unknownX"].Warnings)
 }
 
-// TestImport_FinishesWhenTheClientHasGone guards a replace import, which has deleted the old workspace by then.
+// TestImport_FinishesWhenTheClientHasGone checks that the sections after the first follow it.
 func TestImport_FinishesWhenTheClientHasGone(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())

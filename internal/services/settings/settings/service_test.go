@@ -185,6 +185,26 @@ func TestUpdate_BehaviorPartialUpdate(t *testing.T) {
 	assert.Nil(t, result.Behavior.ConfirmPurgeKvHistory)
 }
 
+func TestReplace_LeavesNothingOfThePreviousSettings(t *testing.T) {
+	t.Parallel()
+	svc := setupService(t)
+	_, err := svc.Update(t.Context(), &entities.UserSettingsUpdate{
+		Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))},
+		Behavior: &entities.BehaviorSettings{ConfirmDeleteMessage: new(false)},
+	})
+	require.NoError(t, err)
+
+	_, err = svc.Replace(t.Context(), &entities.UserSettingsUpdate{
+		Behavior: &entities.BehaviorSettings{ConfirmDeleteObject: new(false)},
+	})
+	require.NoError(t, err)
+
+	got, err := svc.Get(t.Context())
+	require.NoError(t, err)
+	assert.Nil(t, got.Messages)
+	assert.Equal(t, &entities.BehaviorSettings{ConfirmDeleteObject: new(false)}, got.Behavior)
+}
+
 func TestReset(t *testing.T) {
 	t.Parallel()
 	svc := setupService(t)

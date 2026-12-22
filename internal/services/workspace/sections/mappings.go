@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 
 	"github.com/altessa-s/go-atlas-core/collections/maps"
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -16,6 +17,7 @@ import (
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
+	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 )
 
 type mappingItem struct {
@@ -55,12 +57,13 @@ func (it mappingItem) framing() entities.Framing {
 type MappingsSection struct {
 	svc      mappingssvc.Service
 	protoSvc protosvc.SourceManager
+	rules    workspacesvc.Rules
 }
 
 // NewMappingsSection constructs the section. protoSvc translates source id↔name
 // for portable imports; nil in tests round-trips by raw source id.
-func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceManager) *MappingsSection {
-	return &MappingsSection{svc: svc, protoSvc: protoSvc}
+func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceManager, rules workspacesvc.Rules) *MappingsSection {
+	return &MappingsSection{svc: svc, protoSvc: protoSvc, rules: rules}
 }
 
 func (s *MappingsSection) Key() string { return "mappings" }
@@ -146,40 +149,43 @@ func (s *MappingsSection) Import(
 		return entities.WorkspaceSectionResult{}, err
 	}
 
-	var res entities.WorkspaceSectionResult
-	replace := strategy == entities.WorkspaceStrategyReplace
-	if replace {
-		for _, m := range all {
-			if err := s.svc.Delete(ctx, m.Id); err != nil {
-				return res, err
-			}
-			res.Deleted++
+	if strategy == entities.WorkspaceStrategyReplace {
+		set := slices.To(plan, func(m plannedMapping) *entities.SubjectMappingCreate { return m.item.create(m.sourceID) })
+		if _, err := s.svc.ReplaceAll(ctx, set, false); err != nil {
+			return entities.WorkspaceSectionResult{}, err
 		}
+		return entities.WorkspaceSectionResult{Created: int32(len(set)), Deleted: int32(len(all))}, nil
 	}
+	set, updated := merged(plan, all)
+	if _, err := s.svc.ReplaceAll(ctx, set, true); err != nil {
+		return entities.WorkspaceSectionResult{}, err
+	}
+	return entities.WorkspaceSectionResult{Created: int32(len(items)) - updated, Updated: updated}, nil
+}
 
+// merged returns all the local mappings with the file's in place of those they stand for, and how many those are.
+func merged(plan []plannedMapping, all entities.SubjectMappings) (set []*entities.SubjectMappingCreate, updated int32) {
+	replaced := make(map[*entities.SubjectMapping]*entities.SubjectMappingCreate, len(plan))
 	for _, m := range plan {
-		if m.existing != nil && !replace {
-			upd := &entities.SubjectMappingUpdate{
-				Id:          m.existing.Id,
-				MessageType: new(m.item.MessageType),
-				Framing:     new(m.item.framing()),
-			}
-			// A pin names a schema of the file's source, which the local mapping may not use.
-			if m.sourceID == m.existing.SourceID {
-				upd.PinnedFingerprint = m.item.PinnedFingerprint
-			}
-			if _, err := s.svc.Update(ctx, upd); err != nil {
-				return res, err
-			}
-			res.Updated++
+		if m.existing == nil {
+			set = append(set, m.item.create(m.sourceID))
 			continue
 		}
-		if _, err := s.svc.Create(ctx, m.item.create(m.sourceID)); err != nil {
-			return res, err
+		in := m.item.create(m.existing.SourceID)
+		// A pin names a schema of the file's source, which the local mapping may not use.
+		if m.sourceID != m.existing.SourceID {
+			in.PinnedFingerprint = nil
 		}
-		res.Created++
+		replaced[m.existing] = in
 	}
-	return res, nil
+	for _, m := range all {
+		if in, ok := replaced[m]; ok {
+			set = append(set, in)
+		} else {
+			set = append(set, convert.Convert(m, &entities.SubjectMappingCreate{}))
+		}
+	}
+	return set, int32(len(replaced))
 }
 
 // plannedMapping is a file's mapping with its source resolved to a local id and the local mapping it stands for, if any.
@@ -238,7 +244,7 @@ func (s *MappingsSection) checkItems(plan []plannedMapping, strategy entities.Wo
 			sourceID = m.existing.SourceID
 		}
 		in := m.item.create(sourceID)
-		if err := s.svc.ValidateCreate(in); err != nil {
+		if err := cmp.Or(s.rules.Mapping(in), s.svc.ValidateCreate(in)); err != nil {
 			return &errs.WorkspaceItemError{Item: m.item.Pattern, Cause: err}
 		}
 		if seen[key{in.Pattern, in.SourceID}] {

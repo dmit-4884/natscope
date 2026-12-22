@@ -90,12 +90,11 @@ message SectionReport {
 }
 
 message ValidateWorkspaceRequest {
-  // The workspace file as UTF-8 JSON bytes. Capped at 16 MiB — workspace files
-  // are small JSON manifests; the bound guards the unmarshal against a hostile
-  // or corrupt oversized payload.
+  // The workspace file as UTF-8 JSON bytes, 64 MiB at most. ExportWorkspace
+  // refuses to write a larger one.
   bytes payload = 1 [
     (buf.validate.field).required = true,
-    (buf.validate.field).bytes = {max_len: 16777216}
+    (buf.validate.field).bytes = {max_len: 67108864}
   ];
 
   // Section keys to apply. Empty means "every section in the file".
@@ -118,11 +117,11 @@ message SectionResult {
 }
 
 message ImportWorkspaceRequest {
-  // The workspace file as UTF-8 JSON bytes. Capped at 16 MiB (see
+  // The workspace file as UTF-8 JSON bytes, 64 MiB at most (see
   // ValidateWorkspaceRequest.payload).
   bytes payload = 1 [
     (buf.validate.field).required = true,
-    (buf.validate.field).bytes = {max_len: 16777216}
+    (buf.validate.field).bytes = {max_len: 67108864}
   ];
   repeated string section_keys = 2;
   Strategy strategy = 3;

@@ -40,6 +40,15 @@ type Section interface {
 	) (entities.WorkspaceSectionResult, error)
 }
 
+// Rules checks new entities the way the API checks its requests, so a file cannot bring in what a request may not.
+type Rules interface {
+	Connection(in *entities.SavedConnectionCreate) error
+	Source(in *entities.ProtoSourceCreate) error
+	Mapping(in *entities.SubjectMappingCreate) error
+	Template(in *entities.MessageTemplateCreate) error
+	Settings(in *entities.UserSettingsUpdate) error
+}
+
 // Service is the domain-agnostic coordinator over registered sections.
 type Service interface {
 	// ListSections returns every registered section's self-description.
