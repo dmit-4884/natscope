@@ -6,6 +6,7 @@ import { QueryErrorState, Spinner } from '@/components/ui'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { formatTimestamp } from '@/utils/formatters'
+import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 
 interface MessageDiffViewerProps {
@@ -20,7 +21,7 @@ type DiffMode = 'unified' | 'side-by-side'
 
 function getPayloadString(message: Message): string {
   if (message.decoded) {
-    return JSON.stringify(message.decoded, null, 2)
+    return stringifyJson(message.decoded, 2)
   }
 
   if (message.data_base64) {
@@ -28,7 +29,7 @@ function getPayloadString(message: Message): string {
       const decoded = decodeBase64ToUtf8(message.data_base64)
       // Pretty-print if JSON
       try {
-        return JSON.stringify(JSON.parse(decoded), null, 2)
+        return stringifyJson(parseJson(decoded), 2)
       } catch {
         return decoded
       }
@@ -38,6 +39,16 @@ function getPayloadString(message: Message): string {
   }
 
   return ''
+}
+
+/** The JSON text with its object keys in order, so that key order alone is no difference. */
+function sortedJson(text: string): string {
+  const sort = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sort)
+    if (value === null || typeof value !== 'object' || value instanceof ExactNumber) return value
+    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sort(v)]))
+  }
+  return stringifyJson(sort(parseJson(text)), 2)
 }
 
 interface DiffLine {
@@ -322,9 +333,7 @@ export default function MessageDiffViewer({
 
     // diffJson when both parse as JSON, else diffLines
     try {
-      JSON.parse(payloadA)
-      JSON.parse(payloadB)
-      return diffJson(JSON.parse(payloadA), JSON.parse(payloadB))
+      return diffJson(sortedJson(payloadA), sortedJson(payloadB))
     } catch {
       return diffLines(payloadA, payloadB)
     }
@@ -378,6 +387,8 @@ export default function MessageDiffViewer({
         style={{
           width: `${dialogSize.width}px`,
           height: `${dialogSize.height}px`,
+          maxWidth: '96vw',
+          maxHeight: '96vh',
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',

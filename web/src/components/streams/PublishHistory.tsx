@@ -6,6 +6,7 @@ import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatMonthDay, formatTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
+import { parseJson, stringifyJson } from '@/utils/json'
 import { setLastPattern, setPatternDraft } from '@/stores/streamTabState/publishDraftStore'
 import { extractWildcardValues, countWildcards } from './publish/subjectPatternUtils'
 
@@ -27,9 +28,9 @@ interface PublishHistoryProps {
   subjects?: string[]
 }
 
-function parsePayloadJson(payloadJson: string): Record<string, unknown> {
+function parsePayloadJson(payloadJson: string): unknown {
   try {
-    return JSON.parse(payloadJson)
+    return parseJson(payloadJson)
   } catch {
     return { _raw: payloadJson }
   }
@@ -45,7 +46,7 @@ function EntryDetails({
   const handleCopy = async () => {
     let pretty = entry.payload_json
     try {
-      pretty = JSON.stringify(JSON.parse(entry.payload_json), null, 2)
+      pretty = stringifyJson(parseJson(entry.payload_json), 2)
     } catch {
       /* keep raw */
     }
@@ -63,7 +64,7 @@ function EntryDetails({
         </div>
       )}
       <div className="flex items-center gap-2">
-        {onLoadIntoForm && (
+        {onLoadIntoForm && !entry.payload_truncated && (
           <Tooltip content="Fill the publish form with this entry's subject and payload">
             <button
               onClick={() => onLoadIntoForm(entry)}
@@ -77,14 +78,20 @@ function EntryDetails({
             </button>
           </Tooltip>
         )}
-        <button
-          onClick={handleCopy}
-          className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-content-secondary bg-surface-tertiary hover:bg-surface-hover rounded transition-colors"
-          data-testid="history-copy-payload"
-        >
-          <CopyIcon className="w-3.5 h-3.5" />
-          Copy payload
-        </button>
+        {entry.payload_truncated ? (
+          <span className="text-xs text-content-tertiary" data-testid="history-payload-clipped">
+            History keeps only the beginning of a payload this large ({formatBytes(entry.payload_size)}), so it cannot be copied or sent again from here.
+          </span>
+        ) : (
+          <button
+            onClick={handleCopy}
+            className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-content-secondary bg-surface-tertiary hover:bg-surface-hover rounded transition-colors"
+            data-testid="history-copy-payload"
+          >
+            <CopyIcon className="w-3.5 h-3.5" />
+            Copy payload
+          </button>
+        )}
         {entry.success && entry.sequence != null && (
           <span className="ml-auto text-xs text-content-muted font-mono" title="Stream sequence">
             seq {entry.sequence}
@@ -164,7 +171,7 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
       const scope = { connectionUrl, streamName }
       let body = entry.payload_json
       try {
-        body = JSON.stringify(JSON.parse(entry.payload_json), null, 2)
+        body = stringifyJson(parseJson(entry.payload_json), 2)
       } catch {
         /* keep raw */
       }

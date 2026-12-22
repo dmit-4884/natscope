@@ -1,4 +1,5 @@
 import { decodeBase64ToBytes } from '@/utils/base64'
+import { parseJson, stringifyJson } from '@/utils/json'
 import { countWildcards, extractWildcardValues } from '@/components/streams/publish/subjectPatternUtils'
 
 export interface ResendDraft {
@@ -59,7 +60,7 @@ function verbatimText(msg: ResendMessage): string | undefined {
   }
   if (msg.decoded == null || typeof msg.decoded !== 'object') return raw
   try {
-    return JSON.stringify(JSON.parse(raw)) === JSON.stringify(msg.decoded) ? raw : undefined
+    return stringifyJson(parseJson(raw)) === stringifyJson(msg.decoded) ? raw : undefined
   } catch {
     return undefined
   }
@@ -79,7 +80,7 @@ function decodeUtf8Strict(base64: string): string {
  */
 function resendPayload(msg: ResendMessage): { text: string; binary: boolean } {
   if (msg.decoded != null && typeof msg.decoded === 'object') {
-    return { text: JSON.stringify(msg.decoded, null, 2), binary: false }
+    return { text: stringifyJson(msg.decoded, 2), binary: false }
   }
   if (!msg.dataBase64) {
     return { text: '', binary: false }
@@ -93,7 +94,7 @@ function resendPayload(msg: ResendMessage): { text: string; binary: boolean } {
     return { text: '', binary: true }
   }
   try {
-    return { text: JSON.stringify(JSON.parse(raw), null, 2), binary: false }
+    return { text: stringifyJson(parseJson(raw), 2), binary: false }
   } catch {
     return { text: raw, binary: false }
   }

@@ -268,7 +268,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: { a: 1 }, headers: { 'X-Trace': 't', 'Nats-TTL': '5m' } }),
+      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': 't', 'Nats-TTL': '5m' } }),
     )
   })
 
