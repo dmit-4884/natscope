@@ -16,7 +16,7 @@
 # <string> Comma-separated host names accepted in the Host header besides
 # localhost and IP literals (DNS rebinding defense). With webAuth on a
 # non-loopback bind and an empty list, any name is accepted. Ports in
-# entries are ignored.
+# entries are ignored. The internal HTTP server uses the list too.
 # Env: ALLOWED_HOSTS=natscope.example.com,natscope.internal
 # allowedHosts: ""   # (default: none)
 

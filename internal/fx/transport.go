@@ -32,6 +32,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/streams"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/templates"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/importrules"
+	"github.com/dmit-4884/natscope/internal/transports/hostcheck"
 
 	httpfactory "github.com/altessa-s/go-atlas/factory/transport/http/server"
 	httpserver "github.com/altessa-s/go-atlas/transport/http/server"
@@ -293,7 +294,8 @@ func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle, exporter *metricsExpo
 		UseLogger(lgr).
 		UseMeter(exporter.collector).
 		UseMetricsHandler(exporter.handler).
-		WithMiddlewares()
+		WithMiddlewares().
+		WithRawMiddleware(hostcheck.New(cfg.AllowedHostsList(), wideBind, lgr))
 	if wideBind {
 		builder = builder.WithoutPprof()
 		lgr.Warn("internal HTTP server is exposed beyond loopback WITHOUT authentication "+

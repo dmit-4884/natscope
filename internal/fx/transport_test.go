@@ -103,3 +103,26 @@ func TestNewHTTPServer_ServesMetrics(t *testing.T) {
 		})
 	}
 }
+
+// TestNewHTTPServer_ChecksHost checks that a name rebound to a local internal server does not reach it.
+func TestNewHTTPServer_ChecksHost(t *testing.T) {
+	t.Parallel()
+	cfg := &appconfig.Config{Http: &httpconfig.Config{ListenAddress: "127.0.0.1:0"}}
+	lc := fxtest.NewLifecycle(t)
+	exporter, err := newMetricsExporter(cfg, lc)
+	require.NoError(t, err)
+	srv, err := newHTTPServer(cfg, lc, exporter)
+	require.NoError(t, err)
+	lc.RequireStart()
+	t.Cleanup(func() { lc.RequireStop() })
+
+	for host, want := range map[string]int{"localhost": http.StatusOK, "evil.example": http.StatusMisdirectedRequest} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+srv.Listener().Addr().String()+"/internal/metrics", http.NoBody)
+		require.NoError(t, err)
+		req.Host = host
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, want, resp.StatusCode, host)
+	}
+}

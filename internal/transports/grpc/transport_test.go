@@ -3,40 +3,77 @@
 
 package grpc
 
-import "testing"
+import (
+	"log/slog"
+	"net/http"
+	"testing"
+	"testing/fstest"
 
-func TestHostAllowed(t *testing.T) {
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// start serves a transport with a one-page frontend and returns its address.
+func start(t *testing.T, loopback bool, user string, allowedHosts ...string) string {
+	t.Helper()
+	page := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
+	transport, err := New("127.0.0.1:0", page, slog.New(slog.DiscardHandler), loopback, allowedHosts)
+	require.NoError(t, err)
+	transport.RegisterHandlers(nil)
+	if user != "" {
+		transport.SetBasicAuth(user, "password")
+	}
+	require.NoError(t, transport.Listen(t.Context()))
+	go func() { _ = transport.Serve() }()
+	t.Cleanup(func() { _ = transport.GracefulStop(t.Context()) })
+	return transport.listener.Addr().String()
+}
+
+func get(t *testing.T, address, host string) *http.Response {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+"/", http.NoBody)
+	require.NoError(t, err)
+	request.Host = host
+	answer, err := http.DefaultClient.Do(request)
+	require.NoError(t, err)
+	require.NoError(t, answer.Body.Close())
+	return answer
+}
+
+func TestTransport_ChecksHost(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
+	tests := []struct {
 		name         string
 		loopback     bool
-		authUser     string
+		user         string
 		allowedHosts []string
-		host         string
-		want         bool
+		want         int
 	}{
-		{name: "localhost on bound port", loopback: true, host: "localhost:4280", want: true},
-		{name: "localhost via tunnel port", loopback: true, host: "localhost:9000", want: true},
-		{name: "ipv4 literal", loopback: true, host: "127.0.0.1:4280", want: true},
-		{name: "ipv6 literal", loopback: true, host: "[::1]:4280", want: true},
-		{name: "rebinding name on loopback", loopback: true, host: "evil.example:4280", want: false},
-		{name: "unlisted name on loopback", loopback: true, allowedHosts: []string{"other.example"}, host: "evil.example:4280", want: false},
-		{name: "configured name on loopback", loopback: true, allowedHosts: []string{"natscope.local"}, host: "natscope.local:4280", want: true},
-		{name: "wide insecure bind rejects names", host: "evil.example:4280", want: false},
-		{name: "wide insecure bind accepts published localhost", host: "localhost:8080", want: true},
-		{name: "wide bind accepts configured name", allowedHosts: []string{"Natscope.Example.com:443"}, host: "natscope.example.com", want: true},
-		{name: "wide auth bind accepts any name", authUser: "admin", host: "natscope.example.com", want: true},
-		{name: "wide auth bind honors explicit allowlist", authUser: "admin", allowedHosts: []string{"natscope.example.com"}, host: "evil.example", want: false},
+		{name: "local", loopback: true, want: http.StatusMisdirectedRequest},
+		{name: "local with a password", loopback: true, user: "admin", want: http.StatusMisdirectedRequest},
+		{name: "on the network without a password", want: http.StatusMisdirectedRequest},
+		{name: "on the network with a password", user: "admin", want: http.StatusUnauthorized},
+		{name: "listed name", loopback: true, allowedHosts: []string{"natscope.example.com"}, want: http.StatusOK},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-
-			tr := &Transport{loopback: tc.loopback, authUser: tc.authUser, allowedHosts: hostNameSet(tc.allowedHosts)}
-			if got := tr.hostAllowed(tc.host); got != tc.want {
-				t.Errorf("hostAllowed(%q) = %v, want %v", tc.host, got, tc.want)
-			}
+			address := start(t, tt.loopback, tt.user, tt.allowedHosts...)
+			assert.Equal(t, tt.want, get(t, address, "natscope.example.com").StatusCode)
 		})
+	}
+}
+
+func TestTransport_SetsSecurityHeaders(t *testing.T) {
+	t.Parallel()
+	address := start(t, true, "")
+
+	for name, host := range map[string]string{"page": address, "refused request": "evil.example"} {
+		header := get(t, address, host).Header
+		assert.Equal(t, contentPolicy, header.Get("Content-Security-Policy"), name)
+		assert.Equal(t, "DENY", header.Get("X-Frame-Options"), name)
+		assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"), name)
+		assert.Equal(t, "same-origin", header.Get("Referrer-Policy"), name)
 	}
 }
