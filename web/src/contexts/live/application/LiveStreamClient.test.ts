@@ -57,6 +57,19 @@ describe('LiveStreamClient', () => {
     client.disconnect()
   })
 
+  it('sends the display rate of a stream and reopens when it changes', () => {
+    const client = new LiveStreamClient('conn-1')
+    client.connect()
+    client.subscribe('ORDERS', { maxDisplayRate: 1 })
+    client.subscribe('ORDERS', { maxDisplayRate: 0 })
+
+    expect(subscribeCall.mock.calls.map(([request]) => request)).toEqual([
+      { connectionId: 'conn-1', subscriptions: [{ subject: '>', streamName: 'ORDERS' }], maxDisplayRate: 1 },
+      { connectionId: 'conn-1', subscriptions: [{ subject: '>', streamName: 'ORDERS' }], maxDisplayRate: 0 },
+    ])
+    client.disconnect()
+  })
+
   it('sends the muted subjects to the server and reopens when they change', () => {
     const client = new LiveStreamClient('conn-1')
     client.connect()

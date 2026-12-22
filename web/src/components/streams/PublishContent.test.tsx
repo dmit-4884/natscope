@@ -1,6 +1,10 @@
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, act, waitFor } from '@/test/utils'
+import { streamKeys } from '@/contexts/streams'
+import { encodeBytesToBase64 } from '@/utils/base64'
+import type { Message } from '@/types/nats'
 import PublishContent from './PublishContent'
 import type { HeaderEntry } from './publish/HeadersEditor'
 import type { OptionAvailability } from './publish/publishOptions'
@@ -21,6 +25,7 @@ const hoisted = vi.hoisted(() => ({
     headers: {} as Record<string, string>,
     wildcards: [] as string[],
   } as TemplateLoadValues,
+  lookup: { state: 'ready' as 'ready' | 'loading' | 'failed', retry: vi.fn() },
 }))
 
 vi.mock('@/utils/toast', () => ({
@@ -41,10 +46,16 @@ vi.mock('@/api/messages', () => ({
 }))
 
 vi.mock('@/contexts/mappings', () => ({
-  useSubjectMappingEntity: (subject: string | null) =>
-    subject === 'orders.eu.shipped'
-      ? { messageType: 'shop.Shipped', sourceId: 'src-1' }
-      : { messageType: null, sourceId: null },
+  useSubjectMapping: (subject: string | null) => {
+    const lookup = {
+      lookup: hoisted.lookup.state,
+      lookupError: hoisted.lookup.state === 'failed' ? new Error('backend is down') : null,
+      retryLookup: hoisted.lookup.retry,
+    }
+    return hoisted.lookup.state === 'ready' && subject === 'orders.eu.shipped'
+      ? { messageType: 'shop.Shipped', sourceId: 'src-1', ...lookup }
+      : { messageType: null, sourceId: null, ...lookup }
+  },
 }))
 
 vi.mock('@/contexts/proto', () => ({
@@ -272,7 +283,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+3' }, message_type: undefined }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+3', 'Nats-Expected-Stream': 'ORDERS' }, message_type: undefined }),
     )
   })
 
@@ -308,7 +319,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': 't', 'Nats-TTL': '5m' } }),
+      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': 't', 'Nats-TTL': '5m', 'Nats-Expected-Stream': 'ORDERS' } }),
     )
   })
 
@@ -352,7 +363,7 @@ describe('PublishContent increment loaded from history', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+5' } }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+5', 'Nats-Expected-Stream': 'ORDERS' } }),
     )
   })
 
@@ -360,5 +371,176 @@ describe('PublishContent increment loaded from history', () => {
     await renderPublish({ initialJson: '', initialHeaders: [{ key: 'nats-incr', value: '+5' }] })
 
     expect(payloadNote()).toHaveTextContent('Empty payload')
+  })
+})
+
+describe('PublishContent destination', () => {
+  beforeEach(() => void vi.clearAllMocks())
+
+  const wildcard = () => screen.getByPlaceholderText('*')
+
+  it('takes one token for a *, counted after the helpers are filled in', async () => {
+    await renderPublish({ initialPattern: 'orders.*.shipped' })
+
+    fireEvent.change(wildcard(), { target: { value: 'eu.west' } })
+    expect(screen.getByTestId('wildcard-error')).toHaveTextContent('* takes one token, and eu.west has 2')
+    expect(publishButton()).toBeDisabled()
+    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('Fix the subject above')
+
+    fireEvent.change(wildcard(), { target: { value: '{{timestamp}}' } })
+    expect(screen.getByTestId('wildcard-error')).toHaveTextContent(/^\* takes one token/)
+
+    fireEvent.change(wildcard(), { target: { value: '{{uuid}}' } })
+    expect(screen.queryByTestId('wildcard-error')).toBeNull()
+    expect(publishButton()).toBeEnabled()
+  })
+
+  it('refuses a subject outside the subjects of the stream', async () => {
+    await renderPublish({ initialPattern: 'orders.>' })
+    fireEvent.change(screen.getByPlaceholderText('>'), { target: { value: 'eu.west.created' } })
+
+    expect(screen.getByTestId('subject-error')).toHaveTextContent('This stream does not take orders.eu.west.created')
+    expect(publishButton()).toBeDisabled()
+
+    fireEvent.change(screen.getByPlaceholderText('>'), { target: { value: 'eu.shipped' } })
+    expect(publishButton()).toBeEnabled()
+  })
+
+  it('names the open stream as the expected one unless the user named another', async () => {
+    const { publishMessage } = await import('@/api/publish')
+    await renderPublish({ initialHeaders: [{ key: 'Nats-Expected-Stream', value: 'OTHER' }] })
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+    expect(vi.mocked(publishMessage).mock.lastCall?.[0].headers).toEqual({ 'Nats-Expected-Stream': 'OTHER' })
+  })
+})
+
+describe('PublishContent subject mappings', () => {
+  beforeEach(() => void vi.clearAllMocks())
+  afterEach(() => {
+    hoisted.lookup.state = 'ready'
+  })
+
+  it('waits for the mappings', async () => {
+    hoisted.lookup.state = 'loading'
+    await renderPublish()
+    expect(publishButton()).toBeDisabled()
+    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('Loading the subject mappings')
+  })
+
+  it('offers a retry when the mappings fail, and sends as typed only when the user says so', async () => {
+    const { publishMessage } = await import('@/api/publish')
+    hoisted.lookup.state = 'failed'
+    await renderPublish()
+    expect(screen.getByTestId('mapping-lookup-failed')).toHaveTextContent('backend is down')
+    expect(publishButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(hoisted.lookup.retry).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send as typed' }))
+    expect(screen.queryByTestId('mapping-lookup-failed')).toBeNull()
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+    expect(vi.mocked(publishMessage).mock.lastCall?.[0].message_type).toBeUndefined()
+  })
+
+  it('stops when Protobuf is pinned and the subject has no type', async () => {
+    await renderPublish({ initialPattern: 'orders.*.shipped' })
+    fireEvent.change(screen.getByPlaceholderText('*'), { target: { value: 'eu' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Protobuf' }))
+    expect(publishButton()).toBeEnabled()
+
+    fireEvent.change(screen.getByPlaceholderText('*'), { target: { value: 'us' } })
+    expect(publishButton()).toBeDisabled()
+    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('No Protobuf type is mapped to this subject')
+
+    fireEvent.click(screen.getByRole('button', { name: 'JSON' }))
+    expect(publishButton()).toBeEnabled()
+  })
+})
+
+describe('PublishContent prefill from the last message', () => {
+  beforeEach(() => void vi.clearAllMocks())
+
+  const last = (patch: Partial<Message>): { messages: Message[]; has_more: boolean; next_seq: number } => ({
+    messages: [
+      {
+        sequence: 7,
+        subject: 'orders.created',
+        timestamp: 0,
+        data_base64: encodeBytesToBase64(new TextEncoder().encode('{"id":1}')),
+        data_size: 8,
+        content_type: 'json',
+        ...patch,
+      },
+    ],
+    has_more: false,
+    next_seq: 0,
+  })
+
+  async function prefill(response: ReturnType<typeof last>) {
+    const { getMessages } = await import('@/api/messages')
+    vi.mocked(getMessages).mockResolvedValueOnce(response)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('prefill-from-last'))
+    })
+  }
+
+  it.each([
+    ['binary bytes', { data_base64: btoa('\xff\xfe'), content_type: 'binary' as const }, /is binary and has no text form/],
+    ['a partly decoded message', { decoded: { id: 1 }, decoded_valid_bytes: 3 }, /Only a part of message #7 decoded/],
+    ['a detected type', { decoded: { id: 1 }, decoded_auto: true }, /save it as a mapping first/],
+  ])('refuses %s, which the form would change', async (_name, patch, reason) => {
+    const { toast } = await import('@/utils/toast')
+    const editor = await renderPublish({ initialJson: '{"mine":true}' })
+    await prefill(last(patch))
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(reason))
+    expect(editor).toHaveValue('{"mine":true}')
+  })
+
+  it('says how many fields the schema does not know', async () => {
+    const { toast } = await import('@/utils/toast')
+    const editor = await renderPublish()
+    await prefill(last({ decoded: { id: 1 }, decoded_unknown_fields: 2 }))
+    expect(toast.warning).toHaveBeenCalledWith('Loaded message #7 without 2 fields the schema does not know')
+    expect(editor).toHaveValue('{\n  "id": 1\n}')
+  })
+
+  it('leaves a draft alone that changed while the message loaded', async () => {
+    const { getMessages } = await import('@/api/messages')
+    const { toast } = await import('@/utils/toast')
+    let answer: (response: ReturnType<typeof last>) => void = () => undefined
+    vi.mocked(getMessages).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const editor = await renderPublish()
+    fireEvent.click(screen.getByTestId('prefill-from-last'))
+
+    fireEvent.click(screen.getByTestId('load-template'))
+    fireEvent.change(editor, { target: { value: '{"typed":"later"}' } })
+    await act(async () => answer(last({})))
+
+    expect(editor).toHaveValue('{"typed":"later"}')
+    expect(toast.info).toHaveBeenCalledWith('The draft changed, so message #7 was not loaded')
+  })
+})
+
+describe('PublishContent after a publish', () => {
+  beforeEach(() => void vi.clearAllMocks())
+
+  it.each([
+    ['a success', () => Promise.resolve({ stream: 'ORDERS', sequence: 1 })],
+    ['an error, which may hide a stored message', () => Promise.reject(new Error('timeout'))],
+  ])('reads the messages of the stream again after %s', async (_name, answer) => {
+    const { publishMessage } = await import('@/api/publish')
+    vi.mocked(publishMessage).mockImplementationOnce(answer)
+    const client = new QueryClient()
+    const keys = [streamKeys.messages('conn-1', 'ORDERS'), streamKeys.detail('conn-1', 'ORDERS'), ['conn', 'conn-1', 'publishHistory']]
+    for (const key of keys) client.setQueryData(key, {})
+    render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>)
+    await screen.findByTestId('json-editor')
+
+    fireEvent.click(publishButton())
+
+    await waitFor(() => expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, true]))
   })
 })

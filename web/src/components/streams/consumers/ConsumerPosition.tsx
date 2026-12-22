@@ -8,6 +8,7 @@ import type { ConsumerInfo, Message } from '@/types/nats'
 import { isPlainClick } from '@/utils/clicks'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatters'
+import { historyId, sequenceLabel } from '@/shared/domain/sequence'
 import { getFilterSubjectsArray, seesWholeStream } from './consumerUtils'
 
 interface Props {
@@ -50,15 +51,15 @@ function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, 
     }
     return (
       <span className="flex items-center gap-2 min-w-0">
-        <span className="font-mono font-medium text-content-primary">#{message.sequence}</span>
+        <span className="font-mono font-medium text-content-primary">#{sequenceLabel(message)}</span>
         <span className="font-mono text-content-secondary truncate" title={message.subject}>
           {message.subject}
         </span>
         <span className="text-content-tertiary whitespace-nowrap">{formatDateTime(message.timestamp)}</span>
         <Link
-          to={`/streams/${encodeURIComponent(streamName)}/messages?msg=history-${message.sequence}`}
+          to={`/streams/${encodeURIComponent(streamName)}/messages?msg=${historyId(message)}`}
           className={cn(buttonClassName('ghost', 'sm'), 'ml-auto shrink-0')}
-          aria-label={`Open message #${message.sequence}`}
+          aria-label={`Open message #${sequenceLabel(message)}`}
           onClick={(event) => {
             if (!isPlainClick(event)) return
             event.preventDefault()

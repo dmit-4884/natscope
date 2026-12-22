@@ -26,18 +26,19 @@ export interface LiveErrorPayload {
   access?: AccessCheck
 }
 
-export interface SubjectSessionLimits {
+/** What the server applies to the subscription; a limit left out follows the user settings. */
+export interface LiveSessionLimits {
   maxPayloadBytes?: number
   maxDisplayRate?: number
   exclude?: string[]
 }
 
-type LiveTarget = { stream: string } | { subjects: string[]; limits?: SubjectSessionLimits }
+type LiveTarget = ({ stream: string } | { subjects: string[] }) & { limits?: LiveSessionLimits }
 
 function targetKey(target: LiveTarget): string {
-  if ('stream' in target) return `stream:${target.stream}`
   const { maxPayloadBytes = '', maxDisplayRate = '', exclude = [] } = target.limits ?? {}
-  return `subjects:${target.subjects.join('\n')}|${maxPayloadBytes}|${maxDisplayRate}|${exclude.join('\n')}`
+  const source = 'stream' in target ? `stream:${target.stream}` : `subjects:${target.subjects.join('\n')}`
+  return `${source}|${maxPayloadBytes}|${maxDisplayRate}|${exclude.join('\n')}`
 }
 
 function targetSubscriptions(target: LiveTarget): Pick<LiveSubscription, 'subject' | 'streamName'>[] {
@@ -122,11 +123,11 @@ export class LiveStreamClient {
     this.onDisconnect?.()
   }
 
-  subscribe(stream: string): void {
-    this.subscribeTarget({ stream })
+  subscribe(stream: string, limits?: LiveSessionLimits): void {
+    this.subscribeTarget({ stream, limits })
   }
 
-  subscribeSubjects(subjects: string[], limits?: SubjectSessionLimits): void {
+  subscribeSubjects(subjects: string[], limits?: LiveSessionLimits): void {
     this.subscribeTarget({ subjects, limits })
   }
 
@@ -174,7 +175,7 @@ export class LiveStreamClient {
     const streamName = 'stream' in target ? target.stream : ''
 
     try {
-      const limits = 'subjects' in target ? target.limits : undefined
+      const { limits } = target
       const stream = liveClient.subscribe(
         {
           connectionId: this.connectionId,

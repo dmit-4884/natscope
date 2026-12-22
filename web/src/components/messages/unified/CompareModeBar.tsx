@@ -1,4 +1,5 @@
 import type { Message } from '@/types/nats'
+import { sequenceLabel } from '@/shared/domain/sequence'
 
 interface Props {
   messageA: Message | null
@@ -13,13 +14,13 @@ export function CompareModeBar({ messageA, messageB, onOpenDiff, onCancel }: Pro
       <div className="flex items-center gap-3 text-sm text-indigo-700">
         <span className="font-medium">Compare mode:</span>
         {messageA ? (
-          <span className="bg-indigo-100 px-2 py-0.5 rounded font-mono text-xs">seq {messageA.sequence}</span>
+          <span className="bg-indigo-100 px-2 py-0.5 rounded font-mono text-xs">seq {sequenceLabel(messageA)}</span>
         ) : (
           <span className="text-indigo-400">click 1st message</span>
         )}
         <span className="text-indigo-300">&rarr;</span>
         {messageB ? (
-          <span className="bg-indigo-100 px-2 py-0.5 rounded font-mono text-xs">seq {messageB.sequence}</span>
+          <span className="bg-indigo-100 px-2 py-0.5 rounded font-mono text-xs">seq {sequenceLabel(messageB)}</span>
         ) : (
           <span className="text-indigo-400">{messageA ? 'click 2nd message' : '...'}</span>
         )}

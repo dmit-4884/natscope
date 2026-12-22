@@ -1,3 +1,4 @@
+/** Runs `fn` for every item, at most `limit` at a time. The first failure rejects, and no further item starts. */
 export async function mapWithLimit<T>(
   items: readonly T[],
   limit: number,
@@ -8,7 +9,12 @@ export async function mapWithLimit<T>(
   const worker = async () => {
     while (cursor < items.length) {
       const index = cursor++
-      await fn(items[index], index)
+      try {
+        await fn(items[index], index)
+      } catch (error) {
+        cursor = items.length
+        throw error
+      }
     }
   }
 

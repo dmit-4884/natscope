@@ -8,6 +8,7 @@ import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { parseJson, stringifyJson } from '@/utils/json'
 import { setLastPattern, setPatternDraft } from '@/stores/streamTabState/publishDraftStore'
+import { EXPECTED_STREAM_HEADER } from './publish/expectedStream'
 import { extractWildcardValues, countWildcards } from './publish/subjectPatternUtils'
 
 // Fetched unfiltered (records span ALL streams) then narrowed client-side;
@@ -191,7 +192,10 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
         ? extractWildcardValues(entry.subject_pattern, entry.subject)
         : []
       setLastPattern(scope, entry.subject_pattern)
-      const headers = Object.entries(entry.headers).map(([key, value]) => ({ key, value }))
+      // The form adds the header with the open stream itself.
+      const headers = Object.entries(entry.headers)
+        .filter(([key, value]) => key !== EXPECTED_STREAM_HEADER || value !== streamName)
+        .map(([key, value]) => ({ key, value }))
       setPatternDraft(scope, entry.subject_pattern, { messageJson: body, wildcards, headers })
       toast.success('Loaded into publish form')
       onLoaded?.()

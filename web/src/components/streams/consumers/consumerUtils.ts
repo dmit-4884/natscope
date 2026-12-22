@@ -43,12 +43,15 @@ export function consumerToConfig(consumer: ConsumerInfo): ConsumerCreateRequest 
     max_ack_pending: consumer.config?.max_ack_pending,
     headers_only: consumer.config?.headers_only,
     max_batch: consumer.config?.max_batch,
+    max_bytes: consumer.config?.max_bytes,
     max_expires: consumer.config?.max_expires,
     inactive_threshold: consumer.config?.inactive_threshold,
     num_replicas: consumer.config?.num_replicas,
     memory_storage: consumer.config?.mem_storage,
     flow_control: consumer.config?.flow_control,
     idle_heartbeat: consumer.config?.idle_heartbeat,
+    deliver_subject: consumer.config?.deliver_subject,
+    deliver_group: consumer.config?.deliver_group,
     metadata: consumer.config?.metadata,
     priority_policy: consumer.config?.priority_policy ?? 'none',
     priority_groups: consumer.config?.priority_groups,
@@ -126,6 +129,18 @@ export function toConsumerUpdateRequest(base: ConsumerCreateRequest, next: Consu
     ...diffConsumerFilters(base, next),
     ...diffConsumerPriority(base, next),
   }
+}
+
+/** The config after the update: a new filter of one kind removes the other, and no priority policy means no groups or timeout. */
+export function applyConsumerUpdate(current: ConsumerCreateRequest, update: ConsumerUpdateRequest): ConsumerCreateRequest {
+  const next = { ...current, ...update }
+  if (update.filter_subjects?.length) next.filter_subject = undefined
+  else if (update.filter_subject !== undefined) next.filter_subjects = undefined
+  if (update.priority_policy === 'none') {
+    next.priority_groups = undefined
+    next.priority_timeout = undefined
+  }
+  return next
 }
 
 export function getFilterSubjectsArray(consumer: ConsumerInfo): string[] {

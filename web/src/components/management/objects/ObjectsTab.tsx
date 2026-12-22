@@ -11,8 +11,8 @@ import {
   useUploadObject,
   useDeleteObject,
 } from '@/contexts/objects'
-import { getErrorMessage } from '@/api/errors'
 import { objectDownloadUrl } from '@/api/objectTransfer'
+import { getErrorMessage } from '@/api/errors'
 import { decodeBase64ToBytes } from '@/utils/base64'
 import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
@@ -27,7 +27,7 @@ const PREVIEW_LIMIT_BYTES = 100_000
 
 type ObjectConfirmAction =
   | { type: 'delete-bucket' | 'seal-bucket' | 'delete-object'; name: string }
-  | { type: 'replace-object'; name: string; file: File; current: ObjectInfo }
+  | { type: 'replace-object'; name: string; file: File; current?: ObjectInfo }
 
 type ConfirmCopy = Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'tone' | 'requireTypedName'>
 
@@ -60,7 +60,8 @@ function confirmCopy(action: ObjectConfirmAction): ConfirmCopy {
         title: 'Replace Object',
         description: (
           <span>
-            The store holds {name} already ({formatBytes(action.current.size)}, {formatDateTime(action.current.mod_time)}).
+            The store holds {name} already
+            {action.current && ` (${formatBytes(action.current.size)}, ${formatDateTime(action.current.mod_time)})`}.
             Uploading your file ({formatBytes(action.file.size)}) replaces it, and an object store keeps no older versions.
           </span>
         ),
@@ -136,11 +137,20 @@ function ObjectsTab() {
     }
   }, [objectData])
 
-  const upload = async (file: File) => {
+  const askToReplace = (file: File, current: ObjectInfo | undefined) =>
+    setConfirmAction({ type: 'replace-object', name: file.name, file, current })
+
+  const upload = async (file: File, replace: boolean) => {
     try {
-      await uploadObject.mutateAsync({ file, description: uploadDescription || undefined })
-      setUploadDescription('')
-      refetchObjects()
+      const outcome = await uploadObject.mutateAsync({ file, description: uploadDescription || undefined, replace })
+      const { data: stored } = await refetchObjects()
+      if (outcome === 'stored') {
+        setUploadDescription('')
+        return
+      }
+      const current = stored?.find((o) => o.name === file.name)
+      if (!replace && (current || outcome === 'exists')) askToReplace(file, current)
+      else toast.error(`Upload of ${file.name} stopped: the connection to Natscope broke`)
     } catch {
       /* toasted by useUploadObject */
     }
@@ -151,15 +161,15 @@ function ObjectsTab() {
     const file = event.target.files?.[0]
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (!file || !bucketName) return
-    // Asked anew: the list on screen may miss an object somebody added meanwhile.
+    // Asked first, so that a large file does not travel for nothing. The upload itself refuses an object stored meanwhile.
     const { data: stored, error: listError } = await refetchObjects()
     if (listError) {
       toast.error(`Nothing was uploaded: cannot tell whether the store holds ${file.name} already. ${getErrorMessage(listError)}`)
       return
     }
     const current = stored?.find((o) => o.name === file.name)
-    if (current) setConfirmAction({ type: 'replace-object', name: file.name, file, current })
-    else await upload(file)
+    if (current) askToReplace(file, current)
+    else await upload(file, false)
   }
 
   const performAction = async (action: ObjectConfirmAction) => {
@@ -176,7 +186,7 @@ function ObjectsTab() {
         if (selectedName === action.name) setSelectedName(null)
         refetchObjects()
       } else if (action.type === 'replace-object') {
-        await upload(action.file)
+        await upload(action.file, true)
       }
     } catch {
       /* toasted by the mutation hooks */
@@ -260,13 +270,14 @@ function ObjectsTab() {
                 type="file"
                 onChange={handleFileUpload}
                 className="hidden"
-                disabled={selectedBucket?.sealed}
+                disabled={selectedBucket?.sealed || uploadObject.isPending}
               />
               {!readOnly && (
                 <Tooltip content={selectedBucket?.sealed ? 'Object store is sealed' : 'Upload file'}>
                   <Button
                     onClick={() => fileInputRef.current?.click()}
                     size="sm"
+                    loading={uploadObject.isPending}
                     disabled={selectedBucket?.sealed}
                     aria-label={selectedBucket?.sealed ? 'Object store is sealed' : 'Upload file'}
                   >

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import { render, screen } from '@/test/utils'
+import { act, fireEvent, render, screen } from '@/test/utils'
+import type { ConsumerCreateRequest } from '@/types/management'
 import type { ConsumerInfo } from '@/types/nats'
+import { UnsavedChangesContext } from '../common/unsavedChanges'
 import StreamConsumersTab from './StreamConsumersTab'
 
 const policy = vi.hoisted(() => ({ readOnly: false }))
@@ -54,7 +56,23 @@ vi.mock('@/stores/streamTabState/consumerEditorStore', async () => {
 })
 
 vi.mock('./consumers/ConsumerView', () => ({
-  ConsumerView: ({ consumer }: { consumer: ConsumerInfo }) => <h2>{consumer.name}</h2>,
+  ConsumerView: ({ consumer, onEdit }: { consumer: ConsumerInfo; onEdit: () => void }) => (
+    <>
+      <h2>{consumer.name}</h2>
+      <button type="button" onClick={onEdit}>
+        Edit
+      </button>
+    </>
+  ),
+}))
+
+vi.mock('./consumers/ConsumerEditor', () => ({
+  ConsumerEditor: ({ title, value, onChange }: { title: string; value: ConsumerCreateRequest; onChange: (next: ConsumerCreateRequest) => void }) => (
+    <label>
+      {title}
+      <input value={value.description ?? ''} onChange={(e) => onChange({ ...value, description: e.target.value })} />
+    </label>
+  ),
 }))
 
 function renderTab(readOnly: boolean, isLoading = false) {
@@ -138,5 +156,51 @@ describe('StreamConsumersTab opened through a consumer link', () => {
     list.updatedAt = 2
     view.rerender(tabAt('/?consumer=gone'))
     expect(screen.getByText(/Select a consumer/)).toBeInTheDocument()
+  })
+})
+
+describe('StreamConsumersTab with an edited draft', () => {
+  const leave = vi.fn((action: () => void, losesInput?: boolean) => {
+    if (!losesInput) action()
+  })
+
+  function renderEdited(edit: boolean) {
+    policy.readOnly = false
+    list.isLoading = false
+    list.data = [consumer('worker'), consumer('audit')]
+    list.updatedAt = 1
+    leave.mockClear()
+    render(
+      <UnsavedChangesContext.Provider value={{ setDirty: () => undefined, leave }}>{tabAt('/')}</UnsavedChangesContext.Provider>,
+    )
+    fireEvent.click(screen.getByRole('link', { name: /worker/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    if (edit) fireEvent.change(screen.getByLabelText('worker'), { target: { value: 'mine' } })
+  }
+
+  it.each([
+    ['another consumer', () => fireEvent.click(screen.getByRole('link', { name: /audit/ }))],
+    ['the list on a phone', () => fireEvent.click(screen.getByRole('button', { name: 'All consumers' }))],
+  ])('asks before it drops the draft for %s', (_name, go) => {
+    renderEdited(true)
+    go()
+    expect(screen.getByLabelText('worker')).toHaveValue('mine')
+
+    act(() => leave.mock.lastCall?.[0]())
+    expect(screen.queryByLabelText('worker')).toBeNull()
+  })
+
+  it('does not ask when nothing was edited', () => {
+    renderEdited(false)
+    fireEvent.click(screen.getByRole('link', { name: /audit/ }))
+    expect(screen.getByRole('heading', { name: 'audit' })).toBeInTheDocument()
+  })
+
+  it('asks before a new consumer replaces an unsaved one', () => {
+    renderEdited(false)
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.change(screen.getByLabelText('Create New Consumer'), { target: { value: 'mine' } })
+    fireEvent.click(screen.getByRole('link', { name: /audit/ }))
+    expect(screen.getByLabelText('Create New Consumer')).toHaveValue('mine')
   })
 })

@@ -4,6 +4,7 @@ import { AccessDeniedError } from '@/shared/domain/access'
 import { CorePublishDialog } from './CorePublishDialog'
 
 const publishCoreMessage = vi.hoisted(() => vi.fn())
+const hoisted = vi.hoisted(() => ({ lookup: 'ready' }))
 
 vi.mock('@/api/publish', () => ({ publishCoreMessage }))
 
@@ -12,7 +13,7 @@ vi.mock('@/utils/toast', () => ({
 }))
 
 vi.mock('@/contexts/mappings', () => ({
-  useSubjectMappingEntity: () => ({ messageType: null, sourceId: null, framing: undefined, pinnedFingerprint: undefined }),
+  useSubjectMapping: () => ({ messageType: null, sourceId: null, lookup: hoisted.lookup, lookupError: null, retryLookup: vi.fn() }),
 }))
 
 vi.mock('@/components/common/TemplateJsonEditor', () => ({
@@ -111,5 +112,20 @@ describe('CorePublishDialog', () => {
 
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     expect(screen.getByText('Publish to a literal subject, without * or > wildcards')).toBeInTheDocument()
+  })
+
+  it('asks before it sends a payload as typed when the mappings did not load', async () => {
+    hoisted.lookup = 'failed'
+    publishCoreMessage.mockResolvedValue(undefined)
+    const onClose = vi.fn()
+    render(
+      <CorePublishDialog connectionId="conn-1" mode="resend" initial={{ subject: 'orders.new', payload: '{}', headers: [] }} onClose={onClose} />,
+    )
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send as typed' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    hoisted.lookup = 'ready'
   })
 })

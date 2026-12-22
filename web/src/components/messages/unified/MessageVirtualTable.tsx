@@ -8,6 +8,7 @@ import { plural } from '@/utils/plural'
 import { getSubjectColor } from '@/utils/subjectColors'
 import { CheckIcon, ReplyIcon } from '@/components/ui'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
+import { historyId, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
 import { BookmarkButton } from '../Bookmarks'
 import { getPayloadPreview, livePayloadPreview, type LiveMessage } from './messageListUtils'
 
@@ -42,6 +43,8 @@ interface RowProps {
    * move within).
    */
   isFocused: boolean
+  /** The row Tab enters the grid at. */
+  isTabStop: boolean
   canPullFocus: () => boolean
   onActivateIndex: (index: number) => void
   onFocusIndex: (index: number) => void
@@ -84,6 +87,7 @@ const MessageRow = memo(function MessageRow({
   showPayload,
   translateY,
   isFocused,
+  isTabStop,
   canPullFocus,
   onActivateIndex,
   onFocusIndex,
@@ -95,7 +99,7 @@ const MessageRow = memo(function MessageRow({
   const subjectColor = getSubjectColor(msg.subject)
   const hasSequence = showSequence && (isHistory || !!msg.sequence)
   const received = isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatTimeWithMs(msg.timestamp)
-  const showBookmark = Boolean(compareMode === false && isHistory && (msg as Message).sequence && connectionId)
+  const showBookmark = Boolean(compareMode === false && isHistory && msg.sequence && isAddressable(msg.sequence) && connectionId)
 
   // Only decode the preview when the bookmark button renders — skips
   // base64+JSON for every other row.
@@ -136,7 +140,7 @@ const MessageRow = memo(function MessageRow({
       ref={rowRef}
       role="row"
       aria-selected={isSelected || isCompareHighlighted}
-      tabIndex={isFocused ? 0 : -1}
+      tabIndex={isTabStop ? 0 : -1}
       onFocus={() => onFocusIndex(index)}
       onKeyDown={handleKeyDown}
       className={`flex items-center cursor-pointer transition-colors duration-300 motion-reduce:transition-none border-b border-l-4 outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-inset ${
@@ -200,7 +204,7 @@ const MessageRow = memo(function MessageRow({
           <div className={`${compact ? '' : 'mt-1'} flex items-center gap-2 text-xs text-content-secondary`}>
             {hasSequence && (
               <div className="shrink-0 font-mono" role="gridcell">
-                #{msg.sequence}
+                #{sequenceLabel(msg)}
               </div>
             )}
             <div className="min-w-0 flex-1 flex items-center gap-1.5 font-mono" role="gridcell">
@@ -214,8 +218,8 @@ const MessageRow = memo(function MessageRow({
       ) : (
         <>
           {hasSequence && (
-            <div className={`${cellPadding} text-sm font-mono text-content-primary w-20 shrink-0`} role="gridcell">
-              {msg.sequence}
+            <div className={`${cellPadding} text-sm font-mono text-content-primary w-20 shrink-0 truncate`} role="gridcell" title={msg.exact_sequence}>
+              {sequenceLabel(msg)}
             </div>
           )}
           <div
@@ -293,7 +297,7 @@ export function MessageVirtualTable({
 
   const idOf = useCallback(
     (msg: AnyMessage) =>
-      isHistory ? `history-${(msg as Message).sequence}` : (msg as LiveMessage).id,
+      isHistory ? historyId(msg) : (msg as LiveMessage).id,
     [isHistory],
   )
 
@@ -341,13 +345,11 @@ export function MessageVirtualTable({
   const scrolledForIdRef = useRef<string | null | undefined>(null)
   useEffect(() => {
     if (!selectedMessageId || scrolledForIdRef.current === selectedMessageId) return
-    const index = messages.findIndex((m) =>
-      (isHistory ? `history-${(m as Message).sequence}` : (m as LiveMessage).id) === selectedMessageId,
-    )
+    const index = messages.findIndex((m) => idOf(m) === selectedMessageId)
     if (index < 0) return // selection is past the loaded page — nothing to scroll to
     scrolledForIdRef.current = selectedMessageId
     rowVirtualizer.scrollToIndex(index, { align: 'auto' })
-  }, [selectedMessageId, messages, isHistory, rowVirtualizer])
+  }, [selectedMessageId, messages, idOf, rowVirtualizer])
 
   const scrollToTop = () => parentRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
 
@@ -394,6 +396,11 @@ export function MessageVirtualTable({
 
   const focusedIndexRaw = focusedId ? messages.findIndex((m) => idOf(m) === focusedId) : -1
   const safeFocusedIndex = focusedIndexRaw >= 0 ? focusedIndexRaw : 0
+
+  // The active row can be scrolled out of the rendered ones; Tab then enters the grid at the first row in view.
+  const rows = rowVirtualizer.getVirtualItems()
+  const firstInView = rows.find((row) => row.start >= (rowVirtualizer.scrollOffset ?? 0)) ?? rows[0]
+  const tabStop = rows.some((row) => row.index === safeFocusedIndex) ? safeFocusedIndex : firstInView?.index
 
   const moveFocus = useCallback(
     (next: number) => {
@@ -463,13 +470,14 @@ export function MessageVirtualTable({
         data-testid="message-rows"
       >
         <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
-          {rowVirtualizer.getVirtualItems().map((virtualItem) => {
+          {rows.map((virtualItem) => {
             const msg = messages[virtualItem.index]
-            const id = isHistory ? `history-${(msg as Message).sequence}` : (msg as LiveMessage).id
+            const id = idOf(msg)
             const isSelected = selectedMessageId === id
             const isNew = !isHistory && newMessageIds.has((msg as LiveMessage).id)
             const isCompareHighlighted = compareMode && isHistory && isCompareSelected(msg as Message)
             const isFocused = virtualItem.index === safeFocusedIndex
+            const isTabStop = virtualItem.index === tabStop
 
             return (
               <MessageRow
@@ -491,6 +499,7 @@ export function MessageVirtualTable({
                 showPayload={showPayload}
                 translateY={virtualItem.start}
                 isFocused={isFocused}
+                isTabStop={isTabStop}
                 canPullFocus={canPullFocus}
                 onActivateIndex={handleActivateIndex}
                 onFocusIndex={handleFocusIndex}

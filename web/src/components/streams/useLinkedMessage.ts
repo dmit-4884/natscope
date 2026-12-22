@@ -21,7 +21,7 @@ interface Options {
 
 export function useLinkedMessage({ connectionId, streamName, param, selected, onFound, onMissing }: Options) {
   const sequence = linkedSequence(param)
-  const wanted = sequence != null && selected?.id !== `history-${sequence}` ? sequence : null
+  const wanted = sequence != null && selected?.id !== param ? sequence : null
   const { data, error } = useStreamMessage(connectionId, streamName, wanted)
 
   useEffect(() => {

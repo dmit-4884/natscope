@@ -1,34 +1,35 @@
 import { Code } from '@connectrpc/connect'
 import { isErrorCode } from '@/api/errors'
 import type { Message } from '@/types/nats'
+import { mapWithLimit } from '@/utils/async'
 
 const PARALLEL_LOADS = 6
 
-/** Replaces the clipped previews with full messages; counts the ones the stream no longer has. */
+/**
+ * Replaces the clipped previews with full messages; counts the ones the stream no longer has. An abort rejects, and the
+ * messages not asked for yet are not loaded.
+ */
 export async function withFullPayloads(
   messages: Message[],
-  load: (sequence: number) => Promise<Message>,
+  load: (sequence: number, signal: AbortSignal) => Promise<Message>,
+  signal: AbortSignal,
 ): Promise<{ messages: Message[]; missing: number }> {
   const full = [...messages]
   const clipped = messages.flatMap((message, index) => (message.truncated ? [index] : []))
   let missing = 0
-  let next = 0
-  const worker = async () => {
-    while (next < clipped.length) {
-      const index = clipped[next++]
-      const { sequence } = messages[index]
-      if (!sequence) {
-        missing++
-        continue
-      }
-      try {
-        full[index] = await load(sequence)
-      } catch (error) {
-        if (!isErrorCode(error, Code.NotFound)) throw error
-        missing++
-      }
+  await mapWithLimit(clipped, PARALLEL_LOADS, async (index) => {
+    if (signal.aborted) throw signal.reason
+    const { sequence } = messages[index]
+    if (!sequence) {
+      missing++
+      return
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_LOADS, clipped.length) }, worker))
+    try {
+      full[index] = await load(sequence, signal)
+    } catch (error) {
+      if (!isErrorCode(error, Code.NotFound)) throw error
+      missing++
+    }
+  })
   return { messages: full, missing }
 }

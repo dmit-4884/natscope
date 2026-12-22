@@ -19,6 +19,7 @@ import {
   type ProtoSourceType,
   type UpdateProtoSourceRequest,
 } from '@/api/protoSources'
+import { invalidateDecodedValues } from '@/hooks/invalidateDecodedValues'
 import { protoKeys } from './useProto'
 
 const protoSourcesKeys = {
@@ -33,6 +34,7 @@ function invalidateSchemas(queryClient: QueryClient) {
   queryClient.invalidateQueries({ queryKey: protoSourcesKeys.all })
   queryClient.invalidateQueries({ queryKey: protoKeys.all })
   queryClient.invalidateQueries({ queryKey: ['mappings'] })
+  invalidateDecodedValues(queryClient)
 }
 
 export function useProtoSources() {
@@ -68,10 +70,7 @@ export function useUpdateProtoSource() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateProtoSourceRequest }) =>
       updateProtoSource(id, data),
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: protoSourcesKeys.sources() })
-      queryClient.invalidateQueries({ queryKey: protoSourcesKeys.source(variables.id) })
-    },
+    onSuccess: () => invalidateSchemas(queryClient),
   })
 }
 
@@ -79,9 +78,7 @@ export function useDeleteProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id }: { id: string }) => deleteProtoSource(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: protoSourcesKeys.sources() })
-    },
+    onSuccess: () => invalidateSchemas(queryClient),
   })
 }
 

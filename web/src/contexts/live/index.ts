@@ -9,6 +9,6 @@ export {
   type LiveStatsPayload,
   type LiveErrorPayload,
   type LiveProtoReloadPayload,
-  type SubjectSessionLimits,
+  type LiveSessionLimits,
 } from './application'
 export type { LiveMessagePayload } from './adapters/toLiveMessagePayload'

@@ -1,4 +1,5 @@
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
+import { fromWireSequence, toWireSequence } from '@/shared/domain/sequence'
 import { tsToMillis } from '@/utils/timestamp'
 import { Direction, SearchStopReason as ProtoSearchStopReason } from '../gen/services/grpc/nats/v1/messages/nats_messages_service_pb'
 import type { NatsMessage } from '../gen/types/nats/nats_message_pb'
@@ -31,7 +32,7 @@ export interface MessagesResponse {
 
 function toMessage(m: NatsMessage): Message {
   return {
-    sequence: Number(m.sequence),
+    ...fromWireSequence(m.sequence ?? 0n),
     subject: m.subject,
     timestamp: tsToMillis(m.timestamp),
     data_base64: m.dataBase64,
@@ -82,7 +83,7 @@ export async function getMessages(
     direction,
     // Mutually exclusive; start_time wins so we never send both.
     startSeq:
-      params.start_time == null && params.start_seq != null ? BigInt(params.start_seq) : undefined,
+      params.start_time == null && params.start_seq != null ? toWireSequence(params.start_seq) : undefined,
     startTime: params.start_time != null ? timestampFromDate(new Date(params.start_time)) : undefined,
     limit: params.limit != null ? BigInt(params.limit) : undefined,
     maxPayloadBytes: params.max_payload_bytes,
@@ -102,12 +103,9 @@ export async function getMessage(
   connectionId: string,
   streamName: string,
   sequence: number,
+  signal?: AbortSignal,
 ): Promise<Message> {
-  const response = await messagesClient.getMessage({
-    connectionId,
-    streamName,
-    sequence: BigInt(sequence),
-  })
+  const response = await messagesClient.getMessage({ connectionId, streamName, sequence: toWireSequence(sequence) }, { signal })
   if (!response.message) {
     throw new Error(`message ${sequence} not found in ${streamName}`)
   }
@@ -122,7 +120,7 @@ export async function getNextMessage(
   signal?: AbortSignal,
 ): Promise<Message | null> {
   const response = await messagesClient.getNextMessage(
-    { connectionId, streamName, startSeq: BigInt(startSeq), subjects },
+    { connectionId, streamName, startSeq: toWireSequence(startSeq), subjects },
     { signal },
   )
   return response.message ? toMessage(response.message) : null
@@ -177,7 +175,7 @@ const STOP_REASON: Record<ProtoSearchStopReason, SearchStopReason> = {
   [ProtoSearchStopReason.MATCH_LIMIT]: 'match_limit',
 }
 
-const toBig = (value: number | undefined) => (value != null ? BigInt(value) : undefined)
+const optionalSequence = (value: number | undefined) => (value != null ? toWireSequence(value) : undefined)
 const toStamp = (ms: number | undefined) => (ms != null ? timestampFromDate(new Date(ms)) : undefined)
 
 export async function* searchMessages(streamName: string, params: SearchParams, signal?: AbortSignal): AsyncGenerator<SearchEvent> {
@@ -188,11 +186,11 @@ export async function* searchMessages(streamName: string, params: SearchParams, 
       subjectFilter: params.subject_filter,
       direction:
         params.direction === 'forward' ? Direction.FORWARD : params.direction === 'backward' ? Direction.BACKWARD : Direction.UNSPECIFIED,
-      fromSeq: toBig(params.from_seq),
-      toSeq: toBig(params.to_seq),
+      fromSeq: optionalSequence(params.from_seq),
+      toSeq: optionalSequence(params.to_seq),
       fromTime: toStamp(params.from_time),
       toTime: toStamp(params.to_time),
-      cursorSeq: toBig(params.cursor_seq),
+      cursorSeq: optionalSequence(params.cursor_seq),
       text: params.text ?? '',
       regex: params.regex ?? false,
       headerName: params.header_name ?? '',

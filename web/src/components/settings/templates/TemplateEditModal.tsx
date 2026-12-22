@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Modal, Button, SubmitButton } from '@/components/ui'
+import { Modal, Button } from '@/components/ui'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
@@ -11,7 +11,9 @@ import { hasWildcards, parsePattern, countWildcards } from '@/components/streams
 import { useActiveConnection } from '@/contexts/connection'
 import { useAllStreamSubjects } from '@/contexts/streams/application/queries/useAllStreamSubjects'
 import { useTemplates, type MessageTemplate } from '@/contexts/templates'
+import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError } from '@/utils/helpers'
+import { onSubmitShortcut } from '@/hooks/submitShortcut'
 
 type Mode = 'create' | 'edit' | 'duplicate'
 
@@ -103,6 +105,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
   const canSave = name.trim().length > 0 && !subjectError && (data === '' || !payload.error)
 
   const handleSave = () => {
+    if (!canSave) return
     // Strip trailing empties so unused wildcard slots aren't persisted as
     // `""`; leading/middle empties stay since they're positional markers.
     const trimmedWildcards = [...wildcardValues]
@@ -118,6 +121,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
       wildcards: trimmedWildcards.length > 0 ? trimmedWildcards : undefined,
     })
   }
+  const { submit: save, isSubmitting } = useSubmit(handleSave)
 
   return (
     <Modal
@@ -128,11 +132,11 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <SubmitButton disabled={!canSave} onSubmit={handleSave}>{ctaByMode[mode]}</SubmitButton>
+          <Button disabled={!canSave} loading={isSubmitting} onClick={save}>{ctaByMode[mode]}</Button>
         </>
       }
     >
-      <div className="px-6 py-4 space-y-4 overflow-y-auto">
+      <div className="px-6 py-4 space-y-4 overflow-y-auto" onKeyDown={onSubmitShortcut(save)}>
         <div>
           <label htmlFor="template-name" className="block text-sm font-medium text-gray-700 mb-1">
             Name <span className="text-rose-500">*</span>
@@ -192,6 +196,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
             onChange={setData}
             error={data === '' ? null : payload.error}
             height="h-56"
+            onSubmit={save}
           />
           <PayloadNote note={payload.note} />
         </div>

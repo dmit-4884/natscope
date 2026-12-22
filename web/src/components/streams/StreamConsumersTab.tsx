@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import type { ConsumerInfo, Message } from '@/types/nats'
 import {
@@ -17,15 +17,23 @@ import { useConnectionPolicy, useServerCapabilities } from '@/contexts/connectio
 import { useConfirmation } from '@/contexts/settings'
 import { useConsumerEditorEntry } from '@/stores/streamTabState/consumerEditorStore'
 import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import { stableJson } from '@/utils/stableJson'
 import { toSelectedHistoryMessage } from '../messages/unified/selectedMessage'
 import { BackToList } from '../common/BackToList'
 import ConfigDiffModal from '../common/ConfigDiffModal'
+import { useLeave } from '../common/unsavedChanges'
 import type { StreamViewOutletContext } from './StreamView'
 import { ConsumerList } from './consumers/ConsumerList'
 import { ConsumerEditor } from './consumers/ConsumerEditor'
 import { ConsumerView } from './consumers/ConsumerView'
 import { ConsumerConfirmDialog, type ConsumerConfirmAction } from './consumers/ConsumerConfirmDialog'
-import { consumerToConfig, defaultConsumerConfig, parseResetSequence, toConsumerUpdateRequest } from './consumers/consumerUtils'
+import {
+  applyConsumerUpdate,
+  consumerToConfig,
+  defaultConsumerConfig,
+  parseResetSequence,
+  toConsumerUpdateRequest,
+} from './consumers/consumerUtils'
 import { consumerIssues } from './consumers/consumerHealth'
 import { ConsumerPosition } from './consumers/ConsumerPosition'
 
@@ -57,6 +65,34 @@ export default function StreamConsumersTab() {
     [consumers, streamDetail, dataUpdatedAt],
   )
 
+  // Resolve live consumer from persisted name; null if deleted server-side
+  // (selection reset below).
+  const selectedConsumer = useMemo<ConsumerInfo | null>(() => {
+    if (!selectedName) return null
+    return consumers.find((c) => c.name === selectedName) ?? null
+  }, [consumers, selectedName])
+
+  const formValue = formDraft ?? defaultConsumerConfig
+  const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
+
+  const pendingUpdate = useMemo(() => {
+    if (!formDraft || !formBase || !selectedConsumer || !isEditing) return null
+    const update = toConsumerUpdateRequest(formBase, formDraft)
+    const current = consumerToConfig(selectedConsumer)
+    return { update, current, next: applyConsumerUpdate(current, update) }
+  }, [formDraft, formBase, selectedConsumer, isEditing])
+  const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.update).length > 0
+
+  const leave = useLeave()
+  const draftChanged = isCreating
+    ? !!formDraft && stableJson(formDraft) !== stableJson(defaultConsumerConfig)
+    : hasChanges
+  const leaveDraft = (action: () => void) => leave(action, draftChanged)
+  const showConsumer = (name: string | null) =>
+    setEditorState({ selectedName: name, isCreating: false, isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
+  const startCreating = () =>
+    setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
+
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedConsumer = searchParams.get('consumer')
@@ -64,6 +100,19 @@ export default function StreamConsumersTab() {
   const [linkedAt, setLinkedAt] = useState<number | null>(null)
   const awaitingLink = linkedAt !== null && answeredAt <= linkedAt
   const handledLink = useRef<string | null>(null)
+  const openLink = (name: string) => {
+    if (name === selectedName && isEditing) return
+    leaveDraft(() => {
+      showConsumer(name)
+      if (consumers.some((c) => c.name === name)) return
+      setLinkedAt(answeredAt)
+      if (!isLoading) void refetch()
+    })
+  }
+  const latestOpenLink = useRef(openLink)
+  useLayoutEffect(() => {
+    latestOpenLink.current = openLink
+  })
   useEffect(() => {
     if (!requestedConsumer) {
       handledLink.current = null
@@ -71,11 +120,7 @@ export default function StreamConsumersTab() {
     }
     if (handledLink.current === requestedConsumer) return
     handledLink.current = requestedConsumer
-    setEditorState({ selectedName: requestedConsumer, isCreating: false, isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
-    if (!consumers.some((c) => c.name === requestedConsumer)) {
-      setLinkedAt(answeredAt)
-      if (!isLoading) void refetch()
-    }
+    latestOpenLink.current(requestedConsumer)
     setSearchParams(
       (params) => {
         params.delete('consumer')
@@ -83,7 +128,7 @@ export default function StreamConsumersTab() {
       },
       { replace: true },
     )
-  }, [requestedConsumer, consumers, answeredAt, isLoading, refetch, setEditorState, setSearchParams])
+  }, [requestedConsumer, setSearchParams])
 
   const [, setMessagesView] = useMessagesViewEntry(scope)
   const openMessage = (message: Message) => {
@@ -130,13 +175,6 @@ export default function StreamConsumersTab() {
     setConfirmAction({ type: 'delete', consumer })
   }
 
-  // Resolve live consumer from persisted name; null if deleted server-side
-  // (selection reset below).
-  const selectedConsumer = useMemo<ConsumerInfo | null>(() => {
-    if (!selectedName) return null
-    return consumers.find((c) => c.name === selectedName) ?? null
-  }, [consumers, selectedName])
-
   // Drop a stale selection if the consumer no longer exists upstream.
   useEffect(() => {
     if (selectedName && !isLoading && !awaitingLink && consumers.length > 0 && !selectedConsumer) {
@@ -154,17 +192,6 @@ export default function StreamConsumersTab() {
       setEditorState({ formDraft: config, formBase: config })
     }
   }, [isCreating, isEditing, selectedConsumer, formDraft, formBase, setEditorState])
-
-  const formValue = formDraft ?? defaultConsumerConfig
-  const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
-
-  const pendingUpdate = useMemo(() => {
-    if (!formDraft || !formBase || !selectedConsumer || !isEditing) return null
-    const update = toConsumerUpdateRequest(formBase, formDraft)
-    const current = consumerToConfig(selectedConsumer)
-    return { update, current, next: { ...current, ...update } }
-  }, [formDraft, formBase, selectedConsumer, isEditing])
-  const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.update).length > 0
 
   const handleCreate = async () => {
     try {
@@ -245,26 +272,15 @@ export default function StreamConsumersTab() {
         isFetching={isFetching}
         error={consumersError}
         onRefetch={() => refetch()}
-        onSelect={(consumer) => {
-          setEditorState({
-            selectedName: consumer.name,
-            isCreating: false,
-            isEditing: false,
-            editorMode: 'form',
-            formDraft: null,
-            formBase: null,
-          })
-        }}
-        onCreate={readOnly ? undefined : () => {
-          setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
-        }}
+        onSelect={(consumer) => leaveDraft(() => showConsumer(consumer.name))}
+        onCreate={readOnly ? undefined : () => leaveDraft(startCreating)}
         issues={issues}
       />
 
       <div className={`flex-1 flex-col min-h-0 min-w-0 md:flex ${detailOpen ? 'flex' : 'hidden'}`}>
         <BackToList
           label="All consumers"
-          onBack={() => setEditorState({ isCreating: false, isEditing: false, selectedName: null, formDraft: null, formBase: null })}
+          onBack={() => leaveDraft(() => showConsumer(null))}
         />
         {isCreating && !readOnly ? (
           <ConsumerEditor
@@ -349,9 +365,7 @@ export default function StreamConsumersTab() {
               <p className="text-sm mb-4">{readOnly ? 'Select a consumer to view' : 'Select a consumer to edit or create a new one'}</p>
               {!readOnly && (
                 <Button
-                  onClick={() => {
-                    setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
-                  }}
+                  onClick={startCreating}
                 >
                   <PlusIcon className="w-4 h-4 mr-2" />
                   Create New Consumer

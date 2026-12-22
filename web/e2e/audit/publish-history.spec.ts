@@ -63,8 +63,8 @@ test.describe('publish: validation & limits', () => {
     try {
       const r = await A.publish(cid, N.subject('big'), N.wildcard, big)
       failed = !!(r.error && r.error.length > 0)
-    } catch {
-      failed = true
+    } catch (e) {
+      failed = e instanceof A.ConnectError
     }
     expect(failed, 'oversize publish should surface an error').toBe(true)
   })

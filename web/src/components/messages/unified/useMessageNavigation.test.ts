@@ -98,7 +98,7 @@ describe('useMessageNavigation', () => {
       direction: 'backward',
       limit: 1,
       subject_filter: 'orders.*',
-    })
+    }, expect.any(AbortSignal))
     expect(o.onSelectMessage).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'history-9', sequence: 9, isLive: false }),
     )
@@ -115,7 +115,53 @@ describe('useMessageNavigation', () => {
     expect(api.getMessages).toHaveBeenCalledWith(
       'ORDERS',
       expect.objectContaining({ start_seq: 11, direction: 'forward' }),
+      expect.any(AbortSignal),
     )
+  })
+
+  it('goes on from the cursor of an empty page until it finds a message', async () => {
+    api.getMessages
+      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 8000 })
+      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 7000 })
+      .mockResolvedValueOnce(res([6500]))
+    const o = opts({ selectedMessage: selected(9001) })
+    const { result } = renderHook(() => useMessageNavigation(o))
+
+    act(() => { result.current.goNext() })
+
+    await waitFor(() => expect(o.onSelectMessage).toHaveBeenCalledWith(expect.objectContaining({ sequence: 6500 })))
+    expect(api.getMessages.mock.calls.map(([, params]) => params.start_seq)).toEqual([9000, 8000, 7000])
+  })
+
+  it('takes a cursor that does not move for the end', async () => {
+    api.getMessages.mockResolvedValue({ messages: [], has_more: true, next_seq: 9 })
+    const { result } = renderHook(() => useMessageNavigation(opts()))
+
+    act(() => { result.current.goNext() })
+
+    await waitFor(() => expect(result.current.nextDisabled).toBe(true))
+    expect(api.getMessages).toHaveBeenCalledTimes(1)
+    api.getMessages.mockReset()
+  })
+
+  it.each([
+    ['the filter', { navQuery: { direction: 'backward' as const, subjectFilter: 'orders.eu' } }],
+    ['the stream', { streamName: 'USERS' }],
+    ['the selection', { selectedMessage: selected(42) }],
+  ])('stops a walk when %s changes', async (_name, change) => {
+    api.getMessages.mockReturnValueOnce(new Promise(() => {}))
+    const o = opts()
+    const { result, rerender } = renderHook((p: UseMessageNavigationOptions) => useMessageNavigation(p), { initialProps: o })
+    act(() => { result.current.goNext() })
+    const signal = api.getMessages.mock.calls[0][2]
+    expect(signal?.aborted).toBe(false)
+
+    rerender({ ...o, ...change })
+
+    expect(signal?.aborted).toBe(true)
+    api.getMessages.mockResolvedValueOnce(res([41]))
+    act(() => { result.current.goNext() })
+    expect(api.getMessages).toHaveBeenCalledTimes(2)
   })
 
   it('empty response marks the direction as edge; edge resets on selection change', async () => {
@@ -237,7 +283,7 @@ describe('useMessageNavigation over search matches', () => {
     act(() => { result.current.goNext() })
 
     await waitFor(() => expect(o.onSelectMessage).toHaveBeenCalledWith(expect.objectContaining({ sequence: 40 })))
-    expect(api.getMessage).toHaveBeenCalledWith('conn-1', 'ORDERS', 40)
+    expect(api.getMessage).toHaveBeenCalledWith('conn-1', 'ORDERS', 40, expect.any(AbortSignal))
     expect(api.getMessages).not.toHaveBeenCalled()
   })
 
@@ -259,7 +305,7 @@ describe('useMessageNavigation over search matches', () => {
     act(() => { result.current.goNext() })
 
     await waitFor(() => expect(o.onSelectMessage).toHaveBeenCalledWith(expect.objectContaining({ sequence: 40 })))
-    expect(api.getMessage).toHaveBeenCalledWith('conn-1', 'ORDERS', 40)
+    expect(api.getMessage).toHaveBeenCalledWith('conn-1', 'ORDERS', 40, expect.any(AbortSignal))
   })
 
   it('opens the last edge again when more matches arrive', async () => {
@@ -281,7 +327,7 @@ describe('useMessageNavigation over search matches', () => {
     act(() => { result.current.goNext() })
 
     await waitFor(() => expect(o.onSelectMessage).toHaveBeenCalledWith(expect.objectContaining({ sequence: 10 })))
-    expect(api.getMessage).toHaveBeenNthCalledWith(1, 'conn-1', 'ORDERS', 40)
-    expect(api.getMessage).toHaveBeenNthCalledWith(2, 'conn-1', 'ORDERS', 10)
+    expect(api.getMessage).toHaveBeenNthCalledWith(1, 'conn-1', 'ORDERS', 40, expect.any(AbortSignal))
+    expect(api.getMessage).toHaveBeenNthCalledWith(2, 'conn-1', 'ORDERS', 10, expect.any(AbortSignal))
   })
 })

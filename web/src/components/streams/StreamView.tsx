@@ -22,7 +22,7 @@ import { toast } from '@/utils/toast'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
 import { Tabs } from '@/components/ui'
-import type { SelectedMessage } from '@/types/messages'
+import type { DeletedMessage, SelectedMessage } from '@/types/messages'
 import { useMessageNavigation } from '../messages/unified/useMessageNavigation'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
@@ -45,6 +45,8 @@ export interface StreamViewOutletContext {
   streamName: string
   selectedMessage: SelectedMessage | null
   setSelectedMessage: (msg: SelectedMessage | null) => void
+  /** The message deleted last on this page. */
+  deletedMessage: DeletedMessage | null
   handleOpenMappings: (subjectPattern?: string) => void
   // Publish form state — sourced from publishDraftStore via StreamView.
   publishPattern: string
@@ -166,6 +168,12 @@ export default function StreamView() {
     }, { replace: true })
   }, [setSearchParams, setMessagesView])
 
+  const [deletedMessage, setDeletedMessage] = useState<DeletedMessage | null>(null)
+  const handleDeleted = (message: DeletedMessage) => {
+    setDeletedMessage(message)
+    handleSelectMessage(null)
+  }
+
   const openLinkedMessage = useCallback(
     (msg: SelectedMessage) => setMessagesView({ selectedMessage: msg }),
     [setMessagesView],
@@ -280,6 +288,7 @@ export default function StreamView() {
             streamName,
             selectedMessage,
             setSelectedMessage: handleSelectMessage,
+            deletedMessage,
             handleOpenMappings,
             publishPattern,
             setPublishPattern,
@@ -322,7 +331,7 @@ export default function StreamView() {
                     connectionId={connectionId}
                     selectedMessage={selectedMessage}
                     onOpenMappings={handleOpenMappings}
-                    onDeleted={() => handleSelectMessage(null)}
+                    onDeleted={handleDeleted}
                     onResend={handleResend}
                     onClose={compact ? () => handleSelectMessage(null) : undefined}
                     navigation={navigation}

@@ -149,7 +149,8 @@ test.describe('consumers: lifecycle', () => {
     try {
       await A.createConsumer(cid, stream, 'badstart', { deliverPolicy: 4, optStartTime: 'garbage', ackPolicy: 0 })
       created = true
-    } catch {
+    } catch (e) {
+      if (!(e instanceof A.ConnectError)) throw e
       created = false
     }
     // This assertion encodes the EXPECTED-correct behavior: a malformed

@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { ConnectError, call } from './api'
 import { test, expect, downloadedText } from './fixtures'
 
@@ -38,6 +39,35 @@ test.describe('object store', () => {
     await expect(page.locator('pre')).toHaveText('much longer')
     expect(await stored()).toBe('much longer')
   })
+
+  for (const { size, megabytes } of [
+    { size: 'small', megabytes: 0.1 },
+    { size: 'large', megabytes: 50 },
+  ]) {
+    test(`a ${size} upload asks when somebody else stores the name first`, async ({ page, env, baseURL }, info) => {
+      const query = `connection=${env.connectionId}&bucket=${BUCKET}&name=race.bin`
+      // The other writer finishes after the page has looked for the name and before its own upload arrives.
+      let uploads = 0
+      await page.route('**/api/objects?*', async (route) => {
+        if (route.request().method() === 'PUT' && ++uploads === 1) {
+          const other = await fetch(`${baseURL}/api/objects?${query}`, { method: 'PUT', body: 'theirs' })
+          expect(other.ok).toBe(true)
+        }
+        await route.continue()
+      })
+      const path = info.outputPath('race.bin')
+      writeFileSync(path, Buffer.alloc(megabytes * 1_000_000, 'm'))
+      await page.goto(`/objects/${BUCKET}`)
+      await page.locator('input[type="file"]').setInputFiles(path)
+
+      const question = page.getByRole('dialog', { name: 'Replace Object' })
+      await expect(question).toContainText('6 B')
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+      await question.getByRole('button', { name: 'Cancel' }).click()
+      const stored = await fetch(`${baseURL}/api/objects?${query}`)
+      expect(await stored.text()).toBe('theirs')
+    })
+  }
 
   test('a sealed store takes no more uploads or deletes', async ({ page, env: _env }) => {
     await page.goto(`/objects/${BUCKET}`)

@@ -21,6 +21,9 @@ const RANGE_PAGE_SIZE = 500
 // 10M the settings allow.
 const MAX_RANGE_LIMIT = 1_000_000
 
+/** Why an export stopped when the dialog went away: nothing of it is saved then. */
+const DISMISSED = 'dismissed'
+
 interface ExportOptions {
   format: ExportFormat
   scope: ExportScope
@@ -68,12 +71,11 @@ export default function ExportDialog({
   }))
   const patchOptions = (patch: Partial<ExportOptions>) => setOptions((prev) => ({ ...prev, ...patch }))
   const [isExporting, setIsExporting] = useState(false)
-  // Range-export progress: number fetched so far, plus a cancel handle.
+  // Range-export progress: number fetched so far.
   const [rangeProgress, setRangeProgress] = useState<number | null>(null)
-  const abortRef = useRef<AbortController | null>(null)
+  const running = useRef<AbortController | null>(null)
 
-  // Abort any in-flight range export on unmount.
-  useEffect(() => () => abortRef.current?.abort(), [])
+  useEffect(() => () => running.current?.abort(DISMISSED), [])
 
   const rangeLimit = options.rangeLimit || Math.min(msgPolicy.exportRangeLimit, MAX_RANGE_LIMIT)
 
@@ -109,7 +111,7 @@ export default function ExportDialog({
     const serializer = createExportSerializer(serializerOptions())
     const parts: BlobPart[] = [serializer.begin()]
     const controller = new AbortController()
-    abortRef.current = controller
+    running.current = controller
     setIsExporting(true)
     setRangeProgress(0)
     try {
@@ -139,6 +141,7 @@ export default function ExportDialog({
         },
       )
 
+      if (controller.signal.reason === DISMISSED) return
       if (result.aborted && result.count === 0) {
         toast.info('Export cancelled')
         return
@@ -160,7 +163,7 @@ export default function ExportDialog({
     } finally {
       setIsExporting(false)
       setRangeProgress(null)
-      abortRef.current = null
+      running.current = null
     }
   }
 
@@ -169,12 +172,19 @@ export default function ExportDialog({
       await handleRangeExport()
       return
     }
+    const controller = new AbortController()
+    running.current = controller
     setIsExporting(true)
     try {
       const selected = messages.slice(0, exportCount)
       const { messages: exported, missing } = connectionId
-        ? await withFullPayloads(selected, (sequence) => getMessage(connectionId, streamName, sequence))
+        ? await withFullPayloads(
+            selected,
+            (sequence, signal) => getMessage(connectionId, streamName, sequence, signal),
+            controller.signal,
+          )
         : { messages: selected, missing: selected.filter((m) => m.truncated).length }
+      if (controller.signal.aborted) return
       const serializer = createExportSerializer(serializerOptions())
       download([serializer.begin(), serializer.chunk(exported), serializer.end()], serializer.mime, serializer.extension)
       if (missing > 0) {
@@ -182,13 +192,25 @@ export default function ExportDialog({
       }
       onClose()
     } catch (error) {
+      if (controller.signal.aborted) return
+      // The loads still in flight serve no file any more.
+      controller.abort()
       toast.error(`Export failed: ${getErrorMessage(error)}`)
     } finally {
       setIsExporting(false)
+      running.current = null
     }
   }
 
-  const cancelRange = () => abortRef.current?.abort()
+  // A cancelled range export saves what it has and closes the dialog itself.
+  const handleCancel = () => {
+    if (running.current && options.scope === 'range') {
+      running.current.abort()
+      return
+    }
+    running.current?.abort(DISMISSED)
+    onClose()
+  }
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Messages">
@@ -366,22 +388,13 @@ export default function ExportDialog({
             )}
           </div>
           <div className="flex items-center gap-2">
-            {isExporting && options.scope === 'range' ? (
-              <button
-                onClick={cancelRange}
-                data-testid="export-cancel"
-                className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-surface-tertiary rounded-md"
-              >
-                Cancel
-              </button>
-            ) : (
-              <button
-                onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-surface-tertiary rounded-md"
-              >
-                Cancel
-              </button>
-            )}
+            <button
+              onClick={handleCancel}
+              data-testid="export-cancel"
+              className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-surface-tertiary rounded-md"
+            >
+              Cancel
+            </button>
             <button
               onClick={handleExport}
               disabled={isExporting || (options.scope !== 'range' && exportCount === 0)}

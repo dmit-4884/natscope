@@ -3,18 +3,21 @@ import { create } from '@bufbuild/protobuf'
 import {
   Direction,
   GetNextMessageResponseSchema,
+  ListMessagesResponseSchema,
   SearchMessagesResponseSchema,
   SearchStopReason,
 } from '../gen/services/grpc/nats/v1/messages/nats_messages_service_pb'
 
 const getNextMessageMock = vi.hoisted(() => vi.fn())
 const searchMessagesMock = vi.hoisted(() => vi.fn())
+const listMessagesMock = vi.hoisted(() => vi.fn())
+const getMessageMock = vi.hoisted(() => vi.fn())
 
 vi.mock('./grpc/clients', () => ({
-  messagesClient: { getNextMessage: getNextMessageMock, searchMessages: searchMessagesMock },
+  messagesClient: { getNextMessage: getNextMessageMock, searchMessages: searchMessagesMock, listMessages: listMessagesMock, getMessage: getMessageMock },
 }))
 
-import { getNextMessage, searchMessages, type SearchEvent } from './messages'
+import { getMessage, getMessages, getNextMessage, searchMessages, type SearchEvent } from './messages'
 
 describe('getNextMessage', () => {
   beforeEach(() => getNextMessageMock.mockReset())
@@ -96,5 +99,25 @@ describe('searchMessages', () => {
       { kind: 'matches', messages: [expect.objectContaining({ sequence: 7, subject: 'orders.paid' })] },
       { kind: 'done', done: { scanned: 100, matched: 1, reason: 'scan_limit', range_first: 1, range_last: 900, next_seq: 101 } },
     ])
+  })
+})
+
+describe('sequences a number cannot hold', () => {
+  it('keeps their digits when it reads them, and sends none of them to the server', async () => {
+    listMessagesMock.mockResolvedValue(
+      create(ListMessagesResponseSchema, {
+        messages: [{ sequence: 9007199254740993n }, { sequence: 9007199254740992n }, { sequence: 9007199254740991n }],
+        hasMore: true,
+        nextSeq: 9007199254740993n,
+      }),
+    )
+    const page = await getMessages('ORDERS', { connection_id: 'conn-1' })
+    expect(page.messages.map((m) => m.exact_sequence)).toEqual(['9007199254740993', '9007199254740992', undefined])
+
+    listMessagesMock.mockClear()
+    await expect(getMessages('ORDERS', { connection_id: 'conn-1', start_seq: page.next_seq })).rejects.toThrow(/cannot tell such a sequence/)
+    await expect(getMessage('conn-1', 'ORDERS', page.messages[0].sequence)).rejects.toThrow(/cannot tell such a sequence/)
+    expect(listMessagesMock).not.toHaveBeenCalled()
+    expect(getMessageMock).not.toHaveBeenCalled()
   })
 })

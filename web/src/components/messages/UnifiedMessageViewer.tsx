@@ -4,9 +4,8 @@ import { useConnectionPolicy } from '@/contexts/connection'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import { useStreamDetail } from '@/contexts/streams'
-import { useCreateMapping, useMappingItems, type MappingItem } from '@/contexts/mappings'
+import { streamKeys, useStreamDetail } from '@/contexts/streams'
+import { useCreateMapping, useMappingItems } from '@/contexts/mappings'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { Badge, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
@@ -14,12 +13,17 @@ import { decodeMessage, type TypeCandidate } from '@/api/decode'
 import type { Framing } from '@/api/framing'
 import { getMessage } from '@/api/messages'
 import { deleteMessage } from '@/api/management'
-import { getSubjectPattern as getPatternFromSubject, matchesPattern as subjectMatchesPattern } from '@/contexts/messages'
+import {
+  dropCachedMessage,
+  getSubjectPattern as getPatternFromSubject,
+  matchesPattern as subjectMatchesPattern,
+} from '@/contexts/messages'
 import { resolveMapping } from '@/shared/domain/resolveMapping'
 import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
-import type { SelectedMessage } from '@/types/messages'
+import { inexactSequenceText, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
+import type { DeletedMessage, SelectedMessage } from '@/types/messages'
 import { getErrorMessage } from '@/api/errors'
 import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
 import PayloadViewer from './PayloadViewer'
@@ -39,7 +43,7 @@ interface UnifiedMessageViewerProps {
   /**
    * Called after a message is deleted so the parent can clear the selection.
    */
-  onDeleted?: () => void
+  onDeleted?: (message: DeletedMessage) => void
   /**
    * Called to load a message into the publish form and switch to the Publish
    * tab.
@@ -59,14 +63,6 @@ const parseJsonData = (base64Data: string): unknown | null => {
     return null
   }
 }
-
-const findMappingMatch = (subject: string, mappings: MappingItem[]): MappingItem | null =>
-  resolveMapping(
-    subject,
-    mappings,
-    (m) => m.pattern,
-    (m) => m.createdAt,
-  )
 
 function UnifiedMessageViewer({
   streamName,
@@ -119,7 +115,7 @@ function UnifiedMessageViewer({
     setDeleteOpen(false)
     const server = selectedMessage?.decoded && selectedMessage.decodedType ? selectedMessage : null
     const mapped = selectedMessage && !selectedMessage.isLive && !selectedMessage.decodedType
-      ? findMappingMatch(selectedMessage.subject, mappings)
+      ? resolveMapping(selectedMessage.subject, mappings)
       : null
     setDecodedData(server ? server.decoded : null)
     setSelectedProtoType(server?.decodedType ?? mapped?.messageType ?? '')
@@ -142,7 +138,9 @@ function UnifiedMessageViewer({
   // data, no re-fetch.
   const message = (fullMessage ?? selectedMessage) as SelectedMessage | null
   const isTruncated = (selectedMessage?.truncated && !fullMessage) === true
-  const canLoadFull = !!streamName && !!selectedMessage?.sequence
+  /** The sequence to act on; unset for a message without one, or with one a browser cannot hold exactly. */
+  const sequence = selectedMessage?.sequence && isAddressable(selectedMessage.sequence) ? selectedMessage.sequence : undefined
+  const canLoadFull = !!streamName && !!sequence
   const truncatedForGood = isTruncated && !canLoadFull
 
   const jsonData = useMemo(
@@ -154,12 +152,12 @@ function UnifiedMessageViewer({
   )
 
   const handleLoadFull = useCallback(async () => {
-    if (!connectionId || !streamName || !selectedMessage?.sequence) return
-    const idAtCall = selectedMessage.id
+    if (!connectionId || !streamName || !sequence) return
+    const idAtCall = selectedMessage?.id
     setLoadingFull(true)
     setLoadFullError(null)
     try {
-      const full = await getMessage(connectionId, streamName, selectedMessage.sequence)
+      const full = await getMessage(connectionId, streamName, sequence)
       if (selectionIdRef.current !== idAtCall) return
       // Normalize snake_case API fields to camelCase; else merged message
       // exposes undefined decodedType and decode silently nulls.
@@ -181,39 +179,36 @@ function UnifiedMessageViewer({
     } finally {
       if (selectionIdRef.current === idAtCall) setLoadingFull(false)
     }
-  }, [connectionId, streamName, selectedMessage?.sequence, selectedMessage?.id])
+  }, [connectionId, streamName, sequence, selectedMessage?.id])
 
   const { data: streamDetail } = useStreamDetail(streamName, connectionId)
 
-  // Delete viewed message (by sequence); invalidates list + stats, then clears
-  // selection.
   const performDelete = useCallback(
     async (secure: boolean) => {
-      if (!connectionId || !streamName || !selectedMessage?.sequence) return
+      if (!connectionId || !streamName || !sequence || !selectedMessage) return
       setDeleting(true)
       try {
-        await deleteMessage(connectionId, streamName, selectedMessage.sequence, secure)
-        await queryClient.invalidateQueries({
-          queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'messages', streamName],
-        })
-        queryClient.invalidateQueries({
-          queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'streamStats', streamName],
-        })
-        // Refresh stream detail (key mirrors useStreamDetail) —
-        // totalCount/first_seq move on delete, else count header goes stale.
-        queryClient.invalidateQueries({
-          queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'stream', streamName],
-        })
-        toast.success(`Message #${selectedMessage.sequence} deleted`)
+        // The sequence can stand for another message now: the stream was made anew, or the connection got another account.
+        const stored = await getMessage(connectionId, streamName, sequence)
+        if (stored.subject !== selectedMessage.subject || stored.timestamp !== selectedMessage.timestamp) {
+          toast.error(`Nothing was deleted: #${sequence} is another message now, so the list was read again`)
+          void queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, streamName) })
+          return
+        }
+        await deleteMessage(connectionId, streamName, sequence, secure)
+        dropCachedMessage(queryClient, connectionId, streamName, sequence)
+        // The count and the first sequence in the header come from the stream detail.
+        queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, streamName) })
+        toast.success(`Message #${sequence} deleted`)
         setDeleteOpen(false)
-        onDeleted?.()
+        onDeleted?.({ connectionId, streamName, sequence })
       } catch (err) {
         toast.error(`Failed to delete: ${getErrorMessage(err)}`)
       } finally {
         setDeleting(false)
       }
     },
-    [connectionId, streamName, selectedMessage?.sequence, queryClient, onDeleted],
+    [connectionId, streamName, sequence, selectedMessage, queryClient, onDeleted],
   )
 
   // Open confirm dialog, or delete straight away when confirmation is disabled.
@@ -350,7 +345,7 @@ function UnifiedMessageViewer({
   // skip if server already decoded.
   useEffect(() => {
     if (message?.subject && !selectedMessage?.isLive && !message?.decodedType) {
-      const match = findMappingMatch(message.subject, mappings)
+      const match = resolveMapping(message.subject, mappings)
       if (match) {
         setSelectedProtoType(match.messageType)
         setSelectedSourceId(match.sourceId)
@@ -448,7 +443,7 @@ function UnifiedMessageViewer({
     if (message?.decoded && message?.decodedType) return false
     if (!message?.data_base64) return false
     if (selectedProtoType && selectedSourceId) return true
-    return !selectedMessage?.isLive && !!message?.subject && findMappingMatch(message.subject, mappings) != null
+    return !selectedMessage?.isLive && !!message?.subject && resolveMapping(message.subject, mappings) != null
   }, [
     message?.decoded,
     message?.decodedType,
@@ -493,7 +488,7 @@ function UnifiedMessageViewer({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-lg font-semibold text-content-primary whitespace-nowrap">
-              {displayMessage?.sequence ? `Message #${displayMessage.sequence}` : 'Live Message'}
+              {displayMessage?.sequence ? `Message #${sequenceLabel(displayMessage)}` : 'Live Message'}
             </h2>
             {displayMessage?.isLive && (
               <span className="px-2 py-0.5 text-xs font-medium bg-status-success-light text-green-700 rounded-full">
@@ -547,11 +542,11 @@ function UnifiedMessageViewer({
               </span>
             )}
             {showActionSeparator && <span className="w-px h-[18px] bg-surface-hover mx-2" aria-hidden="true" />}
-            {streamName && displayMessage?.sequence && (
+            {streamName && sequence && displayMessage && (
               <BookmarkButton
                 connectionId={connectionId!}
                 streamName={streamName}
-                sequence={displayMessage.sequence}
+                sequence={sequence}
                 subject={displayMessage.subject}
                 dataPreview={jsonData ? stringifyJson(jsonData).slice(0, 100) : displayMessage.data_base64?.slice(0, 100)}
               />
@@ -596,7 +591,7 @@ function UnifiedMessageViewer({
                 </button>
               </Tooltip>
             )}
-            {!readOnly && streamName && displayMessage?.sequence && !displayMessage?.isLive && (
+            {!readOnly && streamName && sequence && !displayMessage?.isLive && (
               <Tooltip content="Delete this message from the stream">
                 <button
                   type="button"
@@ -676,11 +671,17 @@ function UnifiedMessageViewer({
         </div>
       </div>
 
-      {streamName && connectionId && displayMessage?.sequence ? (
+      {displayMessage?.exact_sequence && (
+        <p className="px-4 py-2 border-b bg-status-warning-bg text-xs text-status-warning-text" data-testid="inexact-sequence">
+          {inexactSequenceText(displayMessage.exact_sequence)}
+        </p>
+      )}
+
+      {streamName && connectionId && sequence && displayMessage ? (
         <MessageConsumers
           connectionId={connectionId}
           streamName={streamName}
-          message={{ sequence: displayMessage.sequence, subject: displayMessage.subject, timestamp: displayMessage.timestamp }}
+          message={{ sequence, subject: displayMessage.subject, timestamp: displayMessage.timestamp }}
         />
       ) : null}
 
@@ -775,7 +776,7 @@ function UnifiedMessageViewer({
             jsonIndentSize={display.jsonIndentSize}
             truncated={isTruncated}
             truncatedFullSize={displayMessage?.data_size}
-            onLoadFull={handleLoadFull}
+            onLoadFull={canLoadFull ? handleLoadFull : undefined}
             loadingFull={loadingFull}
             loadFullError={loadFullError}
           />
@@ -796,10 +797,10 @@ function UnifiedMessageViewer({
         />
       )}
 
-      {displayMessage?.sequence != null && (
+      {sequence && (
         <MessageDeleteDialog
           isOpen={deleteOpen}
-          sequence={displayMessage.sequence}
+          sequence={sequence}
           defaultSecure={behavior.secureDeleteDefault}
           isPending={deleting}
           onCancel={() => setDeleteOpen(false)}

@@ -3,13 +3,16 @@ import { diffJson, type Change } from 'diff'
 import { type Message } from '@/types/nats'
 import { useStreamMessage } from '@/contexts/messages'
 import { QueryErrorState, Spinner } from '@/components/ui'
+import { sequenceLabel } from '@/shared/domain/sequence'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
-import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { decodeBase64ToBytes } from '@/utils/base64'
 import { formatDateTime } from '@/utils/formatters'
+import { bytesToHex } from '@/utils/hex'
 import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import { WindowedRows } from '../common/WindowedRows'
 import { lineDiff, type LineDiff } from './lineDiff'
+import { editablePayload } from './resend'
 
 interface MessageDiffViewerProps {
   messageA: Message | null
@@ -21,26 +24,22 @@ interface MessageDiffViewerProps {
 
 type DiffMode = 'unified' | 'side-by-side'
 
-function getPayloadString(message: Message): string {
-  if (message.decoded) {
-    return stringifyJson(message.decoded, 2)
-  }
+const HEX_BYTES_PER_LINE = 16
 
-  if (message.data_base64) {
-    try {
-      const decoded = decodeBase64ToUtf8(message.data_base64)
-      // Pretty-print if JSON
-      try {
-        return stringifyJson(parseJson(decoded), 2)
-      } catch {
-        return decoded
-      }
-    } catch {
-      return message.data_base64
-    }
-  }
+/** The bytes in hex, sixteen to a line, so that a line diff shows where they differ. */
+function hexLines(base64: string): string {
+  const pairs = bytesToHex(decodeBase64ToBytes(base64)).match(/../g) ?? []
+  const lines: string[] = []
+  for (let i = 0; i < pairs.length; i += HEX_BYTES_PER_LINE) lines.push(pairs.slice(i, i + HEX_BYTES_PER_LINE).join(' '))
+  return lines.join('\n')
+}
 
-  return ''
+/** The payloads to compare: as JSON or text when both have such a form, else both in hex. */
+function comparablePayloads(a: Message, b: Message): [string, string] {
+  const payloadA = editablePayload({ dataBase64: a.data_base64, decoded: a.decoded })
+  const payloadB = editablePayload({ dataBase64: b.data_base64, decoded: b.decoded })
+  if (payloadA.binary || payloadB.binary) return [hexLines(a.data_base64), hexLines(b.data_base64)]
+  return [payloadA.text, payloadB.text]
 }
 
 /** The JSON text with its object keys in order, so that key order alone is no difference. */
@@ -291,7 +290,7 @@ export default function MessageDiffViewer({
     if (!listA || !listB) return null
 
     return {
-      sequence: { a: listA.sequence, b: listB.sequence },
+      sequence: { a: sequenceLabel(listA), b: sequenceLabel(listB) },
       subject: { a: listA.subject, b: listB.subject },
       timestamp: { a: formatDateTime(listA.timestamp), b: formatDateTime(listB.timestamp) },
     }
@@ -306,8 +305,7 @@ export default function MessageDiffViewer({
   const payloadDiff = useMemo((): LineDiff | null => {
     if (!messageA || !messageB) return null
 
-    const payloadA = getPayloadString(messageA)
-    const payloadB = getPayloadString(messageB)
+    const [payloadA, payloadB] = comparablePayloads(messageA, messageB)
 
     try {
       return lineDiff(sortedJson(payloadA), sortedJson(payloadB), true)
@@ -470,8 +468,8 @@ export default function MessageDiffViewer({
                 <DiffBody
                   changes={headerChanges ?? []}
                   mode={mode}
-                  labelA={`Message A (seq ${listA.sequence})`}
-                  labelB={`Message B (seq ${listB.sequence})`}
+                  labelA={`Message A (seq ${sequenceLabel(listA)})`}
+                  labelB={`Message B (seq ${sequenceLabel(listB)})`}
                   emptyText="No header differences"
                 />
               </div>
@@ -487,9 +485,13 @@ export default function MessageDiffViewer({
                 <DiffBody
                   changes={payloadDiff?.changes ?? []}
                   mode={mode}
-                  labelA={`Message A (seq ${listA.sequence})`}
-                  labelB={`Message B (seq ${listB.sequence})`}
-                  emptyText="No payload differences"
+                  labelA={`Message A (seq ${sequenceLabel(listA)})`}
+                  labelB={`Message B (seq ${sequenceLabel(listB)})`}
+                  emptyText={
+                    messageA?.data_base64 === messageB?.data_base64
+                      ? 'No payload differences'
+                      : 'The payloads read the same, but their bytes differ'
+                  }
                 />
               </div>
             </>
@@ -499,7 +501,7 @@ export default function MessageDiffViewer({
         {/* Footer */}
         <div className="border-t border-border px-6 py-3 flex items-center justify-between text-xs text-content-muted flex-shrink-0">
           <span>
-            Comparing seq {listA.sequence} with seq {listB.sequence}
+            Comparing seq {sequenceLabel(listA)} with seq {sequenceLabel(listB)}
           </span>
           <kbd className="px-1.5 py-0.5 bg-surface-tertiary rounded text-2xs font-mono">
             Esc to close

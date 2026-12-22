@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
 import { getErrorMessage } from '@/api/errors'
-import { uploadObject } from '@/api/objectTransfer'
+import { uploadObject, type ObjectUpload } from '@/api/objectTransfer'
 import type { ObjectBucketConfig } from '@/types/management'
 import { objectKeys } from '../queries/objectKeys'
 
@@ -63,11 +63,12 @@ export function useSealObjectBucket(connectionId: string | undefined) {
 export function useUploadObject(connectionId: string | undefined, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, description }: { file: File; description?: string }) => {
+    mutationFn: (upload: ObjectUpload) => {
       if (!connectionId || !bucket) throw new Error('No connection or bucket')
-      return uploadObject(connectionId, bucket, file, description)
+      return uploadObject(connectionId, bucket, upload)
     },
-    onSuccess: (_, { file }) => {
+    onSuccess: (outcome, { file }) => {
+      if (outcome !== 'stored') return
       toast.success(`Object "${file.name}" uploaded`)
       queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })

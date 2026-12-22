@@ -39,7 +39,7 @@ export function buildResendDraft(
 ): ResendDraft {
   const pattern = resolvePattern(msg.subject)
   const wildcards = countWildcards(pattern) ? extractWildcardValues(pattern, msg.subject) : []
-  const payload = resendPayload(msg)
+  const payload = editablePayload(msg)
   return {
     pattern,
     wildcards,
@@ -78,7 +78,7 @@ function decodeUtf8Strict(base64: string): string {
  * Resolve the publish-form payload; returns `binary: true` (no text) when bytes
  * aren't valid UTF-8 and there's no decoded form.
  */
-function resendPayload(msg: ResendMessage): { text: string; binary: boolean } {
+export function editablePayload(msg: Pick<ResendMessage, 'dataBase64' | 'decoded'>): { text: string; binary: boolean } {
   if (msg.decoded != null && typeof msg.decoded === 'object') {
     return { text: stringifyJson(msg.decoded, 2), binary: false }
   }

@@ -1,3 +1,4 @@
+import { historyId } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
 import type { SelectedMessage } from '@/types/messages'
 
@@ -8,8 +9,9 @@ import type { SelectedMessage } from '@/types/messages'
  */
 export function toSelectedHistoryMessage(msg: Message): SelectedMessage {
   return {
-    id: `history-${msg.sequence}`,
+    id: historyId(msg),
     sequence: msg.sequence,
+    exact_sequence: msg.exact_sequence,
     subject: msg.subject,
     timestamp: msg.timestamp,
     data_base64: msg.data_base64,

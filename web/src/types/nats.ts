@@ -207,6 +207,8 @@ export interface ConsumerInfo {
 
 export interface Message {
   sequence: number
+  /** The digits of a sequence above Number.MAX_SAFE_INTEGER, which `sequence` holds rounded. */
+  exact_sequence?: string
   subject: string
   timestamp: number // Unix milliseconds
   data_base64: string

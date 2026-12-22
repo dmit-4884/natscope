@@ -1,6 +1,15 @@
 import type { Page } from '@playwright/test'
-import { test, expect, publishUrl, PATTERN, PLAIN_SUBJECT, STREAM } from './fixtures'
-import { call, publishMessage, deleteTemplatesByPrefix, getMessageAt, streamLastSeq } from './api'
+import { test, expect, flip, publishUrl, PATTERN, PLAIN_SUBJECT, STREAM } from './fixtures'
+import {
+  call,
+  deleteStream,
+  deleteTemplatesByPrefix,
+  getMessageAt,
+  publishMessage,
+  recreateStream,
+  streamLastSeq,
+  streamMessageCount,
+} from './api'
 
 const TPL_PREFIX = 'E2E-TPL'
 
@@ -139,6 +148,8 @@ test.describe('publish tab', () => {
     await expect(editor(page)).toContainText(marker)
     await expect(slots.nth(0)).toHaveValue('lotX')
     await expect(slots.nth(1)).toHaveValue('userY')
+    // The header naming the open stream is added on every publish, so the form does not list it.
+    await expect(page.getByPlaceholder('Key')).toHaveCount(0)
 
     // Copy payload puts pretty-printed JSON into the clipboard.
     await page.getByTestId('history-copy-payload').click()
@@ -306,5 +317,119 @@ test.describe('publish tab menus', () => {
     await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(before + 1)
     await page.getByRole('button', { name: 'Publish Message' }).click()
     await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(before + 2)
+  })
+})
+
+test.describe('publish destination', () => {
+  const ONE = 'E2E_DEST_ONE'
+  const TWO = 'E2E_DEST_TWO'
+
+  test.beforeEach(async ({ env }) => {
+    await recreateStream(env.connectionId, ONE, { subjects: ['e2edest.*'], maxMsgs: '100' })
+    await recreateStream(env.connectionId, TWO, { subjects: ['e2edest.*.*'], maxMsgs: '100' })
+  })
+  test.afterEach(async ({ env }) => {
+    await deleteStream(env.connectionId, ONE)
+    await deleteStream(env.connectionId, TWO)
+  })
+
+  test('a wildcard value cannot send the message to another stream', async ({ page, env }) => {
+    await page.goto(`/streams/${ONE}/publish`)
+    await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
+    await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
+    const slot = page.locator('#main-content input[placeholder="*"]')
+    const publish = page.getByRole('button', { name: 'Publish Message' })
+
+    await slot.fill('eu.created')
+    await expect(page.getByTestId('wildcard-error')).toHaveText('* takes one token, and eu.created has 2')
+    await expect(publish).toBeDisabled()
+    await slot.press('ControlOrMeta+Enter')
+
+    await slot.fill('eu')
+    await expect(publish).toBeEnabled()
+    await publish.click()
+    await expect.poll(() => streamMessageCount(env.connectionId, ONE)).toBe(1)
+    expect(await streamMessageCount(env.connectionId, TWO)).toBe(0)
+  })
+
+  test('the server refuses a message meant for another stream', async ({ page, env }) => {
+    await page.goto(`/streams/${ONE}/publish`)
+    await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
+    await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
+    await page.locator('#main-content input[placeholder="*"]').fill('eu')
+    // The page still knows the subjects it loaded, and another stream takes them over meanwhile.
+    await deleteStream(env.connectionId, ONE)
+    await recreateStream(env.connectionId, TWO, { subjects: ['e2edest.>'], maxMsgs: '100' })
+
+    await page.getByRole('button', { name: 'Publish Message' }).click()
+    await expect(page.locator('[data-sonner-toast]').getByText(/Error/)).toBeVisible()
+    expect(await streamMessageCount(env.connectionId, TWO)).toBe(0)
+  })
+
+  test('a scheduled message still reaches its target', async ({ page, env }) => {
+    await recreateStream(env.connectionId, ONE, { subjects: ['e2edest.*'], maxMsgs: '100', allowMsgSchedules: true })
+    await page.goto(`/streams/${ONE}/publish`)
+    await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
+    await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
+    await page.locator('#main-content input[placeholder="*"]').fill('plan')
+    await setPayload(page, '{"scheduled":true}')
+    await page.getByRole('button', { name: /JetStream options/ }).click()
+    await flip(page.getByRole('switch', { name: 'Schedule this message' }))
+    await page.getByLabel('Schedule type').click()
+    await page.getByRole('option', { name: 'Every interval' }).click()
+    await page.getByLabel('Interval').fill('1s')
+    await page.getByLabel('Target subject').fill('e2edest.target')
+    await page.getByRole('button', { name: 'Publish Message' }).click()
+    await expect(page.locator('[data-sonner-toast]').getByText(/Message published/)).toBeVisible()
+
+    await expect
+      .poll(async () => {
+        const last = await streamLastSeq(env.connectionId, ONE)
+        return last > 1 ? (await getMessageAt(env.connectionId, ONE, last)).subject : ''
+      }, { timeout: 10_000 })
+      .toBe('e2edest.target')
+  })
+})
+
+test.describe('publish and the rest of the stream page', () => {
+  test('the shortcut in the template dialog saves the template and publishes nothing', async ({ page, env }) => {
+    const name = `${TPL_PREFIX}-KEYS-${Date.now()}`
+    await openPublish(page)
+    await selectPattern(page, PLAIN_SUBJECT)
+    await setPayload(page, '{"draft":true}')
+    const before = await streamLastSeq(env.connectionId, STREAM)
+
+    await page.getByTestId('save-template').click()
+    const field = page.getByPlaceholder('e.g. orders.create — happy path')
+    await field.press('ControlOrMeta+Enter')
+    await expect(field).toBeVisible()
+    await field.fill(name)
+    await field.press('ControlOrMeta+Enter')
+    await expect(page.locator('[data-sonner-toast]').getByText(`Template "${name}" saved`)).toBeVisible()
+
+    await page.getByTestId('templates-trigger').click()
+    await page.getByPlaceholder('Search by name, subject or type…').press('ControlOrMeta+Enter')
+    await page.waitForTimeout(300)
+    expect(await streamLastSeq(env.connectionId, STREAM)).toBe(before)
+  })
+
+  test('a published message is in the message list without a refresh', async ({ page, env }) => {
+    const stream = 'E2E_PUBLISH_LIST'
+    await recreateStream(env.connectionId, stream, { subjects: ['e2elist.new'], maxMsgs: '100' })
+    try {
+      await page.goto(`/streams/${stream}/messages`)
+      await expect(page.getByText('No messages', { exact: false }).first()).toBeVisible()
+      const tabs = page.getByTestId('stream-tabs')
+      await tabs.getByRole('link', { name: 'Publish', exact: true }).click()
+      await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
+      await page.getByRole('option', { name: 'e2elist.new', exact: true }).click()
+      await page.getByRole('button', { name: 'Publish Message' }).click()
+      await expect(page.locator('[data-sonner-toast]').getByText(/Message published/)).toBeVisible()
+
+      await tabs.getByRole('link', { name: 'Messages', exact: true }).click()
+      await expect(page.getByTestId('message-rows').getByRole('row')).toContainText('e2elist.new')
+    } finally {
+      await deleteStream(env.connectionId, stream)
+    }
   })
 })

@@ -3,6 +3,7 @@ import { ConnectError } from '@connectrpc/connect'
 import { getErrorReason } from '@/api/errors'
 import { durToNanos, nanosToDur, tsToMillis } from '@/utils/timestamp'
 import { encodeBytesToBase64 } from '@/utils/base64'
+import { toWireSequence } from '@/shared/domain/sequence'
 import type { StreamInfo, ConsumerInfo } from '../types/nats'
 import type {
   StreamCreateRequest,
@@ -44,7 +45,7 @@ function toPlacementInit(p: PlacementConfig) {
 function toStreamSourceInit(s: StreamSource) {
   return {
     name: s.name,
-    optStartSeq: s.opt_start_seq != null ? BigInt(s.opt_start_seq) : BigInt(0),
+    optStartSeq: s.opt_start_seq != null ? toWireSequence(s.opt_start_seq) : BigInt(0),
     optStartTime: s.opt_start_time,
     filterSubject: s.filter_subject ?? '',
     subjectTransforms: (s.subject_transforms ?? []).map((t) => ({ source: t.src, destination: t.dest })),
@@ -57,7 +58,7 @@ function toStreamSourceInit(s: StreamSource) {
 function toStreamSourceRefInit(s: StreamSource) {
   return {
     name: s.name,
-    optStartSeq: s.opt_start_seq != null ? BigInt(s.opt_start_seq) : BigInt(0),
+    optStartSeq: s.opt_start_seq != null ? toWireSequence(s.opt_start_seq) : BigInt(0),
     optStartTime: s.opt_start_time ? timestampFromDate(new Date(s.opt_start_time)) : undefined,
     filterSubject: s.filter_subject ?? '',
     subjectTransforms: (s.subject_transforms ?? []).map(toSubjectTransformInit),
@@ -117,7 +118,7 @@ export async function createStream(
     persistMode: PERSIST_MODE_INT[config.persist_mode ?? ''] ?? 0,
     allowBatchPublish: config.allow_batch_publish ?? false,
     compression: COMPRESSION_INT[config.compression ?? ''] ?? 0,
-    firstSeq: config.first_seq != null ? BigInt(config.first_seq) : BigInt(0),
+    firstSeq: config.first_seq != null ? toWireSequence(config.first_seq) : BigInt(0),
     placement: config.placement ? toPlacementInit(config.placement) : undefined,
     mirror: config.mirror ? toStreamSourceInit(config.mirror) : undefined,
     sources: (config.sources ?? []).map(toStreamSourceInit),
@@ -182,7 +183,7 @@ export async function purgeStream(
     connectionId,
     streamName: name,
     filter: options?.filter,
-    sequence: options?.seq != null ? BigInt(options.seq) : undefined,
+    sequence: options?.seq != null ? toWireSequence(options.seq) : undefined,
     keep: options?.keep != null ? BigInt(options.keep) : undefined,
   })
   return { purged: Number(response.purged) }
@@ -209,7 +210,7 @@ export async function deleteMessage(
   await managementClient.deleteMessage({
     connectionId,
     streamName,
-    sequence: BigInt(sequence),
+    sequence: toWireSequence(sequence),
     secure,
   })
 }
@@ -239,7 +240,7 @@ export async function createConsumer(
     name: config.name || config.durable_name || '',
     description: config.description ?? '',
     deliverPolicy: DELIVER_POLICY_INT[config.deliver_policy ?? ''] ?? 0,
-    optStartSeq: config.opt_start_seq != null ? BigInt(config.opt_start_seq) : BigInt(0),
+    optStartSeq: config.opt_start_seq != null ? toWireSequence(config.opt_start_seq) : BigInt(0),
     optStartTime: config.opt_start_time ?? '',
     ackPolicy: ACK_POLICY_INT[config.ack_policy ?? ''] ?? 0,
     ackWait: config.ack_wait != null ? nanosToDur(config.ack_wait) : undefined,
@@ -344,7 +345,7 @@ export async function resetConsumer(
     connectionId,
     streamName,
     consumerName,
-    sequence: sequence != null ? BigInt(sequence) : undefined,
+    sequence: sequence != null ? toWireSequence(sequence) : undefined,
   })
   return {
     reset_seq: Number(response.resetSeq),
@@ -601,7 +602,7 @@ export async function putKVKey(
     bucket,
     key,
     payload,
-    revision: expectedRevision != null ? BigInt(expectedRevision) : BigInt(0),
+    revision: expectedRevision != null ? toWireSequence(expectedRevision) : BigInt(0),
     ttl: ttl ? nanosToDur(ttl) : undefined,
     createOnly,
   })

@@ -24,8 +24,8 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     if (isDirty) dirty.current.add(id)
     else dirty.current.delete(id)
   }, [])
-  const leave = useCallback((action: () => void) => {
-    if (dirty.current.size === 0) action()
+  const leave = useCallback((action: () => void, losesInput = false) => {
+    if (dirty.current.size === 0 && !losesInput) action()
     else setPending({ run: action })
   }, [])
   const value = useMemo<UnsavedChanges>(() => ({ setDirty, leave }), [setDirty, leave])

@@ -1,7 +1,8 @@
 import type { ExportFormat } from '@/contexts/settings'
+import { sequenceLabel } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
 import { decodeBase64ToText } from '@/utils/base64'
-import { parseJson, stringifyJson } from '@/utils/json'
+import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 
 export interface ExportSerializeOptions {
   format: ExportFormat
@@ -43,14 +44,17 @@ function exportPayload(msg: Message, options: ExportSerializeOptions): ExportedP
   }
 }
 
+/** The sequence as a JSON number with every digit. */
+function exportSequence(msg: Message): number | ExactNumber {
+  return msg.exact_sequence ? new ExactNumber(msg.exact_sequence) : msg.sequence
+}
+
 function formatMessage(msg: Message, options: ExportSerializeOptions): unknown {
   const payload = exportPayload(msg, options)
   // Bare payloads: JSON and text stand for themselves, bytes carry their marker.
-  if (!options.includeMetadata) return payload.encoding === 'base64' ? payload : payload.data
+  if (!options.includeMetadata && !options.includeHeaders) return payload.encoding === 'base64' ? payload : payload.data
   return {
-    sequence: msg.sequence,
-    subject: msg.subject,
-    timestamp: msg.timestamp,
+    ...(options.includeMetadata ? { sequence: exportSequence(msg), subject: msg.subject, timestamp: msg.timestamp } : {}),
     ...(options.includeHeaders && msg.headers ? { headers: msg.headers } : {}),
     ...payload,
     ...(payload.encoding === 'protobuf' ? { decoded_type: msg.decoded_type } : {}),
@@ -71,20 +75,16 @@ function escapeCsvValue(value: string): string {
 function csvRow(msg: Message, options: ExportSerializeOptions): string {
   const { encoding, data } = exportPayload(msg, options)
   const row: string[] = []
-  if (options.includeMetadata) {
-    row.push(String(msg.sequence || ''), escapeCsvValue(msg.subject), String(msg.timestamp || ''))
-    if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(msg.headers ?? {})))
-  }
+  if (options.includeMetadata) row.push(sequenceLabel(msg), escapeCsvValue(msg.subject), String(msg.timestamp || ''))
+  if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(msg.headers ?? {})))
   row.push(encoding, escapeCsvValue(encoding === 'json' || encoding === 'protobuf' ? stringifyJson(data) : String(data)))
   return row.join(',')
 }
 
 function csvHeader(options: ExportSerializeOptions): string {
   const headers: string[] = []
-  if (options.includeMetadata) {
-    headers.push('sequence', 'subject', 'timestamp')
-    if (options.includeHeaders) headers.push('headers')
-  }
+  if (options.includeMetadata) headers.push('sequence', 'subject', 'timestamp')
+  if (options.includeHeaders) headers.push('headers')
   headers.push('encoding', 'data')
   return headers.join(',')
 }

@@ -9,6 +9,8 @@ import { clearAllRequestDrafts, patchRequestDraft } from '@/stores/requestDraftS
 import { encodeBytesToBase64 } from '@/utils/base64'
 import RequestPage from './RequestPage'
 
+const hoisted = vi.hoisted(() => ({ lookup: 'ready' }))
+
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
   useOutletContext: () => ({ connectionId: 'conn-1', handleOpenMappings: vi.fn() }),
@@ -32,7 +34,7 @@ vi.mock('@/api/proto', () => ({
 
 vi.mock('@/contexts/mappings', () => ({
   useMappingItems: () => ({ data: [] }),
-  useSubjectMappingEntity: () => ({ mapping: null, messageType: null, sourceId: null }),
+  useSubjectMapping: () => ({ messageType: null, sourceId: null, lookup: hoisted.lookup, lookupError: null, retryLookup: vi.fn() }),
 }))
 
 vi.mock('@/contexts/proto', () => ({
@@ -309,5 +311,18 @@ describe('RequestPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show the latest' }))
     expect(screen.queryByTestId('reply-from-history')).not.toBeInTheDocument()
+  })
+
+  it('waits for the subject mappings, and sends as typed without them only when the user says so', async () => {
+    hoisted.lookup = 'failed'
+    mockedRequest.mockResolvedValue(reply('ok'))
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.echo' } })
+    expect(sendButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send as typed' }))
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(mockedRequest).toHaveBeenCalledTimes(1))
+    hoisted.lookup = 'ready'
   })
 })
