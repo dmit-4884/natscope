@@ -107,7 +107,7 @@ func TestSecretsLabel(t *testing.T) {
 	fileVault, err := secrets.NewFile(t.TempDir(), "")
 	require.NoError(t, err)
 
-	require.Equal(t, keyringLabel(runtime.GOOS), secretsLabel(secrets.NewKeyring("natscope-test")))
+	require.Equal(t, keyringLabel(runtime.GOOS), secretsLabel(&secrets.Keyring{}))
 	require.Equal(t, "encrypted file vault", secretsLabel(fileVault))
 	require.Equal(t, "unknown", secretsLabel(secrets.NewMemory()))
 }

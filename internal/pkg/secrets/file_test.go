@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 )
 
@@ -207,4 +209,20 @@ func TestFilePersistSurvivesReopen(t *testing.T) {
 	if got["password"] != "pw" {
 		t.Fatalf("secret did not survive reopen: %#v", got)
 	}
+}
+
+// TestFileFailedWriteChangesNothing puts a directory where the vault writes its temporary file.
+func TestFileFailedWriteChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	v, err := secrets.NewFile(dir, "")
+	require.NoError(t, err)
+	require.NoError(t, v.Put(t.Context(), "conn", "id-1", map[string]string{"password": "pw"}))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "secrets.vault.tmp", "occupied"), 0o700))
+
+	require.Error(t, v.Put(t.Context(), "conn", "id-1", map[string]string{"password": "new"}))
+	require.Error(t, v.Delete(t.Context(), "conn", "id-1"))
+
+	got, err := v.Get(t.Context(), "conn", "id-1")
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"password": "pw"}, got)
 }

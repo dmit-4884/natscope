@@ -5,15 +5,10 @@ package secrets
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"maps"
 	"sync"
 
-	"github.com/zalando/go-keyring"
-
 	atlasmaps "github.com/altessa-s/go-atlas-core/collections/maps"
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Vault stores per-entity secret values outside the database. A namespace plus
@@ -27,73 +22,6 @@ type Vault interface {
 	// Delete removes all secrets for (namespace, id); a missing entry is not an
 	// error.
 	Delete(ctx context.Context, namespace, id string) error
-}
-
-// Keyring is a Vault backed by the OS keychain. Each entity's secrets are stored
-// as one JSON blob under a per-entity account.
-type Keyring struct {
-	service string
-}
-
-// NewKeyring returns a keychain-backed vault under the given service name (use a
-// stable app identifier such as "natscope").
-func NewKeyring(service string) *Keyring {
-	return &Keyring{service: service}
-}
-
-// Put stores the non-empty secrets as one JSON blob, or clears the entry when
-// none remain.
-func (k *Keyring) Put(ctx context.Context, namespace, id string, secrets map[string]string) error {
-	clean := nonEmpty(secrets)
-	if len(clean) == 0 {
-		return k.Delete(ctx, namespace, id)
-	}
-	blob, err := json.Marshal(clean)
-	if err != nil {
-		return coreerrs.WrapOperation(err, "marshal secrets")
-	}
-	if err := keyring.Set(k.service, account(namespace, id), string(blob)); err != nil {
-		return coreerrs.WrapOperation(err, "store secrets in keychain")
-	}
-	return nil
-}
-
-// Get reads and decodes the entity's secret blob; a missing entry yields an
-// empty map.
-func (k *Keyring) Get(_ context.Context, namespace, id string) (map[string]string, error) {
-	raw, err := keyring.Get(k.service, account(namespace, id))
-	if errors.Is(err, keyring.ErrNotFound) {
-		return map[string]string{}, nil
-	}
-	if err != nil {
-		return nil, coreerrs.WrapOperation(err, "read secrets from keychain")
-	}
-	out := map[string]string{}
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil, coreerrs.WrapOperation(err, "unmarshal secrets")
-	}
-	return out, nil
-}
-
-// Available reports whether the OS keychain actually works here — headless
-// Linux and containers often lack a Secret Service. It round-trips a probe
-// entry; any failure means "use another backend".
-func (k *Keyring) Available() bool {
-	const probeAccount = "secret/_probe/_probe"
-	if err := keyring.Set(k.service, probeAccount, "ok"); err != nil {
-		return false
-	}
-	_ = keyring.Delete(k.service, probeAccount) //nolint:errcheck // best-effort cleanup of the probe entry
-	return true
-}
-
-// Delete removes the entity's secret entry; a missing entry is ignored.
-func (k *Keyring) Delete(_ context.Context, namespace, id string) error {
-	if err := keyring.Delete(k.service, account(namespace, id)); err != nil &&
-		!errors.Is(err, keyring.ErrNotFound) {
-		return coreerrs.WrapOperation(err, "delete secrets from keychain")
-	}
-	return nil
 }
 
 // Memory is an in-memory Vault for tests.
@@ -148,7 +76,4 @@ func nonEmpty(in map[string]string) map[string]string {
 	return atlasmaps.FilterMap(in, func(_, v string) bool { return v != "" })
 }
 
-var (
-	_ Vault = (*Keyring)(nil)
-	_ Vault = (*Memory)(nil)
-)
+var _ Vault = (*Memory)(nil)
