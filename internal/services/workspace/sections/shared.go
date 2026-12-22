@@ -22,23 +22,30 @@ const sectionVersion = 1
 // itemsPayload is the common `{version, items}` envelope for item-based
 // sections.
 type itemsPayload[T any] struct {
-	Version int  `json:"version"`
-	Items   *[]T `json:"items"`
+	Version int `json:"version"`
+	Items   []T `json:"items"`
 }
 
 func newItemsPayload[T any](items []T) itemsPayload[T] {
-	items = append([]T{}, items...)
-	return itemsPayload[T]{Version: sectionVersion, Items: &items}
+	return itemsPayload[T]{Version: sectionVersion, Items: append([]T{}, items...)}
 }
 
 // decodeItems parses the envelope. A section without a version or a list, such as null or {"version": 1}, is refused:
-// on replace it would read as "delete everything". An empty list says so.
+// on replace it would read as "delete everything". An empty list says so, and so does "items": null, which files of
+// version 1 hold for a section without entries.
 func decodeItems[T any](raw json.RawMessage) ([]T, error) {
-	var p itemsPayload[T]
+	var p struct {
+		Version int             `json:"version"`
+		Items   json.RawMessage `json:"items"`
+	}
 	if err := json.Unmarshal(raw, &p); err != nil || !supported(p.Version) || p.Items == nil {
 		return nil, errs.ErrWorkspaceSectionInvalid
 	}
-	return *p.Items, nil
+	var items []T
+	if err := json.Unmarshal(p.Items, &items); err != nil {
+		return nil, errs.ErrWorkspaceSectionInvalid
+	}
+	return items, nil
 }
 
 func supported(version int) bool {
