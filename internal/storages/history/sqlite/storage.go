@@ -37,6 +37,7 @@ func (s *Storage) List(
 ) (*entities.List[entities.PublishHistories], error) {
 	queries := s.queries(ctx)
 	page, err := sqlitedb.Listing[sqlcgen.EntryRow]{
+		Name: "history",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlcgen.EntryRow, error) {
 			return queries.PageEntries(ctx, sqlcgen.PageEntriesParams{
 				AfterKey:      after.SortKey,

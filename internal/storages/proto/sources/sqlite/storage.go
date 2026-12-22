@@ -60,6 +60,7 @@ func (s *Storage) List(
 ) (*entities.List[entities.ProtoSources], error) {
 	queries := s.queries(ctx)
 	page, err := sqlitedb.Listing[sqlcgen.SourceRow]{
+		Name: "proto_sources",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlcgen.SourceRow, error) {
 			return queries.PageSources(ctx, sqlcgen.PageSourcesParams{AfterKey: after.SortKey, AfterID: after.ID, PageSize: limit})
 		},
