@@ -48,7 +48,7 @@ export function ConnectionCard({
       : null
 
   const meta = connection.meta
-  const hasMtls = !!connection.tls?.clientCert && !!connection.tls?.clientKey
+  const hasMtls = !!connection.tls?.clientCert && connection.tls.hasClientKey
   const hasTls =
     !!connection.tls &&
     (!!connection.tls.caCert || hasMtls || connection.tls.skipVerify || connection.tls.tlsFirst)

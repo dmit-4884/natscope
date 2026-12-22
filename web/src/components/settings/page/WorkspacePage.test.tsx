@@ -129,4 +129,62 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(client.getQueryState(['connections'])?.isInvalidated).toBe(true))
     expect(client.getQueryState(['templates'])?.isInvalidated).toBe(true)
   })
+
+  it('keeps Apply disabled until the report of the chosen strategy is there', async () => {
+    let finish: (reports: workspaceApi.SectionReport[]) => void = () => undefined
+    api.validateWorkspace.mockImplementation((_p, _k, strat) =>
+      strat === 'merge' ? Promise.resolve(reportFor('merge')) : new Promise((resolve) => (finish = resolve)))
+    render(<WorkspacePage />)
+    uploadFile()
+    await screen.findByTestId('import-report-connections')
+
+    fireEvent.click(screen.getByTestId('strategy-replace'))
+    expect(screen.getByTestId('workspace-import-btn')).toBeDisabled()
+    expect(screen.queryByTestId('import-reports')).toBeNull()
+
+    finish(reportFor('replace'))
+    await screen.findByTestId('import-report-connections-deleted')
+    fireEvent.click(screen.getByTestId('workspace-import-btn'))
+    expect(await screen.findByTestId('replace-confirm')).toBeInTheDocument()
+    expect(api.importWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('closes the confirmation when the selection changes, and never imports an empty selection', async () => {
+    render(<WorkspacePage />)
+    uploadFile()
+    await screen.findByTestId('import-report-connections')
+    fireEvent.click(screen.getByTestId('strategy-replace'))
+    await screen.findByTestId('import-report-connections-deleted')
+    fireEvent.click(screen.getByTestId('workspace-import-btn'))
+    fireEvent.change(await screen.findByTestId('replace-confirm-input'), { target: { value: 'REPLACE' } })
+
+    fireEvent.click(screen.getByTestId('import-section-connections'))
+
+    expect(screen.queryByTestId('replace-confirm')).toBeNull()
+    expect(screen.getByTestId('workspace-import-btn')).toBeDisabled()
+
+    fireEvent.click(screen.getByTestId('import-section-connections'))
+    fireEvent.click(screen.getByTestId('workspace-import-btn'))
+    expect(await screen.findByTestId('replace-confirm-input')).toHaveValue('')
+    expect(api.importWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('keeps the sections the user left out when the strategy changes, and selects them again for a new file', async () => {
+    render(<WorkspacePage />)
+    uploadFile()
+    fireEvent.click(await screen.findByTestId('import-section-connections'))
+    fireEvent.click(screen.getByTestId('strategy-replace'))
+    expect(await screen.findByTestId('import-section-connections')).not.toBeChecked()
+
+    uploadFile()
+    await waitFor(() => expect(screen.getByTestId('import-section-connections')).toBeChecked())
+  })
+
+  it('says what is wrong with a file the server refuses', async () => {
+    api.validateWorkspace.mockRejectedValue(new Error('unexpected end of JSON input'))
+    render(<WorkspacePage />)
+    uploadFile()
+    expect(await screen.findByTestId('workspace-file-error')).toHaveTextContent('Invalid workspace file: unexpected end of JSON input')
+    expect(screen.queryByTestId('workspace-import-btn')).toBeNull()
+  })
 })

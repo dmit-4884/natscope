@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FramingKind } from '../gen/types/proto/proto_codec_pb'
+import { NO_FRAMING } from './framing'
 
 const batchSaveCall = vi.fn()
 
@@ -17,7 +18,7 @@ describe('importMappings', () => {
     const result = await importMappings([
       { pattern: 'users.*', messageType: 'shop.User', sourceId: 'src-1' },
       { pattern: 'users.*', messageType: 'shop.User', sourceId: 'src-2' },
-      { pattern: ' users.* ', messageType: 'shop.UserV2', sourceId: 'src-1', framing: { kind: FramingKind.GRPC } },
+      { pattern: ' users.* ', messageType: 'shop.UserV2', sourceId: 'src-1', framing: { ...NO_FRAMING, kind: 'grpc' } },
     ])
 
     expect(result).toEqual({ created: 1, updated: 2 })

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useRef, useState } from 'react'
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import { formatBytes } from '@/utils/formatters'
@@ -7,12 +7,12 @@ import { plural } from '@/utils/plural'
 import { getErrorMessage } from '@/api/errors'
 import { Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
 import { SettingsSection } from '@/components/settings/SettingsSection'
+import { forgetConnectionData } from '@/stores/session'
 import {
   listSections,
   exportWorkspace,
   validateWorkspace,
   importWorkspace,
-  type SectionReport,
   type WorkspaceStrategy,
 } from '@/api/workspace'
 import { SettingsPage } from './SettingsPage'
@@ -22,6 +22,19 @@ const REPLACE_CONFIRM_WORD = 'REPLACE'
 
 /** The largest file the server reads. */
 const MAX_FILE_BYTES = 64 * 1024 * 1024
+
+function describeFileError(error: unknown): string {
+  const reason = getErrorMessage(error)
+  return /^invalid workspace file/i.test(reason) ? reason : `Invalid workspace file: ${reason}`
+}
+
+interface WorkspaceFile {
+  id: number
+  name: string
+  bytes: Uint8Array<ArrayBuffer>
+}
+
+let filesOpened = 0
 
 function toggle(set: Set<string>, key: string): Set<string> {
   const next = new Set(set)
@@ -44,17 +57,27 @@ export default function WorkspacePage() {
 
   // --- Import state ---
   const fileRef = useRef<HTMLInputElement>(null)
-  const [payload, setPayload] = useState<Uint8Array<ArrayBuffer> | null>(null)
-  const [fileName, setFileName] = useState<string | null>(null)
+  const [file, setFile] = useState<WorkspaceFile | null>(null)
   const [strategy, setStrategy] = useState<WorkspaceStrategy>('merge')
-  const [reports, setReports] = useState<SectionReport[] | null>(null)
-  const [importSel, setImportSel] = useState<Set<string>>(new Set())
+  const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [confirmText, setConfirmText] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  // Monotonic guard so a slow validate (e.g. for a strategy the user already
-  // toggled away from) never overwrites the result of a newer one.
-  const validateSeq = useRef(0)
+  const closeConfirm = () => {
+    setConfirmOpen(false)
+    setConfirmText('')
+  }
+
+  // The key holds the file and the strategy, so a report counts for that pair only. The hash leaves the bytes out.
+  const validation = useQuery({
+    queryKey: ['workspace', 'validation', file, strategy],
+    queryKeyHashFn: () => `workspace-validation-${file?.id}-${strategy}`,
+    queryFn: file ? () => validateWorkspace(file.bytes, [], strategy) : skipToken,
+    staleTime: 0,
+    gcTime: 0,
+  })
+  const reports = validation.data
+  const validating = validation.isFetching
 
   const exportMut = useMutation({
     mutationFn: (keys: string[]) => exportWorkspace(keys),
@@ -65,124 +88,70 @@ export default function WorkspacePage() {
     onError: (e) => toast.error(`Export failed: ${getErrorMessage(e)}`),
   })
 
-  const validateMut = useMutation({
-    mutationFn: (vars: { bytes: Uint8Array<ArrayBuffer>; strat: WorkspaceStrategy }) =>
-      validateWorkspace(vars.bytes, [], vars.strat),
-    meta: { silent: true },
-  })
-  const { mutate: runValidateMutate } = validateMut
-
-  // `fresh` is true only for a brand-new file — the one time we (re)seed the
-  // section selection; otherwise we keep the user's current selection intersected.
-  const runValidate = useCallback(
-    (bytes: Uint8Array<ArrayBuffer>, strat: WorkspaceStrategy, fresh: boolean) => {
-      const seq = ++validateSeq.current
-      runValidateMutate(
-        { bytes, strat },
-        {
-          onSuccess: (r) => {
-            if (validateSeq.current !== seq) return // a newer validate superseded this one
-            setReports(r)
-            const supported = new Set(r.filter((x) => !x.unknown).map((x) => x.key))
-            if (fresh) {
-              setImportSel(supported)
-            } else {
-              setImportSel((prev) => new Set([...prev].filter((k) => supported.has(k))))
-            }
-          },
-          onError: (e) => {
-            if (validateSeq.current !== seq) return
-            setReports(null)
-            const reason = getErrorMessage(e)
-            toast.error(/^invalid workspace file/i.test(reason) ? reason : `Invalid workspace file: ${reason}`)
-          },
-        },
-      )
-    },
-    [runValidateMutate],
-  )
-
   const importMut = useMutation({
     mutationFn: (vars: { bytes: Uint8Array<ArrayBuffer>; keys: string[]; strat: WorkspaceStrategy }) =>
       importWorkspace(vars.bytes, vars.keys, vars.strat),
-    onSuccess: (results, vars) => {
+    onSuccess: (results) => {
       const total = results.reduce((acc, r) => acc + r.created + r.updated + r.deleted, 0)
       toast.success(`Import applied: ${plural(total, 'change')}`)
       const warnings = results.flatMap((r) => r.warnings)
       warnings.forEach((w) => toast.warning(w))
-      setConfirmOpen(false)
-      setConfirmText('')
-      // Re-run the dry-run, preserving the user's selection.
-      runValidate(vars.bytes, vars.strat, false)
+      if (results.some((r) => r.key === 'connections' && r.updated + r.deleted > 0)) forgetConnectionData(queryClient)
+      closeConfirm()
     },
     onError: (e) => toast.error(`Import failed: ${getErrorMessage(e)}`),
     // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
+    // The report of the open file goes stale the same way.
     onSettled: () => void queryClient.invalidateQueries(),
   })
   const { mutateAsync: runImport } = importMut
 
-  const handleFile = useCallback(
-    async (file: File) => {
-      if (file.size > MAX_FILE_BYTES) {
-        toast.error(`${file.name} takes ${formatBytes(file.size, 0)}, and an import reads ${formatBytes(MAX_FILE_BYTES, 0)} at most`)
-        return
-      }
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      if (bytes.length === 0) {
-        toast.error(`${file.name} is empty`)
-        return
-      }
-      setPayload(bytes)
-      setFileName(file.name)
-      setConfirmOpen(false)
-      setConfirmText('')
-      runValidate(bytes, strategy, true)
-    },
-    [runValidate, strategy],
-  )
+  const handleFile = async (picked: File) => {
+    if (picked.size > MAX_FILE_BYTES) {
+      toast.error(`${picked.name} takes ${formatBytes(picked.size, 0)}, and an import reads ${formatBytes(MAX_FILE_BYTES, 0)} at most`)
+      return
+    }
+    const bytes = new Uint8Array(await picked.arrayBuffer())
+    if (bytes.length === 0) {
+      toast.error(`${picked.name} is empty`)
+      return
+    }
+    filesOpened += 1
+    setFile({ id: filesOpened, name: picked.name, bytes })
+    setSkipped(new Set())
+    closeConfirm()
+  }
 
-  const handleStrategyChange = useCallback(
-    (s: WorkspaceStrategy) => {
-      setStrategy(s)
-      setConfirmOpen(false)
-      setConfirmText('')
-      if (payload) runValidate(payload, s, false)
-    },
-    [payload, runValidate],
-  )
+  const handleStrategyChange = (next: WorkspaceStrategy) => {
+    setStrategy(next)
+    closeConfirm()
+  }
 
-  // Predicted deletions for the CURRENTLY-SELECTED sections — drives the
-  // destructive-import guard.
-  const selectedDeletions = useMemo(() => {
-    if (!reports) return 0
-    return reports
-      .filter((r) => importSel.has(r.key) && !r.unknown)
-      .reduce((acc, r) => acc + r.deleted, 0)
-  }, [reports, importSel])
+  const handleSectionToggle = (key: string) => {
+    setSkipped(toggle(skipped, key))
+    closeConfirm()
+  }
 
-  const needsConfirm = strategy === 'replace' && selectedDeletions > 0
+  const selected = (reports ?? []).filter((r) => !r.unknown && !skipped.has(r.key))
+  const deletions = selected.reduce((total, r) => total + r.deleted, 0)
+  const needsConfirm = strategy === 'replace' && deletions > 0
+  const canImport = validation.isSuccess && !validating && !importMut.isPending && selected.length > 0
 
-  const doImport = useCallback(async () => {
-    if (!payload) return
+  // The API reads an empty list as every section of the file.
+  const doImport = async () => {
+    if (!file || !canImport) return
     try {
-      await runImport({ bytes: payload, keys: [...importSel], strat: strategy })
+      await runImport({ bytes: file.bytes, keys: selected.map((r) => r.key), strat: strategy })
     } catch {
       /* toasted by the mutation */
     }
-  }, [payload, importSel, strategy, runImport])
+  }
 
-  const handleApply = useCallback(async () => {
-    if (!payload || importSel.size === 0) return
-    // Replace with deletions is irreversible (removes saved connections and
-    // proto sources along with their credentials/tokens) — require type-to-confirm.
-    if (needsConfirm) {
-      setConfirmOpen(true)
-      return
-    }
-    await doImport()
-  }, [payload, importSel, needsConfirm, doImport])
-
-  const validating = validateMut.isPending
+  // A replacement deletes saved connections and proto sources with their credentials, so the user types a word first.
+  const handleApply = () => {
+    if (!needsConfirm) return doImport()
+    setConfirmOpen(true)
+  }
 
   return (
     <SettingsPage
@@ -253,10 +222,10 @@ export default function WorkspacePage() {
             <Button variant="secondary" onClick={() => fileRef.current?.click()}>
               Choose file…
             </Button>
-            {fileName && <span className="text-xs text-content-tertiary">{fileName}</span>}
+            {file && <span className="text-xs text-content-tertiary">{file.name}</span>}
           </div>
 
-          {payload && (
+          {file && (
             <div className="flex flex-wrap items-center gap-4">
               <span className="text-sm font-medium text-gray-700">Strategy</span>
               {(['merge', 'replace'] as WorkspaceStrategy[]).map((s) => (
@@ -275,6 +244,11 @@ export default function WorkspacePage() {
           )}
 
           {validating && <p className="text-sm text-content-muted">Validating…</p>}
+          {validation.isError && !validating && (
+            <p role="alert" className="text-sm text-status-error-text" data-testid="workspace-file-error">
+              {describeFileError(validation.error)}
+            </p>
+          )}
 
           {reports && (
             <div className="space-y-2" data-testid="import-reports">
@@ -289,8 +263,8 @@ export default function WorkspacePage() {
                     type="checkbox"
                     className="mt-0.5 rounded text-accent focus:ring-border-focus"
                     disabled={r.unknown}
-                    checked={importSel.has(r.key)}
-                    onChange={() => setImportSel((prev) => toggle(prev, r.key))}
+                    checked={!r.unknown && !skipped.has(r.key)}
+                    onChange={() => handleSectionToggle(r.key)}
                     data-testid={`import-section-${r.key}`}
                   />
                   <div className="text-sm">
@@ -326,62 +300,59 @@ export default function WorkspacePage() {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
 
-              {confirmOpen ? (
-                <div
-                  className="mt-2 p-3 rounded-md border border-red-300 bg-status-error-bg space-y-2"
-                  data-testid="replace-confirm"
+          {!file || validation.isError ? null : confirmOpen ? (
+            <div
+              className="mt-2 p-3 rounded-md border border-red-300 bg-status-error-bg space-y-2"
+              data-testid="replace-confirm"
+            >
+              <p className="text-sm text-red-800">
+                This <strong>replace</strong> import will permanently delete{' '}
+                <strong>{deletions}</strong> existing item{deletions === 1 ? '' : 's'} (including
+                saved connections and their credentials, and proto sources and their git tokens). This cannot be
+                undone.
+              </p>
+              <p className="text-xs text-red-700">
+                Type <code className="font-mono font-semibold">{REPLACE_CONFIRM_WORD}</code> to confirm.
+              </p>
+              <input
+                type="text"
+                autoFocus
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={REPLACE_CONFIRM_WORD}
+                data-testid="replace-confirm-input"
+                className="w-40 px-3 py-1.5 text-sm border border-red-300 rounded-md focus:ring-status-error-border focus:border-status-error-border"
+              />
+              <div className="flex items-center gap-2">
+                <SubmitButton
+                  variant="danger"
+                  onSubmit={doImport}
+                  disabled={confirmText !== REPLACE_CONFIRM_WORD || !canImport}
+                  data-testid="replace-confirm-btn"
                 >
-                  <p className="text-sm text-red-800">
-                    This <strong>replace</strong> import will permanently delete{' '}
-                    <strong>{selectedDeletions}</strong> existing item{selectedDeletions === 1 ? '' : 's'} (including
-                    saved connections and their credentials, and proto sources and their git tokens). This cannot be
-                    undone.
-                  </p>
-                  <p className="text-xs text-red-700">
-                    Type <code className="font-mono font-semibold">{REPLACE_CONFIRM_WORD}</code> to confirm.
-                  </p>
-                  <input
-                    type="text"
-                    autoFocus
-                    value={confirmText}
-                    onChange={(e) => setConfirmText(e.target.value)}
-                    placeholder={REPLACE_CONFIRM_WORD}
-                    data-testid="replace-confirm-input"
-                    className="w-40 px-3 py-1.5 text-sm border border-red-300 rounded-md focus:ring-status-error-border focus:border-status-error-border"
-                  />
-                  <div className="flex items-center gap-2">
-                    <SubmitButton
-                      variant="danger"
-                      onSubmit={doImport}
-                      disabled={confirmText !== REPLACE_CONFIRM_WORD}
-                      data-testid="replace-confirm-btn"
-                    >
-                      {`Delete ${selectedDeletions} & apply`}
-                    </SubmitButton>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setConfirmOpen(false)
-                        setConfirmText('')
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-2">
-                  <SubmitButton
-                    variant={needsConfirm ? 'danger' : 'primary'}
-                    onSubmit={handleApply}
-                    disabled={importSel.size === 0}
-                    data-testid="workspace-import-btn"
-                  >
-                    {`Apply ${strategy} import`}
-                  </SubmitButton>
-                </div>
-              )}
+                  {`Delete ${deletions} & apply`}
+                </SubmitButton>
+                <Button
+                  variant="secondary"
+                  onClick={closeConfirm}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-2">
+              <SubmitButton
+                variant={needsConfirm ? 'danger' : 'primary'}
+                onSubmit={handleApply}
+                disabled={!canImport}
+                data-testid="workspace-import-btn"
+              >
+                {`Apply ${strategy} import`}
+              </SubmitButton>
             </div>
           )}
         </SettingsSection>

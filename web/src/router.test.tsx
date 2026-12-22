@@ -18,4 +18,10 @@ describe('bucket routes', () => {
     expect(bucketPath(kind, 'a b')).toBe(`/${kind}/a%20b`)
     expect(routeOf(bucketPath(kind, 'CONFIG'))).toEqual({ path: ':bucketName', bucket: 'CONFIG' })
   })
+
+  it.each(['New', 'NEW'])('opens a bucket or a stream named "%s" and not the create page', (name) => {
+    expect(routeOf(bucketPath('kv', name))).toEqual({ path: ':bucketName', bucket: name })
+    expect(routeOf(bucketPath('objects', name))).toEqual({ path: ':bucketName', bucket: name })
+    expect(matchRoutes(router.routes, `/streams/${name}`)?.some((m) => m.params.streamName === name)).toBe(true)
+  })
 })

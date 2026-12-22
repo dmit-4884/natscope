@@ -1,5 +1,5 @@
 import { test, expect, downloadedText } from './fixtures'
-import { deleteMappingsByPrefix, mappingExists } from './api'
+import { createMapping, deleteMappingsByPrefix, mappingExists } from './api'
 
 const WORKSPACE_URL = '/settings/workspace'
 const TEST_PREFIX = 'e2e.ws.'
@@ -69,6 +69,48 @@ test.describe('Workspace export/import', () => {
     expect(await mappingExists(pattern)).toBe(true)
   })
 
+  test('a replacement counts only for the reviewed strategy and sections', async ({ page, env }) => {
+    const pattern = `${TEST_PREFIX}${Date.now()}`
+    await createMapping(pattern, 'e2e.E2EMessage', env.protoSourceId)
+    const imports: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/ImportWorkspace')) imports.push(request.url())
+    })
+    // The answer for Replace waits until the test has tried to click Apply.
+    let answerReplace = () => {}
+    const mayAnswer = new Promise<void>((resolve) => (answerReplace = resolve))
+    let validations = 0
+    await page.route('**/ValidateWorkspace', async (route) => {
+      if (++validations === 2) await mayAnswer
+      await route.continue()
+    })
+
+    await page.goto(WORKSPACE_URL)
+    await page.getByTestId('workspace-file-input').setInputFiles({
+      name: 'natscope-workspace.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ version: 1, sections: { mappings: { version: 1, items: [] } } })),
+    })
+    const apply = page.getByTestId('workspace-import-btn')
+    await expect(apply).toBeEnabled()
+
+    await page.getByTestId('strategy-replace').click()
+    await expect(apply).toBeDisabled()
+    await expect(page.getByTestId('import-reports')).toHaveCount(0)
+    answerReplace()
+    await expect(page.getByTestId('import-report-mappings-deleted')).toBeVisible()
+
+    await apply.click()
+    await page.getByTestId('replace-confirm-input').fill('REPLACE')
+    await expect(page.getByTestId('replace-confirm-btn')).toBeEnabled()
+    await page.getByTestId('import-section-mappings').uncheck()
+    await expect(page.getByTestId('replace-confirm')).toHaveCount(0)
+    await expect(apply).toBeDisabled()
+
+    expect(imports).toEqual([])
+    expect(await mappingExists(pattern)).toBe(true)
+  })
+
   test('a broken file shows a clear error', async ({ page, env }) => {
     void env
     await page.goto(WORKSPACE_URL)
@@ -77,7 +119,7 @@ test.describe('Workspace export/import', () => {
       mimeType: 'application/json',
       buffer: Buffer.from('this is not json {{{'),
     })
-    await expect(page.locator('[data-sonner-toast]').getByText(/Invalid workspace file/)).toBeVisible()
+    await expect(page.getByTestId('workspace-file-error')).toContainText('Invalid workspace file')
     // No report rendered for an invalid file.
     await expect(page.getByTestId('import-reports')).toHaveCount(0)
   })

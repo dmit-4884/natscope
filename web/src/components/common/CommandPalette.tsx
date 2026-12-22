@@ -11,7 +11,7 @@ import { isRegularStreamName, streamKeys } from '@/contexts/streams'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { SETTINGS_PAGES, rememberSettingsReturn } from '@/components/settings/page/settingsNav'
-import { resetAllStores } from '@/stores/resetAllStores'
+import { endSession } from '@/stores/session'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import type { KVBucketInfo, ObjectBucketInfo } from '@/types/management'
 import { bucketPath } from '@/utils/bucketPath'
@@ -196,7 +196,7 @@ export default function CommandPalette() {
       action: () =>
         leave(() => {
           clearActiveConnection()
-          resetAllStores()
+          endSession(queryClient)
           const filter = { queryKey: [CONNECTION_QUERY_PREFIX] }
           void queryClient.cancelQueries(filter).then(() => {
             queryClient.removeQueries(filter)

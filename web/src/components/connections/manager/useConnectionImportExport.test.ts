@@ -38,6 +38,35 @@ describe('useConnectionImportExport', () => {
     ])
   })
 
+  it('round-trips the TLS settings without the client certificate and its key', async () => {
+    const createConnection = vi.fn().mockResolvedValue(undefined)
+    const connection = {
+      id: 'c1',
+      name: 'private',
+      urls: ['tls://private:4222'],
+      tls: { caCert: 'CA', clientCert: 'CERT', clientKey: 'KEY', skipVerify: true, tlsFirst: true, hasClientKey: true },
+      readOnly: false,
+      createdAt: 0,
+      updatedAt: 0,
+    }
+    const { result, rerender } = renderHook(
+      ({ connections }) => useConnectionImportExport({ connections, mappings: [], createConnection, importMappings: vi.fn() }),
+      { initialProps: { connections: [connection] } },
+    )
+    result.current.handleExport()
+    const exported = hoisted.downloadBlob.mock.lastCall?.[0] as string
+    expect(exported).not.toMatch(/CERT|KEY/)
+
+    rerender({ connections: [] })
+    result.current.handleImport({
+      target: { files: [new File([exported], 'config.json')] },
+    } as unknown as React.ChangeEvent<HTMLInputElement>)
+
+    await waitFor(() => expect(createConnection).toHaveBeenCalled())
+    expect(createConnection.mock.lastCall?.[0].tls).toMatchObject({ caCert: 'CA', skipVerify: true, tlsFirst: true })
+    expect(createConnection.mock.lastCall?.[0].tls.clientCert).toBeUndefined()
+  })
+
   it('keeps a connection read-only and labelled on import', async () => {
     const createConnection = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
