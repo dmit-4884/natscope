@@ -81,12 +81,12 @@ export function PublishActionBar({
   const showDisabledReason = !isPublishing && !canPublish && !!disabledReason
 
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-xs text-content-muted">{platformCmd}+Enter to {shortcutVerb}</span>
+        <span className="hidden text-xs text-content-muted sm:inline">{platformCmd}+Enter to {shortcutVerb}</span>
         {children}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
         {showDisabledReason && (
           <span
             id={DISABLED_REASON_ID}
@@ -104,7 +104,7 @@ export function PublishActionBar({
           disabled={!canPublish}
           aria-disabled={isPublishing}
           aria-describedby={showDisabledReason ? DISABLED_REASON_ID : undefined}
-          className="px-6 py-2.5 bg-accent text-content-inverse font-medium rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed flex items-center gap-2"
+          className="whitespace-nowrap px-4 py-2.5 sm:px-6 bg-accent text-content-inverse font-medium rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed flex items-center gap-2"
         >
           {isPublishing ? (
             <>

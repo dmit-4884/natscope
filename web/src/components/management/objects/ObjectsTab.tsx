@@ -16,8 +16,10 @@ import { objectDownloadUrl } from '@/api/objectTransfer'
 import { decodeBase64ToBytes } from '@/utils/base64'
 import { plural } from '@/utils/plural'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
+import { bucketPath } from '@/utils/bucketPath'
 import { useConfirmation } from '@/contexts/settings'
 import { Button, Modal, Input, Badge, Alert, QueryErrorState, Spinner, JsonEditor, CloseIcon, Tabs, tabPanelProps, OverflowMenu, buttonClassName } from '@/components/ui'
+import { BackToList } from '@/components/common/BackToList'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import Tooltip from '@/components/common/Tooltip'
 import { ObjectBucketFormFields } from './ObjectBucketFormFields'
@@ -111,7 +113,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
   const handleCreateBucket = async () => {
     try {
       const result = await createBucket.mutateAsync(formValue)
-      navigate(`/objects/${encodeURIComponent(result.bucket)}`)
+      navigate(bucketPath('objects', result.bucket))
     } catch {
       /* toasted by useCreateObjectBucket */
     }
@@ -289,7 +291,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
       {/* Main content */}
       <div className="flex-1 flex min-h-0">
         {/* Objects List */}
-        <div className="w-72 border-r bg-surface-primary flex flex-col">
+        <div className={`w-full border-r bg-surface-primary flex-col md:flex md:w-72 md:shrink-0 ${selectedObject ? 'hidden' : 'flex'}`}>
           <div className="p-3 border-b">
             <div className="flex gap-2 mb-2">
               <Input
@@ -384,13 +386,14 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
         </div>
 
         {/* Object Preview */}
-        <div className="flex-1 flex flex-col overflow-hidden">
+        <div className={`flex-1 min-w-0 flex-col overflow-hidden md:flex ${selectedObject ? 'flex' : 'hidden'}`}>
+          <BackToList label="All objects" onBack={() => setSelectedObject(null)} />
           {selectedObject ? (
             <>
               <div className="p-4 border-b bg-surface-secondary">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="font-semibold text-content-primary">{selectedObject.name}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <div className="min-w-0">
+                    <h3 className="break-all font-semibold text-content-primary">{selectedObject.name}</h3>
                     <p className="text-sm text-content-tertiary mt-1">
                       {formatBytes(selectedObject.size)} | {selectedObject.chunks} chunks | Modified: {formatDateTime(selectedObject.mod_time)}
                     </p>

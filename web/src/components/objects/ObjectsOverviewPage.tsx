@@ -3,6 +3,7 @@ import { useConnectionPolicy } from '@/contexts/connection'
 import { useObjectBuckets } from '@/contexts/objects'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
+import { bucketPath } from '@/utils/bucketPath'
 import { Badge, EmptyState, PlusIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
@@ -63,7 +64,7 @@ export default function ObjectsOverviewPage() {
               <li key={b.bucket}>
                 <button
                   type="button"
-                  onClick={() => navigate(`/objects/${encodeURIComponent(b.bucket)}`)}
+                  onClick={() => navigate(bucketPath('objects', b.bucket))}
                   className="w-full text-left border border-border rounded-lg p-4 hover:border-border-strong hover:shadow-card transition-all"
                 >
                   <div className="flex items-center justify-between gap-2">

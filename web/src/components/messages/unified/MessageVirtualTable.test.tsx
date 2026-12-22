@@ -10,6 +10,7 @@ vi.mock('@tanstack/react-virtual', () => ({
       Array.from({ length: count }, (_, index) => ({ index, start: index * 52, size: 52, key: index })),
     getTotalSize: () => count * 52,
     scrollToIndex,
+    measure: () => {},
   }),
 }))
 

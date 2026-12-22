@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { parseIntOr } from '@/utils/numbers'
-import { Input, ImmutableField, Dropdown } from '@/components/ui'
+import { Input, NumberInput, ImmutableField, Dropdown } from '@/components/ui'
 import type { ObjectBucketConfig } from '@/types/management'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 
@@ -66,11 +65,11 @@ export function ObjectBucketFormFields({
           {/* Max Bytes */}
           <div>
             <label htmlFor="obj-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-            <Input
+            <NumberInput
               id="obj-max-bytes"
-              type="number"
               value={value.max_bytes ?? -1}
-              onChange={(e) => updateField('max_bytes', parseIntOr(e.target.value, -1))}
+              fallback={-1}
+              onChange={(n) => updateField('max_bytes', n)}
             />
             <p className="text-xs text-content-tertiary mt-1">-1 for unlimited</p>
           </div>
@@ -78,11 +77,11 @@ export function ObjectBucketFormFields({
           {/* TTL */}
           <div>
             <label htmlFor="obj-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL (nanoseconds)</label>
-            <Input
+            <NumberInput
               id="obj-ttl"
-              type="number"
               value={value.ttl ?? 0}
-              onChange={(e) => updateField('ttl', parseIntOr(e.target.value, 0))}
+              fallback={0}
+              onChange={(n) => updateField('ttl', n)}
             />
             <p className="text-xs text-content-tertiary mt-1">0 for no expiry</p>
           </div>
@@ -108,30 +107,16 @@ export function ObjectBucketFormFields({
 
             {/* Replicas */}
             <ImmutableField label="Replicas" isImmutable={isEditMode}>
-              <Input
-                type="number"
+              <NumberInput
                 min={1}
                 max={5}
                 value={value.num_replicas ?? 1}
-                onChange={(e) => updateField('num_replicas', parseIntOr(e.target.value, 1))}
+                fallback={1}
+                onChange={(n) => updateField('num_replicas', n)}
                 disabled={isEditMode}
               />
             </ImmutableField>
           </div>
-
-          {/* Compression */}
-          <ImmutableField label="Compression" isImmutable={isEditMode}>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={value.compression ?? false}
-                onChange={(e) => updateField('compression', e.target.checked)}
-                disabled={isEditMode}
-                className="rounded border-border-strong disabled:cursor-not-allowed"
-              />
-              <span className="text-sm text-gray-700">Enabled</span>
-            </label>
-          </ImmutableField>
         </div>
       </SectionPanel>
     </div>

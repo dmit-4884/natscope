@@ -22,6 +22,8 @@ interface Props {
   onSelect: (consumer: ConsumerInfo) => void
   onCreate?: () => void
   issues?: Record<string, ConsumerIssue[]>
+  /** The details are open: phones show them instead of the list. */
+  detailOpen?: boolean
 }
 
 export function ConsumerList({
@@ -37,11 +39,12 @@ export function ConsumerList({
   onSelect,
   onCreate,
   issues,
+  detailOpen = false,
 }: Props) {
   const filtered = consumers.filter((c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
 
   return (
-    <div className="w-72 border-r bg-surface-primary flex flex-col min-h-0">
+    <div className={`w-full border-r bg-surface-primary flex-col min-h-0 md:flex md:w-72 md:shrink-0 ${detailOpen ? 'hidden' : 'flex'}`}>
       <div className="p-3 border-b">
         <SearchInput
           placeholder="Search consumers..."

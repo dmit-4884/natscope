@@ -101,3 +101,17 @@ describe('ObjectsTab objects', () => {
     expect(screen.queryByRole('button', { name: 'Delete object report.txt' })).not.toBeInTheDocument()
   })
 })
+
+describe('ObjectsTab create form', () => {
+  it('offers no compression switch, which the API has no field for', () => {
+    render(
+      <MemoryRouter>
+        <ObjectsTab createMode />
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /storage options/i }))
+
+    expect(screen.getByText('Replicas')).toBeInTheDocument()
+    expect(screen.queryByText('Compression')).not.toBeInTheDocument()
+  })
+})

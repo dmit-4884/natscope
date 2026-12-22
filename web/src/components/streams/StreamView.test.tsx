@@ -27,10 +27,10 @@ function notFound() {
   return new ConnectError('stream not found', Code.NotFound)
 }
 
-function renderView(client = new QueryClient()) {
+function renderView(client = new QueryClient(), path = '/streams/ORDERS/messages') {
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/streams/ORDERS/messages']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/streams/:streamName/*" element={<StreamView />} />
           <Route path="/streams" element={<p>streams list</p>} />
@@ -58,6 +58,14 @@ describe('StreamView', () => {
     expect(screen.getByText('This stream was deleted')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to streams' })).toBeInTheDocument()
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['conn', 'c1', 'streams'] }))
+  })
+
+  it('opens a stream whose name contains a percent sign', () => {
+    detail.data = { name: 'PCT%RATE', subjects: ['pct.>'] }
+
+    renderView(undefined, '/streams/PCT%25RATE/messages')
+
+    expect(screen.getByRole('heading', { name: 'Stream: PCT%RATE' })).toBeInTheDocument()
   })
 
   it('keeps the plain not-found wording for a stream that never loaded', () => {

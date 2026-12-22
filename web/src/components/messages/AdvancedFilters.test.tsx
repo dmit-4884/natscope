@@ -22,7 +22,7 @@ describe('AdvancedFilters', () => {
   })
 
   it('fits below its button so Apply stays on screen', () => {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 231 } as DOMRect)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 195, bottom: 227, left: 0 } as DOMRect)
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900)
 
     render(<AdvancedFilters filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)

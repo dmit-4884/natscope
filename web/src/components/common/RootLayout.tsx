@@ -29,15 +29,15 @@ function titleForPath(pathname: string): string {
   switch (root) {
     case 'streams':
       if (!name) return 'Streams — Natscope'
-      if (name === 'new') return 'New stream — Natscope'
+      if (name === 'new' && !sub) return 'New stream — Natscope'
       return `${name}${sub ? ` · ${capitalize(sub)}` : ''} — Natscope`
     case 'kv':
       if (!name) return 'KV buckets — Natscope'
-      if (name === 'new') return 'New KV bucket — Natscope'
+      if (name === 'new' && !sub) return 'New KV bucket — Natscope'
       return `${name} · KV — Natscope`
     case 'objects':
       if (!name) return 'Object buckets — Natscope'
-      if (name === 'new') return 'New object bucket — Natscope'
+      if (name === 'new' && !sub) return 'New object bucket — Natscope'
       return `${name} · Objects — Natscope`
     case 'settings':
       return `${capitalize(name ?? 'Settings')} · Settings — Natscope`
@@ -67,7 +67,7 @@ export default function RootLayout() {
   useMigrateLegacyTemplates()
 
   return (
-    <div className="h-screen bg-surface-tertiary flex flex-col overflow-hidden" data-density={density}>
+    <div className="h-dvh bg-surface-tertiary flex flex-col overflow-hidden" data-density={density}>
       {/* Skip link for keyboard users */}
       <a href="#main-content" className="skip-link">
         Skip to main content

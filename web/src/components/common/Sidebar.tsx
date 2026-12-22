@@ -1,8 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { useDialogA11y } from '@/hooks/useDialogA11y'
+import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
+import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { useConnectionPolicy } from '@/contexts/connection'
 import { PlusIcon, ServicesIcon, SignalIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
 import { useSubscribeStatus, type SubscribeStatus } from '../subscribe/subscribeSession'
@@ -30,6 +33,8 @@ function CreateLink({ to, label }: { to: string; label: string }) {
 
 interface SidebarProps {
   connectionId: string
+  /** Settings have their own navigation, so only the compact drawer is offered there. */
+  drawerOnly?: boolean
 }
 
 interface PageEntry {
@@ -123,15 +128,23 @@ const OBJECTS_ICON = (
   </svg>
 )
 
-export default function Sidebar({ connectionId }: SidebarProps) {
+export default function Sidebar({ connectionId, drawerOnly = false }: SidebarProps) {
   const { streamName } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
   // Collapse toggled from CompactHeader; persisted in preferences so it
-  // survives reloads.
+  // survives reloads. Compact screens open the panel as a drawer instead.
+  const compact = useCompactLayout()
   const collapsed = usePreferencesStore((s) => s.isPanelCollapsed(SIDEBAR_PANEL_ID))
+  const drawerOpen = useSidebarUiStore((s) => s.drawerOpen)
+  const setDrawerOpen = useSidebarUiStore((s) => s.setDrawerOpen)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen])
+  const showDrawer = compact && drawerOpen
+  const { dialogRef, onKeyDown } = useDialogA11y<HTMLDivElement>(showDrawer, closeDrawer)
+
+  useEffect(() => closeDrawer, [compact, location.pathname, closeDrawer])
 
   const invalidateStreams = useCallback(() => {
     queryClient.invalidateQueries({
@@ -155,71 +168,69 @@ export default function Sidebar({ connectionId }: SidebarProps) {
     entry.to === '/subscribe' && (subscribeStatus === 'live' || subscribeStatus === 'connecting') ? subscribeStatus : null
 
   // Mini-rail mode: narrow strip of section icons that navigate on click.
-  if (collapsed) {
-    return (
-      <nav
-        className="w-10 bg-surface-secondary border-r border-border flex flex-col items-center py-1.5 gap-0.5 shrink-0"
-        role="navigation"
-        aria-label="Sections"
-      >
-        <Tooltip content="Streams">
-          <button
-            type="button"
-            onClick={() => navigate('/streams')}
-            className={`p-1.5 rounded transition-colors ${
-              isStreams
-                ? 'text-accent bg-accent-muted/70'
-                : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
-            }`}
-            aria-label="Streams"
-          >
-            {STREAMS_ICON}
-          </button>
-        </Tooltip>
-        <Tooltip content="KV Stores">
-          <button
-            type="button"
-            onClick={() => navigate('/kv')}
-            className={`p-1.5 rounded transition-colors ${
-              isKV
-                ? 'text-accent bg-accent-muted/70'
-                : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
-            }`}
-            aria-label="KV Stores"
-          >
-            {KV_ICON}
-          </button>
-        </Tooltip>
-        <Tooltip content="Object Store">
-          <button
-            type="button"
-            onClick={() => navigate('/objects')}
-            className={`p-1.5 rounded transition-colors ${
-              isObjects
-                ? 'text-accent bg-accent-muted/70'
-                : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
-            }`}
-            aria-label="Object Store"
-          >
-            {OBJECTS_ICON}
-          </button>
-        </Tooltip>
-        {PAGE_ENTRIES.map((entry) => (
-          <RailButton
-            key={entry.to}
-            entry={entry}
-            active={isPage(entry)}
-            listening={isListening(entry)}
-            onClick={() => navigate(entry.to)}
-          />
-        ))}
-      </nav>
-    )
-  }
-
-  return (
+  const rail = (
     <nav
-      className="w-64 bg-surface-primary border-r flex flex-col overflow-hidden shrink-0"
+      className={`w-10 bg-surface-secondary border-r border-border flex-col items-center py-1.5 gap-0.5 shrink-0 ${compact ? 'hidden sm:flex' : 'flex'}`}
+      role="navigation"
+      aria-label="Sections"
+    >
+      <Tooltip content="Streams">
+        <button
+          type="button"
+          onClick={() => navigate('/streams')}
+          className={`p-1.5 rounded transition-colors ${
+            isStreams
+              ? 'text-accent bg-accent-muted/70'
+              : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
+          }`}
+          aria-label="Streams"
+        >
+          {STREAMS_ICON}
+        </button>
+      </Tooltip>
+      <Tooltip content="KV Stores">
+        <button
+          type="button"
+          onClick={() => navigate('/kv')}
+          className={`p-1.5 rounded transition-colors ${
+            isKV
+              ? 'text-accent bg-accent-muted/70'
+              : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
+          }`}
+          aria-label="KV Stores"
+        >
+          {KV_ICON}
+        </button>
+      </Tooltip>
+      <Tooltip content="Object Store">
+        <button
+          type="button"
+          onClick={() => navigate('/objects')}
+          className={`p-1.5 rounded transition-colors ${
+            isObjects
+              ? 'text-accent bg-accent-muted/70'
+              : 'text-content-tertiary hover:text-content-primary hover:bg-surface-hover/60'
+          }`}
+          aria-label="Object Store"
+        >
+          {OBJECTS_ICON}
+        </button>
+      </Tooltip>
+      {PAGE_ENTRIES.map((entry) => (
+        <RailButton
+          key={entry.to}
+          entry={entry}
+          active={isPage(entry)}
+          listening={isListening(entry)}
+          onClick={() => navigate(entry.to)}
+        />
+      ))}
+    </nav>
+  )
+
+  const panel = (
+    <nav
+      className={`bg-surface-primary border-r flex flex-col overflow-hidden shrink-0 ${compact ? 'h-full w-full' : 'w-64'}`}
       role="navigation"
       aria-label="Streams navigation"
     >
@@ -265,5 +276,29 @@ export default function Sidebar({ connectionId }: SidebarProps) {
         ))}
       </div>
     </nav>
+  )
+
+  if (!compact) {
+    if (drawerOnly) return null
+    return collapsed ? rail : panel
+  }
+
+  return (
+    <>
+      {!drawerOnly && rail}
+      {showDrawer && (
+        <div className="fixed inset-x-0 bottom-0 top-12 z-40" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="absolute inset-0 bg-black/40 animate-fade-in" onClick={closeDrawer} data-testid="sidebar-backdrop" />
+          <div
+            ref={dialogRef}
+            tabIndex={-1}
+            onKeyDown={onKeyDown}
+            className="relative h-full w-72 max-w-[85vw] shadow-xl focus:outline-none"
+          >
+            {panel}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

@@ -6,6 +6,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
+import { bucketPath } from '@/utils/bucketPath'
 
 const OBJECTS_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -17,7 +18,7 @@ interface ObjectListProps {
   connectionId: string
 }
 
-const bucketHref = (name: string) => `/objects/${encodeURIComponent(name)}`
+const bucketHref = (name: string) => bucketPath('objects', name)
 
 const SEALED_ICON = (
   <svg className="w-3 h-3 text-orange-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

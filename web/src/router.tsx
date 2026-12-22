@@ -11,6 +11,7 @@ import { ReadOnlyGate } from './components/connections/ReadOnlyGate'
 
 // Stream tab components (eagerly loaded as they're commonly used)
 import MessagesTab from './components/streams/MessagesTab'
+import StreamsIndexPage from './components/streams/StreamsIndexPage'
 import PublishTab from './components/streams/PublishTab'
 
 // Lazy loaded components for better initial bundle size
@@ -78,16 +79,7 @@ export const router = createBrowserRouter([
           {
             path: 'streams',
             children: [
-              { index: true, element: (
-                <div className="flex-1 flex items-center justify-center text-content-muted">
-                  <div className="text-center">
-                    <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-                    </svg>
-                    <p className="text-sm">Select a stream from the sidebar</p>
-                  </div>
-                </div>
-              ) },
+              { index: true, element: <StreamsIndexPage /> },
               // Create new stream - must be before :streamName
               { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateStreamPage /></LazyRoute></ReadOnlyGate> },
               {
@@ -116,6 +108,8 @@ export const router = createBrowserRouter([
               { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateKVPage /></LazyRoute></ReadOnlyGate> },
               // KV store view
               { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
+              // Same page for a bucket named "new", see bucketPath
+              { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
               { path: ':bucketName/edit', element: <ReadOnlyGate><KeyedByParam param="bucketName"><LazyRoute><EditKVPage /></LazyRoute></KeyedByParam></ReadOnlyGate> },
             ]
           },
@@ -129,6 +123,7 @@ export const router = createBrowserRouter([
               { path: 'new', element: <ReadOnlyGate><LazyRoute><ObjectsTab createMode /></LazyRoute></ReadOnlyGate> },
               // Object store view
               { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
+              { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
             ]
           },
 

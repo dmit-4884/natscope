@@ -18,6 +18,7 @@ import { useConfirmation } from '@/contexts/settings'
 import { useConsumerEditorEntry } from '@/stores/streamTabState/consumerEditorStore'
 import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
 import { toSelectedHistoryMessage } from '../messages/unified/selectedMessage'
+import { BackToList } from '../common/BackToList'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import type { StreamViewOutletContext } from './StreamView'
 import { ConsumerList } from './consumers/ConsumerList'
@@ -233,9 +234,12 @@ export default function StreamConsumersTab() {
     }
   }
 
+  const detailOpen = isCreating || !!selectedName
+
   return (
     <div className="flex-1 flex min-h-0 h-full">
       <ConsumerList
+        detailOpen={detailOpen}
         streamName={streamName}
         consumers={consumers}
         selectedName={selectedName}
@@ -260,7 +264,11 @@ export default function StreamConsumersTab() {
         issues={issues}
       />
 
-      <div className="flex-1 flex flex-col min-h-0 min-w-0">
+      <div className={`flex-1 flex-col min-h-0 min-w-0 md:flex ${detailOpen ? 'flex' : 'hidden'}`}>
+        <BackToList
+          label="All consumers"
+          onBack={() => setEditorState({ isCreating: false, isEditing: false, selectedName: null, formDraft: null })}
+        />
         {isCreating && !readOnly ? (
           <ConsumerEditor
             title="Create New Consumer"
