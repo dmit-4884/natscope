@@ -20,6 +20,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/altessa-s/go-atlas/transport/http/server/middlewares/securityheaders"
+
+	"github.com/dmit-4884/natscope/internal/transports/hostcheck"
+
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	slogx "github.com/altessa-s/go-slogx"
 )
@@ -44,7 +48,7 @@ type Transport struct {
 	authUser     string
 	authPass     string
 	loopback     bool
-	allowedHosts map[string]struct{}
+	allowedHosts []string
 	baseCtx      context.Context //nolint:containedctx // canceled by GracefulStop
 	cancelBase   context.CancelFunc
 }
@@ -96,56 +100,9 @@ func New(
 		csrf:         csrf,
 		connectOpt:   connectOpts,
 		loopback:     loopback,
-		allowedHosts: hostNameSet(allowedHosts),
+		allowedHosts: allowedHosts,
 	}
 	return t, nil
-}
-
-// hostNameSet normalizes configured hosts to lowercase names without ports.
-func hostNameSet(hosts []string) map[string]struct{} {
-	set := make(map[string]struct{}, len(hosts))
-	for _, h := range hosts {
-		if name := hostName(h); name != "" {
-			set[name] = struct{}{}
-		}
-	}
-	return set
-}
-
-// hostName strips the port and IPv6 brackets from a Host value and lowercases it.
-func hostName(host string) string {
-	host = strings.TrimSpace(host)
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	return strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
-}
-
-// hostAllowed reports whether host passes the DNS-rebinding check.
-func (t *Transport) hostAllowed(host string) bool {
-	name := hostName(host)
-	if name == "localhost" || net.ParseIP(name) != nil {
-		return true
-	}
-	if _, ok := t.allowedHosts[name]; ok {
-		return true
-	}
-	return !t.loopback && t.authUser != "" && len(t.allowedHosts) == 0
-}
-
-// checkHost rejects requests whose Host fails hostAllowed before CSRF or auth run.
-func (t *Transport) checkHost(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !t.hostAllowed(r.Host) {
-			t.logger.Warn("rejected request with untrusted Host header",
-				slog.String("host", r.Host),
-				slog.String("remote", r.RemoteAddr),
-				slog.String("path", r.URL.Path))
-			http.Error(w, "invalid host", http.StatusMisdirectedRequest)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // RegisterHandlers mounts every Connect handler then installs the SPA fallback
@@ -217,6 +174,17 @@ func (t *Transport) serveSPA(w http.ResponseWriter, r *http.Request) {
 	w.Write(indexFile) //nolint:errcheck // SPA fallback; client disconnect mid-write is benign
 }
 
+// contentPolicy lets a page load only what this server serves. CodeMirror puts its styles into the page itself.
+const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+	"font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// secured adds the headers that keep other sites from framing, embedding or scripting a page of this server.
+var secured = securityheaders.Middleware(append(securityheaders.StrictOptions(),
+	securityheaders.WithNoDefaultIgnores(),
+	securityheaders.WithContentSecurityPolicy(contentPolicy),
+	securityheaders.WithReferrerPolicy(securityheaders.ReferrerPolicySameOrigin),
+)...)
+
 // Listen binds the TCP socket and builds the http.Server; split from Serve so a
 // port-in-use error fails fx startup synchronously instead of on a goroutine.
 //
@@ -240,7 +208,9 @@ func (t *Transport) Listen(ctx context.Context) error {
 	if t.authUser != "" {
 		handler = t.basicAuth(handler)
 	}
-	handler = t.checkHost(handler)
+	// Behind basic auth on the network, a page that rebinds a name to this server has no credentials to send.
+	handler = hostcheck.New(t.allowedHosts, !t.loopback && t.authUser != "", t.logger)(handler)
+	handler = secured(handler)
 
 	// baseCtx parents every request context and is canceled by GracefulStop, not by Listen's caller.
 	t.baseCtx, t.cancelBase = context.WithCancel(context.Background())
