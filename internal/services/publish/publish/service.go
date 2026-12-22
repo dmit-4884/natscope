@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/altessa-s/go-atlas-core/types/ptr"
@@ -131,7 +132,11 @@ func refused(err error) bool {
 }
 
 func publishFailure(err error) *entities.PublishResult {
-	result := softFailure("Failed to publish message: " + err.Error())
+	// Joined errors put each part on a line of its own.
+	result := softFailure("Failed to publish message: " + strings.ReplaceAll(err.Error(), "\n", ": "))
+	if errors.Is(err, errs.ErrNATSTimeout) {
+		result = softFailure("NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.")
+	}
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok {
 		result.Access = &entities.AccessCheck{Status: entities.AccessDenied, Operation: permErr.Operation, Subject: permErr.Subject}
 	}
