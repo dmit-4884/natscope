@@ -53,9 +53,9 @@ func TestJSONColumns_RejectOtherContent(t *testing.T) {
 	t.Parallel()
 
 	var tags sqlitedb.Strings
-	require.Error(t, tags.Scan("{}"))
-	require.Error(t, tags.Scan(int64(1)))
+	require.ErrorIs(t, tags.Scan("{}"), sqlitedb.ErrDamaged)
+	require.ErrorIs(t, tags.Scan(int64(1)), sqlitedb.ErrDamaged)
 	var headers sqlitedb.StringMap
-	require.Error(t, headers.Scan("not JSON"))
-	require.Error(t, headers.Scan(nil))
+	require.ErrorIs(t, headers.Scan("not JSON"), sqlitedb.ErrDamaged)
+	require.ErrorIs(t, headers.Scan(nil), sqlitedb.ErrDamaged)
 }

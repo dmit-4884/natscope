@@ -61,9 +61,6 @@ var ErrWorkQueueConsumerNotAllowed = errors.New("nats: cannot create read consum
 // all configured streams.
 var ErrLiveNoSubscriptions = errors.New("nats: failed to create any live subscriptions")
 
-// ErrLiveConsumerStalled a live session's client stopped reading, so the session was closed.
-var ErrLiveConsumerStalled = errors.New("nats: live consumer stopped reading, closing session")
-
 // ErrLiveConnectionLost the NATS connection behind a live session was closed or replaced.
 var ErrLiveConnectionLost = errors.New("nats: live connection was closed or replaced")
 
@@ -79,6 +76,9 @@ var ErrNotAKVOrObjectBucket = errors.New("nats: stream is not a valid KV/Object 
 
 // ErrObjectBucketCapacityExceeded a PutObject would exceed the bucket's max_bytes.
 var ErrObjectBucketCapacityExceeded = errors.New("nats: object write would exceed the bucket's max_bytes")
+
+// ErrObjectUploadRunning an upload of the object did not end while another one waited for it.
+var ErrObjectUploadRunning = errors.New("nats: another upload of this object is still running")
 
 // ErrObjectTooLargeToRetrieve an object exceeds the GetObject size cap.
 var ErrObjectTooLargeToRetrieve = errors.New("nats: object exceeds the maximum size retrievable via GetObject")

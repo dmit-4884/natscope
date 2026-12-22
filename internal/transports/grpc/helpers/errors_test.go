@@ -7,12 +7,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -52,6 +55,19 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrNotFound", err: errs.ErrNotFound, wantCode: codes.NotFound, wantReason: "NOT_FOUND"},
 		{name: "ErrDuplicateEntity", err: errs.ErrDuplicateEntity, wantCode: codes.AlreadyExists, wantReason: "DUPLICATE_ENTITY"},
 		{name: "ErrInvalidListCursor", err: errs.ErrInvalidListCursor, wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
+		{name: "DiskFull", err: fmt.Errorf("commit: %w", sqlitedb.ErrFull), wantCode: codes.ResourceExhausted, wantReason: "DISK_FULL"},
+		{
+			name:     "DiskFullInAFile",
+			err:      &os.PathError{Op: "write", Path: "secrets.enc", Err: syscall.ENOSPC},
+			wantCode: codes.ResourceExhausted, wantReason: "DISK_FULL",
+		},
+		{name: "DatabaseDamaged", err: sqlitedb.ErrDamaged, wantCode: codes.DataLoss, wantReason: "DATABASE_DAMAGED"},
+		{name: "DatabaseInterrupted", err: sqlitedb.ErrInterrupted, wantCode: codes.Canceled, wantReason: "CANCELED"},
+		{name: "ErrGitRepositoryNotFound", err: errs.ErrGitRepositoryNotFound, wantCode: codes.NotFound, wantReason: "GIT_REPOSITORY_NOT_FOUND"},
+		{name: "ErrGitAccessDenied", err: errs.ErrGitAccessDenied, wantCode: codes.FailedPrecondition, wantReason: "GIT_ACCESS_DENIED"},
+		{name: "ErrGitRepositoryEmpty", err: errs.ErrGitRepositoryEmpty, wantCode: codes.FailedPrecondition, wantReason: "GIT_REPOSITORY_EMPTY"},
+		{name: "ErrGitUnreachable", err: errs.ErrGitUnreachable, wantCode: codes.Unavailable, wantReason: "GIT_UNREACHABLE"},
+		{name: "ErrObjectUploadRunning", err: errs.ErrObjectUploadRunning, wantCode: codes.FailedPrecondition, wantReason: "NATS_OBJECT_UPLOAD_RUNNING"},
 		{name: "ErrUnauthorized", err: errs.ErrUnauthorized, wantCode: codes.Unauthenticated, wantReason: "UNAUTHORIZED"},
 		{name: "ErrPermissionDenied", err: errs.ErrPermissionDenied, wantCode: codes.PermissionDenied, wantReason: "PERMISSION_DENIED"},
 		{name: "WrappedCommonError", err: fmt.Errorf("wrap: %w", errs.ErrNotFound), wantCode: codes.NotFound, wantReason: "NOT_FOUND"},
@@ -220,6 +236,16 @@ func TestStatusErrorConvert(t *testing.T) {
 func TestStatusErrorConvert_Nil(t *testing.T) {
 	t.Parallel()
 	assert.NoError(t, StatusErrorConvert(t.Context(), nil))
+}
+
+func TestInvalidRequestErrorMessage(t *testing.T) {
+	t.Parallel()
+	err := fmt.Errorf("create source: %w", errs.InvalidRequest("unknown source type %q", "svn"))
+
+	st, ok := status.FromError(StatusErrorConvert(t.Context(), err))
+	require.True(t, ok)
+	assert.Equal(t, codes.InvalidArgument, st.Code())
+	assert.Equal(t, `unknown source type "svn"`, st.Message())
 }
 
 func TestNATSValidationErrorMessage(t *testing.T) {

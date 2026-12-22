@@ -32,7 +32,7 @@ type WorkspaceItemError struct {
 
 // Error implements the error interface.
 func (e *WorkspaceItemError) Error() string {
-	return fmt.Sprintf("%v: %q", e.Cause, e.Item)
+	return fmt.Sprintf("%q: %v", e.Item, e.Cause)
 }
 
 // Unwrap returns why the item is refused.

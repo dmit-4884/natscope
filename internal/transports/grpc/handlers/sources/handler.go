@@ -5,7 +5,6 @@ package sources
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -126,7 +125,7 @@ func (h *Handler) CreateSource(
 	in := req.Msg
 	sourceType, ok := sourceTypeFromProto(in.SourceType)
 	if !ok {
-		return nil, fmt.Errorf("%w: unrecognized source_type", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("unknown source type")
 	}
 	createReq := convert.Convert(in, &entities.ProtoSourceCreate{},
 		convert.WithIgnoreFields("SourceType"),

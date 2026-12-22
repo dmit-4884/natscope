@@ -59,13 +59,18 @@ func (m StringMap) Value() (driver.Value, error) {
 	return encodeJSON(map[string]string(m))
 }
 
+// decodeJSON reads a cell written by encodeJSON. SQLite does not notice when the content of a cell changes on the disk,
+// so a cell with something else in it reports the damage.
 func decodeJSON[T any](src any) (T, error) {
 	var out T
 	text, ok := src.(string)
 	if !ok {
-		return out, fmt.Errorf("JSON column holds %T, want text", src)
+		return out, fmt.Errorf("%w: JSON column holds %T, want text", ErrDamaged, src)
 	}
-	return out, json.Unmarshal([]byte(text), &out)
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		return out, fmt.Errorf("%w: JSON column: %w", ErrDamaged, err)
+	}
+	return out, nil
 }
 
 func encodeJSON(value any) (driver.Value, error) {
