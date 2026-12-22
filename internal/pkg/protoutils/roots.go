@@ -79,12 +79,7 @@ func ResolveLayout(
 	}
 
 	if buf, ok := DetectBufLayout(configs); ok {
-		srcs, targets, diags := applyRoots(files, buf.Roots, false)
-		// Zero usable roots means "module at source root": re-run with
-		// fallback=true so root-"" semantics keep files instead of skipping all.
-		if len(buf.Roots) == 0 {
-			srcs, targets, diags = applyRoots(files, nil, true)
-		}
+		srcs, targets, diags := applyRoots(files, buf.Roots, buf.SourceRoot)
 		return &ResolvedLayout{
 			Origin:  RootsOriginBuf,
 			Roots:   buf.Roots,
