@@ -42,6 +42,10 @@ The optional internal HTTP server (health, metrics, pprof) needs both `ALLOW_REM
 Every request's `Host` header is checked against DNS rebinding. `localhost` and IP addresses always work.
 To reach Natscope through a host name, such as a reverse proxy's public name, list it in `allowedHosts`
 (`ALLOWED_HOSTS=natscope.example.com`). With basic auth on and the list empty, any host name is accepted.
+The internal HTTP server checks the header the same way while it listens on loopback.
+
+Browsers refuse to show Natscope inside a frame of another site, and its pages load scripts from Natscope
+alone.
 
 ## There is no TLS
 

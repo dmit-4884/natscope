@@ -16,7 +16,8 @@ Options** (storage type, replicas, compression). Click **Create Object Store**.
 
 ## Upload and download
 
-- **Upload File** picks a file from disk and writes it into the bucket.
+- **Upload File** picks a file from disk and writes it into the bucket. It asks first when an object of that
+  name exists: an object store keeps no older versions.
 - **Download** on any object writes it back to disk.
 - **Delete** removes an object.
 

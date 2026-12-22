@@ -19,7 +19,7 @@ Payloads on subjects without a mapping still decode when one message type fits t
 Go to **Settings → Proto Files** and click **Add source**. Pick one of four kinds.
 
 - **Git Repository**: Natscope clones the repository over HTTPS, with a token for private ones, and
-  compiles the branch, tag or commit you pick.
+  compiles the branch, tag or commit you pick. A token inside the URL moves to the secret vault.
 - **Buf Schema Registry**: enter a module such as `buf.build/acme/payments`. Natscope loads the label or
   commit you pick, the default label first. Private modules need a BSR token.
 - **Local Directory**: a path on the machine running Natscope. Natscope can watch it for changes.
@@ -42,7 +42,12 @@ Mappings decode with the active revision unless you pin them. See [Pin a schema 
 ### Live reload
 
 Edit a `.proto` in a watched local directory and every connected browser gets the recompiled schema in
-under half a second. Live tails re-decode with it without reconnecting.
+about a second. Live tails re-decode with it without reconnecting. Changes of `buf.yaml`, `buf.work.yaml`
+and `buf.lock` count too, and so does a directory that you delete and create again.
+
+On macOS, watching takes a file descriptor for every file in the directory. Natscope refuses to watch a
+directory that would take more than half of what the system allows it, and tells you so. Pick a smaller
+directory, or leave the watcher off and refresh the source by hand.
 
 ## Map subjects to types
 
