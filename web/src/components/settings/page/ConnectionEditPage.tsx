@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Button, Spinner, SubmitButton, WarningIcon } from '@/components/ui'
+import { Alert, Button, QueryErrorState, Spinner, SubmitButton, WarningIcon } from '@/components/ui'
 import { PageFrame } from '@/components/common/PageFrame'
 import Tooltip from '@/components/common/Tooltip'
 import { useUnsavedChanges } from '@/components/common/unsavedChanges'
@@ -8,7 +9,7 @@ import { formatBytes, formatDateTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import {
-  AuthConfig,
+  getActiveConnectionId,
   inboxPrefixError,
   jetStreamTargetErrors,
   parseServerUrls,
@@ -23,6 +24,8 @@ import {
 import { ConnectionForm } from '@/components/connections/manager/ConnectionForm'
 import { ConnectionChecks } from '@/components/connections/manager/ConnectionChecks'
 import { emptyTls, noSecretsSet, type ConnectionFormData } from '@/components/connections/manager/connectionFormData'
+import { buildAuth, changesDestination, connectionPatch } from '@/components/connections/manager/connectionPatch'
+import { forgetConnectionData } from '@/stores/session'
 import { connectionChecks, type SavedConnection, type TestConnectionResponse } from '@/api/connections'
 
 interface Props {
@@ -90,25 +93,21 @@ function formFromConnection(c: SavedConnection): ConnectionFormData {
   }
 }
 
-function connectionConfigChanged(form: ConnectionFormData, snapshot: ConnectionFormData): boolean {
-  return (['inboxPrefix', 'jetstreamDomain', 'jetstreamApiPrefix'] as const).some((k) => form[k].trim() !== snapshot[k].trim())
-}
-
 /** Full-page editor for a saved NATS connection. */
 export default function ConnectionEditPage({ mode }: Props) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const { id } = useParams<{ id: string }>()
 
   const isEdit = mode === 'edit'
-  const { data: connections, isLoading: connectionsLoading } = useConnections()
+  const { data: connections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useConnections()
   const existing = useMemo(
     () => (isEdit && id ? connections?.find((c) => c.id === id) : undefined),
     [isEdit, id, connections],
   )
 
-  // A deep-link refresh hits this component before the List response lands;
-  // track that separately so we show a spinner instead of a flickering blank form.
-  const isHydrating = isEdit && (connectionsLoading || (!existing && !connections))
+  const loadFailed = isEdit && !connections && !connectionsLoading && !!connectionsError
+  const isHydrating = isEdit && !connections && !loadFailed
   const notFound = isEdit && !!connections && !existing
 
   const [form, setForm] = useState<ConnectionFormData>(blankFormData)
@@ -153,41 +152,6 @@ export default function ConnectionEditPage({ mode }: Props) {
   const [testUsedSaved, setTestUsedSaved] = useState(false)
   const isTestStale = !!testResult && testFormSnapshot !== null && testFormSnapshot !== JSON.stringify(form)
 
-  // `explicit`: Save/Update emits even an empty-`none` AuthConfig so the backend
-  // can clear previously-set auth; Test on an unsaved connection skips empty configs.
-  const buildAuth = (opts: { explicit: boolean }): AuthConfig | undefined => {
-    switch (form.authMethod) {
-      case 'userpass':
-        if (!form.username && !form.password) {
-          return opts.explicit ? AuthConfig.fromTrusted({ method: 'userpass' }) : undefined
-        }
-        return AuthConfig.fromTrusted({
-          method: 'userpass',
-          username: form.username || undefined,
-          password: form.password || undefined,
-        })
-      case 'token':
-        if (!form.token) {
-          return opts.explicit ? AuthConfig.fromTrusted({ method: 'token' }) : undefined
-        }
-        return AuthConfig.fromTrusted({ method: 'token', token: form.token })
-      case 'nkey':
-        if (!form.nkeySeed) {
-          return opts.explicit ? AuthConfig.fromTrusted({ method: 'nkey' }) : undefined
-        }
-        return AuthConfig.fromTrusted({ method: 'nkey', nkeySeed: form.nkeySeed })
-      case 'credentials':
-        if (!form.credentials) {
-          return opts.explicit ? AuthConfig.fromTrusted({ method: 'credentials' }) : undefined
-        }
-        return AuthConfig.fromTrusted({ method: 'credentials', credentials: form.credentials })
-      default:
-        // Edit-mode Save must explicitly send method=NONE to wipe a previously-set
-        // auth; otherwise undefined means "leave as is".
-        return opts.explicit ? AuthConfig.fromTrusted({ method: 'none' }) : undefined
-    }
-  }
-
   const handleTest = async () => {
     const { urls, valid: urlsOk } = checkUrls()
     const nextInboxError = inboxPrefixError(form.inboxPrefix)
@@ -201,7 +165,7 @@ export default function ConnectionEditPage({ mode }: Props) {
     try {
       const result = await testMutation.mutateAsync({
         urls,
-        auth: toApiAuthConfig(buildAuth({ explicit: false })),
+        auth: toApiAuthConfig(buildAuth(form, { explicit: false })),
         tls: toApiTlsConfig(form.tls, { explicit: false }),
         connection: toApiConnectionConfig(existing?.connection, form),
         connectionId: isEdit ? id : undefined,
@@ -246,39 +210,22 @@ export default function ConnectionEditPage({ mode }: Props) {
     if (!urls) return
     setError(null)
     try {
-      const name = form.name.trim()
-      const description = form.description.trim() || undefined
-      const labelText = form.labelText.trim()
-      const label = labelText ? { text: labelText, color: form.labelColor } : undefined
-      // Edit mode sends explicit auth/tls (even empty) so the user can clear
-      // them; Create mode only sends what's actually filled in.
       if (isEdit && id) {
-        await updateMutation.mutateAsync({
-          id,
-          connection: {
-            name,
-            description,
-            urls,
-            auth: toApiAuthConfig(buildAuth({ explicit: true }), { explicit: true }),
-            tls: toApiTlsConfig(form.tls, { explicit: true }),
-            connection: connectionConfigChanged(form, snapshot)
-              ? toApiConnectionConfig(existing?.connection, form)
-              : undefined,
-            readOnly: form.readOnly,
-            label: label ?? null,
-          },
-        })
+        const patch = connectionPatch(form, snapshot, existing?.connection)
+        await updateMutation.mutateAsync({ id, connection: patch })
+        if (id === getActiveConnectionId() && changesDestination(patch)) forgetConnectionData(queryClient)
         toast.success('Connection updated')
       } else {
+        const labelText = form.labelText.trim()
         await createMutation.mutateAsync({
-          name,
-          description,
+          name: form.name.trim(),
+          description: form.description.trim() || undefined,
           urls,
-          auth: toApiAuthConfig(buildAuth({ explicit: false })),
+          auth: toApiAuthConfig(buildAuth(form, { explicit: false })),
           tls: toApiTlsConfig(form.tls, { explicit: false }),
           connection: toApiConnectionConfig(undefined, form),
           readOnly: form.readOnly,
-          label,
+          label: labelText ? { text: labelText, color: form.labelColor } : undefined,
         })
         toast.success('Connection saved')
       }
@@ -299,6 +246,14 @@ export default function ConnectionEditPage({ mode }: Props) {
           <Spinner size="lg" />
           <p className="text-sm">Loading connection…</p>
         </div>
+      </div>
+    )
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-surface-secondary">
+        <QueryErrorState error={connectionsError} title="Failed to load the connection" onRetry={() => void refetchConnections()} />
       </div>
     )
   }

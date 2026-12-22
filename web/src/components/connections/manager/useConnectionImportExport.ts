@@ -9,6 +9,7 @@ import {
   jetStreamTargetErrors,
   toApiAuthConfig,
   toApiConnectionConfig,
+  toApiTlsConfig,
 } from '@/contexts/connection'
 import type { MappingItem } from '@/contexts/mappings'
 import { exportFraming, importFraming } from '@/components/mappings/framingExport'
@@ -52,6 +53,22 @@ function importedConnectionConfig(raw: unknown): ReturnType<typeof toApiConnecti
       ignoreDiscoveredServers: flag(c.ignoreDiscoveredServers),
     },
     edits,
+  )
+}
+
+/** The TLS settings an export holds. A client certificate and its key are never in it, so the import does not look for them. */
+function importedTls(raw: unknown): ReturnType<typeof toApiTlsConfig> {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { caCert, skipVerify, tlsFirst } = raw as Record<string, unknown>
+  return toApiTlsConfig(
+    {
+      caCert: typeof caCert === 'string' ? caCert : '',
+      clientCert: '',
+      clientKey: '',
+      skipVerify: skipVerify === true,
+      tlsFirst: tlsFirst === true,
+    },
+    { explicit: false },
   )
 }
 
@@ -138,11 +155,10 @@ export function useConnectionImportExport({
               description: conn.description,
               urls: conn.urls,
               auth: authProto,
+              tls: importedTls(conn.tls),
               connection: connectionConfig,
               readOnly: conn.readOnly === true,
               label: importedLabel(conn.label),
-              // TLS / reconnect / ping configs are not preserved
-              // by the export at this time.
             })
             imported++
           } catch {

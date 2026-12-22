@@ -83,7 +83,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <StreamsIndexPage /> },
               // Create new stream - must be before :streamName
-              { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateStreamPage /></LazyRoute></ReadOnlyGate> },
+              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateStreamPage /></LazyRoute></ReadOnlyGate> },
               {
                 path: ':streamName',
                 element: <KeyedByParam param="streamName"><StreamView /></KeyedByParam>,
@@ -105,7 +105,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyRoute><KVOverviewPage /></LazyRoute> },
               // Create new KV store - must be before :bucketName
-              { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateKVPage /></LazyRoute></ReadOnlyGate> },
+              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateKVPage /></LazyRoute></ReadOnlyGate> },
               // KV store view
               { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
               // Same page for a bucket named "new", see bucketPath
@@ -120,7 +120,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: <LazyRoute><ObjectsOverviewPage /></LazyRoute> },
               // Create new bucket - must be before :bucketName
-              { path: 'new', element: <ReadOnlyGate><LazyRoute><CreateObjectBucketPage /></LazyRoute></ReadOnlyGate> },
+              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateObjectBucketPage /></LazyRoute></ReadOnlyGate> },
               // Object store view
               { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
               { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },

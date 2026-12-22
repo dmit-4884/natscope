@@ -11,9 +11,8 @@ import {
 } from '@/contexts/connection'
 import type { SavedConnection } from '@/api/connections'
 import { getErrorMessage } from '@/api/errors'
-import { clearRequestHistory } from '@/contexts/messages'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import { resetAllStores } from '@/stores/resetAllStores'
+import { endSession, forgetConnectionData } from '@/stores/session'
 import { logger } from '@/utils/logger'
 import { toast } from '@/utils/toast'
 import { safeGetItem } from '@/utils/safeStorage'
@@ -87,9 +86,10 @@ export default function ConnectedLayout() {
     setCurrentConnection(null)
     setConnectionId(null)
     clearActiveConnection()
+    forgetConnectionData(queryClient)
     await dropConnectionQueries()
     if (!inSettings) navigate('/', { replace: true, state: { disconnectReason: message } })
-  }, [currentConnection?.name, dropConnectionQueries, inSettings, navigate])
+  }, [currentConnection?.name, dropConnectionQueries, inSettings, navigate, queryClient])
 
   useConnectionValidation(connectionId, handleInvalidConnection)
 
@@ -99,8 +99,7 @@ export default function ConnectedLayout() {
         // The page of the old connection goes first, so it asks the new one nothing.
         await queryClient.cancelQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
         await navigate('/streams', { flushSync: true })
-        resetAllStores()
-        clearRequestHistory(queryClient)
+        endSession(queryClient)
       }
       setActiveConnectionId(connection.id)
       storeActiveConnectionInfo(connection)

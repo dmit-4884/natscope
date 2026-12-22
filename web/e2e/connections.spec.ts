@@ -1,4 +1,4 @@
-import { deleteConnectionsByPrefix, findConnectionByName } from './api'
+import { call, deleteConnectionsByPrefix, findConnectionByName } from './api'
 import { test, expect } from './fixtures'
 
 test.describe('Connections management (Settings > Connections)', () => {
@@ -43,6 +43,33 @@ test.describe('Connections management (Settings > Connections)', () => {
     await page.getByRole('button', { name: `Delete ${name}` }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(page.getByText(name, { exact: true })).toHaveCount(0)
+  })
+
+  test('edit: saves only what changed, an emptied description included', async ({ page, env }) => {
+    const name = `e2e-edit-${Date.now()}`
+    const service = 'natscope.nats.connections.v1.ConnectionsService'
+    const { connection } = await call<{ connection: { id: string } }>(service, 'CreateConnection', {
+      name,
+      description: 'to be cleared',
+      urls: [env.connectionUrl],
+    })
+    try {
+      await page.goto(`/settings/connections/${connection.id}/edit`)
+      const description = page.getByRole('textbox').filter({ hasText: 'to be cleared' }).or(page.locator('input[value="to be cleared"]'))
+      await expect(description).toBeVisible()
+      // Somebody else moves the connection to another server while the form is open.
+      await call(service, 'UpdateConnection', { id: connection.id, urls: ['nats://127.0.0.1:4300'] })
+
+      await description.fill('')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await expect(page).toHaveURL(/\/settings\/connections$/)
+
+      const saved = (await findConnectionByName(name)) as { urls: string[]; description?: string }
+      expect(saved.description ?? '').toBe('')
+      expect(saved.urls).toEqual(['nats://127.0.0.1:4300'])
+    } finally {
+      await deleteConnectionsByPrefix(name)
+    }
   })
 
   test('test connection: success against the connected NATS server', async ({ page, env }) => {
