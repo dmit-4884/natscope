@@ -15,7 +15,7 @@ import { StreamConfigEditor } from './config/StreamConfigEditor'
 import { StreamConfigView } from './config/StreamConfigView'
 import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConfirmDialog'
 import { streamToConfig } from './config/streamConfigUtils'
-import { buildStreamUpdatePayload, getIgnoredUpdateKeys } from './config/streamFieldDefinitions'
+import { buildStreamUpdatePayload, getIgnoredUpdateKeys, toStreamUpdateRequest } from './config/streamFieldDefinitions'
 
 export default function StreamConfigTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
@@ -77,7 +77,7 @@ export default function StreamConfigTab() {
     try {
       await updateStream.mutateAsync({
         name: streamName,
-        config: pendingUpdate.next,
+        config: toStreamUpdateRequest(pendingUpdate.original, pendingUpdate.next),
       })
       setShowDiffModal(false)
       handleCancelEdit()

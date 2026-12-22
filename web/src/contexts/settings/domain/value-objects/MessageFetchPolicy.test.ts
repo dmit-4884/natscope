@@ -7,6 +7,10 @@ describe('MessageFetchPolicy', () => {
     expect(p.toObject()).toEqual(MESSAGE_FETCH_POLICY_DEFAULTS)
   })
 
+  it('shows the preview cap the server applies while none is set', () => {
+    expect(MessageFetchPolicy.fromPartial({}).maxPayloadBytesInList).toBe(4 * 1024)
+  })
+
   it('fromPartial fills in defaults for missing fields', () => {
     const p = MessageFetchPolicy.fromPartial({ defaultPageSize: 100 })
     expect(p.defaultPageSize).toBe(100)

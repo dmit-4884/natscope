@@ -93,6 +93,8 @@ vi.mock('@/contexts/settings', () => ({
 }))
 
 import { searchMessages } from '@/api/messages'
+import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import UnifiedMessageList from './UnifiedMessageList'
 
 function workQueueConsumerError(): ConnectError {
@@ -139,6 +141,36 @@ describe('UnifiedMessageList paging', () => {
     renderList()
 
     expect(screen.getByTestId('load-more')).toBeInTheDocument()
+  })
+})
+
+describe('UnifiedMessageList open message', () => {
+  it('follows the page when a mapping change decodes the open message as another type', () => {
+    fixtures.messagesError = null
+    const scope = { connectionUrl: 'nats://a', streamName: 'REMAPPED' }
+    const message = (decoded_type: string) => ({
+      sequence: 7, subject: 'orders.pb', timestamp: 0, data_base64: 'CJYB', data_size: 3, content_type: 'binary' as const, decoded: { id: '150' }, decoded_type,
+    })
+    let openType: string | undefined
+    function Page() {
+      const [view, setView] = useMessagesViewEntry(scope)
+      openType = view.selectedMessage?.decodedType
+      return (
+        <>
+          <button type="button" onClick={() => setView({ selectedMessage: toSelectedHistoryMessage(message('shop.Order')) })}>open</button>
+          <UnifiedMessageList scope={scope} streamName="S" connectionId="c" onSelectMessage={(selectedMessage) => setView({ selectedMessage })} />
+        </>
+      )
+    }
+    fixtures.messagesData = { messages: [message('shop.Order')], has_more: false, next_seq: 0 }
+    const view = render(<Page />)
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(openType).toBe('shop.Order')
+
+    fixtures.messagesData = { messages: [message('shop.OrderV2')], has_more: false, next_seq: 0 }
+    view.rerender(<Page />)
+
+    expect(openType).toBe('shop.OrderV2')
   })
 })
 

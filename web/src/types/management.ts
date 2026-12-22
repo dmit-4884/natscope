@@ -97,9 +97,10 @@ export interface StreamUpdateRequest {
   sources?: StreamSource[]
   metadata?: Record<string, string>
   compression?: 'none' | 's2'
-  republish?: RePublishConfig
-  subject_transform?: SubjectTransformConfig
-  consumer_limits?: ConsumerLimitsConfig
+  /** null clears the setting; undefined leaves the server's value alone. */
+  republish?: RePublishConfig | null
+  subject_transform?: SubjectTransformConfig | null
+  consumer_limits?: ConsumerLimitsConfig | null
   allow_msg_ttl?: boolean
   allow_atomic_publish?: boolean
   allow_msg_schedules?: boolean
@@ -299,7 +300,6 @@ export interface ObjectBucketConfig {
   storage?: 'file' | 'memory'
   num_replicas?: number
   placement?: PlacementConfig
-  compression?: boolean
   metadata?: Record<string, string>
 }
 

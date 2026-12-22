@@ -11,7 +11,7 @@ export interface MessageFetchPolicyProps {
   defaultPageSize: number
   defaultDirection: FetchDirection
   // Per-message payload cap (BYTES) for list/live previews. 0 = unlimited;
-  // detail panel always loads full payload. Default 65536 (64 KB).
+  // detail panel always loads full payload. Default 4096 (4 KB).
   maxPayloadBytesInList: number
   /** Format pre-selected in the message export dialog. Default 'json'. */
   defaultExportFormat: ExportFormat
@@ -40,11 +40,14 @@ const VALID_EXPORT_FORMATS: readonly ExportFormat[] = ['json', 'ndjson', 'csv']
 /** Default ceiling for a full-range export. Mirrors the server-side default. */
 const DEFAULT_EXPORT_RANGE_LIMIT = 50000
 
+/** Preview cap the server applies while the setting is unset. */
+const DEFAULT_MAX_PAYLOAD_BYTES_IN_LIST = 4 * 1024
+
 export const MESSAGE_FETCH_POLICY_DEFAULTS: MessageFetchPolicyProps = Object.freeze({
   fetchMethod: 'consumer',
   defaultPageSize: 50,
   defaultDirection: 'backward',
-  maxPayloadBytesInList: 64 * 1024,
+  maxPayloadBytesInList: DEFAULT_MAX_PAYLOAD_BYTES_IN_LIST,
   defaultExportFormat: 'json',
   exportRangeLimit: DEFAULT_EXPORT_RANGE_LIMIT,
   detectTypes: true,

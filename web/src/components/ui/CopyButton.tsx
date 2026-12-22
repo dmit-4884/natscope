@@ -97,7 +97,7 @@ export function CopyButton({
 
   if (variant === 'icon') {
     return (
-      <Tooltip content={copied ? successMessage : label}>
+      <Tooltip content={copied ? successMessage : label} keepOnClick>
         <button
           type="button"
           onClick={handleCopy}

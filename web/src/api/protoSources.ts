@@ -249,6 +249,12 @@ export async function createProtoSource(data: CreateProtoSourceRequest): Promise
   return toProtoSource(response.source!)
 }
 
+/** An empty list means "leave unchanged" to the server; one empty string clears the stored list. */
+function replacementList(list: string[] | undefined): string[] {
+  if (!list) return []
+  return list.length > 0 ? list : ['']
+}
+
 export async function updateProtoSource(
   id: string,
   data: UpdateProtoSourceRequest,
@@ -259,8 +265,8 @@ export async function updateProtoSource(
     repository: data.repository,
     token: data.token,
     localPath: data.localPath,
-    importRoots: data.importRoots ?? [],
-    excludePrefixes: data.excludePrefixes ?? [],
+    importRoots: replacementList(data.importRoots),
+    excludePrefixes: replacementList(data.excludePrefixes),
   })
   return toProtoSource(response.source!)
 }

@@ -26,6 +26,31 @@ describe('toStreamInfo cluster replicas', () => {
   })
 })
 
+describe('toStreamInfo direct access', () => {
+  it('keeps a stream with direct access off apart from one that never said', () => {
+    expect(toStreamInfo(create(StreamInfoSchema, { config: { allowDirect: false } })).config.allow_direct).toBe(false)
+    expect(toStreamInfo(create(StreamInfoSchema, { config: { allowDirect: true } })).config.allow_direct).toBe(true)
+  })
+})
+
+describe('toStreamInfo sources', () => {
+  it('keeps the start time of a source to the nanosecond', () => {
+    const info = toStreamInfo(
+      create(StreamInfoSchema, {
+        config: { sources: [{ name: 'ORDERS', optStartTime: create(TimestampSchema, { seconds: 1_785_492_000n, nanos: 123_456_789 }) }] },
+      }),
+    )
+
+    expect(info.config.sources).toEqual([{ name: 'ORDERS', opt_start_time: '2026-07-31T10:00:00.123456789Z' }])
+  })
+
+  it('reads a cleared subject transform as none', () => {
+    const info = toStreamInfo(create(StreamInfoSchema, { config: { subjectTransform: {} } }))
+
+    expect(info.config.subject_transform).toBeUndefined()
+  })
+})
+
 describe('toConsumerInfo pause', () => {
   it('reads the pause and when it lifts from the contract, without the raw JSON', () => {
     const info = toConsumerInfo(

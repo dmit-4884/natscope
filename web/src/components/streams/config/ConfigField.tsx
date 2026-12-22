@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useRowKeys } from '@/hooks/useRowKeys'
-import { Input, Select, Badge, CloseIcon, LockClosedIcon } from '@/components/ui'
+import { Input, NumberInput, Select, Badge, CloseIcon, LockClosedIcon } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { clampInt32, INT32_MAX, INT32_MIN } from '@/utils/numbers'
 import { DurationInput } from './DurationInput'
@@ -101,29 +101,13 @@ function FieldControl({ def, value, onChange, isLocked, labelId, onInvalid, mode
     case 'number': {
       const fallback = (def.defaultValue as number | undefined) ?? 0
       return (
-        <Input
-          type="number"
+        <NumberInput
           min={def.int32 ? INT32_MIN : undefined}
           max={def.int32 ? INT32_MAX : undefined}
           value={value == null ? fallback : Number(value)}
+          fallback={fallback}
           readOnly={isLocked}
-          onChange={
-            isLocked
-              ? undefined
-              : (e) => {
-                  const raw = e.target.value
-                  if (raw === '' || raw === '-') {
-                    onChange(fallback)
-                    return
-                  }
-                  const n = parseInt(raw, 10)
-                  if (Number.isNaN(n)) {
-                    onChange(fallback)
-                    return
-                  }
-                  onChange(def.int32 ? clampInt32(n) : n)
-                }
-          }
+          onChange={(n) => onChange(def.int32 ? clampInt32(n) : n)}
           aria-labelledby={labelId}
         />
       )

@@ -135,8 +135,9 @@ export function Dropdown({
       }
     }
 
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
+    // Capture phase, so a dialog around the list sees that it used the key.
+    document.addEventListener('keydown', handleKeyDown, true)
+    return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [isOpen, highlightedIndex, options, onChange, onSelect])
 
   // Scroll highlighted option into view

@@ -16,15 +16,31 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
   )
 }
 
+const FORM_FIELD_SELECTOR = 'input, select, textarea'
+
+/** Focuses the first candidate that takes focus; a hidden or detached one does not. */
+function focusFirst(dialog: HTMLElement, candidates: (HTMLElement | null | undefined)[]) {
+  for (const candidate of candidates) {
+    candidate?.focus()
+    if (dialog.contains(document.activeElement)) return
+  }
+}
+
 export function useDialogA11y<T extends HTMLElement>(isOpen: boolean, onClose: () => void) {
   const dialogRef = useRef<T | null>(null)
   const previouslyFocused = useRef<HTMLElement | null>(null)
+  const autoFocused = useRef<HTMLElement | null>(null)
+  const wasOpen = useRef(false)
+  // Read while rendering: an autoFocus field takes the focus before any effect runs.
+  if (isOpen && !wasOpen.current) previouslyFocused.current = document.activeElement as HTMLElement | null
+  wasOpen.current = isOpen
 
   useEffect(() => {
     if (!isOpen) return
 
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // A list or editor inside the dialog that used this Escape itself has called preventDefault.
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         onClose()
       }
     }
@@ -41,15 +57,23 @@ export function useDialogA11y<T extends HTMLElement>(isOpen: boolean, onClose: (
   useEffect(() => {
     if (!isOpen) return
 
-    previouslyFocused.current = document.activeElement as HTMLElement | null
-
     const node = dialogRef.current
     if (!node) {
       return () => previouslyFocused.current?.focus?.()
     }
 
-    const target = getFocusable(node)[0] ?? node
-    const raf = requestAnimationFrame(() => target.focus())
+    if (node.contains(document.activeElement)) autoFocused.current = document.activeElement as HTMLElement
+    const raf = requestAnimationFrame(() => {
+      if (node.contains(document.activeElement)) return
+      const focusables = getFocusable(node)
+      focusFirst(node, [
+        autoFocused.current,
+        node.querySelector<HTMLElement>('[autofocus], [data-autofocus]'),
+        focusables.find((el) => el.matches(FORM_FIELD_SELECTOR)),
+        focusables[0],
+        node,
+      ])
+    })
 
     return () => {
       cancelAnimationFrame(raf)

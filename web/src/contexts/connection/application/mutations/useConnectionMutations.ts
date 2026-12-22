@@ -11,6 +11,7 @@ import {
   type UpdateConnectionRequest,
   type TestConnectionRequest,
 } from '@/api/connections'
+import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { connectionKeys } from '../queries/connectionKeys'
 
 export function useCreateConnection({ silent = false }: { silent?: boolean } = {}) {
@@ -32,8 +33,10 @@ export function useUpdateConnection({ silent = false }: { silent?: boolean } = {
     meta: { silent },
     mutationFn: ({ id, connection }: { id: string; connection: UpdateConnectionRequest }) =>
       updateConnection(id, connection),
-    onSuccess: () => {
+    onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: connectionKeys.all })
+      // The connection may point at another server or account now, so nothing read through it still holds.
+      queryClient.resetQueries({ queryKey: [CONNECTION_QUERY_PREFIX, id] })
     },
   })
 }

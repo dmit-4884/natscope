@@ -14,16 +14,7 @@ export function StreamSourcesArrayEditor({ value, onChange }: Props) {
   const items = value ?? []
   const rowKeys = useRowKeys(items.length)
 
-  const setAt = (i: number, next: StreamSource | undefined) => {
-    const out = items.slice()
-    if (!next) {
-      rowKeys.registerRemove(i)
-      out.splice(i, 1)
-    } else {
-      out[i] = next
-    }
-    onChange(out.length === 0 ? undefined : out)
-  }
+  const setAt = (i: number, next: StreamSource) => onChange(items.map((item, idx) => (idx === i ? next : item)))
 
   const remove = (i: number) => {
     rowKeys.registerRemove(i)

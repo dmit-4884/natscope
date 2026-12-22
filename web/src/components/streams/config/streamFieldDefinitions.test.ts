@@ -7,6 +7,7 @@ import {
   enableOnlyLockReason,
   getIgnoredUpdateKeys,
   getStreamUpdateLockedKeys,
+  toStreamUpdateRequest,
 } from './streamFieldDefinitions'
 
 function draft(over: Partial<StreamCreateRequest> = {}): StreamCreateRequest {
@@ -23,6 +24,15 @@ describe('buildStreamCreatePayload', () => {
     const payload = buildStreamCreatePayload(draft({ subjects: ['orders.>'], mirror: { name: 'SOURCE' } }))
     expect('subjects' in payload).toBe(false)
     expect(payload.mirror).toEqual({ name: 'SOURCE' })
+  })
+
+  it('leaves out sources and a mirror that have no stream name yet', () => {
+    const payload = buildStreamCreatePayload(
+      draft({ sources: [{ name: ' ', filter_subject: 'a.>' }, { name: 'ORDERS' }], mirror: { name: '', filter_subject: 'b.>' } }),
+    )
+    expect(payload.sources).toEqual([{ name: 'ORDERS' }])
+    expect(payload).not.toHaveProperty('mirror')
+    expect(buildStreamUpdatePayload(draft({ sources: [{ name: '' }] })).sources).toBeUndefined()
   })
 
   it('omits subjects when every row is blank', () => {
@@ -67,6 +77,34 @@ describe('buildStreamUpdatePayload', () => {
     expect(payload).not.toHaveProperty('mirror')
     expect(payload.subjects).toEqual(['orders.>'])
     expect(payload.metadata).toEqual({ team: 'core' })
+  })
+})
+
+describe('toStreamUpdateRequest', () => {
+  it('sends removed sources and metadata as empty, and leaves absent ones out', () => {
+    const original = { sources: [{ name: 'ORDERS' }], metadata: { team: 'core' } }
+    expect(toStreamUpdateRequest(original, { description: 'x' })).toEqual({ description: 'x', sources: [], metadata: {} })
+    expect(toStreamUpdateRequest({}, { description: 'x' })).toEqual({ description: 'x' })
+  })
+
+  it('sends null for a nested setting the user removed', () => {
+    const original = {
+      republish: { src: 'a.>', dest: 'b.>' },
+      subject_transform: { src: 'a.*', dest: 'c.$1' },
+      consumer_limits: { max_ack_pending: 5 },
+    }
+
+    expect(toStreamUpdateRequest(original, { description: 'x' })).toEqual({
+      description: 'x',
+      republish: null,
+      subject_transform: null,
+      consumer_limits: null,
+    })
+  })
+
+  it('leaves settings out when they were never set, and keeps the ones that stay', () => {
+    const limits = { max_ack_pending: 5 }
+    expect(toStreamUpdateRequest({ consumer_limits: limits }, { consumer_limits: limits })).toEqual({ consumer_limits: limits })
   })
 })
 

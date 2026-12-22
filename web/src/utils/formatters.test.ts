@@ -213,6 +213,12 @@ describe('formatters', () => {
       expect(formatNsDuration(30_000_000_000)).toBe('30s')
     })
 
+    it('keeps the part below a second', () => {
+      expect(formatNsDuration(500_000_000)).toBe('500ms')
+      expect(formatNsDuration(1_500_000)).toBe('1.5ms')
+      expect(formatNsDuration(1_500_000_000)).toBe('1.5s')
+    })
+
     it('formats minutes', () => {
       expect(formatNsDuration(300_000_000_000)).toBe('5m')
     })

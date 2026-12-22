@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { parseIntOr } from '@/utils/numbers'
-import { Input, Badge, ImmutableField, Dropdown, Toggle } from '@/components/ui'
+import { Input, NumberInput, Badge, ImmutableField, Dropdown, Toggle } from '@/components/ui'
 import { CONSUMER_IMMUTABLE_FIELDS } from '@/types/management'
 import type { ConsumerCreateRequest } from '@/types/management'
 import type { PriorityPolicy } from '@/types/nats'
@@ -204,11 +203,11 @@ export function ConsumerFormFields({
             {value.deliver_policy === 'by_start_sequence' && (
               <div>
                 <label htmlFor="consumer-opt-start-seq" className="block text-sm font-medium text-gray-700 mb-1">Start Sequence</label>
-                <Input
+                <NumberInput
                   id="consumer-opt-start-seq"
-                  type="number"
                   value={value.opt_start_seq ?? 1}
-                  onChange={(e) => updateField('opt_start_seq', parseIntOr(e.target.value, 1))}
+                  fallback={1}
+                  onChange={(n) => updateField('opt_start_seq', n)}
                   disabled={isImmutable('opt_start_seq')}
                 />
               </div>
@@ -277,11 +276,11 @@ export function ConsumerFormFields({
             {/* Ack Wait */}
             <div>
               <label htmlFor="consumer-ack-wait" className="block text-sm font-medium text-gray-700 mb-1">Ack Wait (ns)</label>
-              <Input
+              <NumberInput
                 id="consumer-ack-wait"
-                type="number"
                 value={value.ack_wait ?? 30000000000}
-                onChange={(e) => updateField('ack_wait', parseIntOr(e.target.value, 30000000000))}
+                fallback={30000000000}
+                onChange={(n) => updateField('ack_wait', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">
                 Time to wait for ack before redelivery (default: 30s)
@@ -291,11 +290,11 @@ export function ConsumerFormFields({
             {/* Max Deliver */}
             <div>
               <label htmlFor="consumer-max-deliver" className="block text-sm font-medium text-gray-700 mb-1">Max Deliver</label>
-              <Input
+              <NumberInput
                 id="consumer-max-deliver"
-                type="number"
                 value={value.max_deliver ?? -1}
-                onChange={(e) => updateField('max_deliver', parseIntOr(e.target.value, -1))}
+                fallback={-1}
+                onChange={(n) => updateField('max_deliver', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">
                 Maximum number of delivery attempts (-1 for unlimited)
@@ -305,11 +304,11 @@ export function ConsumerFormFields({
             {/* Max Ack Pending */}
             <div>
               <label htmlFor="consumer-max-ack-pending" className="block text-sm font-medium text-gray-700 mb-1">Max Ack Pending</label>
-              <Input
+              <NumberInput
                 id="consumer-max-ack-pending"
-                type="number"
                 value={value.max_ack_pending ?? 1000}
-                onChange={(e) => updateField('max_ack_pending', parseIntOr(e.target.value, 1000))}
+                fallback={1000}
+                onChange={(n) => updateField('max_ack_pending', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">
                 Maximum outstanding acks allowed
@@ -351,11 +350,11 @@ export function ConsumerFormFields({
             {/* Max Waiting */}
             <div>
               <label htmlFor="consumer-max-waiting" className="block text-sm font-medium text-gray-700 mb-1">Max Waiting</label>
-              <Input
+              <NumberInput
                 id="consumer-max-waiting"
-                type="number"
                 value={value.max_waiting ?? 512}
-                onChange={(e) => updateField('max_waiting', parseIntOr(e.target.value, 512))}
+                fallback={512}
+                onChange={(n) => updateField('max_waiting', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">Max pull requests waiting</p>
             </div>
@@ -363,11 +362,11 @@ export function ConsumerFormFields({
             {/* Max Batch */}
             <div>
               <label htmlFor="consumer-max-batch" className="block text-sm font-medium text-gray-700 mb-1">Max Batch</label>
-              <Input
+              <NumberInput
                 id="consumer-max-batch"
-                type="number"
                 value={value.max_batch ?? 0}
-                onChange={(e) => updateField('max_batch', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('max_batch', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">Max messages per pull</p>
             </div>
@@ -375,11 +374,11 @@ export function ConsumerFormFields({
             {/* Max Bytes */}
             <div>
               <label htmlFor="consumer-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-              <Input
+              <NumberInput
                 id="consumer-max-bytes"
-                type="number"
                 value={value.max_bytes ?? 0}
-                onChange={(e) => updateField('max_bytes', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('max_bytes', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">Max bytes per pull</p>
             </div>
@@ -387,11 +386,11 @@ export function ConsumerFormFields({
             {/* Max Expires */}
             <div>
               <label htmlFor="consumer-max-expires" className="block text-sm font-medium text-gray-700 mb-1">Max Expires (ns)</label>
-              <Input
+              <NumberInput
                 id="consumer-max-expires"
-                type="number"
                 value={value.max_expires ?? 0}
-                onChange={(e) => updateField('max_expires', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('max_expires', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">Max wait time for pull</p>
             </div>
@@ -399,11 +398,11 @@ export function ConsumerFormFields({
             {/* Inactive Threshold */}
             <div>
               <label htmlFor="consumer-inactive-threshold" className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold (ns)</label>
-              <Input
+              <NumberInput
                 id="consumer-inactive-threshold"
-                type="number"
                 value={value.inactive_threshold ?? 0}
-                onChange={(e) => updateField('inactive_threshold', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('inactive_threshold', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">Cleanup ephemeral after</p>
             </div>
@@ -411,11 +410,11 @@ export function ConsumerFormFields({
             {/* Rate Limit */}
             <div>
               <label htmlFor="consumer-rate-limit-bps" className="block text-sm font-medium text-gray-700 mb-1">Rate Limit (bps)</label>
-              <Input
+              <NumberInput
                 id="consumer-rate-limit-bps"
-                type="number"
                 value={value.rate_limit_bps ?? 0}
-                onChange={(e) => updateField('rate_limit_bps', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('rate_limit_bps', n)}
               />
               <p className="text-xs text-content-tertiary mt-1">0 for unlimited</p>
             </div>
@@ -472,11 +471,11 @@ export function ConsumerFormFields({
 
                 {/* Idle Heartbeat */}
                 <ImmutableField label="Idle Heartbeat (ns)" isImmutable={isImmutable('idle_heartbeat')} helpText="Heartbeat interval when no messages">
-                  <Input
+                  <NumberInput
                     id="consumer-idle-heartbeat"
-                    type="number"
                     value={value.idle_heartbeat ?? 0}
-                    onChange={(e) => updateField('idle_heartbeat', parseIntOr(e.target.value, 0))}
+                    fallback={0}
+                    onChange={(n) => updateField('idle_heartbeat', n)}
                     disabled={isImmutable('idle_heartbeat')}
                   />
                 </ImmutableField>
@@ -539,13 +538,12 @@ export function ConsumerFormFields({
                   <label htmlFor="consumer-pinned-ttl" className="block text-sm font-medium text-gray-700 mb-1">
                     Pinned TTL (seconds)
                   </label>
-                  <Input
+                  <NumberInput
                     id="consumer-pinned-ttl"
-                    type="number"
                     min={0}
                     value={value.priority_timeout ? value.priority_timeout / NS_PER_SECOND : 0}
-                    onChange={(e) => {
-                      const seconds = parseIntOr(e.target.value, 0)
+                    fallback={0}
+                    onChange={(seconds) => {
                       updateField('priority_timeout', seconds > 0 ? seconds * NS_PER_SECOND : undefined)
                     }}
                     disabled={priorityLocked}
@@ -569,10 +567,10 @@ export function ConsumerFormFields({
               isImmutable={isImmutable('num_replicas')}
               helpText="Number of consumer replicas across the cluster (1, 3, or 5). 0 = inherit from stream."
             >
-              <Input
-                type="number"
+              <NumberInput
                 value={value.num_replicas ?? 0}
-                onChange={(e) => updateField('num_replicas', parseIntOr(e.target.value, 0))}
+                fallback={0}
+                onChange={(n) => updateField('num_replicas', n)}
                 disabled={isImmutable('num_replicas')}
               />
             </ImmutableField>

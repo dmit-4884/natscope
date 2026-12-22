@@ -44,6 +44,12 @@ function streamCfg(over: Partial<StreamConfig> = {}): StreamConfig {
 }
 
 describe('streamConfigToNatsCli', () => {
+  it('keeps the description', () => {
+    const cmd = streamConfigToNatsCli({ name: 'S', description: "it's billing", subjects: ['s'], config: streamCfg() })
+
+    expect(cmd).toContain(String.raw`--description='it'\''s billing'`)
+  })
+
   it('maps a basic limits/file stream', () => {
     const cmd = streamConfigToNatsCli({
       name: 'ORDERS',

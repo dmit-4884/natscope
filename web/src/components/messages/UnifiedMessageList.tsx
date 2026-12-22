@@ -148,6 +148,14 @@ export default function UnifiedMessageList({
     direction: effectiveDirection,
   }, { enabled: mode === 'history' && !searchWanted })
 
+  // A page read again after a mapping change decodes the open message with another type than the details still show.
+  const selected = view.selectedMessage
+  useEffect(() => {
+    if (isFetching || !selected || selected.isLive) return
+    const fresh = historyData?.messages.find((m) => `history-${m.sequence}` === selected.id)
+    if (fresh && !fresh.truncated && fresh.decoded_type !== selected.decodedType) onSelectMessage(toSelectedHistoryMessage(fresh))
+  }, [historyData, isFetching, selected, onSelectMessage])
+
   // Follow-up pages chained off the base query; reset whenever it changes.
   const {
     messages: historyMessages,

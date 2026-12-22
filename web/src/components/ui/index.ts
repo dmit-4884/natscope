@@ -13,6 +13,7 @@
 export { Button, type ButtonProps } from './Button'
 export { buttonClassName } from './buttonStyles'
 export { Input, type InputProps } from './Input'
+export { NumberInput, type NumberInputProps } from './NumberInput'
 export { Modal, type ModalProps } from './Modal'
 export { DestructiveConfirm, type DestructiveConfirmProps } from './DestructiveConfirm'
 
@@ -50,6 +51,7 @@ export { FilterChip, FilterChipsGroup, type FilterChipProps, type FilterChipsGro
 
 export {
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronUpIcon,
   CloseIcon,
   PlusIcon,

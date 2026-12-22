@@ -80,7 +80,13 @@ export function SubjectAutocomplete({
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       setOpen(true)
+      setHighlight(e.key === 'ArrowDown' ? 0 : filtered.length - 1)
       e.preventDefault()
+      return
+    }
+    // The form takes this Enter, and the list would cover what it opens.
+    if (e.key === 'Enter' && highlight < 0) {
+      setOpen(false)
       return
     }
     if (!showDropdown) return
@@ -94,6 +100,7 @@ export function SubjectAutocomplete({
       e.preventDefault()
       choose(filtered[highlight])
     } else if (e.key === 'Escape') {
+      e.preventDefault()
       setOpen(false)
     }
   }

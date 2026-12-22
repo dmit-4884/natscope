@@ -365,6 +365,40 @@ describe('useLiveSubscription subjects', () => {
     }
   })
 
+  it('stays paused after the page was hidden, and starts unpaused when turned on again', () => {
+    let visibility: DocumentVisibilityState = 'visible'
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    const setVisibility = (next: DocumentVisibilityState) => {
+      visibility = next
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    try {
+      const { result, rerender } = renderHook(
+        ({ enabled }) => useLiveSubscription({ connectionId: 'conn-1', streamName: STREAM, enabled, initialLimit: 100 }),
+        { initialProps: { enabled: true } },
+      )
+      deliver(1)
+      act(() => result.current.togglePause())
+      act(() => setVisibility('hidden'))
+      act(() => setVisibility('visible'))
+
+      deliver(2)
+      expect(result.current.isPaused).toBe(true)
+      expect(sequences(result)).toEqual([1])
+      act(() => result.current.togglePause())
+      expect(sequences(result)).toEqual([2, 1])
+
+      act(() => result.current.togglePause())
+      rerender({ enabled: false })
+      rerender({ enabled: true })
+      expect(result.current.isPaused).toBe(false)
+      deliver(3)
+      expect(sequences(result)).toEqual([3, 2, 1])
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('keeps counting skipped messages when the subscription restarts', () => {
     const { result, rerender } = renderHook(
       ({ rate }) =>

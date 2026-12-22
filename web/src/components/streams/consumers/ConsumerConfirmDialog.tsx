@@ -1,5 +1,4 @@
-import { DestructiveConfirm, Input } from '@/components/ui'
-import { parseIntOr } from '@/utils/numbers'
+import { DestructiveConfirm, Input, NumberInput } from '@/components/ui'
 import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
 import type { ConsumerInfo } from '@/types/nats'
 import { parseResetSequence } from './consumerUtils'
@@ -120,15 +119,15 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
           <label htmlFor="consumer-pause-minutes" className="block text-sm font-medium text-gray-700 mb-1">
             Pause Duration (minutes)
           </label>
-          <Input
+          <NumberInput
             id="consumer-pause-minutes"
-            type="number"
             min={MIN_PAUSE_MINUTES}
             max={MAX_PAUSE_MINUTES}
             error={pauseMinutesInvalid}
             errorMessage={pauseMinutesInvalid ? `Enter ${MIN_PAUSE_MINUTES}–${MAX_PAUSE_MINUTES} minutes` : undefined}
             value={pauseMinutes}
-            onChange={(e) => onChange({ ...action, pauseMinutes: parseIntOr(e.target.value, 0) })}
+            fallback={0}
+            onChange={(n) => onChange({ ...action, pauseMinutes: n })}
           />
         </div>
       }

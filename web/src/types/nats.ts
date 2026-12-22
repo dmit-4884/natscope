@@ -70,7 +70,8 @@ export interface ExternalStreamRef {
 export interface StreamSourceRef {
   name: string
   opt_start_seq?: number
-  opt_start_time?: number
+  /** RFC 3339, with the server's full precision. */
+  opt_start_time?: string
   filter_subject?: string
   subject_transforms?: StreamSubjectTransform[]
   external?: ExternalStreamRef

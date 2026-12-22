@@ -7,16 +7,25 @@ export const ACTIVE_CONNECTION_INFO_KEY = 'nats_active_connection_info'
 
 const CHANGE_EVENT = 'natscope:active-connection-changed'
 
+/**
+ * Connection of this tab; undefined until first read. localStorage only says where a new tab starts: another tab
+ * switching its connection must not change the label and read-only state shown here.
+ */
+let tabConnectionId: string | null | undefined
+
 export function getActiveConnectionId(): string | null {
-  return safeGetItem(ACTIVE_CONNECTION_KEY)
+  if (tabConnectionId === undefined) tabConnectionId = safeGetItem(ACTIVE_CONNECTION_KEY)
+  return tabConnectionId
 }
 
 export function setActiveConnectionId(id: string): void {
+  tabConnectionId = id
   safeSetItem(ACTIVE_CONNECTION_KEY, id)
   window.dispatchEvent(new Event(CHANGE_EVENT))
 }
 
 export function clearActiveConnection(): void {
+  tabConnectionId = null
   safeRemoveItem(ACTIVE_CONNECTION_KEY)
   safeRemoveItem(ACTIVE_CONNECTION_INFO_KEY)
   window.dispatchEvent(new Event(CHANGE_EVENT))
@@ -24,11 +33,7 @@ export function clearActiveConnection(): void {
 
 export function subscribeActiveConnection(callback: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, callback)
-  window.addEventListener('storage', callback)
-  return () => {
-    window.removeEventListener(CHANGE_EVENT, callback)
-    window.removeEventListener('storage', callback)
-  }
+  return () => window.removeEventListener(CHANGE_EVENT, callback)
 }
 
 const storedConnectionInfoSchema = z.object({

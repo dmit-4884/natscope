@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { parseIntOr } from '@/utils/numbers'
-import { Input, ImmutableField, Dropdown } from '@/components/ui'
+import { Input, NumberInput, ImmutableField, Dropdown } from '@/components/ui'
 import type { KVBucketConfig } from '@/types/management'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 import { PlacementEditor } from '@/components/common/forms/editors/PlacementEditor'
@@ -78,13 +77,13 @@ export function KVBucketFormFields({
           {/* History */}
           <div>
             <label htmlFor="kv-history" className="block text-sm font-medium text-gray-700 mb-1">History (revisions per key)</label>
-            <Input
+            <NumberInput
               id="kv-history"
-              type="number"
               min={KV_HISTORY_MIN}
               max={KV_HISTORY_MAX}
               value={value.history ?? 1}
-              onChange={(e) => updateField('history', parseIntOr(e.target.value, 1))}
+              fallback={1}
+              onChange={(n) => updateField('history', n)}
               error={!isKVHistoryValid(value.history)}
               errorMessage={
                 isKVHistoryValid(value.history)
@@ -105,11 +104,11 @@ export function KVBucketFormFields({
           {/* Max Value Size */}
           <div>
             <label htmlFor="kv-max-value-size" className="block text-sm font-medium text-gray-700 mb-1">Max Value Size</label>
-            <Input
+            <NumberInput
               id="kv-max-value-size"
-              type="number"
               value={value.max_value_size ?? -1}
-              onChange={(e) => updateField('max_value_size', parseIntOr(e.target.value, -1))}
+              fallback={-1}
+              onChange={(n) => updateField('max_value_size', n)}
             />
             <p className="text-xs text-content-tertiary mt-1">-1 for unlimited</p>
           </div>
@@ -117,11 +116,11 @@ export function KVBucketFormFields({
           {/* Max Bytes */}
           <div>
             <label htmlFor="kv-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-            <Input
+            <NumberInput
               id="kv-max-bytes"
-              type="number"
               value={value.max_bytes ?? -1}
-              onChange={(e) => updateField('max_bytes', parseIntOr(e.target.value, -1))}
+              fallback={-1}
+              onChange={(n) => updateField('max_bytes', n)}
             />
             <p className="text-xs text-content-tertiary mt-1">-1 for unlimited</p>
           </div>
@@ -129,23 +128,23 @@ export function KVBucketFormFields({
           {/* TTL */}
           <div>
             <label htmlFor="kv-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL (nanoseconds)</label>
-            <Input
+            <NumberInput
               id="kv-ttl"
-              type="number"
               value={value.ttl ?? 0}
-              onChange={(e) => updateField('ttl', parseIntOr(e.target.value, 0))}
+              fallback={0}
+              onChange={(n) => updateField('ttl', n)}
             />
             <p className="text-xs text-content-tertiary mt-1">0 for no expiry</p>
           </div>
 
           <div>
             <label htmlFor="kv-limit-marker-ttl" className="block text-sm font-medium text-gray-700 mb-1">Key TTL marker (ns)</label>
-            <Input
+            <NumberInput
               id="kv-limit-marker-ttl"
-              type="number"
               min={0}
               value={value.limit_marker_ttl ?? 0}
-              onChange={(e) => updateField('limit_marker_ttl', parseIntOr(e.target.value, 0) || undefined)}
+              fallback={0}
+              onChange={(n) => updateField('limit_marker_ttl', n || undefined)}
               disabled={!!keyTtlUnsupportedReason && !value.limit_marker_ttl}
               error={!!markerError}
               errorMessage={markerError}
@@ -179,12 +178,12 @@ export function KVBucketFormFields({
 
             {/* Replicas */}
             <ImmutableField label="Replicas" isImmutable={false}>
-              <Input
-                type="number"
+              <NumberInput
                 min={1}
                 max={5}
                 value={value.num_replicas ?? 1}
-                onChange={(e) => updateField('num_replicas', parseIntOr(e.target.value, 1))}
+                fallback={1}
+                onChange={(n) => updateField('num_replicas', n)}
               />
             </ImmutableField>
           </div>

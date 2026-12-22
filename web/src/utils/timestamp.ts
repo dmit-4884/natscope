@@ -1,11 +1,16 @@
-import { create } from '@bufbuild/protobuf'
-import { DurationSchema } from '@bufbuild/protobuf/wkt'
+import { create, toJson } from '@bufbuild/protobuf'
+import { DurationSchema, TimestampSchema } from '@bufbuild/protobuf/wkt'
 import type { Duration, Timestamp } from '@bufbuild/protobuf/wkt'
 
 /** Timestamp -> epoch millis; 0 when unset. */
 export function tsToMillis(ts?: Timestamp): number {
   if (!ts) return 0
   return Number(ts.seconds) * 1000 + Math.floor(ts.nanos / 1_000_000)
+}
+
+/** Timestamp -> RFC 3339 text, keeping the nanoseconds a millisecond number would drop. */
+export function tsToRfc3339(ts: Timestamp): string {
+  return toJson(TimestampSchema, ts)
 }
 
 /** Duration -> nanoseconds (UI durations are NATS-native ns); 0 when unset. */

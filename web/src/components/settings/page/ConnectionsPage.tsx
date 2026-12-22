@@ -25,7 +25,7 @@ import {
   useDuplicateConnection,
   useTestConnection,
 } from '@/contexts/connection'
-import { useMappingItems, useBulkSaveMappings } from '@/contexts/mappings'
+import { useMappingItems, useImportMappings } from '@/contexts/mappings'
 import { useConnectionImportExport } from '@/components/connections/manager/useConnectionImportExport'
 import { ConnectionCard } from '@/components/connections/manager/ConnectionCard'
 import { CliContextImportDialog } from '@/components/connections/manager/CliContextImportDialog'
@@ -45,7 +45,7 @@ export default function ConnectionsPage() {
   const duplicateConnectionMutation = useDuplicateConnection()
   const testConnectionMutation = useTestConnection({ silent: true })
   const { data: mappings = [] } = useMappingItems()
-  const bulkSaveMappingsMutation = useBulkSaveMappings()
+  const importMappingsMutation = useImportMappings()
 
   // pingingIds drives per-card spinners; progress is null when idle or
   // {done, total} during a sweep so the header can show "Pinging X / N".
@@ -59,7 +59,7 @@ export default function ConnectionsPage() {
     connections,
     mappings,
     createConnection: (conn) => createConnectionMutation.mutateAsync(conn),
-    bulkSaveMappings: (next) => bulkSaveMappingsMutation.mutateAsync(next),
+    importMappings: (rows) => importMappingsMutation.mutateAsync(rows),
   })
 
   const handleDelete = (id: string) => {

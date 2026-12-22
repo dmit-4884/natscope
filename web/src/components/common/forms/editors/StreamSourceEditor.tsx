@@ -1,29 +1,22 @@
-import { Input, Button } from '@/components/ui'
+import { Input, NumberInput, Button } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { parseIntOr } from '@/utils/numbers'
 import type { StreamSource } from '@/types/management'
 
 interface Props {
   value: StreamSource | undefined
-  onChange: (next: StreamSource | undefined) => void
+  onChange: (next: StreamSource) => void
   /** Hides the "remove" button when used inside an array editor that owns deletion. */
   hideRemove?: boolean
   onRemove?: () => void
 }
 
-// StreamSourceEditor edits a single Mirror or Sources entry. Empty name
-// collapses to undefined; external/transforms are JSON-only (rare, omitted here).
+// StreamSourceEditor edits a single Mirror or Sources entry. An entry without a name stays in the form while the user
+// fills it and is left out on save; external/transforms are JSON-only (rare, omitted here).
 export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Props) {
   const v = value ?? { name: '', opt_start_seq: 0, filter_subject: '' }
 
-  const update = (patch: Partial<StreamSource>) => {
-    const next: StreamSource = { ...v, ...patch }
-    if (!next.name) {
-      onChange(undefined)
-      return
-    }
-    onChange(next)
-  }
+  const update = (patch: Partial<StreamSource>) => onChange({ ...v, ...patch })
+  const unnamed = !v.name.trim() && !!(v.filter_subject || v.opt_start_seq)
 
   return (
     <div className="space-y-3 p-3 border rounded-md bg-surface-primary">
@@ -38,10 +31,10 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Opt start seq</label>
-          <Input
-            type="number"
+          <NumberInput
             value={v.opt_start_seq ?? 0}
-            onChange={(e) => update({ opt_start_seq: parseIntOr(e.target.value, 0) })}
+            fallback={0}
+            onChange={(n) => update({ opt_start_seq: n })}
             placeholder="0"
           />
         </div>
@@ -58,6 +51,9 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
           are JSON-only).
         </p>
       </div>
+      {unnamed && (
+        <p className="text-xs text-status-warning-text">Enter the source stream name; an entry without one is not saved.</p>
+      )}
       {!hideRemove && onRemove && (
         <div className="flex justify-end">
           <Tooltip content="Remove">
