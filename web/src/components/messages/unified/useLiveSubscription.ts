@@ -19,7 +19,8 @@ interface Options {
   enabled: boolean
   maxDisplayRate?: number
   initialLimit: LiveMessageLimit
-  subjectFilter?: string
+  /** Messages it refuses do not enter the feed. */
+  accepts?: (message: LiveMessagePayload) => boolean
   globalStats?: boolean
   subjectLimits?: SubjectSessionLimits
   exclude?: string[]
@@ -99,7 +100,7 @@ export function useLiveSubscription({
   enabled,
   maxDisplayRate,
   initialLimit,
-  subjectFilter,
+  accepts,
   globalStats = true,
   subjectLimits,
   exclude,
@@ -138,7 +139,7 @@ export function useLiveSubscription({
   const streamNameRef = useRef(streamName)
   const subjectsKey = subjects && subjects.length > 0 ? subjects.join('\n') : null
   const subjectsKeyRef = useRef(subjectsKey)
-  const subjectFilterRef = useRef(subjectFilter)
+  const acceptsRef = useRef(accepts)
   const limitsKey = subjectLimits
     ? `${subjectLimits.maxPayloadBytes ?? ''}|${subjectLimits.maxDisplayRate ?? ''}|${(subjectLimits.exclude ?? []).join('\n')}`
     : ''
@@ -175,8 +176,8 @@ export function useLiveSubscription({
     setDeniedSubjects([])
   }, [subjectsKey])
   useEffect(() => {
-    subjectFilterRef.current = subjectFilter
-  }, [subjectFilter])
+    acceptsRef.current = accepts
+  }, [accepts])
 
   const highlightTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   const clearHighlightTimers = useCallback(() => {
@@ -243,15 +244,12 @@ export function useLiveSubscription({
 
   const processBatch = useCallback(
     (batch: LiveBatchPayload) => {
-      const pattern = subjectFilterRef.current
       const subjectMode = subjectsKeyRef.current !== null
       const muted = excludeRef.current ?? []
       const relevant = batch.messages.filter((msg) => {
         if (!subjectMode && msg.stream_name !== streamNameRef.current) return false
         if (muted.some((m) => matchSubject(msg.subject, m))) return false
-        if (!pattern) return true
-        if (pattern.includes('*') || pattern.includes('>')) return matchSubject(msg.subject, pattern)
-        return msg.subject.toLowerCase().includes(pattern.toLowerCase())
+        return acceptsRef.current?.(msg) ?? true
       })
       if (relevant.length === 0) return
 

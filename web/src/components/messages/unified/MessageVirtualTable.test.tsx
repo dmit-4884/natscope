@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import type { Message } from '@/types/nats'
 import type { LiveMessage } from './messageListUtils'
 
@@ -40,12 +40,11 @@ function renderTable(selectedMessageId: string | null) {
       newMessageIds={new Set()}
       compareMode={false}
       isCompareSelected={() => false}
-      rowHeight={52}
-      cellPadding="px-3 py-2"
+      compact={false}
       streamName="TEST"
       connectionId={null}
       timestampFormat="relative"
-      autoScrollRef={{ current: false }}
+      autoScroll={false}
       onSelectHistory={() => {}}
       onSelectLive={() => {}}
       onCompareSelect={() => {}}
@@ -68,12 +67,11 @@ describe('MessageVirtualTable selection scroll-into-view', () => {
         newMessageIds={new Set()}
         compareMode={false}
         isCompareSelected={() => false}
-        rowHeight={52}
-        cellPadding="px-3 py-2"
+        compact={false}
         streamName="TEST"
         connectionId={null}
         timestampFormat="relative"
-        autoScrollRef={{ current: false }}
+        autoScroll={false}
         onSelectHistory={() => {}}
         onSelectLive={() => {}}
         onCompareSelect={() => {}}
@@ -96,12 +94,11 @@ describe('MessageVirtualTable selection scroll-into-view', () => {
         newMessageIds={new Set()}
         compareMode={false}
         isCompareSelected={() => false}
-        rowHeight={52}
-        cellPadding="px-3 py-2"
+        compact={false}
         streamName="TEST"
         connectionId={null}
         timestampFormat="relative"
-        autoScrollRef={{ current: false }}
+        autoScroll={false}
         onSelectHistory={() => {}}
         onSelectLive={() => {}}
         onCompareSelect={() => {}}
@@ -124,7 +121,7 @@ function liveMessages(ids: number[]): LiveMessage[] {
   }))
 }
 
-const liveTable = (messages: LiveMessage[], autoScrollRef: { current: boolean }) => (
+const liveTable = (messages: LiveMessage[], autoScroll: boolean) => (
   <MessageVirtualTable
     messages={messages}
     mode="realtime"
@@ -132,12 +129,11 @@ const liveTable = (messages: LiveMessage[], autoScrollRef: { current: boolean })
     newMessageIds={new Set()}
     compareMode={false}
     isCompareSelected={() => false}
-    rowHeight={52}
-    cellPadding="px-3 py-2"
+    compact={false}
     streamName="TEST"
     connectionId={null}
     timestampFormat="relative"
-    autoScrollRef={autoScrollRef}
+    autoScroll={autoScroll}
     onSelectHistory={() => {}}
     onSelectLive={() => {}}
     onCompareSelect={() => {}}
@@ -153,14 +149,26 @@ describe('MessageVirtualTable rows', () => {
 })
 
 describe('MessageVirtualTable live feed scrolled away from the top', () => {
-  it('keeps the rows in view still when new messages arrive above them', () => {
-    const autoScrollRef = { current: false }
-    const view = render(liveTable(liveMessages([3, 2, 1]), autoScrollRef))
-    const grid = view.getByRole('grid')
-    grid.scrollTop = 440
+  it.each([true, false])('keeps the rows in view still and counts what arrives above them (auto-scroll %s)', (autoScroll) => {
+    const view = render(liveTable(liveMessages([3, 2, 1]), autoScroll))
+    const rows = view.getByTestId('message-rows')
+    rows.scrollTop = 440
+    fireEvent.scroll(rows)
 
-    view.rerender(liveTable(liveMessages([5, 4, 3, 2, 1]), autoScrollRef))
+    view.rerender(liveTable(liveMessages([5, 4, 3, 2, 1]), autoScroll))
 
-    expect(grid.scrollTop).toBe(440 + 2 * 52)
+    expect(rows.scrollTop).toBe(440 + 2 * 52)
+    expect(view.getByTestId('feed-unseen')).toHaveTextContent('2 new messages')
+  })
+
+  it('stays put at the top as well while auto-scroll is off, also after the user scrolled back up', () => {
+    const view = render(liveTable(liveMessages([1]), false))
+    const rows = view.getByTestId('message-rows')
+    rows.scrollTop = 0
+    fireEvent.scroll(rows)
+
+    view.rerender(liveTable(liveMessages([2, 1]), false))
+
+    expect(rows.scrollTop).toBe(52)
   })
 })

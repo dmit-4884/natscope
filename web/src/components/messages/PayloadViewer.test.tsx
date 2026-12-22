@@ -41,6 +41,15 @@ describe('PayloadViewer', () => {
   })
 })
 
+describe('PayloadViewer without the default tab', () => {
+  it('opens a tab it has for a JSON preview that is cut in the middle', () => {
+    render(<PayloadViewer rawData={btoa('{"order":"o-1","text":"cut')} jsonData={null} defaultMode="json" />)
+
+    expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('"text":"cut')
+  })
+})
+
 describe('PayloadViewer while decoding', () => {
   it('holds the decoding notice back so a quick decode does not flash it', () => {
     render(<PayloadViewer rawData={btoa('\u0008\u0001')} isDecoding defaultMode="decoded" />)

@@ -3,6 +3,7 @@ import { Tabs, tabPanelProps } from '@/components/ui'
 import { copyText } from '@/utils/clipboard'
 import { decodeBase64ToBytes } from '@/utils/base64'
 import { formatBytes } from '@/utils/formatters'
+import { WindowedRows } from '../common/WindowedRows'
 import JsonTreeViewer from './JsonTreeViewer'
 import { WireView } from './WireView'
 
@@ -35,45 +36,20 @@ const decodeBase64 = (base64: string): Uint8Array | null => {
   }
 }
 
-// Format bytes as hex dump with ASCII column
-const formatHexDump = (bytes: Uint8Array): string[] => {
-  const lines: string[] = []
-  const bytesPerLine = 16
+const HEX_BYTES_PER_LINE = 16
+const HEX_LINE_HEIGHT_PX = 16
 
-  for (let i = 0; i < bytes.length; i += bytesPerLine) {
-    const chunk = bytes.slice(i, i + bytesPerLine)
-
-    // Offset column
-    const offset = i.toString(16).padStart(8, '0')
-
-    // Hex column
-    const hexParts: string[] = []
-    for (let j = 0; j < bytesPerLine; j++) {
-      if (j < chunk.length) {
-        hexParts.push(chunk[j].toString(16).padStart(2, '0'))
-      } else {
-        hexParts.push('  ')
-      }
-      if (j === 7) hexParts.push(' ') // Extra space in middle
-    }
-    const hex = hexParts.join(' ')
-
-    // ASCII column
-    let ascii = ''
-    for (let j = 0; j < chunk.length; j++) {
-      const byte = chunk[j]
-      if (byte >= 32 && byte <= 126) {
-        ascii += String.fromCharCode(byte)
-      } else {
-        ascii += '.'
-      }
-    }
-
-    lines.push(`${offset}  ${hex}  |${ascii.padEnd(bytesPerLine, ' ')}|`)
-  }
-
-  return lines
+/** One line of the hex dump: offset, bytes in hex, bytes as ASCII. */
+function hexLine(bytes: Uint8Array, line: number): string {
+  const start = line * HEX_BYTES_PER_LINE
+  const chunk = bytes.subarray(start, start + HEX_BYTES_PER_LINE)
+  const hexParts = Array.from({ length: HEX_BYTES_PER_LINE }, (_, i) => (i < chunk.length ? chunk[i].toString(16).padStart(2, '0') : '  '))
+  hexParts.splice(8, 0, ' ') // Extra space in middle
+  const ascii = Array.from(chunk, (byte) => (byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '.')).join('')
+  return `${start.toString(16).padStart(8, '0')}  ${hexParts.join(' ')}  |${ascii.padEnd(HEX_BYTES_PER_LINE, ' ')}|`
 }
+
+const hexDump = (bytes: Uint8Array, lines: number) => Array.from({ length: lines }, (_, line) => hexLine(bytes, line)).join('\n')
 
 const PayloadViewer = memo(function PayloadViewer({
   rawData,
@@ -104,11 +80,8 @@ const PayloadViewer = memo(function PayloadViewer({
   // Decode bytes for hex view
   const bytes = useMemo(() => decodeBase64(rawData), [rawData])
 
-  // Hex dump lines
-  const hexLines = useMemo(() => {
-    if (!bytes) return []
-    return formatHexDump(bytes)
-  }, [bytes])
+  const hexLines = Math.ceil((bytes?.length ?? 0) / HEX_BYTES_PER_LINE)
+  const [hexScroller, setHexScroller] = useState<HTMLDivElement | null>(null)
 
   const rawText = useMemo(
     () => (bytes ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : ''),
@@ -125,7 +98,8 @@ const PayloadViewer = memo(function PayloadViewer({
     { mode: 'wire' as const, label: 'Wire', available: !!bytes && bytes.length > 0 && !jsonData },
   ]
   const availableModes = allModes.filter(m => m.available)
-  const shownMode = availableModes.some((m) => m.mode === viewMode) ? viewMode : (defaultMode ?? availableModes[0].mode)
+  // A mode can name a tab this payload does not have, such as JSON for a preview cut in the middle.
+  const shownMode = availableModes.some((m) => m.mode === viewMode) ? viewMode : availableModes[0].mode
 
   // Get current data for display
   const currentData = decodedData || jsonData
@@ -227,20 +201,25 @@ const PayloadViewer = memo(function PayloadViewer({
                 Hex Dump ({formatBytes(bytes.length)})
               </h3>
               <button
-                onClick={() => copyText(hexLines.join('\n'))}
+                onClick={() => copyText(hexDump(bytes, hexLines))}
                 className="text-xs text-accent hover:text-accent-text"
               >
                 Copy
               </button>
             </div>
-            <div className="bg-surface-primary p-3 rounded border font-mono text-xs overflow-auto max-h-96">
-              <pre className="text-gray-700">
-                {hexLines.map((line, i) => (
-                  <div key={i} className="hover:bg-surface-secondary">
-                    {line}
-                  </div>
-                ))}
-              </pre>
+            <div
+              ref={setHexScroller}
+              tabIndex={0}
+              role="region"
+              aria-label="Hex dump"
+              className="bg-surface-primary p-3 rounded border font-mono text-xs text-gray-700 overflow-auto max-h-96"
+            >
+              <WindowedRows
+                count={hexLines}
+                scroller={hexScroller}
+                rowHeight={HEX_LINE_HEIGHT_PX}
+                renderRow={(line) => <div className="whitespace-pre hover:bg-surface-secondary">{hexLine(bytes, line)}</div>}
+              />
             </div>
           </div>
         )}

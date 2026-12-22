@@ -133,7 +133,7 @@ describe('formatters', () => {
 
     it('formats ISO format', () => {
       const result = formatTimestamp(new Date(2024, 0, 15, 10, 30, 45), 'iso')
-      expect(result).toBe('2024-01-15 10:30:45')
+      expect(result).toBe('2024-01-15T10:30:45+14:00')
     })
 
     it('formats absolute format', () => {

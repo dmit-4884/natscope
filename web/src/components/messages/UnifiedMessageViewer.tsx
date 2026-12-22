@@ -490,7 +490,7 @@ function UnifiedMessageViewer({
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="p-4 bg-surface-primary border-b">
-        <div className="flex items-center justify-between gap-3 mb-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-lg font-semibold text-content-primary whitespace-nowrap">
               {displayMessage?.sequence ? `Message #${displayMessage.sequence}` : 'Live Message'}
@@ -624,7 +624,7 @@ function UnifiedMessageViewer({
             )}
           </div>
         </div>
-        <div className="text-sm text-content-secondary flex items-center">
+        <div className="text-sm text-content-secondary flex flex-wrap items-center gap-y-1">
           <button
             type="button"
             className="font-mono cursor-pointer hover:bg-surface-hover rounded px-1 -mx-1 transition-colors truncate min-w-0"
