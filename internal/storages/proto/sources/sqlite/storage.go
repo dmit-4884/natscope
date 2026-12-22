@@ -5,6 +5,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -37,30 +38,31 @@ func New(db *sqlitedb.DB, vault secrets.Vault) *Storage {
 }
 
 func (s *Storage) Save(ctx context.Context, sources ...*entities.ProtoSource) error {
-	return s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) { return s.add(ctx, sources) })
+	return s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error { return s.add(ctx, change, sources) })
 }
 
 func (s *Storage) ReplaceAll(ctx context.Context, sources entities.ProtoSources) ([]string, error) {
 	var gone []string
-	err := s.rows.Change(ctx, func(ctx context.Context) (_ []vaulted.Entry, err error) {
-		if gone, err = s.queries(ctx).DeleteSources(ctx); err != nil {
-			return nil, err
+	err := s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
+		deleted, err := s.queries(ctx).DeleteSources(ctx)
+		if err != nil {
+			return err
 		}
-		return s.add(ctx, sources)
+		for _, row := range deleted {
+			gone = append(gone, row.ID)
+			change.Replace(row.SecretsKey)
+		}
+		return s.add(ctx, change, sources)
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.rows.Forget(ctx, gone...)
 	return gone, nil
 }
 
 func (s *Storage) Get(ctx context.Context, id string) (*entities.ProtoSource, error) {
-	row, err := s.queries(ctx).GetSource(ctx, id)
-	if err != nil {
-		return nil, dbErrors.Translate(err)
-	}
-	return s.load(ctx, row)
+	source, _, err := s.read(ctx, id)
+	return source, err
 }
 
 func (s *Storage) List(
@@ -100,18 +102,14 @@ func (s *Storage) Update(
 	mutate func(existing *entities.ProtoSource),
 ) (*entities.ProtoSource, error) {
 	var updated *entities.ProtoSource
-	err := s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) {
-		existing, err := s.Get(ctx, id)
+	err := s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
+		existing, before, err := s.read(ctx, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		before := secretsOf(existing)
 		mutate(existing)
-		if err := s.put(ctx, existing); err != nil {
-			return nil, err
-		}
 		updated = existing
-		return []vaulted.Entry{{ID: id, Before: before, After: secretsOf(existing)}}, nil
+		return s.put(ctx, change, before, existing)
 	})
 	if err != nil {
 		return nil, err
@@ -120,54 +118,74 @@ func (s *Storage) Update(
 }
 
 func (s *Storage) Delete(ctx context.Context, id string) error {
-	return s.rows.Change(ctx, func(ctx context.Context) ([]vaulted.Entry, error) {
-		existing, err := s.Get(ctx, id)
+	return s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
+		_, set, err := s.read(ctx, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err := dbErrors.RequireRow(s.queries(ctx).DeleteSource(ctx, id)); err != nil {
-			return nil, err
+			return err
 		}
-		return []vaulted.Entry{{ID: id, Before: secretsOf(existing)}}, nil
+		return change.Remove(ctx, set)
 	})
 }
 
-func (s *Storage) add(ctx context.Context, sources []*entities.ProtoSource) ([]vaulted.Entry, error) {
-	entries := make([]vaulted.Entry, len(sources))
-	for i, source := range sources {
-		if err := s.put(ctx, source); err != nil {
-			return nil, err
+func (s *Storage) add(ctx context.Context, change *vaulted.Change, sources []*entities.ProtoSource) error {
+	for _, source := range sources {
+		if err := s.put(ctx, change, vaulted.Set{}, source); err != nil {
+			return err
 		}
-		entries[i] = vaulted.Entry{ID: source.Id, After: secretsOf(source)}
 	}
-	return entries, nil
+	return nil
 }
 
-func (s *Storage) put(ctx context.Context, source *entities.ProtoSource) error {
+// put saves source and the secrets that differ from those it had before.
+func (s *Storage) put(ctx context.Context, change *vaulted.Change, before vaulted.Set, source *entities.ProtoSource) error {
+	key, err := change.Put(ctx, before, secretsOf(source))
+	if err != nil {
+		return err
+	}
 	params, err := fromSource(source)
 	if err != nil {
 		return err
 	}
+	params.SecretsKey = key
 	return dbErrors.Translate(s.queries(ctx).PutSource(ctx, params))
 }
 
-// load completes a row with its secrets.
-func (s *Storage) load(ctx context.Context, row sqlcgen.SourceRow) (*entities.ProtoSource, error) {
-	stored, err := s.rows.Vault.Get(ctx, vaultNamespace, row.ID)
+func (s *Storage) read(ctx context.Context, id string) (*entities.ProtoSource, vaulted.Set, error) {
+	row, err := s.queries(ctx).GetSource(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, vaulted.Set{}, dbErrors.Translate(err)
 	}
-	return toSource(row, stored)
+	return s.load(ctx, row)
 }
 
+// load completes a row with its secrets.
+func (s *Storage) load(ctx context.Context, row sqlcgen.SourceRow) (*entities.ProtoSource, vaulted.Set, error) {
+	row, set, err := vaulted.Read(ctx, s.rows, row,
+		func(row sqlcgen.SourceRow) *string { return row.SecretsKey },
+		func(ctx context.Context) (sqlcgen.SourceRow, error) { return s.queries(ctx).GetSource(ctx, row.ID) },
+	)
+	if err != nil {
+		return nil, set, dbErrors.Translate(err)
+	}
+	source, err := toSource(row, set.Values)
+	return source, set, err
+}
+
+// loadAll leaves out a row that is deleted meanwhile.
 func (s *Storage) loadAll(ctx context.Context, rows []sqlcgen.SourceRow) (entities.ProtoSources, error) {
-	out := make(entities.ProtoSources, len(rows))
-	for i, row := range rows {
-		source, err := s.load(ctx, row)
+	out := make(entities.ProtoSources, 0, len(rows))
+	for _, row := range rows {
+		source, _, err := s.load(ctx, row)
+		if errors.Is(err, dbErrors.NotFound) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
-		out[i] = source
+		out = append(out, source)
 	}
 	return out, nil
 }

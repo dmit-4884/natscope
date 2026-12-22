@@ -66,6 +66,24 @@ func (m *Memory) Delete(_ context.Context, namespace, id string) error {
 	return nil
 }
 
+// Sets returns what the vault holds, one map per entity, in no order.
+func (m *Memory) Sets() []map[string]string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sets := make([]map[string]string, 0, len(m.data))
+	for _, set := range m.data {
+		sets = append(sets, maps.Clone(set))
+	}
+	return sets
+}
+
+// Clear empties the vault.
+func (m *Memory) Clear() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	clear(m.data)
+}
+
 // account is the keychain account (or memory key) for one entity's secrets.
 func account(namespace, id string) string {
 	return "secret/" + namespace + "/" + id

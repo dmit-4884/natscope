@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 
 	"go.uber.org/fx"
 
@@ -20,6 +19,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
+	"github.com/dmit-4884/natscope/internal/storages/vaulted"
 
 	metricsfactory "github.com/altessa-s/go-atlas/factory/observability/metrics"
 	promfactory "github.com/altessa-s/go-atlas/factory/observability/metrics/adapters/prometheus"
@@ -63,7 +64,7 @@ func InfrastructureModule() fx.Option {
 
 // newSecretsVault opens the vault that keeps every secret out of the database: the OS keychain, or the encrypted file
 // vault on hosts without one (headless Linux, containers).
-func newSecretsVault(cfg *appconfig.Config) (secrets.Vault, error) {
+func newSecretsVault(cfg *appconfig.Config, db *sqlitedb.DB) (secrets.Vault, error) {
 	switch cfg.SecretsBackend() {
 	case appconfig.SecretsBackendKeyring:
 		vault, err := secrets.NewKeyring(keychainServiceName)
@@ -74,13 +75,13 @@ func newSecretsVault(cfg *appconfig.Config) (secrets.Vault, error) {
 	case appconfig.SecretsBackendFile:
 		return newFileVault(cfg)
 	default:
-		return newAutoVault(cfg)
+		return newAutoVault(cfg, db)
 	}
 }
 
-// newAutoVault prefers the OS keychain. A data directory stays with the vault it started with, because the other one
-// has none of its secrets.
-func newAutoVault(cfg *appconfig.Config) (secrets.Vault, error) {
+// newAutoVault prefers the OS keychain. A workspace stays with the vault its secrets are in, because the other one has
+// none of them.
+func newAutoVault(cfg *appconfig.Config, db *sqlitedb.DB) (secrets.Vault, error) {
 	if secrets.HasFile(cfg.ResolveDataDir()) {
 		return newFileVault(cfg)
 	}
@@ -88,9 +89,15 @@ func newAutoVault(cfg *appconfig.Config) (secrets.Vault, error) {
 	if err == nil {
 		return vault, nil
 	}
-	if _, statErr := os.Stat(cfg.DatabasePath()); statErr == nil && cfg.SecretsFileKey() == "" {
-		return nil, fmt.Errorf("%w, and the secrets of %s are in it: unlock it and start again, "+
-			"or set SECRETS__BACKEND=file to go on without them", err, cfg.ResolveDataDir())
+	if cfg.SecretsFileKey() == "" {
+		found, dbErr := vaulted.HasSecrets(context.Background(), db)
+		if dbErr != nil {
+			return nil, errors.WrapOperation(dbErr, "look for stored secrets")
+		}
+		if found {
+			return nil, fmt.Errorf("%w, and the secrets of %s are in it: unlock it and start again, "+
+				"or set SECRETS__BACKEND=file to go on without them", err, cfg.ResolveDataDir())
+		}
 	}
 	slog.Default().With(slogx.Module("infra:secrets")).Warn("OS keychain unavailable, secrets go to an encrypted file; "+
 		"keep secrets.vault and vault.key private", slogx.Error(err))

@@ -10,6 +10,7 @@ import (
 
 type SourceRow struct {
 	ID                  string
+	SecretsKey          *string
 	Name                string
 	SourceType          string
 	Enabled             bool

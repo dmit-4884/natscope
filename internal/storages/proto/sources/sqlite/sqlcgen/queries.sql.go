@@ -35,22 +35,27 @@ func (q *Queries) DeleteSource(ctx context.Context, id string) (int64, error) {
 }
 
 const deleteSources = `-- name: DeleteSources :many
-DELETE FROM proto_sources RETURNING id
+DELETE FROM proto_sources RETURNING id, secrets_key
 `
 
-func (q *Queries) DeleteSources(ctx context.Context) ([]string, error) {
+type DeleteSourcesRow struct {
+	ID         string
+	SecretsKey *string
+}
+
+func (q *Queries) DeleteSources(ctx context.Context) ([]DeleteSourcesRow, error) {
 	rows, err := q.db.QueryContext(ctx, deleteSources)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []DeleteSourcesRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i DeleteSourcesRow
+		if err := rows.Scan(&i.ID, &i.SecretsKey); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -62,7 +67,7 @@ func (q *Queries) DeleteSources(ctx context.Context) ([]string, error) {
 }
 
 const getSource = `-- name: GetSource :one
-SELECT id, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources WHERE id = ?
+SELECT id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources WHERE id = ?
 `
 
 func (q *Queries) GetSource(ctx context.Context, id string) (SourceRow, error) {
@@ -70,6 +75,7 @@ func (q *Queries) GetSource(ctx context.Context, id string) (SourceRow, error) {
 	var i SourceRow
 	err := row.Scan(
 		&i.ID,
+		&i.SecretsKey,
 		&i.Name,
 		&i.SourceType,
 		&i.Enabled,
@@ -100,7 +106,7 @@ func (q *Queries) GetSource(ctx context.Context, id string) (SourceRow, error) {
 }
 
 const listSources = `-- name: ListSources :many
-SELECT id, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources ORDER BY created_at, id
+SELECT id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources ORDER BY created_at, id
 `
 
 func (q *Queries) ListSources(ctx context.Context) ([]SourceRow, error) {
@@ -114,6 +120,7 @@ func (q *Queries) ListSources(ctx context.Context) ([]SourceRow, error) {
 		var i SourceRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SecretsKey,
 			&i.Name,
 			&i.SourceType,
 			&i.Enabled,
@@ -154,7 +161,7 @@ func (q *Queries) ListSources(ctx context.Context) ([]SourceRow, error) {
 }
 
 const pageSources = `-- name: PageSources :many
-SELECT id, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources
+SELECT id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources
 WHERE (created_at, id) < (CAST(?1 AS INTEGER), CAST(?2 AS TEXT))
 ORDER BY created_at DESC, id DESC
 LIMIT ?3
@@ -177,6 +184,7 @@ func (q *Queries) PageSources(ctx context.Context, arg PageSourcesParams) ([]Sou
 		var i SourceRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SecretsKey,
 			&i.Name,
 			&i.SourceType,
 			&i.Enabled,
@@ -218,14 +226,15 @@ func (q *Queries) PageSources(ctx context.Context, arg PageSourcesParams) ([]Sou
 
 const putSource = `-- name: PutSource :exec
 INSERT INTO proto_sources (
-    id, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes,
+    id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes,
     ref_name, ref_kind, ref_revision,
     active_revision, active_fingerprint, active_compiled_at, active_message_count,
     compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics,
     compile_roots, compile_roots_origin, created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
+    secrets_key = excluded.secrets_key,
     name = excluded.name,
     source_type = excluded.source_type,
     enabled = excluded.enabled,
@@ -254,6 +263,7 @@ ON CONFLICT (id) DO UPDATE SET
 
 type PutSourceParams struct {
 	ID                  string
+	SecretsKey          *string
 	Name                string
 	SourceType          string
 	Enabled             bool
@@ -284,6 +294,7 @@ type PutSourceParams struct {
 func (q *Queries) PutSource(ctx context.Context, arg PutSourceParams) error {
 	_, err := q.db.ExecContext(ctx, putSource,
 		arg.ID,
+		arg.SecretsKey,
 		arg.Name,
 		arg.SourceType,
 		arg.Enabled,

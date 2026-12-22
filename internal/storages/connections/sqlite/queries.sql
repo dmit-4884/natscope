@@ -1,13 +1,14 @@
 -- name: PutConnection :exec
 INSERT INTO connections (
-    id, name, description, urls, read_only, label_text, label_color, auth_method, auth_username,
+    id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username,
     tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first,
     connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain,
     jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect,
     ping_interval, max_pings_outstanding, created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
+    secrets_key = excluded.secrets_key,
     name = excluded.name,
     description = excluded.description,
     urls = excluded.urls,
@@ -76,4 +77,4 @@ SELECT count(*) FROM connections;
 DELETE FROM connections WHERE id = ?;
 
 -- name: DeleteConnections :many
-DELETE FROM connections RETURNING id;
+DELETE FROM connections RETURNING id, secrets_key;
