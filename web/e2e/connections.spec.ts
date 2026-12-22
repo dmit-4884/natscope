@@ -44,11 +44,10 @@ test.describe('Connections management (Settings > Connections)', () => {
     await expect(page.getByText(name, { exact: true })).toHaveCount(0)
   })
 
-  test('test connection: success against the live dedicated NATS server', async ({ page, env }) => {
-    void env
+  test('test connection: success against the connected NATS server', async ({ page, env }) => {
     await page.goto('/settings/connections/new')
     await page.getByLabel('Name').fill(`e2e-test-ok-${Date.now()}`)
-    await page.getByLabel('Server URL 1').fill('nats://127.0.0.1:4300')
+    await page.getByLabel('Server URL 1').fill(env.connectionUrl)
     await page.getByRole('button', { name: 'Test', exact: true }).click()
     await expect(page.getByText('Success')).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText('enabled', { exact: true })).toBeVisible()
