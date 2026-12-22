@@ -212,6 +212,40 @@ func TestPublish_CoreDeniedIsASoftFailure(t *testing.T) {
 	}, resp.Access, "a refused publish names the missing permission")
 }
 
+func TestPublish_FailureTexts(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"a timeout leaves the outcome open": {
+			err:  errors.Join(errs.ErrNATSTimeout, context.DeadlineExceeded),
+			want: "NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.",
+		},
+		"joined errors stay on one line": {
+			err:  errors.Join(errors.New("nats: connection closed"), errors.New("broken pipe")),
+			want: "Failed to publish message: nats: connection closed: broken pipe",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			natsm := &mockNATSService{
+				publishFn: func(context.Context, string, string, []byte, map[string]string) (*entities.PubAck, error) {
+					return nil, tt.err
+				},
+			}
+			s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{})
+
+			resp, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.new", Data: "x"})
+
+			require.NoError(t, err)
+			assert.Equal(t, &tt.want, resp.Error)
+		})
+	}
+}
+
 func TestPublish_CounterIncrement(t *testing.T) {
 	t.Parallel()
 
