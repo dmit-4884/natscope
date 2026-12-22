@@ -269,6 +269,26 @@ func TestResolveLayout(t *testing.T) {
 		assert.Contains(t, l.Srcs, "a/b.proto") // root "" -> key = full path
 	})
 
+	t.Run("buf module at the source root next to a vendored one", func(t *testing.T) {
+		files := []entities.ProtoFileEntry{
+			pf("acme/orders/v1/order.proto", protoFile("buf/validate/validate.proto")),
+			pf("third_party/buf/validate/validate.proto", protoFile()),
+		}
+		for name, config := range map[string]entities.ProtoFileEntry{
+			"buf.yaml": cfg("buf.yaml",
+				"version: v2\nmodules:\n  - path: .\n    excludes:\n      - third_party\n  - path: third_party\n"),
+			"buf.work.yaml": cfg("buf.work.yaml", "version: v1\ndirectories:\n  - .\n  - third_party\n"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				l := ResolveLayout(files, nil, []entities.ProtoFileEntry{config})
+				assert.Equal(t, RootsOriginBuf, l.Origin)
+				assert.Equal(t, []string{"third_party"}, l.Roots)
+				assert.Equal(t, []string{"acme/orders/v1/order.proto", "buf/validate/validate.proto"}, l.Targets)
+				assert.Empty(t, l.Diags)
+			})
+		}
+	})
+
 	t.Run("locks propagated", func(t *testing.T) {
 		files := []entities.ProtoFileEntry{pf("a.proto", protoFile())}
 		configs := []entities.ProtoFileEntry{cfg("buf.lock", "version: v2\n")}

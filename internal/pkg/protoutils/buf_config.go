@@ -5,6 +5,7 @@ package protoutils
 
 import (
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -13,8 +14,10 @@ import (
 
 // BufLayout is the module layout from buf config files.
 type BufLayout struct {
-	// Slash-relative module roots; empty means a single module at source root.
+	// Slash-relative module roots below the source root.
 	Roots []string
+	// SourceRoot reports a module at the source root itself, which owns every file no other root holds.
+	SourceRoot bool
 	// Raw buf.lock contents (possibly several in a workspace).
 	Locks [][]byte
 }
@@ -46,8 +49,7 @@ func DetectBufLayout(configs []entities.ProtoFileEntry) (*BufLayout, bool) {
 		for _, d := range yamlListItems(w.Content, "directories") {
 			layout.Roots = append(layout.Roots, joinRelDir(path.Dir(w.Path), d))
 		}
-		layout.Roots = NormalizeRoots(layout.Roots)
-		return layout, true
+		return layout.normalized(), true
 	}
 
 	for _, b := range bufs {
@@ -62,8 +64,15 @@ func DetectBufLayout(configs []entities.ProtoFileEntry) (*BufLayout, bool) {
 			layout.Roots = append(layout.Roots, joinRelDir(dir, m))
 		}
 	}
-	layout.Roots = NormalizeRoots(layout.Roots)
-	return layout, true
+	return layout.normalized(), true
+}
+
+// normalized moves the source root out of Roots into SourceRoot. A config that names no module at all is a module
+// at the source root.
+func (l *BufLayout) normalized() *BufLayout {
+	l.SourceRoot = len(l.Roots) == 0 || slices.Contains(l.Roots, "")
+	l.Roots = NormalizeRoots(l.Roots)
+	return l
 }
 
 // joinRelDir joins a slash-relative dir ("." for root) with a child, returning
