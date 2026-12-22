@@ -97,14 +97,13 @@ test.describe('request / reply', () => {
     }
   })
 
-  test('the request copies as a nats CLI command', async ({ page, context, env: _env }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  test('the request copies as a nats CLI command', async ({ page, clipboard, env: _env }) => {
     await openRequest(page)
     await page.getByLabel('Subject').fill('svc.echo')
     await page.locator('.cm-content').fill("it's fine")
     await page.getByRole('button', { name: 'Copy as nats CLI' }).click()
 
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`nats request 'svc.echo' 'it'\\''s fine' --timeout=5000ms`)
+    await expect.poll(clipboard.text).toBe(`nats request 'svc.echo' 'it'\\''s fine' --timeout=5000ms`)
   })
 
   test('the chosen encoding survives a visit to another page', async ({ page, env: _env }) => {

@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
+import { test, expect, downloadedText, STREAM, PLAIN_SUBJECT } from './fixtures'
 import { publishRaw, streamMessageCount, resetSettings, snapshotSettings, restoreSettings } from './api'
 
 const messagesUrl = `/streams/${STREAM}/messages`
@@ -15,8 +14,7 @@ async function downloadExport(page: import('@playwright/test').Page): Promise<st
     page.waitForEvent('download'),
     page.getByTestId('export-confirm').click(),
   ])
-  const path = await download.path()
-  return readFileSync(path, 'utf-8')
+  return downloadedText(download)
 }
 
 test.describe('Export full range', () => {

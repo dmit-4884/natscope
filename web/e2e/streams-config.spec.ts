@@ -64,7 +64,7 @@ test.describe('Streams — create & config', () => {
     await page.getByLabel('Max Messages', { exact: true }).fill('777')
     await page.getByRole('button', { name: 'Save Changes' }).click()
     await page.getByRole('button', { name: 'Confirm Changes' }).click()
-    await expect(page.getByText('777')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('777', { exact: true })).toBeVisible({ timeout: 10_000 })
 
     // Cleanup.
     await page.getByRole('button', { name: 'Delete', exact: true }).click()

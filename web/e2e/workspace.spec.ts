@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { test, expect } from './fixtures'
+import { test, expect, downloadedText } from './fixtures'
 import { deleteMappingsByPrefix, mappingExists } from './api'
 
 const WORKSPACE_URL = '/settings/workspace'
@@ -19,7 +18,7 @@ test.describe('Workspace export/import', () => {
       page.waitForEvent('download'),
       page.getByTestId('workspace-export-btn').click(),
     ])
-    const content = readFileSync(await download.path(), 'utf-8')
+    const content = await downloadedText(download)
     const file = JSON.parse(content)
 
     expect(file.version).toBe(1)

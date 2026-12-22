@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -210,6 +211,12 @@ const (
 	failed  = entities.CheckStatusFailed
 	skipped = entities.CheckStatusSkipped
 )
+
+// TestMain pins the hints to those outside a container, since the tests themselves may run in one.
+func TestMain(m *testing.M) {
+	inContainer = func() bool { return false }
+	os.Exit(m.Run())
+}
 
 func TestDiagnose_HealthyServerPassesEveryStep(t *testing.T) {
 	t.Parallel()

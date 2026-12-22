@@ -96,6 +96,8 @@ test.describe('schema-aware JSON completion', () => {
     await page.keyboard.press('Backspace')
     await page.keyboard.type('{"pri')
     await expect(suggestions(page).first()).toHaveText(/^primary/)
+    // The editor ignores a choice in the first 75 ms after the list opens.
+    await page.waitForTimeout(100)
     await page.keyboard.press('Enter')
     await expect(editor).toHaveText('{"primary": }')
   })

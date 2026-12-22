@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test as base } from '@playwright/test'
+import { test as base, type Download, type Locator } from '@playwright/test'
 import { findConnectionByName, ensureStream, ensureProtoMapping } from './api'
 
 // Worker setup: local connection, E2E stream (max_msg_size small on purpose
@@ -49,7 +49,24 @@ interface WorkerEnv {
   connectionUrls: string[]
 }
 
-export const test = base.extend<{ env: Env }, { _workerEnv: WorkerEnv }>({
+interface Clipboard {
+  /** The text the page copied last. */
+  text: () => Promise<string>
+}
+
+/** Clicks a switch the way a user does: the input itself is a hidden pixel. */
+export async function flip(toggle: Locator): Promise<void> {
+  await toggle.locator('xpath=..').click()
+}
+
+/** Returns the text of a downloaded file; a copy works with a browser on another machine too. */
+export async function downloadedText(download: Download): Promise<string> {
+  const path = base.info().outputPath(download.suggestedFilename())
+  await download.saveAs(path)
+  return readFileSync(path, 'utf-8')
+}
+
+export const test = base.extend<{ env: Env; clipboard: Clipboard }, { _workerEnv: WorkerEnv }>({
   // Worker-scoped: runs once per Playwright worker process.
   _workerEnv: [
     // eslint-disable-next-line no-empty-pattern
@@ -94,6 +111,19 @@ export const test = base.extend<{ env: Env }, { _workerEnv: WorkerEnv }>({
       connectionUrl: _workerEnv.connectionUrl,
       protoSourceId: _workerEnv.protoSourceId,
     })
+  },
+
+  // Only Chromium lets a test read the clipboard, so this notes what the page writes to it.
+  clipboard: async ({ context, page, browserName }, use) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-write'])
+    await context.addInitScript(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard)
+      navigator.clipboard.writeText = async (text) => {
+        await write(text)
+        document.documentElement.dataset.copied = text
+      }
+    })
+    await use({ text: () => page.evaluate(() => document.documentElement.dataset.copied ?? '') })
   },
 })
 
