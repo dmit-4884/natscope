@@ -6,6 +6,7 @@ package connections
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -399,6 +400,20 @@ func TestService_ReplaceAll(t *testing.T) {
 		require.ErrorIs(t, svc.ReplaceAll(t.Context(), append(next(), &entities.SavedConnectionCreate{Name: " "})), errs.ErrConnectionNameRequired)
 		assert.Empty(t, nats.disconnected)
 	})
+}
+
+// TestService_CountsTheServersOfAList checks the limit of the contract on entries that hold several servers.
+func TestService_CountsTheServersOfAList(t *testing.T) {
+	t.Parallel()
+	entry := func(count int) []string { return []string{strings.Repeat("nats://h,", count)} }
+	svc := New(&mockStorage{}, &mockLayouts{}, &mockNATSService{}, true)
+
+	_, err := svc.Create(t.Context(), &entities.SavedConnectionCreate{Name: "c", URLs: entry(maxServers)})
+	require.NoError(t, err)
+	_, err = svc.Create(t.Context(), &entities.SavedConnectionCreate{Name: "c", URLs: entry(maxServers + 1)})
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
+	_, err = svc.Update(t.Context(), &entities.SavedConnectionUpdate{Id: "c", URLs: entry(maxServers + 1)})
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
 }
 
 func TestService_CreateAll_RefusesTheWholeSetForOneConnection(t *testing.T) {

@@ -72,16 +72,22 @@ func (a *AuthConfig) IsEmpty() bool {
 		emptyOrNil(a.JWT)
 }
 
-// keepSecrets fills the secrets a does not set with those of stored. Another method has no use for them.
+// keepSecrets fills the secrets a does not set with those of stored. Another method has no use for them, and neither has
+// a .creds file for the JWT and seed it replaces, or the other way round.
 func (a *AuthConfig) keepSecrets(stored *AuthConfig) {
 	if a == nil || stored == nil || a.Method != stored.Method {
 		return
 	}
 	a.Password = cmp.Or(a.Password, stored.Password)
 	a.Token = cmp.Or(a.Token, stored.Token)
-	a.NkeySeed = cmp.Or(a.NkeySeed, stored.NkeySeed)
-	a.Credentials = cmp.Or(a.Credentials, stored.Credentials)
-	a.JWT = cmp.Or(a.JWT, stored.JWT)
+	file, pair := a.Credentials != nil, a.JWT != nil || a.NkeySeed != nil
+	if !pair {
+		a.Credentials = cmp.Or(a.Credentials, stored.Credentials)
+	}
+	if !file {
+		a.NkeySeed = cmp.Or(a.NkeySeed, stored.NkeySeed)
+		a.JWT = cmp.Or(a.JWT, stored.JWT)
+	}
 }
 
 // TlsConfig holds TLS configuration for a NATS connection.

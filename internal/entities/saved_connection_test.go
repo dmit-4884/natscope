@@ -155,6 +155,21 @@ func TestSavedConnection_ApplyUpdate_Secrets(t *testing.T) {
 			update: &AuthConfig{Method: AuthMethodCredentials},
 			want:   &AuthConfig{Method: AuthMethodCredentials, Token: new("t"), NkeySeed: new("n"), Credentials: new("c"), JWT: new("j")},
 		},
+		"a JWT and seed replace a .creds file": {
+			stored: &AuthConfig{Method: AuthMethodCredentials, Credentials: new("c")},
+			update: &AuthConfig{Method: AuthMethodCredentials, JWT: new("j"), NkeySeed: new("n")},
+			want:   &AuthConfig{Method: AuthMethodCredentials, JWT: new("j"), NkeySeed: new("n")},
+		},
+		"a .creds file replaces a JWT and seed": {
+			stored: &AuthConfig{Method: AuthMethodCredentials, JWT: new("j"), NkeySeed: new("n")},
+			update: &AuthConfig{Method: AuthMethodCredentials, Credentials: new("c")},
+			want:   &AuthConfig{Method: AuthMethodCredentials, Credentials: new("c")},
+		},
+		"a new JWT keeps the seed": {
+			stored: &AuthConfig{Method: AuthMethodCredentials, JWT: new("j"), NkeySeed: new("n")},
+			update: &AuthConfig{Method: AuthMethodCredentials, JWT: new("j2")},
+			want:   &AuthConfig{Method: AuthMethodCredentials, JWT: new("j2"), NkeySeed: new("n")},
+		},
 		"another method drops the secrets of the old one": {
 			stored: userPass(new("bob"), new("old")),
 			update: &AuthConfig{Method: AuthMethodToken, Token: new("t")},
