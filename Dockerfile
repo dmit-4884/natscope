@@ -12,7 +12,7 @@ ARG CGO_ENABLE
 
 # Install build dependencies
 RUN apk update && \
-    apk add --no-cache git make nodejs npm
+    apk add --no-cache bash git make nodejs npm
 
 # Set working directory
 WORKDIR /app
@@ -22,7 +22,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 # Install the proto codegen toolchain: generated Go/TS code is not tracked in git
-# and must be regenerated before building (versions match Makefile install-codegen-tools)
+# and must be regenerated before building (versions match Makefile install-tools)
 RUN go install github.com/bufbuild/buf/cmd/buf@v1.65.0 && \
     go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \
     go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2 && \
@@ -38,7 +38,7 @@ RUN npm ci --no-audit --no-fund
 RUN make proto-generate
 
 # Build frontend
-RUN cd web && npm install && npm run build
+RUN cd web && npm ci --no-audit --no-fund && npm run build
 
 # Build backend
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH \
