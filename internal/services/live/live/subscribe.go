@@ -269,7 +269,8 @@ func takesInternal(pattern, subject string) bool {
 }
 
 // subscribeTarget resolves a target into subscriptions: JetStream-ordered +
-// StreamName yields one ordered sub, else one core-NATS sub per subject.
+// StreamName yields one ordered sub, else one core-NATS sub per subject. A target
+// narrower than its stream gets one sub for its own subject.
 func (s *Service) subscribeTarget(
 	ctx context.Context,
 	connectionID string,
@@ -305,7 +306,11 @@ func (s *Service) subscribeTarget(
 				slogx.Error(err))
 			return nil, err
 		}
-		subjects = streamSubjects
+		if coversAll(target.Subject, streamSubjects) {
+			subjects = streamSubjects
+		} else if handler, err = withinStream(streamName, target.Subject, streamSubjects, handler); err != nil {
+			return nil, err
+		}
 	}
 
 	out := make([]entities.Subscription, 0, len(subjects))
@@ -326,6 +331,24 @@ func (s *Service) subscribeTarget(
 		return nil, lastErr
 	}
 	return out, nil
+}
+
+// coversAll reports whether subject takes everything the stream's subjects take.
+func coversAll(subject string, streamSubjects []string) bool {
+	return !slices.ContainsFunc(streamSubjects, func(s string) bool { return !natsutil.PatternCovers(subject, s) })
+}
+
+// withinStream limits deliver to messages the stream takes; a subject none of its subjects can match is an error, as
+// it is for a JetStream consumer.
+func withinStream(streamName, subject string, streamSubjects []string, deliver entities.MessageHandler) (entities.MessageHandler, error) {
+	if !slices.ContainsFunc(streamSubjects, func(s string) bool { return natsutil.SubjectsCollide(s, subject) }) {
+		return nil, &errs.NATSValidationError{Description: fmt.Sprintf("stream %q takes no message on subject %q", streamName, subject)}
+	}
+	return func(msg *entities.NatsMessage) {
+		if slices.ContainsFunc(streamSubjects, func(s string) bool { return natsutil.MatchSubject(s, msg.Subject) }) {
+			deliver(msg)
+		}
+	}, nil
 }
 
 // resolveEffectiveMode falls back to core NATS when a WorkQueue stream would

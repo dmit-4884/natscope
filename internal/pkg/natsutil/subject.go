@@ -106,6 +106,23 @@ func matchSubjectTokens(pattern string, subjectParts []string) bool {
 	return pi == len(patternParts) && si == len(subjectParts)
 }
 
+// PatternCovers reports whether every subject the pattern inner matches is matched by outer too.
+func PatternCovers(outer, inner string) bool {
+	outerTokens, innerTokens := strings.Split(outer, "."), strings.Split(inner, ".")
+	for i, token := range outerTokens {
+		if i == len(innerTokens) {
+			return false
+		}
+		if token == ">" {
+			return true
+		}
+		if innerTokens[i] == ">" || (token != "*" && token != innerTokens[i]) {
+			return false
+		}
+	}
+	return len(outerTokens) == len(innerTokens)
+}
+
 // SubjectsCollide reports whether some literal subject matches both patterns, like nats-server's
 // SubjectsCollide: "*" is compatible with any one token and ">" with one or more.
 func SubjectsCollide(a, b string) bool {
