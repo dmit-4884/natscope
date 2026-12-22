@@ -79,11 +79,11 @@ func (m *SubjectMapping) ApplyUpdate(req *SubjectMappingUpdate) {
 
 	convert.Convert(req, m,
 		convert.WithValueMode(convert.IgnoreNilValues),
-		convert.WithIgnoreFields("etag", "Framing"))
+		convert.WithIgnoreFields("Framing"))
 	if req.Framing != nil {
 		m.Framing = *req.Framing
 	}
-	m.BeforeUpdate()
+	m.Touch()
 }
 
 // SubjectMappings is a slice of SubjectMapping pointers.
@@ -121,9 +121,8 @@ type SubjectMappingHealth struct {
 	Detail string
 }
 
-// SubjectMappingBulkSaveResult reports the outcome of a full-set replace via
-// BulkSave: how many pairs were created, updated in place, or deleted.
-type SubjectMappingBulkSaveResult struct {
+// SubjectMappingReplaceResult counts what replacing the whole set of mappings changed.
+type SubjectMappingReplaceResult struct {
 	Created int
 	Updated int
 	Deleted int

@@ -13,7 +13,7 @@ import (
 )
 
 func cfg(p, content string) entities.ProtoFileEntry {
-	return entities.ProtoFileEntry{Path: p, Content: content, Size: int64(len(content))}
+	return entities.ProtoFileEntry{Path: p, Content: content}
 }
 
 func TestDetectBufLayout(t *testing.T) {

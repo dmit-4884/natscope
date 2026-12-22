@@ -18,8 +18,6 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-const allConnectionsLimit = 10000
-
 // ListCliContexts reads the nats CLI contexts on this host, or the uploaded files when any are given.
 func (s *Service) ListCliContexts(ctx context.Context, files []entities.CliContextFile) (*entities.CliContexts, error) {
 	found, err := s.cliContexts(files)
@@ -131,13 +129,11 @@ func liftContextCredentials(c *entities.CliContext) {
 }
 
 func (s *Service) savedNames(ctx context.Context) (map[string]struct{}, error) {
-	list, err := s.storage.List(ctx, &entities.SavedConnectionsList{Limit: new(int64(allConnectionsLimit))})
+	names, err := s.storage.ListNames(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return maps.FromSliceWith(list.Items, func(c *entities.SavedConnection) (string, struct{}) {
-		return c.Name, struct{}{}
-	}), nil
+	return maps.FromSliceWith(names, func(name string) (string, struct{}) { return name, struct{}{} }), nil
 }
 
 func isInvalidConnection(err error) bool {

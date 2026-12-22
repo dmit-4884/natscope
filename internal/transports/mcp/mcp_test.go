@@ -98,28 +98,12 @@ func TestLimit(t *testing.T) {
 
 type fakeConnections struct {
 	connectionssvc.Service
-	items    entities.SavedConnections
-	pageSize int
-	err      error
+	items entities.SavedConnections
+	err   error
 }
 
-func (f *fakeConnections) List(_ context.Context, in *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	if f.pageSize == 0 {
-		return &entities.List[entities.SavedConnections]{Items: f.items}, nil
-	}
-	start := 0
-	if in.Cursor != "" {
-		fmt.Sscan(in.Cursor, &start) //nolint:errcheck
-	}
-	end := min(start+f.pageSize, len(f.items))
-	page := &entities.List[entities.SavedConnections]{Items: f.items[start:end]}
-	if end < len(f.items) {
-		page.NextCursor = new(fmt.Sprint(end))
-	}
-	return page, nil
+func (f *fakeConnections) ListAll(context.Context) (entities.SavedConnections, error) {
+	return f.items, f.err
 }
 
 func savedConnection(id, name string) *entities.SavedConnection {
@@ -164,17 +148,9 @@ func TestConnectionsResolve(t *testing.T) {
 	}
 }
 
-func TestConnectionsListFollowsCursor(t *testing.T) {
-	t.Parallel()
-	items := entities.SavedConnections{savedConnection("a", "a"), savedConnection("b", "b"), savedConnection("c", "c")}
-	all, err := NewConnections(&fakeConnections{items: items, pageSize: 2}).List(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, items, all)
-}
-
 func TestConnectionsResolve_PropagatesListError(t *testing.T) {
 	t.Parallel()
-	boom := errors.New("bbolt closed")
+	boom := errors.New("database closed")
 	_, err := NewConnections(&fakeConnections{err: boom}).Resolve(t.Context(), "")
 	require.ErrorIs(t, err, boom)
 }
@@ -192,7 +168,7 @@ func TestToolError(t *testing.T) {
 		{name: "domain sentinel", err: fmt.Errorf("get stream: %w", errs.ErrStreamNotFound), want: "stream not found [NATS_STREAM_NOT_FOUND]"},
 		{name: "validation error keeps its description", err: &errs.NATSValidationError{Description: "subject must not be empty"},
 			want: "subject must not be empty [NATS_INVALID_ARGUMENT]"},
-		{name: "unmapped error is sanitized", err: errors.New("open /Users/secret/natscope.bolt: denied"), want: "internal error [INTERNAL]"},
+		{name: "unmapped error is sanitized", err: errors.New("open /Users/secret/natscope.db: denied"), want: "internal error [INTERNAL]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

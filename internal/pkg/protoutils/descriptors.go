@@ -80,16 +80,18 @@ func FindConflicts(inputs []SchemaInput) entities.SchemaConflicts {
 }
 
 func newConflict(kind entities.ConflictKind, symbol string, first, second entities.SchemaRef) *entities.SchemaConflict {
-	return entities.SchemaConflictNew(func(c *entities.SchemaConflict) {
-		c.Kind = kind
-		c.Severity = entities.SeverityError
-		if kind == entities.ConflictSameShape {
-			c.Severity = entities.SeverityInfo
-		}
-		c.Symbol = symbol
-		c.First, c.Second = first, second
-		c.Reason = conflictReasons[kind]
-	})
+	severity := entities.SeverityError
+	if kind == entities.ConflictSameShape {
+		severity = entities.SeverityInfo
+	}
+	return &entities.SchemaConflict{
+		Kind:     kind,
+		Severity: severity,
+		Symbol:   symbol,
+		First:    first,
+		Second:   second,
+		Reason:   conflictReasons[kind],
+	}
 }
 
 func topLevelTypes(file *descriptorpb.FileDescriptorProto) []namedShape {

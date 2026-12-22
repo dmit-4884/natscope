@@ -16,7 +16,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
-	storage "github.com/dmit-4884/natscope/internal/storages/connections"
 )
 
 // --- Mocks ---
@@ -30,17 +29,17 @@ type mockStorage struct {
 	updateErr  error
 	deleteErr  error
 
-	saveCalled         bool
-	saveInput          *entities.SavedConnection
-	getCalled          bool
-	getID              string
-	updateCalled       bool
-	updateInput        *entities.SavedConnection
-	updateAuthReplaced bool
-	updateTLSReplaced  bool
-	deleteCalled       bool
-	deleteID           string
-	exists             bool
+	saveCalled   bool
+	saveInput    *entities.SavedConnection
+	getCalled    bool
+	getID        string
+	updateCalled bool
+	updateInput  *entities.SavedConnection
+	probe        *entities.ConnectionMeta
+	deleteCalled bool
+	deleteID     string
+	exists       bool
+	names        []string
 }
 
 func (m *mockStorage) Save(_ context.Context, in *entities.SavedConnection) error {
@@ -48,7 +47,7 @@ func (m *mockStorage) Save(_ context.Context, in *entities.SavedConnection) erro
 	m.saveInput = in
 	return m.saveErr
 }
-func (m *mockStorage) Get(_ context.Context, id string, _ ...bool) (*entities.SavedConnection, error) {
+func (m *mockStorage) Get(_ context.Context, id string) (*entities.SavedConnection, error) {
 	m.getCalled = true
 	m.getID = id
 	return m.getResult, m.getErr
@@ -61,7 +60,7 @@ func (m *mockStorage) List(_ context.Context, _ *entities.SavedConnectionsList) 
 func (m *mockStorage) Update(
 	_ context.Context,
 	_ string,
-	mutate func(*entities.SavedConnection) (bool, bool),
+	mutate func(*entities.SavedConnection),
 ) (*entities.SavedConnection, error) {
 	m.updateCalled = true
 	if m.getErr != nil {
@@ -71,28 +70,37 @@ func (m *mockStorage) Update(
 	if existing == nil {
 		existing = entities.SavedConnectionNew()
 	}
-	m.updateAuthReplaced, m.updateTLSReplaced = mutate(existing)
+	mutate(existing)
 	m.updateInput = existing
 	if m.updateErr != nil {
 		return nil, m.updateErr
 	}
 	return existing, nil
 }
-func (m *mockStorage) SoftDelete(_ context.Context, _ *entities.SoftDelete) error { return nil }
+func (m *mockStorage) SaveProbe(ctx context.Context, _ string, probe *entities.ConnectionMeta) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	m.probe = probe
+	return nil
+}
+func (m *mockStorage) ListAll(context.Context) (entities.SavedConnections, error) {
+	return m.listResult.Items, m.listErr
+}
+func (m *mockStorage) ListNames(context.Context) ([]string, error) { return m.names, m.listErr }
 func (m *mockStorage) Delete(_ context.Context, id string) error {
 	m.deleteCalled = true
 	m.deleteID = id
 	return m.deleteErr
 }
-func (m *mockStorage) Exists(_ context.Context, _ string, _ ...bool) (bool, error) {
+func (m *mockStorage) Exists(_ context.Context, _ string) (bool, error) {
 	return m.exists, nil
 }
 
 // mockLayouts is an in-memory sidebar layout store.
 type mockLayouts struct {
 	layouts   map[string]*entities.SidebarLayout
-	deleteErr error
-	deleted   []string
+	updateErr error
 }
 
 func (m *mockLayouts) Get(_ context.Context, connectionID string) (*entities.SidebarLayout, error) {
@@ -107,6 +115,9 @@ func (m *mockLayouts) Update(
 	connectionID string,
 	mutate func(*entities.SidebarLayout),
 ) (*entities.SidebarLayout, error) {
+	if m.updateErr != nil {
+		return nil, m.updateErr
+	}
 	existing, err := m.Get(ctx, connectionID)
 	if err != nil {
 		existing = &entities.SidebarLayout{ConnectionID: connectionID}
@@ -117,14 +128,6 @@ func (m *mockLayouts) Update(
 	}
 	m.layouts[connectionID] = existing
 	return existing, nil
-}
-
-func (m *mockLayouts) Delete(_ context.Context, connectionID string) error {
-	m.deleted = append(m.deleted, connectionID)
-	return m.deleteErr
-}
-func (m *mockStorage) WithTransaction(ctx context.Context, handler func(context.Context, storage.Storage) error) error {
-	return handler(ctx, m)
 }
 
 // mockNATSService embeds natssvc.ConnectionManager — the only role
@@ -138,6 +141,7 @@ type mockNATSService struct {
 	testResult *entities.TestConnectionResult
 	testErr    error
 	testInput  *entities.TestConnectionRequest
+	onTest     func()
 }
 
 func (m *mockNATSService) DisconnectFromPool(id string) {
@@ -147,6 +151,9 @@ func (m *mockNATSService) DisconnectFromPool(id string) {
 
 func (m *mockNATSService) TestConnection(_ context.Context, in *entities.TestConnectionRequest) (*entities.TestConnectionResult, error) {
 	m.testInput = in
+	if m.onTest != nil {
+		m.onTest()
+	}
 	return m.testResult, m.testErr
 }
 
@@ -438,10 +445,8 @@ func TestService_TestConnection(t *testing.T) {
 		require.NotNil(t, natsSvc.testInput.Auth.Token)
 		assert.Equal(t, "stored-secret", *natsSvc.testInput.Auth.Token, "stored auth should override request")
 
-		assert.True(t, store.updateCalled, "test result should be persisted")
-		require.NotNil(t, store.updateInput)
-		require.NotNil(t, store.updateInput.Meta, "recordTestResult should write Meta")
-		assert.True(t, store.updateInput.Meta.LastSuccess)
+		require.NotNil(t, store.probe, "test result should be persisted")
+		assert.True(t, store.probe.LastSuccess)
 	})
 
 	t.Run("ConnectionID_KeepsTheEditedConnectionSettings", func(t *testing.T) {
@@ -465,7 +470,7 @@ func TestService_TestConnection(t *testing.T) {
 		assert.Equal(t, "leaf", *natsSvc.testInput.Connection.JetstreamDomain)
 		assert.Equal(t, new(2*time.Second), natsSvc.testInput.ConnectTimeout)
 		assert.Equal(t, saved.URLs, natsSvc.testInput.URLs)
-		assert.False(t, store.updateCalled, "a test of unsaved settings is not the saved connection's result")
+		assert.Nil(t, store.probe, "a test of unsaved settings is not the saved connection's result")
 	})
 
 	t.Run("ConnectionID_TheSavedSettingsRecordTheResult", func(t *testing.T) {
@@ -484,7 +489,20 @@ func TestService_TestConnection(t *testing.T) {
 		})
 
 		require.NoError(t, err)
-		assert.True(t, store.updateCalled)
+		assert.NotNil(t, store.probe)
+	})
+
+	t.Run("ConnectionID_RecordsTheResultWhenTheClientHasGone", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(t.Context())
+		store := &mockStorage{getResult: entities.SavedConnectionNew()}
+		natsSvc := &mockNATSService{testResult: &entities.TestConnectionResult{Success: true}, onTest: cancel}
+		svc := New(store, &mockLayouts{}, natsSvc, true)
+
+		_, err := svc.TestConnection(ctx, &entities.TestConnectionRequest{ConnectionID: store.getResult.Id})
+
+		require.NoError(t, err)
+		assert.NotNil(t, store.probe)
 	})
 
 	t.Run("NoConnectionID_SkipsOverlayAndRecord", func(t *testing.T) {
@@ -503,13 +521,13 @@ func TestService_TestConnection(t *testing.T) {
 		require.NotNil(t, natsSvc.testInput)
 		assert.Equal(t, []string{"nats://ad-hoc:4222"}, natsSvc.testInput.URLs)
 		assert.False(t, store.getCalled, "no stored config lookup without ConnectionID")
-		assert.False(t, store.updateCalled, "no Meta write without ConnectionID")
+		assert.Nil(t, store.probe, "no Meta write without ConnectionID")
 	})
 }
 
 // TestService_LiftsURLCredentials pins the security invariant: credentials
-// embedded in a server URL never reach the document store. They are moved into
-// the auth config, which secretsplit routes to the vault.
+// embedded in a server URL never reach the database. They are moved into the
+// auth config, whose secrets go to the vault.
 func TestService_LiftsURLCredentials(t *testing.T) {
 	t.Parallel()
 

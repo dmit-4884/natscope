@@ -46,7 +46,7 @@ func (s *Service) computeOneHealth(ctx context.Context, id string) (entities.Sub
 		return res, nil
 	}
 
-	src, err := s.sourcesStorage.Get(ctx, m.SourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, m.SourceID)
 	if err != nil {
 		res.Health = entities.MappingHealthSourceMissing
 		res.Detail = fmt.Sprintf("source %q not found", m.SourceID)

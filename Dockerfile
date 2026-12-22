@@ -69,7 +69,7 @@ RUN chmod +x /opt/bin/${APP_NAME}
 RUN printf '#!/bin/sh\nset -e\nexec /opt/bin/%s "$@"\n' "${APP_NAME}" > /entrypoint.sh && \
     chmod +x /entrypoint.sh
 
-# Run as a non-root user; /data holds the bbolt store and file vault and is the
+# Run as a non-root user; /data holds the database and file vault and is the
 # volume mount point (STORAGE__LOCAL__DATA_DIR pins it independent of $HOME).
 RUN addgroup -S natscope && adduser -S -G natscope -h /home/natscope natscope && \
     mkdir -p /data && chown natscope:natscope /data

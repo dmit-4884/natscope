@@ -57,7 +57,7 @@ func NewProtoSourcesSection(svc protosvc.SourceManager) *ProtoSourcesSection {
 func (s *ProtoSourcesSection) Key() string { return "proto_sources" }
 
 func (s *ProtoSourcesSection) Describe(ctx context.Context) (entities.WorkspaceSectionInfo, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAllSources(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionInfo{}, err
 	}
@@ -65,7 +65,7 @@ func (s *ProtoSourcesSection) Describe(ctx context.Context) (entities.WorkspaceS
 }
 
 func (s *ProtoSourcesSection) Export(ctx context.Context) (json.RawMessage, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAllSources(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func (s *ProtoSourcesSection) Import(
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAllSources(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
@@ -143,8 +143,8 @@ func (s *ProtoSourcesSection) Import(
 
 	var res entities.WorkspaceSectionResult
 	if strategy == entities.WorkspaceStrategyReplace {
-		// Delete before create: the active-name unique index rejects a create that
-		// collides with a not-yet-deleted record.
+		// Delete before create: names are unique, so a new source could collide
+		// with one about to go.
 		for _, src := range all {
 			if dErr := s.svc.DeleteSource(ctx, src.Id); dErr != nil {
 				return res, dErr
@@ -242,18 +242,8 @@ func hasTokenSource(items []protoSourceItem) bool {
 	})
 }
 
-func (s *ProtoSourcesSection) all(ctx context.Context) (entities.ProtoSources, error) {
-	res, err := s.svc.ListSources(ctx, &entities.ProtoSourcesList{
-		Limit: new(listAllLimit),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.Items, nil
-}
-
 func (s *ProtoSourcesSection) existingNames(ctx context.Context) (map[string]struct{}, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAllSources(ctx)
 	if err != nil {
 		return nil, err
 	}

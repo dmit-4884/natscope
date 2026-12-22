@@ -78,7 +78,7 @@ func (s *Service) SchemaStatus(ctx context.Context) (*entities.SchemaStatus, err
 	if s.conflictsStorage == nil {
 		return status, nil
 	}
-	conflicts, err := s.conflictsStorage.GetAll(ctx)
+	conflicts, err := s.conflictsStorage.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}

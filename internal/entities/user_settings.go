@@ -141,7 +141,7 @@ func (s *UserSettings) ApplyUpdate(req *UserSettingsUpdate) {
 		}
 		convert.Convert(req.Behavior, s.Behavior, convert.WithValueMode(convert.IgnoreNilValues))
 	}
-	s.BeforeUpdate()
+	s.Touch()
 }
 
 // UserSettingsUpdate is the DTO for partial updates of user settings.

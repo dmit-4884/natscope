@@ -34,6 +34,9 @@ make web-verify  # full frontend verification (typecheck, eslint, vitest, build)
 
 - Proto contracts live under `proto/services/` and `proto/types/`; after editing them run
   `make proto-generate`. Never edit `proto/gen/` or `web/src/gen/` by hand: `make proto-generate` writes both.
+- The database schema lives in `internal/storages/migrations/`, the queries next to each storage in
+  `queries.sql`. After editing either, run `make sqlc-generate` and commit the result. Never change a migration that
+  has been released; add the next one.
 - Commit messages follow Conventional Commits: `fix(scope): ...`, `feat(scope): ...`, `docs: ...`.
 - Keep each PR to one concern.
 

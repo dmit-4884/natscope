@@ -112,8 +112,8 @@ cleanup fails.
 ## Where credentials live
 
 Passwords, tokens, NKey seeds, credentials files and TLS private keys go to the secret vault: your OS
-keychain, or an AES-256-GCM file vault on hosts without one. The bbolt database stores the connection
-metadata and a reference to the secret, never the secret itself. See [Secrets](/reference/secrets).
+keychain, or an AES-256-GCM file vault on hosts without one. The SQLite database stores the rest
+of the connection and no secret. See [Secrets](/reference/secrets).
 
 Workspace exports skip secrets entirely. Imported connections are flagged so you know to re-enter
 credentials. See [Workspace](/guide/workspace).

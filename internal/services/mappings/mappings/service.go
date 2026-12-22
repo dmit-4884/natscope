@@ -4,12 +4,12 @@
 package mappings
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"sync/atomic"
-	"time"
 
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
@@ -95,23 +95,15 @@ func (s *Service) Update(
 ) (*entities.SubjectMapping, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	existing, err := s.storage.Get(ctx, in.Id)
+	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SubjectMapping) error {
+		existing.ApplyUpdate(in)
+		_ = normalize.Normalize(existing) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
+		if existing.SourceID == "" {
+			return errs.ErrMappingSourceIDRequired
+		}
+		return validateMapping(existing.Pattern, existing.MessageType, existing.Framing)
+	})
 	if err != nil {
-		return nil, err
-	}
-
-	existing.ApplyUpdate(in)
-	_ = normalize.Normalize(existing) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
-
-	// Validate the merged result.
-	if existing.SourceID == "" {
-		return nil, errs.ErrMappingSourceIDRequired
-	}
-	if err := validateMapping(existing.Pattern, existing.MessageType, existing.Framing); err != nil {
-		return nil, err
-	}
-
-	if err := s.storage.Save(ctx, existing); err != nil {
 		s.logger.ErrorContext(ctx, "failed to update mapping",
 			slog.String("id", in.Id),
 			slogx.Error(err))
@@ -119,7 +111,7 @@ func (s *Service) Update(
 	}
 
 	s.afterMutation(ctx)
-	return existing, nil
+	return updated, nil
 }
 
 // List returns mappings with pagination.
@@ -152,44 +144,28 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// BulkSave replaces the full (pattern, source_id) set atomically, without
-// mutating the input; mappings absent from the given set are deleted.
-func (s *Service) BulkSave(
+// ReplaceAll makes items the whole set of mappings, atomically: the stored ones that items leave out are deleted.
+func (s *Service) ReplaceAll(
 	ctx context.Context,
-	mappings entities.SubjectMappings,
-) (*entities.SubjectMappingBulkSaveResult, error) {
-	now := time.Now().UTC()
-
-	prepared := make(entities.SubjectMappings, len(mappings))
-	for i, m := range mappings {
-		cp := *m
-		_ = normalize.Normalize(&cp) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed entity
-
-		if cp.SourceID == "" {
-			return nil, errs.ErrMappingSourceIDRequired
-		}
-		if err := validateMapping(cp.Pattern, cp.MessageType, cp.Framing); err != nil {
+	items []*entities.SubjectMappingCreate,
+) (*entities.SubjectMappingReplaceResult, error) {
+	mappings := make(entities.SubjectMappings, len(items))
+	for i, item := range items {
+		if err := s.ValidateCreate(item); err != nil {
 			return nil, err
 		}
-
-		if cp.Id == "" {
-			cp.BaseEntity = *entities.New()
-		}
-		if cp.CreatedAt.IsZero() {
-			cp.CreatedAt = now
-		}
-		prepared[i] = &cp
+		mappings[i] = convert.Convert(item, entities.SubjectMappingNew())
 	}
 
-	result, err := s.storage.BulkSave(ctx, prepared)
+	result, err := s.storage.ReplaceAll(ctx, mappings)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "failed to bulk save mappings",
-			slog.Int("count", len(prepared)),
+		s.logger.ErrorContext(ctx, "failed to replace mappings",
+			slog.Int("count", len(mappings)),
 			slogx.Error(err))
 		return nil, err
 	}
 
-	s.logger.InfoContext(ctx, "mappings bulk saved",
+	s.logger.InfoContext(ctx, "mappings replaced",
 		slog.Int("created", result.Created),
 		slog.Int("updated", result.Updated),
 		slog.Int("deleted", result.Deleted))
@@ -198,19 +174,18 @@ func (s *Service) BulkSave(
 	return result, nil
 }
 
-// GetAll returns all mappings from storage.
-func (s *Service) GetAll(ctx context.Context) (entities.SubjectMappings, error) {
+// ListAll returns every mapping, oldest first.
+func (s *Service) ListAll(ctx context.Context) (entities.SubjectMappings, error) {
 	return s.storage.ListAll(ctx)
 }
 
-// Resolver returns the current resolver. The first call after construction or
-// after a mutation triggers a rebuild if the cache is empty.
+// Resolver returns the current resolver, or an empty one while the mappings have never loaded.
 func (s *Service) Resolver(ctx context.Context) *natsutil.MappingResolver {
 	if r := s.resolver.Load(); r != nil {
 		return r
 	}
 	s.rebuildResolver(ctx)
-	return s.resolver.Load()
+	return cmp.Or(s.resolver.Load(), natsutil.NewMappingResolver(nil))
 }
 
 // SetOnChangeCallback registers cb to run after every successful mapping mutation.
@@ -218,22 +193,20 @@ func (s *Service) SetOnChangeCallback(cb func()) {
 	s.onChange.Store(&cb)
 }
 
+// afterMutation makes a saved change take effect, even when the caller has gone.
 func (s *Service) afterMutation(ctx context.Context) {
-	s.rebuildResolver(ctx)
+	s.rebuildResolver(context.WithoutCancel(ctx))
 	if cb := s.onChange.Load(); cb != nil {
 		(*cb)()
 	}
 }
 
-// rebuildResolver reloads all mappings and atomically swaps the cached resolver.
+// rebuildResolver reloads all mappings and atomically swaps the cached resolver, which stays when the reload fails.
 func (s *Service) rebuildResolver(ctx context.Context) {
 	all, err := s.storage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "failed to load mappings for resolver rebuild",
 			slogx.Error(err))
-		// Install an empty resolver so callers get deterministic nil-results
-		// instead of a stale set.
-		s.resolver.Store(natsutil.NewMappingResolver(nil))
 		return
 	}
 	s.resolver.Store(natsutil.NewMappingResolver(all))

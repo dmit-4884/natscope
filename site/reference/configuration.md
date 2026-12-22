@@ -61,7 +61,7 @@ One listener speaks Connect, gRPC-Web and gRPC, and serves the SPA. There is no 
 
 | Key | Env | Default | What it does |
 |-----|-----|---------|--------------|
-| `storage.local.dataDir` | `STORAGE__LOCAL__DATA_DIR` | `~/.natscope/data` | Directory holding `natscope.bolt` and the file vault |
+| `storage.local.dataDir` | `STORAGE__LOCAL__DATA_DIR` | `~/.natscope/data` | Directory holding `natscope.db` and the file vault |
 
 ### Secrets
 

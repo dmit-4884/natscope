@@ -139,7 +139,6 @@ func TestFindConflicts(t *testing.T) {
 			got := FindConflicts(tt.inputs(t))
 			require.Len(t, got, len(tt.want))
 			for i, c := range got {
-				c.BaseEntity = entities.BaseEntity{}
 				assert.Equal(t, tt.want[i], *c)
 			}
 		})

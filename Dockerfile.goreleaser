@@ -8,7 +8,7 @@ RUN apk add --no-cache ca-certificates tzdata wget && \
 
 COPY natscope /opt/bin/natscope
 
-# Run as a non-root user; /data holds the bbolt store and file vault and is the
+# Run as a non-root user; /data holds the database and file vault and is the
 # volume mount point (STORAGE__LOCAL__DATA_DIR pins it independent of $HOME).
 RUN addgroup -S natscope && adduser -S -G natscope -h /home/natscope natscope && \
     mkdir -p /data && chown natscope:natscope /data

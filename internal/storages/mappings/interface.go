@@ -10,32 +10,31 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// Storage defines the contract for subject mappings storage.
+// Storage keeps subject mappings; a pattern is mapped once per proto source.
 type Storage interface {
-	// Save creates a new subject mapping.
-	// Returns errs.ErrMappingPatternAlreadyInUse if pattern is already mapped.
+	// Save stores a mapping in place of the one with the same id; errs.ErrMappingPatternAlreadyInUse when the source already maps the pattern.
 	Save(ctx context.Context, in *entities.SubjectMapping) error
 
-	// Get retrieves a mapping by Id.
-	// Returns errs.ErrMappingNotFound if not found.
+	// Get returns a mapping; errs.ErrMappingNotFound when there is none.
 	Get(ctx context.Context, id string) (*entities.SubjectMapping, error)
 
-	// List returns mappings with pagination.
+	// List returns one page of mappings, newest first.
 	List(ctx context.Context, in *entities.SubjectMappingsList) (*entities.List[entities.SubjectMappings], error)
 
-	// ListAll returns all mappings without pagination.
+	// ListAll returns every mapping, oldest first.
 	ListAll(ctx context.Context) (entities.SubjectMappings, error)
 
-	// Delete deletes a mapping.
-	// Returns errs.ErrMappingNotFound if not found.
+	// Update applies mutate to a mapping in one transaction and changes nothing when mutate fails;
+	// errs.ErrMappingNotFound when there is none, errs.ErrMappingPatternAlreadyInUse when the source already maps the
+	// new pattern.
+	Update(ctx context.Context, id string, mutate func(existing *entities.SubjectMapping) error) (*entities.SubjectMapping, error)
+
+	// Delete removes a mapping; errs.ErrMappingNotFound when there is none.
 	Delete(ctx context.Context, id string) error
 
-	// Exists checks if a mapping exists.
-	Exists(ctx context.Context, id string) (bool, error)
-
-	// BulkSave replaces the full (pattern, source_id) set atomically: items
-	// present are created or updated in place (preserving id/created_at for
-	// existing pairs), and existing items absent from the given set are
-	// deleted. Returns per-outcome counts.
-	BulkSave(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingBulkSaveResult, error)
+	// ReplaceAll makes mappings, all of them with new ids, the whole set in one transaction. One that maps the pattern
+	// and source of a stored mapping takes over its id and creation time, and its pin unless it brings its own. Stored
+	// mappings missing from the set are deleted. errs.ErrMappingDuplicateInBatch when the set repeats a pattern and
+	// source.
+	ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingReplaceResult, error)
 }

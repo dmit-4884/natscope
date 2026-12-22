@@ -13,7 +13,6 @@ import (
 	"strconv"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -41,7 +40,6 @@ var commonDomainErrors = []struct {
 	{errs.ErrNotFound, errorMapping{codes.NotFound, "not found", "NOT_FOUND"}},
 	{errs.ErrDuplicateEntity, errorMapping{codes.AlreadyExists, "entity already exists", "DUPLICATE_ENTITY"}},
 	{errs.ErrInvalidListCursor, errorMapping{codes.InvalidArgument, "invalid list cursor", "INVALID_LIST_CURSOR"}},
-	{bbstore.ErrInvalidCursor, errorMapping{codes.InvalidArgument, "invalid list cursor", "INVALID_LIST_CURSOR"}},
 	{errs.ErrUnauthorized, errorMapping{codes.Unauthenticated, "unauthorized", "UNAUTHORIZED"}},
 	{errs.ErrPermissionDenied, errorMapping{codes.PermissionDenied, "permission denied", "PERMISSION_DENIED"}},
 	{errs.ErrSavedConnectionNotFound, errorMapping{codes.NotFound, "connection not found", "CONNECTION_NOT_FOUND"}},

@@ -48,10 +48,8 @@ func (t *MessageTemplate) ApplyUpdate(req *MessageTemplateUpdate) {
 	if t == nil || req == nil {
 		return
 	}
-	convert.Convert(req, t,
-		convert.WithValueMode(convert.IgnoreNilValues),
-		convert.WithIgnoreFields("etag"))
-	t.BeforeUpdate()
+	convert.Convert(req, t, convert.WithValueMode(convert.IgnoreNilValues))
+	t.Touch()
 }
 
 // MessageTemplates is a slice of MessageTemplate pointers.

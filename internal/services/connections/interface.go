@@ -22,6 +22,9 @@ type Service interface {
 
 	List(ctx context.Context, in *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error)
 
+	// ListAll returns every connection, oldest first.
+	ListAll(ctx context.Context) (entities.SavedConnections, error)
+
 	// Update returns errs.ErrSavedConnectionNotFound if not found.
 	Update(ctx context.Context, in *entities.SavedConnectionUpdate) (*entities.SavedConnection, error)
 

@@ -52,6 +52,10 @@ func (m *mockTemplatesService) List(_ context.Context, _ *entities.MessageTempla
 	return m.listResult, m.listErr
 }
 
+func (m *mockTemplatesService) ListAll(context.Context) (entities.MessageTemplates, error) {
+	return m.listResult.Items, m.listErr
+}
+
 func (m *mockTemplatesService) Delete(_ context.Context, _ string) error {
 	return m.deleteErr
 }

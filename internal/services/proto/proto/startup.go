@@ -18,7 +18,7 @@ import (
 // Start restores file watchers, then builds missing schemas, catches up with files edited while Natscope was not running
 // and refreshes tracked branches in the background.
 func (s *Service) Start(ctx context.Context) {
-	sources, err := s.allSources(ctx)
+	sources, err := s.sourcesStorage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "startup: list sources failed", slogx.Error(err))
 		return
@@ -67,7 +67,7 @@ func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
 
 // catchUp compiles a watched local source whose files changed since its schema was built.
 func (s *Service) catchUp(ctx context.Context, sourceID string) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err == nil {
 		_, err = s.compileLocal(ctx, src, true)
 	}

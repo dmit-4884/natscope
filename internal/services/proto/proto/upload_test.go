@@ -177,8 +177,7 @@ func TestRefreshSource_UploadRecompiles(t *testing.T) {
 
 	uploaded, _, err := env.svc.UploadSchema(t.Context(), src.Id, uploadFiles(map[string]string{"shop.proto": orderV1}))
 	require.NoError(t, err)
-	_, err = env.descriptors.DeleteBySource(t.Context(), src.Id)
-	require.NoError(t, err)
+	require.NoError(t, env.descriptors.Delete(t.Context(), src.Id, uploaded.ActiveSchema.Revision))
 
 	refreshed, outcome, err := env.svc.RefreshSource(t.Context(), src.Id)
 	require.NoError(t, err)
@@ -243,7 +242,7 @@ func TestUploadSchema_PrunesOldRevisions(t *testing.T) {
 	assert.Len(t, stored, maxStoredRevisions+1)
 	_, err = env.descriptors.GetByFingerprint(t.Context(), src.Id, fingerprints[0])
 	require.NoError(t, err, "a pinned revision stays")
-	_, err = env.descriptors.GetBySourceRevision(t.Context(), src.Id, revisions[1])
+	_, err = env.descriptors.Get(t.Context(), src.Id, revisions[1])
 	require.ErrorIs(t, err, errs.ErrProtoDescriptorNotFound)
 	assert.True(t, stored[0].Active)
 }

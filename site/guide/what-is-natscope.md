@@ -7,7 +7,7 @@ description: Natscope is a single-binary web UI for NATS JetStream with built-in
 
 Natscope is a web UI for [NATS](https://nats.io) JetStream. It ships as one Go binary with the React
 frontend embedded, serves the UI and its API from a single listener on `127.0.0.1:4280`, and keeps all
-state in one local [bbolt](https://github.com/etcd-io/bbolt) file.
+state in one local [SQLite](https://sqlite.org) file.
 
 NATS payloads are often binary Protobuf, so answering "did the service publish the
 right event?" used to mean writing a throwaway decoder or pasting base64 into a converter. Natscope

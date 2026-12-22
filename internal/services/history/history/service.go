@@ -33,7 +33,7 @@ func New(storage storage.Storage) *Service {
 }
 
 // Record creates a history entry; PayloadJSON is capped to
-// HistoryPayloadPreviewBytes to keep the per-insert file rewrite from O(n²).
+// HistoryPayloadPreviewBytes, enough for the list to show.
 func (s *Service) Record(
 	ctx context.Context,
 	in *entities.PublishHistoryCreate,

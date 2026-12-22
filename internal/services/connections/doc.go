@@ -5,6 +5,6 @@
 // duplication, and saved-config probing with probe-outcome persisted to Meta.
 //
 // Mutations must evict the live pool connection (next use re-dials), and
-// telemetry-only writes (probe-result Meta) must not bump timestamps/ETag.
+// saving a probe result must not touch UpdatedAt.
 // Implementations must be safe for concurrent use.
 package connections

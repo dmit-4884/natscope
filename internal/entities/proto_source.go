@@ -104,10 +104,8 @@ func (s *ProtoSource) ApplyUpdate(req *ProtoSourceUpdate) {
 		return
 	}
 
-	convert.Convert(req, s,
-		convert.WithValueMode(convert.IgnoreNilValues),
-		convert.WithIgnoreFields("etag"))
-	s.BeforeUpdate()
+	convert.Convert(req, s, convert.WithValueMode(convert.IgnoreNilValues))
+	s.Touch()
 }
 
 // AuthenticatedURL returns the repository URL with token authentication (Git

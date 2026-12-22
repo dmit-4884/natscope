@@ -8,8 +8,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 
 	"github.com/zalando/go-keyring"
 	"go.uber.org/fx"
@@ -19,7 +17,6 @@ import (
 	"github.com/altessa-s/go-atlas/observability/metrics"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 
@@ -39,15 +36,11 @@ import (
 // git tokens). Keep stable — changing it orphans every stored secret.
 const keychainServiceName = "natscope"
 
-// dataDirPerm is the permission for the auto-created data directory (user-only).
-const dataDirPerm = 0o700
-
 // InfrastructureModule provides core infrastructure components.
 func InfrastructureModule() fx.Option {
 	return fx.Module("infrastructure",
 		fx.Provide(newMetricsExporter),
 		fx.Provide(newSecretsVault),
-		fx.Provide(newBboltDB),
 		fx.Provide(fx.Annotate(natsgo.NewDialer, fx.As(new(natsclient.Dialer)))),
 		fx.Provide(fx.Annotate(
 			newNATSService,
@@ -103,26 +96,6 @@ func probeKeyring(service string) error {
 	}
 	_ = keyring.Delete(service, probeAccount) //nolint:errcheck // best-effort cleanup
 	return nil
-}
-
-// newBboltDB opens the shared bbolt database and registers Close on shutdown.
-// Secrets live in the OS keychain, not here — each storage creates its bucket.
-func newBboltDB(cfg *appconfig.Config, lc fx.Lifecycle) (*bbstore.DB, error) {
-	path := cfg.ResolveBboltPath()
-
-	// bbolt opens but does not create the data directory; ensure it exists.
-	if err := os.MkdirAll(filepath.Dir(path), dataDirPerm); err != nil {
-		return nil, errors.WrapOperation(err, "create data directory")
-	}
-
-	// NewDB already returns actionable, path-qualified errors (lock/corruption).
-	db, err := bbstore.NewDB(path)
-	if err != nil {
-		return nil, err
-	}
-
-	lc.Append(fx.StopHook(db.Close))
-	return db, nil
 }
 
 // metricsExporter pairs the metrics collector with the handler that serves its metrics.

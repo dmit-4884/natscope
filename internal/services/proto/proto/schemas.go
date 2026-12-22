@@ -4,7 +4,6 @@
 package proto
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -21,7 +20,6 @@ import (
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	slogx "github.com/altessa-s/go-slogx"
-	stdslices "slices"
 )
 
 func activeRevision(src *entities.ProtoSource) (string, error) {
@@ -75,17 +73,17 @@ func (s *Service) saveSchema(
 	messageTypes, targetFiles []string,
 	settings, digest string,
 ) (*entities.ProtoDescriptor, error) {
-	d := entities.ProtoDescriptorNew(func(d *entities.ProtoDescriptor) {
-		d.SourceID = sourceID
-		d.Revision = revision
-		d.DescriptorSet = descSet
-		d.Fingerprint = hash.SHA256HexBytes(descSet)
-		d.MessageTypes = messageTypes
-		d.TargetFiles = targetFiles
-		d.CompiledAt = time.Now().UnixMilli()
-		d.CompileSettings = settings
-		d.FilesDigest = digest
-	})
+	d := &entities.ProtoDescriptor{
+		SourceID:        sourceID,
+		Revision:        revision,
+		DescriptorSet:   descSet,
+		Fingerprint:     hash.SHA256HexBytes(descSet),
+		MessageTypes:    messageTypes,
+		TargetFiles:     targetFiles,
+		CompiledAt:      time.Now().UnixMilli(),
+		CompileSettings: settings,
+		FilesDigest:     digest,
+	}
 	if err := s.descriptorsStorage.Save(ctx, d); err != nil {
 		return nil, coreerrs.WrapOperation(err, "save descriptor")
 	}
@@ -95,17 +93,17 @@ func (s *Service) saveSchema(
 }
 
 func (s *Service) pruneRevisions(ctx context.Context, sourceID, saved string) {
-	stored, err := s.descriptorsStorage.ListBySource(ctx, sourceID)
+	stored, err := s.descriptorsStorage.ListRevisions(ctx, sourceID)
 	if err != nil || len(stored) <= maxStoredRevisions {
 		return
 	}
 	keep := map[string]bool{saved: true}
-	if src, getErr := s.sourcesStorage.Get(ctx, sourceID, false); getErr == nil && src.ActiveSchema != nil {
+	if src, getErr := s.sourcesStorage.Get(ctx, sourceID); getErr == nil && src.ActiveSchema != nil {
 		keep[src.ActiveSchema.Revision] = true
 	}
 	pinned := map[string]bool{}
 	if s.mappingsService != nil {
-		all, listErr := s.mappingsService.GetAll(ctx)
+		all, listErr := s.mappingsService.ListAll(ctx)
 		if listErr != nil {
 			return
 		}
@@ -115,35 +113,35 @@ func (s *Service) pruneRevisions(ctx context.Context, sourceID, saved string) {
 			}
 		}
 	}
-	stdslices.SortFunc(stored, func(a, b *entities.ProtoDescriptor) int { return cmp.Compare(b.CompiledAt, a.CompiledAt) })
-	for i, d := range stored {
-		if i < maxStoredRevisions || keep[d.Revision] || pinned[d.Fingerprint] {
+	for _, d := range stored[maxStoredRevisions:] {
+		if keep[d.Revision] || pinned[d.Fingerprint] {
 			continue
 		}
-		if delErr := s.descriptorsStorage.DeleteBySourceRevision(ctx, sourceID, d.Revision); delErr != nil {
+		if delErr := s.descriptorsStorage.Delete(ctx, sourceID, d.Revision); delErr != nil {
 			s.logger.WarnContext(ctx, "prune schema revision", slog.String("source_id", sourceID), slogx.Error(delErr))
 			continue
 		}
 		//nolint:errcheck // a leftover file set only costs disk
-		_ = s.fileSetsStorage.DeleteBySourceRevision(ctx, sourceID, d.Revision)
+		_ = s.fileSetsStorage.Delete(ctx, sourceID, d.Revision)
 		s.registryCache.Invalidate(sourceID, d.Revision)
 	}
 }
 
 func (s *Service) hasSchema(ctx context.Context, sourceID, revision string) (bool, error) {
-	_, err := s.descriptorsStorage.GetBySourceRevision(ctx, sourceID, revision)
+	_, err := s.descriptorsStorage.Get(ctx, sourceID, revision)
 	if errors.Is(err, errs.ErrProtoDescriptorNotFound) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-func schemaRevision(d *entities.ProtoDescriptor, active bool) *entities.SchemaRevision {
+// activeSchema describes d as the schema its source decodes with.
+func activeSchema(d *entities.ProtoDescriptor) *entities.SchemaRevision {
 	return &entities.SchemaRevision{
 		Revision:     d.Revision,
 		Fingerprint:  d.Fingerprint,
 		CompiledAt:   d.CompiledAt,
 		MessageCount: int32(len(d.MessageTypes)), //nolint:gosec // bounded by descriptor size
-		Active:       active,
+		Active:       true,
 	}
 }

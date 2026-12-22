@@ -271,8 +271,8 @@ func (c *Config) GetLocalDataDir() string {
 	return ""
 }
 
-// BboltDBFile is the database file name under the data dir.
-const BboltDBFile = "natscope.bolt"
+// databaseFile is the name of the database file in the data directory.
+const databaseFile = "natscope.db"
 
 // ResolveDataDir returns the local data directory, defaulting to ~/.natscope/data.
 // A leading "~" expands to the user's home directory.
@@ -302,7 +302,7 @@ func expandHome(path string) string {
 	return path
 }
 
-// ResolveBboltPath returns the bbolt database file path (<dataDir>/natscope.bolt).
-func (c *Config) ResolveBboltPath() string {
-	return filepath.Join(c.ResolveDataDir(), BboltDBFile)
+// DatabasePath returns the path of the database file, <dataDir>/natscope.db.
+func (c *Config) DatabasePath() string {
+	return filepath.Join(c.ResolveDataDir(), databaseFile)
 }

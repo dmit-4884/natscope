@@ -5,8 +5,8 @@ description: Credentials live in the OS keychain or an encrypted file vault, nev
 
 # Secrets
 
-NATS credentials, TLS private keys and Git tokens never touch the bbolt database. They go to a separate
-vault, and the database holds only a reference to them.
+NATS credentials, TLS private keys and Git tokens never touch the SQLite database. They go to a separate
+vault, which files them under the id of the connection or proto source they belong to.
 
 Because of that split, a [workspace export](/guide/workspace) is safe to hand around: it carries the
 connection metadata and leaves the secrets behind.
@@ -54,6 +54,6 @@ head.
 
 ## What Natscope never does
 
-- Store any of the above in `natscope.bolt`
+- Store any of the above in `natscope.db`
 - Write a secret value into the log
 - Include a secret in a workspace export

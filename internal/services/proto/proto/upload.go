@@ -77,14 +77,14 @@ func (s *Service) UploadedSchema(ctx context.Context, sourceID string) (*entitie
 	if src.ActiveSchema == nil {
 		return nil, errs.ErrMappingSelectionMissing
 	}
-	fileSet, err := s.fileSetsStorage.GetBySourceRevision(ctx, sourceID, src.ActiveSchema.Revision)
+	fileSet, err := s.fileSetsStorage.Get(ctx, sourceID, src.ActiveSchema.Revision)
 	switch {
 	case err == nil:
 		return &entities.SchemaUpload{Files: slices.Concat(fileSet.Configs, fileSet.Files)}, nil
 	case !errors.Is(err, errs.ErrProtoFileSetNotFound):
 		return nil, err
 	}
-	d, err := s.descriptorsStorage.GetBySourceRevision(ctx, sourceID, src.ActiveSchema.Revision)
+	d, err := s.descriptorsStorage.Get(ctx, sourceID, src.ActiveSchema.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (s *Service) UploadedSchema(ctx context.Context, sourceID string) (*entitie
 }
 
 func (s *Service) uploadSource(ctx context.Context, sourceID string) (*entities.ProtoSource, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (s *Service) storeUploadedSet(
 		return nil, nil, err
 	}
 	files := schema.Files.NumFiles()
-	s.recordCompile(ctx, src.Id, true, "", len(messageTypes), files, nil, nil, "", schemaRevision(d, true))
+	s.recordCompile(ctx, src.Id, true, "", len(messageTypes), files, nil, nil, "", activeSchema(d))
 	return d, &entities.CompileOutcome{Valid: true, MessageTypes: len(messageTypes), FileDescriptors: files}, nil
 }
 
@@ -141,13 +141,13 @@ func (s *Service) compileUploadedFiles(
 		s.recordCompile(ctx, src.Id, false, summarizeDiagnostics(diags), 0, len(files), diags, nil, "", nil)
 		return nil, &entities.CompileOutcome{Diagnostics: diags}, nil
 	}
-	return s.compileFileSet(ctx, src, entities.ProtoFileSetNew(func(fs *entities.ProtoFileSet) {
-		fs.SourceID = src.Id
-		fs.Revision = uploadRevision(files, configs)
-		fs.Files = files
-		fs.Configs = configs
-		fs.FetchedAt = time.Now().UTC()
-	}), diags)
+	return s.compileFileSet(ctx, src, &entities.ProtoFileSet{
+		SourceID:  src.Id,
+		Revision:  uploadRevision(files, configs),
+		Files:     files,
+		Configs:   configs,
+		FetchedAt: time.Now().UTC(),
+	}, diags)
 }
 
 func (s *Service) compileFileSet(
@@ -175,7 +175,7 @@ func (s *Service) compileFileSet(
 		return nil, nil, err
 	}
 	s.recordCompile(ctx, src.Id, true, "", len(d.MessageTypes), len(out.FDS),
-		diags, out.Roots, string(out.Origin), schemaRevision(d, true))
+		diags, out.Roots, string(out.Origin), activeSchema(d))
 	return d, &entities.CompileOutcome{
 		Valid:           true,
 		MessageTypes:    len(d.MessageTypes),
@@ -191,7 +191,7 @@ func (s *Service) compileUpload(ctx context.Context, src *entities.ProtoSource) 
 	unlock := s.compileLocks.lock(src.Id)
 	defer unlock()
 
-	fileSet, err := s.fileSetsStorage.GetBySourceRevision(ctx, src.Id, src.ActiveSchema.Revision)
+	fileSet, err := s.fileSetsStorage.Get(ctx, src.Id, src.ActiveSchema.Revision)
 	if errors.Is(err, errs.ErrProtoFileSetNotFound) {
 		return nil, fmt.Errorf("%w: a descriptor set upload has nothing to recompile", errs.ErrInvalidRequest)
 	}
@@ -223,9 +223,9 @@ func sortUpload(upload []entities.ProtoFileEntry) (files, configs []entities.Pro
 		case size > maxUploadFileBytes:
 			diags = append(diags, uploadError(p, fmt.Sprintf("file too large: %d bytes (max %d)", size, maxUploadFileBytes)))
 		case slices.Contains(uploadConfigNames, path.Base(p)):
-			configs = append(configs, entities.ProtoFileEntry{Path: p, Content: f.Content, Size: int64(size)})
+			configs = append(configs, entities.ProtoFileEntry{Path: p, Content: f.Content})
 		case strings.HasSuffix(p, ".proto"):
-			files = append(files, entities.ProtoFileEntry{Path: p, Content: f.Content, Size: int64(size)})
+			files = append(files, entities.ProtoFileEntry{Path: p, Content: f.Content})
 		default:
 			diags = append(diags, entities.CompileDiagnostic{Severity: entities.DiagnosticInfo, File: p, Message: "skipped: not a .proto or buf config file"})
 		}

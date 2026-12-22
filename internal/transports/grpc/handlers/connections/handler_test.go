@@ -79,6 +79,10 @@ func (m *mockConnService) List(_ context.Context, _ *entities.SavedConnectionsLi
 	return m.listResult, m.listErr
 }
 
+func (m *mockConnService) ListAll(context.Context) (entities.SavedConnections, error) {
+	return m.listResult.Items, m.listErr
+}
+
 func (m *mockConnService) Update(_ context.Context, _ *entities.SavedConnectionUpdate) (*entities.SavedConnection, error) {
 	if m.updateResult != nil {
 		return m.updateResult, m.updateErr

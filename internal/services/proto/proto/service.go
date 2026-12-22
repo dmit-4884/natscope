@@ -101,7 +101,9 @@ func (s *Service) SetOnReloadCallback(cb ProtoReloadCallback) {
 
 // notifyReload refreshes the conflict report and fires the reload callback with
 // the current message count; called after every recompile/filewatcher reload.
+// The schemas have changed by then, so it runs even when the caller has gone.
 func (s *Service) notifyReload(ctx context.Context) {
+	ctx = context.WithoutCancel(ctx)
 	s.recomputeConflicts(ctx)
 	s.learned.Purge()
 
@@ -149,7 +151,7 @@ func (s *Service) recomputeConflicts(ctx context.Context) {
 const maxStoredDiagnostics = 50
 
 // recordCompile persists compile telemetry onto the source's LastCompile,
-// using Update directly to skip BeforeUpdate so UpdatedAt/etags don't move.
+// without Touch: a compile is not an edit of the source.
 func (s *Service) recordCompile(
 	ctx context.Context, sourceID string, ok bool, errMsg string,
 	messageCount, fileCount int,
@@ -179,8 +181,9 @@ func (s *Service) recordCompile(
 	})
 }
 
+// patchSource saves an outcome on the source, even when the request that led to it has timed out or gone.
 func (s *Service) patchSource(ctx context.Context, sourceID string, fn func(*entities.ProtoSource)) {
-	_, err := s.sourcesStorage.Update(ctx, sourceID, fn)
+	_, err := s.sourcesStorage.Update(context.WithoutCancel(ctx), sourceID, fn)
 	if err != nil && !errors.Is(err, errs.ErrProtoSourceNotFound) {
 		s.logger.WarnContext(ctx, "failed to update proto source",
 			slog.String("source_id", sourceID),

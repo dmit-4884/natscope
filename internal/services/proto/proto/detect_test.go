@@ -36,7 +36,7 @@ type fakeMappings struct {
 
 func (f *fakeMappings) Resolver(context.Context) *natsutil.MappingResolver { return f.resolver }
 
-func (f *fakeMappings) GetAll(context.Context) (entities.SubjectMappings, error) { return f.all, nil }
+func (f *fakeMappings) ListAll(context.Context) (entities.SubjectMappings, error) { return f.all, nil }
 
 func userWire(name string) []byte {
 	var b []byte

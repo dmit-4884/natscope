@@ -34,8 +34,6 @@ type SchemaRef struct {
 
 // SchemaConflict is a clash between two enabled proto sources, recomputed on every schema reload.
 type SchemaConflict struct {
-	BaseEntity
-
 	Kind     ConflictKind
 	Severity ConflictSeverity
 
@@ -48,17 +46,7 @@ type SchemaConflict struct {
 	Reason string
 }
 
-// SchemaConflictNew creates a new SchemaConflict with generated Id and
-// timestamps.
-func SchemaConflictNew(init ...func(*SchemaConflict)) *SchemaConflict {
-	c := &SchemaConflict{BaseEntity: *New()}
-	if len(init) > 0 && init[0] != nil {
-		init[0](c)
-	}
-	return c
-}
-
-// SchemaConflicts is a slice alias for the generic List/Paginate helpers.
+// SchemaConflicts is a slice of SchemaConflict pointers.
 type SchemaConflicts []*SchemaConflict
 
 // SchemaStatus is the loaded schema at a glance.

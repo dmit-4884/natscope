@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -53,8 +52,6 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrNotFound", err: errs.ErrNotFound, wantCode: codes.NotFound, wantReason: "NOT_FOUND"},
 		{name: "ErrDuplicateEntity", err: errs.ErrDuplicateEntity, wantCode: codes.AlreadyExists, wantReason: "DUPLICATE_ENTITY"},
 		{name: "ErrInvalidListCursor", err: errs.ErrInvalidListCursor, wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
-		{name: "BBStoreInvalidCursor", err: bbstore.ErrInvalidCursor, wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
-		{name: "WrappedBBStoreCursor", err: fmt.Errorf("decode cursor: %w", bbstore.ErrInvalidCursor), wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
 		{name: "ErrUnauthorized", err: errs.ErrUnauthorized, wantCode: codes.Unauthenticated, wantReason: "UNAUTHORIZED"},
 		{name: "ErrPermissionDenied", err: errs.ErrPermissionDenied, wantCode: codes.PermissionDenied, wantReason: "PERMISSION_DENIED"},
 		{name: "WrappedCommonError", err: fmt.Errorf("wrap: %w", errs.ErrNotFound), wantCode: codes.NotFound, wantReason: "NOT_FOUND"},

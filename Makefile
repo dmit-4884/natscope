@@ -16,7 +16,7 @@ GO_RACE_DETECTOR_ENABLE ?= 0
 BUILD_TAGS ?= cse
 COMPILER_FLAGS ?=
 
-# Pure-Go bbolt + keychain/file-vault secrets: no CGO needed. The -race blocks
+# Pure-Go SQLite + keychain/file-vault secrets: no CGO needed. The -race blocks
 # below still flip this on when the race detector is requested.
 CGO_ENABLE = 0
 
@@ -83,6 +83,7 @@ install-tools: ## Install pinned dev tools from devtools/
 	@go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
 	@go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2
 	@go install github.com/planetscale/vtprotobuf/cmd/protoc-gen-go-vtproto@v0.6.1-0.20240319094008-0393e58bdf10
+	@go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 .PHONY: fmt
 fmt: tidy ## Format Go files with the formatters configured in .golangci.yml
@@ -99,6 +100,16 @@ tidy: ## Run go mod tidy
 .PHONY: generate
 generate: ## Generate code (go generate)
 	@go generate ./...
+
+##@ SQL
+
+.PHONY: sqlc-generate
+sqlc-generate: ## Generate Go code from the migrations and queries of the storages
+	sqlc generate
+
+.PHONY: sqlc-check
+sqlc-check: ## Check that the generated query code is up to date
+	sqlc diff
 
 ##@ Proto
 

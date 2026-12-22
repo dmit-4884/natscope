@@ -3,7 +3,7 @@
 
 // Package mappings is the subject-mapping service surface: binds NATS subject
 // patterns (`*`/`>` wildcards) to proto message types within a source, with
-// CRUD, BulkSave, GetAll, and a Resolver.
+// CRUD, replacing the whole set, and a Resolver.
 //
 // Resolver is an immutable matcher snapshot for the concurrent hot path; the
 // pointer is swapped atomically on every mutation, so holders of an old

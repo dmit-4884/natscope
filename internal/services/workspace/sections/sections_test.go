@@ -16,7 +16,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/bbstore/bbstoretest"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
@@ -24,9 +24,9 @@ import (
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingsService "github.com/dmit-4884/natscope/internal/services/settings/settings"
 	templatesService "github.com/dmit-4884/natscope/internal/services/templates/templates"
-	mappingsBbolt "github.com/dmit-4884/natscope/internal/storages/mappings/bbolt"
-	settingsBbolt "github.com/dmit-4884/natscope/internal/storages/settings/bbolt"
-	templatesBbolt "github.com/dmit-4884/natscope/internal/storages/templates/bbolt"
+	mappingssqlite "github.com/dmit-4884/natscope/internal/storages/mappings/sqlite"
+	settingssqlite "github.com/dmit-4884/natscope/internal/storages/settings/sqlite"
+	templatessqlite "github.com/dmit-4884/natscope/internal/storages/templates/sqlite"
 )
 
 const secretSubstrings = "password token nkey credentials jwt clientKey clientCert privatekey"
@@ -103,8 +103,8 @@ type fakeSources struct {
 	uploads  []entities.SchemaUpload
 }
 
-func (f *fakeSources) ListSources(context.Context, *entities.ProtoSourcesList) (*entities.List[entities.ProtoSources], error) {
-	return &entities.List[entities.ProtoSources]{Items: f.items}, nil
+func (f *fakeSources) ListAllSources(context.Context) (entities.ProtoSources, error) {
+	return f.items, nil
 }
 
 func (f *fakeSources) UploadedSchema(_ context.Context, sourceID string) (*entities.SchemaUpload, error) {
@@ -209,9 +209,7 @@ func TestProtoSourcesSection_RoundTripsUploads(t *testing.T) {
 
 func newMappingsSvc(t *testing.T) mappingssvc.Service {
 	t.Helper()
-	store, err := mappingsBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
-	return mappingsService.New(store)
+	return mappingsService.New(mappingssqlite.New(storagetest.Open(t)))
 }
 
 func TestMappingsSection_ExportThenImportMerge(t *testing.T) {
@@ -248,7 +246,7 @@ func TestMappingsSection_ExportThenImportMerge(t *testing.T) {
 	assert.Equal(t, int32(1), res.Created)
 	assert.Equal(t, int32(1), res.Updated)
 
-	all, err := dst.GetAll(ctx)
+	all, err := dst.ListAll(ctx)
 	require.NoError(t, err)
 	got := map[string]string{}
 	framings := map[string]entities.Framing{}
@@ -282,7 +280,7 @@ func TestMappingsSection_ImportReplace(t *testing.T) {
 	assert.Equal(t, int32(2), res.Deleted)
 	assert.Equal(t, int32(1), res.Created)
 
-	all, err := dst.GetAll(ctx)
+	all, err := dst.ListAll(ctx)
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, "x.*", all[0].Pattern)
@@ -290,7 +288,7 @@ func TestMappingsSection_ImportReplace(t *testing.T) {
 
 func mappingKeys(t *testing.T, svc mappingssvc.Service) []string {
 	t.Helper()
-	all, err := svc.GetAll(t.Context())
+	all, err := svc.ListAll(t.Context())
 	require.NoError(t, err)
 	out := make([]string, 0, len(all))
 	for _, m := range all {
@@ -372,7 +370,7 @@ func TestMappingsSection_MergeTellsMappingsOfOnePatternApart(t *testing.T) {
 			assert.Equal(t, [2]int32{tt.created, tt.updated}, [2]int32{res.Created, res.Updated})
 			assert.ElementsMatch(t, tt.want, mappingKeys(t, svc))
 
-			all, err := svc.GetAll(t.Context())
+			all, err := svc.ListAll(t.Context())
 			require.NoError(t, err)
 			for _, m := range all {
 				assert.Nil(t, m.PinnedFingerprint, "a pin of another source is not taken over")
@@ -463,19 +461,15 @@ func TestProtoSourcesSection_RefusesABadFileBeforeChangingAnything(t *testing.T)
 func TestTemplatesSection_Roundtrip(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	srcStore, err := templatesBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
-	src := templatesService.New(srcStore)
-	_, err = src.Create(ctx, &entities.MessageTemplateCreate{Name: "t1", Subject: "a.b", Data: "{}"})
+	src := templatesService.New(templatessqlite.New(storagetest.Open(t)))
+	_, err := src.Create(ctx, &entities.MessageTemplateCreate{Name: "t1", Subject: "a.b", Data: "{}"})
 	require.NoError(t, err)
 
 	raw, err := NewTemplatesSection(src).Export(ctx)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "t1")
 
-	dstStore, err := templatesBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
-	dst := templatesService.New(dstStore)
+	dst := templatesService.New(templatessqlite.New(storagetest.Open(t)))
 	res, err := NewTemplatesSection(dst).Import(ctx, raw, entities.WorkspaceStrategyMerge)
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), res.Created)
@@ -486,15 +480,38 @@ func TestTemplatesSection_Roundtrip(t *testing.T) {
 	assert.Equal(t, "t1", listed.Items[0].Name)
 }
 
+func TestTemplatesSection_ExportsMoreThanOnePage(t *testing.T) {
+	t.Parallel()
+	db := storagetest.Open(t)
+	store := templatessqlite.New(db)
+	const count = entities.MaxListLimit + 1
+	require.NoError(t, db.WithTransaction(t.Context(), func(ctx context.Context) error {
+		for range count {
+			if err := store.Save(ctx, entities.MessageTemplateNew()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+	section := NewTemplatesSection(templatesService.New(store))
+
+	raw, err := section.Export(t.Context())
+	require.NoError(t, err)
+	items, err := decodeItems[templateItem](raw)
+	require.NoError(t, err)
+	assert.Len(t, items, int(count))
+	info, err := section.Describe(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, int32(count), info.Count)
+}
+
 // --- settings section roundtrip ---
 
 func TestSettingsSection_Roundtrip(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	srcStore, err := settingsBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
-	src := settingsService.New(srcStore)
-	_, err = src.Update(ctx, &entities.UserSettingsUpdate{
+	src := settingsService.New(settingssqlite.New(storagetest.Open(t)))
+	_, err := src.Update(ctx, &entities.UserSettingsUpdate{
 		Behavior: &entities.BehaviorSettings{ConfirmDeleteMessage: new(false)},
 	})
 	require.NoError(t, err)
@@ -502,9 +519,7 @@ func TestSettingsSection_Roundtrip(t *testing.T) {
 	raw, err := NewSettingsSection(src).Export(ctx)
 	require.NoError(t, err)
 
-	dstStore, err := settingsBbolt.New(t.Context(), bbstoretest.NewMemoryDB(t))
-	require.NoError(t, err)
-	dst := settingsService.New(dstStore)
+	dst := settingsService.New(settingssqlite.New(storagetest.Open(t)))
 	res, err := NewSettingsSection(dst).Import(ctx, raw, entities.WorkspaceStrategyMerge)
 	require.NoError(t, err)
 	assert.Equal(t, int32(1), res.Updated)
@@ -697,8 +712,8 @@ type fakeConnections struct {
 	created []string
 }
 
-func (f *fakeConnections) List(context.Context, *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error) {
-	return &entities.List[entities.SavedConnections]{Items: f.saved}, nil
+func (f *fakeConnections) ListAll(context.Context) (entities.SavedConnections, error) {
+	return f.saved, nil
 }
 
 func (f *fakeConnections) Delete(_ context.Context, id string) error {
@@ -797,9 +812,7 @@ func TestTemplatesSection_ImportKeepsHeadersAndWildcards(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	newSvc := func() *templatesService.Service {
-		store, err := templatesBbolt.New(ctx, bbstoretest.NewMemoryDB(t))
-		require.NoError(t, err)
-		return templatesService.New(store)
+		return templatesService.New(templatessqlite.New(storagetest.Open(t)))
 	}
 	src := newSvc()
 	_, err := src.Create(ctx, &entities.MessageTemplateCreate{

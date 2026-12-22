@@ -142,7 +142,6 @@ func TestProtoSourceNew_Defaults(t *testing.T) {
 	assert.NotEmpty(t, s.Id)
 	assert.Positive(t, s.CreatedAt)
 	assert.Positive(t, s.UpdatedAt)
-	assert.Nil(t, s.DeletedAt)
 	assert.Nil(t, s.Token)
 	assert.Nil(t, s.LocalPath)
 	assert.False(t, s.WatcherEnabled)

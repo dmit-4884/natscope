@@ -33,10 +33,6 @@ func (s *Service) GetSidebarLayout(ctx context.Context, connectionID string) (*e
 func (s *Service) UpdateSidebarLayout(ctx context.Context, in *entities.SidebarLayoutUpdate) (*entities.SidebarLayout, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	if err := s.requireConnection(ctx, in.ConnectionID); err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
 	return s.layouts.Update(ctx, in.ConnectionID, func(existing *entities.SidebarLayout) {
 		for _, section := range []struct {

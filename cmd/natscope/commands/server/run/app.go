@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.uber.org/dig"
 	"go.uber.org/fx"
 
 	"github.com/altessa-s/go-atlas-core/errors"
@@ -209,6 +210,7 @@ func (srv *App) run(ctx context.Context) error {
 		fx.Supply(slog.Default()),
 
 		fxmodules.InfrastructureModule(),
+		fxmodules.StoragesModule(),
 		fxmodules.TransportsModule(),
 		fxmodules.ServicesModule(),
 
@@ -216,11 +218,11 @@ func (srv *App) run(ctx context.Context) error {
 	)
 
 	if di.Err() != nil {
-		return rootCause(di.Err())
+		return dig.RootCause(di.Err())
 	}
 
 	if err := di.Start(startCtx); err != nil {
-		return rootCause(err)
+		return dig.RootCause(err)
 	}
 
 	// Apply the soft Go heap cap (default 512 MiB) before serving.
@@ -266,17 +268,6 @@ func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
 
 	slog.Default().Debug("stopped")
 	return nil
-}
-
-// rootCause returns the innermost error in err's chain.
-func rootCause(err error) error {
-	for {
-		next := stderrors.Unwrap(err)
-		if next == nil {
-			return err
-		}
-		err = next
-	}
 }
 
 func (srv *App) loadConfig() error {

@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
@@ -20,28 +19,13 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-// listAllSourcesLimit pulls every source in one List call; bbolt holds the whole
-// set in memory, so cursor pagination buys nothing here.
-const listAllSourcesLimit int64 = 1_000_000
-
-// allSources returns every source, bypassing the default 50-item page cap.
-func (s *Service) allSources(ctx context.Context) (entities.ProtoSources, error) {
-	list, err := s.sourcesStorage.List(ctx, &entities.ProtoSourcesList{
-		Limit: new(listAllSourcesLimit),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return list.Items, nil
-}
-
 // RestoreWatchers re-registers file watchers for enabled local sources; call on
 // startup so .proto edits resume triggering recompiles after a restart.
 func (s *Service) RestoreWatchers(ctx context.Context) {
 	if s.fileWatcher == nil {
 		return
 	}
-	sources, err := s.allSources(ctx)
+	sources, err := s.sourcesStorage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "restore watchers: list sources failed", slogx.Error(err))
 		return
@@ -101,7 +85,7 @@ func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 
 // GetSource retrieves a source by Id.
 func (s *Service) GetSource(ctx context.Context, id string) (*entities.ProtoSource, error) {
-	return s.sourcesStorage.Get(ctx, id, false)
+	return s.sourcesStorage.Get(ctx, id)
 }
 
 // ListSources returns sources for a user with pagination.
@@ -110,6 +94,11 @@ func (s *Service) ListSources(
 	in *entities.ProtoSourcesList,
 ) (*entities.List[entities.ProtoSources], error) {
 	return s.sourcesStorage.List(ctx, in)
+}
+
+// ListAllSources returns every source, oldest first.
+func (s *Service) ListAllSources(ctx context.Context) (entities.ProtoSources, error) {
+	return s.sourcesStorage.ListAll(ctx)
 }
 
 // UpdateSource updates a proto source.
@@ -146,26 +135,14 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 	return current, nil
 }
 
-// DeleteSource soft-deletes a proto source, drops its token and invalidates its cached
-// snapshots so subsequent decodes fail-closed.
+// DeleteSource deletes a proto source with its token, schemas and files; payloads mapped to it stop decoding.
 func (s *Service) DeleteSource(ctx context.Context, id string) error {
-	now := time.Now().UTC()
-
-	if err := s.sourcesStorage.SoftDelete(ctx, &entities.SoftDelete{
-		Id:           id,
-		NewUpdatedAt: now,
-	}); err != nil {
+	if err := s.sourcesStorage.Delete(ctx, id); err != nil {
 		return err
 	}
 
 	if s.fileWatcher != nil {
 		s.fileWatcher.Unwatch(id)
-	}
-	if _, err := s.descriptorsStorage.DeleteBySource(ctx, id); err != nil {
-		s.logger.WarnContext(ctx, "delete source schemas failed", slog.String("id", id), slogx.Error(err))
-	}
-	if _, err := s.fileSetsStorage.DeleteBySource(ctx, id); err != nil {
-		s.logger.WarnContext(ctx, "delete source files failed", slog.String("id", id), slogx.Error(err))
 	}
 	s.registryCache.InvalidateSource(id)
 	s.notifyReload(ctx)
@@ -179,7 +156,7 @@ func (s *Service) DeleteSource(ctx context.Context, id string) error {
 func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
 	source, err := s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
 		src.Enabled = enabled
-		src.BeforeUpdate()
+		src.Touch()
 	})
 	if err != nil {
 		return nil, err
@@ -207,7 +184,7 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 
 // SetWatcher enables or disables file watcher for a local directory source.
 func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
-	source, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	source, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +195,7 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 
 	source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
 		src.WatcherEnabled = enabled
-		src.BeforeUpdate()
+		src.Touch()
 	})
 	if err != nil {
 		return nil, err

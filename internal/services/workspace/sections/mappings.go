@@ -66,7 +66,7 @@ func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceManager
 func (s *MappingsSection) Key() string { return "mappings" }
 
 func (s *MappingsSection) Describe(ctx context.Context) (entities.WorkspaceSectionInfo, error) {
-	all, err := s.svc.GetAll(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionInfo{}, err
 	}
@@ -74,7 +74,7 @@ func (s *MappingsSection) Describe(ctx context.Context) (entities.WorkspaceSecti
 }
 
 func (s *MappingsSection) Export(ctx context.Context) (json.RawMessage, error) {
-	all, err := s.svc.GetAll(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +196,7 @@ func (s *MappingsSection) plan(ctx context.Context, items []mappingItem) ([]plan
 	if err != nil {
 		return nil, nil, err
 	}
-	all, err := s.svc.GetAll(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -286,11 +286,5 @@ func (s *MappingsSection) listSources(ctx context.Context) (entities.ProtoSource
 	if s.protoSvc == nil {
 		return nil, nil
 	}
-	res, err := s.protoSvc.ListSources(ctx, &entities.ProtoSourcesList{
-		Limit: new(listAllLimit),
-	})
-	if err != nil {
-		return nil, err
-	}
-	return res.Items, nil
+	return s.protoSvc.ListAllSources(ctx)
 }

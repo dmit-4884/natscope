@@ -1,14 +1,12 @@
 # Storage configuration for the natscope service.
-# Data is persisted in a single embedded bbolt database file (go.etcd.io/bbolt,
-# pure Go, no CGO): one bucket per domain, one JSON document per row.
-# Secrets are NOT stored here — they live in the secret vault (see
-# configs/secrets.yaml).
+# Natscope keeps its data in one SQLite database file. Secrets are not stored
+# there; the secret vault holds them (see configs/secrets.yaml).
 # All parameters are commented out by default (template mode): the values shown
 # are the built-in defaults, applied automatically when this section is omitted.
 # Uncomment and edit only the keys you want to override.
 
 #storage:
-#  # Local data directory. The bbolt database file (natscope.bolt) lives here,
+#  # Local data directory. The database file (natscope.db) lives here,
 #  # alongside the file vault (secrets.vault + vault.key) when it is in use.
 #  local:
 #    # <string> Directory for storing the database file.

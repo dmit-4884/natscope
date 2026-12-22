@@ -24,28 +24,28 @@ import (
 // --- Mocks ---
 
 type mockMappingsService struct {
-	createResult   *entities.SubjectMapping
-	createErr      error
-	getResult      *entities.SubjectMapping
-	getErr         error
-	updateResult   *entities.SubjectMapping
-	updateErr      error
-	listResult     *entities.List[entities.SubjectMappings]
-	listErr        error
-	deleteErr      error
-	bulkSaveErr    error
-	bulkSaveResult *entities.SubjectMappingBulkSaveResult
-	getAllResult   entities.SubjectMappings
-	getAllErr      error
+	createResult  *entities.SubjectMapping
+	createErr     error
+	getResult     *entities.SubjectMapping
+	getErr        error
+	updateResult  *entities.SubjectMapping
+	updateErr     error
+	listResult    *entities.List[entities.SubjectMappings]
+	listErr       error
+	deleteErr     error
+	replaceErr    error
+	replaceResult *entities.SubjectMappingReplaceResult
+	getAllResult  entities.SubjectMappings
+	getAllErr     error
 
-	gotCreate      *entities.SubjectMappingCreate
-	gotUpdate      *entities.SubjectMappingUpdate
-	gotBulk        entities.SubjectMappings
-	createCalled   bool
-	deleteCalled   bool
-	deleteID       string
-	bulkSaveCalled bool
-	bulkSaveCount  int
+	gotCreate     *entities.SubjectMappingCreate
+	gotUpdate     *entities.SubjectMappingUpdate
+	gotBulk       entities.SubjectMappings
+	createCalled  bool
+	deleteCalled  bool
+	deleteID      string
+	replaceCalled bool
+	replaceCount  int
 }
 
 func (m *mockMappingsService) ValidateCreate(*entities.SubjectMappingCreate) error { return nil }
@@ -84,22 +84,22 @@ func (m *mockMappingsService) Delete(_ context.Context, id string) error {
 	return m.deleteErr
 }
 
-func (m *mockMappingsService) BulkSave(
+func (m *mockMappingsService) ReplaceAll(
 	_ context.Context,
-	mappings entities.SubjectMappings,
-) (*entities.SubjectMappingBulkSaveResult, error) {
-	m.bulkSaveCalled = true
-	m.bulkSaveCount = len(mappings)
-	if m.bulkSaveErr != nil {
-		return nil, m.bulkSaveErr
+	mappings []*entities.SubjectMappingCreate,
+) (*entities.SubjectMappingReplaceResult, error) {
+	m.replaceCalled = true
+	m.replaceCount = len(mappings)
+	if m.replaceErr != nil {
+		return nil, m.replaceErr
 	}
-	if m.bulkSaveResult != nil {
-		return m.bulkSaveResult, nil
+	if m.replaceResult != nil {
+		return m.replaceResult, nil
 	}
-	return &entities.SubjectMappingBulkSaveResult{Created: len(mappings)}, nil
+	return &entities.SubjectMappingReplaceResult{Created: len(mappings)}, nil
 }
 
-func (m *mockMappingsService) GetAll(_ context.Context) (entities.SubjectMappings, error) {
+func (m *mockMappingsService) ListAll(_ context.Context) (entities.SubjectMappings, error) {
 	return m.getAllResult, m.getAllErr
 }
 
@@ -241,7 +241,7 @@ func TestHandler_Delete(t *testing.T) {
 	})
 }
 
-func TestHandler_BulkSave(t *testing.T) {
+func TestHandler_BatchSaveMappings(t *testing.T) {
 	t.Parallel()
 
 	t.Run("Success", func(t *testing.T) {
@@ -257,13 +257,13 @@ func TestHandler_BulkSave(t *testing.T) {
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), resp.Msg.Created)
-		assert.True(t, svc.bulkSaveCalled)
-		assert.Equal(t, 2, svc.bulkSaveCount)
+		assert.True(t, svc.replaceCalled)
+		assert.Equal(t, 2, svc.replaceCount)
 	})
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		svc := &mockMappingsService{bulkSaveErr: errors.New("db error")}
+		svc := &mockMappingsService{replaceErr: errors.New("db error")}
 		handler := New(svc, &stubProtoService{})
 
 		_, err := handler.BatchSaveMappings(t.Context(), connect.NewRequest(&mappingspb.BatchSaveMappingsRequest{

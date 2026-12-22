@@ -97,6 +97,11 @@ func (s *Service) List(
 	return s.storage.List(ctx, in)
 }
 
+// ListAll returns every template in the order of their last updates.
+func (s *Service) ListAll(ctx context.Context) (entities.MessageTemplates, error) {
+	return s.storage.ListAll(ctx)
+}
+
 // Delete removes a template.
 func (s *Service) Delete(ctx context.Context, id string) error {
 	if err := s.storage.Delete(ctx, id); err != nil {
@@ -113,25 +118,24 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// BulkCreate inserts every item as a fresh template.
+// BulkCreate creates a template for every item, or none when one of them is refused.
 func (s *Service) BulkCreate(ctx context.Context, in []*entities.MessageTemplateCreate) (int, error) {
-	created := 0
-	for _, c := range in {
-		_ = normalize.Normalize(c) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
-		if strings.TrimSpace(c.Name) == "" {
-			return created, errs.ErrMessageTemplateNameRequired
+	templates := make(entities.MessageTemplates, len(in))
+	for i, item := range in {
+		_ = normalize.Normalize(item) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+		if item.Name == "" {
+			return 0, errs.ErrMessageTemplateNameRequired
 		}
-		t := convert.Convert(c, entities.MessageTemplateNew())
-		if err := s.storage.Save(ctx, t); err != nil {
-			s.logger.ErrorContext(ctx, "bulk create: failed to save template",
-				slog.Int("created", created),
-				slogx.Error(err))
-			return created, err
-		}
-		created++
+		templates[i] = convert.Convert(item, entities.MessageTemplateNew())
 	}
-	s.logger.InfoContext(ctx, "templates bulk created", slog.Int("count", created))
-	return created, nil
+	if err := s.storage.SaveAll(ctx, templates); err != nil {
+		s.logger.ErrorContext(ctx, "failed to create templates",
+			slog.Int("count", len(templates)),
+			slogx.Error(err))
+		return 0, err
+	}
+	s.logger.InfoContext(ctx, "templates created", slog.Int("count", len(templates)))
+	return len(templates), nil
 }
 
 // DeleteAll removes every stored template.

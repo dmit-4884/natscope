@@ -16,10 +16,6 @@ import (
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 )
 
-// listAllLimit pulls a whole section in one List call (local stores hold
-// human-scale counts).
-const listAllLimit int64 = 1_000_000
-
 type templateItem struct {
 	Name        string            `json:"name"`
 	Subject     string            `json:"subject"`
@@ -43,7 +39,7 @@ func NewTemplatesSection(svc templatessvc.Service) *TemplatesSection {
 func (s *TemplatesSection) Key() string { return "templates" }
 
 func (s *TemplatesSection) Describe(ctx context.Context) (entities.WorkspaceSectionInfo, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionInfo{}, err
 	}
@@ -51,7 +47,7 @@ func (s *TemplatesSection) Describe(ctx context.Context) (entities.WorkspaceSect
 }
 
 func (s *TemplatesSection) Export(ctx context.Context) (json.RawMessage, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +88,7 @@ func (s *TemplatesSection) Import(
 		return entities.WorkspaceSectionResult{}, err
 	}
 
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
@@ -153,16 +149,8 @@ func toTemplateUpdate(id string, it *templateItem) *entities.MessageTemplateUpda
 	return upd
 }
 
-func (s *TemplatesSection) all(ctx context.Context) (entities.MessageTemplates, error) {
-	res, err := s.svc.List(ctx, &entities.MessageTemplatesList{Limit: new(listAllLimit)})
-	if err != nil {
-		return nil, err
-	}
-	return res.Items, nil
-}
-
 func (s *TemplatesSection) existingNames(ctx context.Context) (map[string]struct{}, error) {
-	all, err := s.all(ctx)
+	all, err := s.svc.ListAll(ctx)
 	if err != nil {
 		return nil, err
 	}

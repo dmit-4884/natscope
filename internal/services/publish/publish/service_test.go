@@ -80,7 +80,10 @@ type mockHistoryService struct {
 	rec *recordedHistory
 }
 
-func (m *mockHistoryService) Record(_ context.Context, in *entities.PublishHistoryCreate) (*entities.PublishHistory, error) {
+func (m *mockHistoryService) Record(ctx context.Context, in *entities.PublishHistoryCreate) (*entities.PublishHistory, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	m.rec.mu.Lock()
 	defer m.rec.mu.Unlock()
 	m.rec.last = in
@@ -134,6 +137,24 @@ func TestPublish_RawJSON(t *testing.T) {
 	assert.True(t, hist.last.Success)
 	require.NotNil(t, hist.last.Sequence)
 	assert.Equal(t, uint64(42), *hist.last.Sequence)
+}
+
+func TestPublish_ClientHasGoneButHistoryKeepsTheMessage(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	hist := &recordedHistory{}
+	natsm := &mockNATSService{
+		publishFn: func(context.Context, string, string, []byte, map[string]string) (*entities.PubAck, error) {
+			cancel()
+			return &entities.PubAck{Stream: "ORDERS", Sequence: 42}, nil
+		},
+	}
+	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{})
+
+	_, err := s.Publish(ctx, &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.created", Data: `{"id":1}`})
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, hist.called)
 }
 
 func TestPublish_CoreGoesOverCoreNATSWithoutHistory(t *testing.T) {
