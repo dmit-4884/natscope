@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { publishRaw } from './api'
-import { test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
+import { test, expect, flip, STREAM, PLAIN_SUBJECT } from './fixtures'
 
 async function openSearch(page: Page) {
   await page.goto(`/streams/${STREAM}/messages`)
@@ -36,7 +36,7 @@ test.describe('message search', () => {
 
     await openSearch(page)
     await page.getByLabel('Payload Search').fill(`ord-${run}-[12]"`)
-    await page.getByRole('switch', { name: 'Regular expression' }).check({ force: true })
+    await flip(page.getByRole('switch', { name: 'Regular expression' }))
     await page.getByRole('button', { name: 'Apply' }).click()
 
     await expect(page.getByTestId('search-status')).toHaveAttribute('data-state', 'done')
@@ -47,7 +47,7 @@ test.describe('message search', () => {
   test('a malformed regular expression explains itself', async ({ page, env: _env }) => {
     await openSearch(page)
     await page.getByLabel('Payload Search').fill('ord-(')
-    await page.getByRole('switch', { name: 'Regular expression' }).check({ force: true })
+    await flip(page.getByRole('switch', { name: 'Regular expression' }))
     await page.getByRole('button', { name: 'Apply' }).click()
 
     const status = page.getByTestId('search-status')

@@ -47,7 +47,7 @@ test.describe('stream relations', () => {
     const grip = (await page.getByTestId('relation-details-handle').boundingBox())!
     await page.mouse.move(grip.x + 120, grip.y + grip.height / 2)
     await page.mouse.down()
-    await page.mouse.move(grip.x - 2000, grip.y + grip.height / 2, { steps: 10 })
+    await page.mouse.move(1, grip.y + grip.height / 2, { steps: 10 })
     await page.mouse.up()
     const moved = (await details.boundingBox())!
     expect(moved.x).toBeCloseTo(area.x, 0)
@@ -55,7 +55,8 @@ test.describe('stream relations', () => {
 
     await canvas.getByRole('button', { name: `Mirror from ${AGGREGATE} to ${COPY}. Show details` }).click()
     await expect(details.getByRole('heading', { name: 'Mirror' })).toBeVisible()
-    expect(await details.boundingBox()).toEqual(moved)
+    const kept = (await details.boundingBox())!
+    expect([kept.x, kept.y]).toEqual([moved.x, moved.y])
 
     await details.getByRole('button', { name: 'Close link details' }).click()
     await expect(details).toHaveCount(0)

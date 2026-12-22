@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures'
+import { test, expect, flip } from './fixtures'
 import { resetSettings, snapshotSettings, restoreSettings } from './api'
 
 const PREFERENCES_URL = '/settings/preferences'
@@ -27,7 +27,7 @@ test.describe('Behavior settings — confirm toggles', () => {
     await expect(confirmConsumer).toBeChecked()
 
     // Turn the message confirmation OFF and save.
-    await confirmMessage.uncheck({ force: true })
+    await flip(confirmMessage)
     await page.getByRole('button', { name: 'Save Changes' }).click()
     await expect(page.locator('[data-sonner-toast]').getByText(/Settings saved/)).toBeVisible()
 
@@ -44,8 +44,8 @@ test.describe('Behavior settings — confirm toggles', () => {
     await page.goto(PREFERENCES_URL)
 
     // Disable two confirmations and save.
-    await page.getByTestId('confirm-delete-message').uncheck({ force: true })
-    await page.getByTestId('confirm-delete-object').uncheck({ force: true })
+    await flip(page.getByTestId('confirm-delete-message'))
+    await flip(page.getByTestId('confirm-delete-object'))
     await page.getByRole('button', { name: 'Save Changes' }).click()
     await expect(page.locator('[data-sonner-toast]').getByText(/Settings saved/)).toBeVisible()
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, STREAM, PATTERN, PROTO_MESSAGE_TYPE } from './fixtures'
+import { test, expect, flip, STREAM, PATTERN, PROTO_MESSAGE_TYPE } from './fixtures'
 import {
   deleteMappingsByPrefix,
   getSettings,
@@ -64,7 +64,7 @@ test.describe.serial('Type detection', () => {
     await page.goto('/settings/preferences')
     const toggle = page.getByTestId('detect-types')
     await expect(toggle).toBeChecked()
-    await toggle.uncheck({ force: true })
+    await flip(toggle)
     await page.getByRole('button', { name: 'Save Changes' }).click()
     await expect(page.locator('[data-sonner-toast]').getByText(/Settings saved/)).toBeVisible()
     await expect.poll(async () => (await getSettings()).settings?.messages?.detectTypes).toBe(false)

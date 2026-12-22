@@ -115,8 +115,7 @@ test.describe('publish tab', () => {
     await expect(page.getByTestId('history-entry-error')).toBeVisible()
   })
 
-  test('history: load into form restores subject, wildcards and payload', async ({ page, env: _env, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  test('history: load into form restores subject, wildcards and payload', async ({ page, env: _env, clipboard }) => {
     await openPublish(page)
     await selectPattern(page, PATTERN)
 
@@ -143,8 +142,7 @@ test.describe('publish tab', () => {
 
     // Copy payload puts pretty-printed JSON into the clipboard.
     await page.getByTestId('history-copy-payload').click()
-    const clipboard = await page.evaluate(() => navigator.clipboard.readText())
-    expect(clipboard).toContain(marker)
+    await expect.poll(clipboard.text).toContain(marker)
   })
 
   test('templates: save, cross-subject load fills payload, undo restores draft', async ({ page, env: _env }) => {

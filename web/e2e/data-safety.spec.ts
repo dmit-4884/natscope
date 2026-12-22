@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { call, createKVBucket, deleteKVBucket, ensureStream, publishRaw } from './api'
-import { test, expect } from './fixtures'
+import { test, expect, downloadedText } from './fixtures'
 
 const SAFE_STREAM = 'E2E_SAFETY'
 const BIG_ID = '9007199254740993'
@@ -77,7 +76,7 @@ test.describe('data safety', () => {
     await page.getByRole('button', { name: 'Export' }).click()
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-confirm').click()])
 
-    const rows = JSON.parse(readFileSync(await download.path(), 'utf-8')) as { data: { pad: string } }[]
+    const rows = JSON.parse(await downloadedText(download)) as { data: { pad: string } }[]
     expect(rows[0].data.pad).toBe(pad)
   })
 
