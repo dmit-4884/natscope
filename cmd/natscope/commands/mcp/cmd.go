@@ -8,11 +8,14 @@ package mcpcmd
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"reflect"
+	"strings"
 	"syscall"
 
 	"github.com/MakeNowJust/heredoc"
@@ -81,9 +84,9 @@ func (c *Command) run(cmd *cobra.Command, _ []string) error {
 	if endpoint == "" {
 		endpoint = endpointFor(cfg.GRPCWebAddress)
 	}
-	client := http.DefaultClient
-	if cfg.WebAuth.Enabled() {
-		client = &http.Client{Transport: basicAuth{user: cfg.WebAuth.Username, pass: cfg.WebAuth.Password, next: http.DefaultTransport}}
+	client, err := newHTTPClient(endpoint, cfg.WebAuth)
+	if err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
@@ -162,13 +165,51 @@ func endpointFor(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + mcptransport.Path
 }
 
+// maxRedirects is how many redirects net/http follows by default.
+const maxRedirects = 10
+
+// newHTTPClient returns a client for endpoint that sends the credentials, if any, to its server only and follows no
+// redirect to another one.
+func newHTTPClient(endpoint string, auth *appconfig.WebAuthConfig) (*http.Client, error) {
+	base, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, errors.WrapOperation(err, "parse the MCP endpoint")
+	}
+	server := originOf(base)
+	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if target := originOf(req.URL); target != server {
+			return fmt.Errorf("%s redirects to another server, %s: pass its address with --url if you trust it", server, target)
+		}
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("%s redirects more than %d times", server, maxRedirects)
+		}
+		return nil
+	}}
+	if auth.Enabled() {
+		client.Transport = basicAuth{server: server, user: auth.Username, pass: auth.Password, next: http.DefaultTransport}
+	}
+	return client, nil
+}
+
+// originOf is the scheme, host and port of u.
+func originOf(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
+// basicAuth adds the credentials to the requests that go to server.
 type basicAuth struct {
-	user, pass string
-	next       http.RoundTripper
+	server, user, pass string
+	next               http.RoundTripper
 }
 
 func (b basicAuth) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.SetBasicAuth(b.user, b.pass)
+	if originOf(r.URL) == b.server {
+		r = r.Clone(r.Context())
+		r.SetBasicAuth(b.user, b.pass)
+	}
 	return b.next.RoundTrip(r)
 }

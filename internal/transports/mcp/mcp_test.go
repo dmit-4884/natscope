@@ -127,6 +127,7 @@ func TestConnectionsResolve(t *testing.T) {
 		{name: "several saved, ref omitted", items: two, wantErr: "several connections are saved (local, Staging): pass `connection`"},
 		{name: "by id", items: two, ref: "id-2", want: "id-2"},
 		{name: "by name, case-insensitive", items: two, ref: " staging ", want: "id-2"},
+		{name: "an id beats an older connection with that name", items: entities.SavedConnections{savedConnection("id-1", "id-2"), two[1]}, ref: "id-2", want: "id-2"},
 		{name: "unknown", items: two, ref: "prod", wantErr: `connection "prod" not found; saved connections: local, Staging`},
 		{name: "exact name beats a case-insensitive twin", items: twins, ref: "prod", want: "id-4"},
 		{name: "case-insensitive twins are ambiguous", items: twins, ref: "PROD",
