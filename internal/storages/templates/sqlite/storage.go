@@ -74,6 +74,7 @@ func (s *Storage) List(
 ) (*entities.List[entities.MessageTemplates], error) {
 	queries := s.queries(ctx)
 	page, err := sqlitedb.Listing[sqlcgen.TemplateRow]{
+		Name: "templates",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlcgen.TemplateRow, error) {
 			return queries.PageTemplates(ctx, sqlcgen.PageTemplatesParams{AfterKey: after.SortKey, AfterID: after.ID, PageSize: limit})
 		},

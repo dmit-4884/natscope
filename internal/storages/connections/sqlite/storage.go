@@ -64,6 +64,7 @@ func (s *Storage) List(
 ) (*entities.List[entities.SavedConnections], error) {
 	queries := s.queries(ctx)
 	page, err := sqlitedb.Listing[sqlcgen.ConnectionRow]{
+		Name: "connections",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlcgen.ConnectionRow, error) {
 			return queries.PageConnections(ctx, sqlcgen.PageConnectionsParams{AfterKey: after.SortKey, AfterID: after.ID, PageSize: limit})
 		},

@@ -51,6 +51,7 @@ func (s *Storage) List(
 ) (*entities.List[entities.SubjectMappings], error) {
 	queries := s.queries(ctx)
 	page, err := sqlitedb.Listing[sqlcgen.MappingRow]{
+		Name: "mappings",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlcgen.MappingRow, error) {
 			return queries.PageMappings(ctx, sqlcgen.PageMappingsParams{AfterKey: after.SortKey, AfterID: after.ID, PageSize: limit})
 		},

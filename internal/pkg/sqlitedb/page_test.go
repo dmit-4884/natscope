@@ -20,6 +20,7 @@ import (
 // items lists the items table by position.
 func items(db *sqlitedb.DB) sqlitedb.Listing[sqlitedb.Position] {
 	return sqlitedb.Listing[sqlitedb.Position]{
+		Name: "items",
 		Rows: func(ctx context.Context, after sqlitedb.Position, limit int64) ([]sqlitedb.Position, error) {
 			rows, err := db.Queryer(ctx).QueryContext(ctx, `SELECT position, id FROM items WHERE (position, id) < (?, ?)
 				ORDER BY position DESC, id DESC LIMIT ?`, after.SortKey, after.ID, limit)
@@ -94,12 +95,14 @@ func TestListing_RejectsForeignCursor(t *testing.T) {
 	tests := map[string]string{
 		"not base64":            "%%%",
 		"no separator":          encode("12"),
-		"sort key not a number": encode("abc\x1fid"),
+		"no id":                 encode("items\x1f12"),
+		"sort key not a number": encode("items\x1fabc\x1fid"),
+		"of another listing":    encode("things\x1f12\x1fid"),
 	}
 	for name, cursor := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, err := sqlitedb.Listing[sqlitedb.Position]{}.Page(t.Context(), &entities.ListBase{Cursor: cursor})
+			_, err := sqlitedb.Listing[sqlitedb.Position]{Name: "items"}.Page(t.Context(), &entities.ListBase{Cursor: cursor})
 			require.ErrorIs(t, err, errs.ErrInvalidListCursor)
 		})
 	}
