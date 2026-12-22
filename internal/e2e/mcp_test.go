@@ -8,8 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +24,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	mcpcmd "github.com/dmit-4884/natscope/cmd/natscope/commands/mcp"
@@ -348,6 +351,35 @@ func TestMCPReadOnly(t *testing.T) {
 		assert.JSONEq(t, `{"live":true}`, string(out.Messages[0].Body.JSON))
 	})
 
+	t.Run("tail a stream by a narrower subject", func(t *testing.T) {
+		nc, err := nats.Connect(env.natsURL)
+		require.NoError(t, err)
+		defer nc.Close()
+		done := make(chan struct{})
+		go func() {
+			ticker := time.NewTicker(20 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-ticker.C:
+					_ = nc.Publish("mcp.orders.other", []byte(`{}`))
+					_ = nc.Publish("mcp.orders.live", []byte(`{}`))
+				}
+			}
+		}()
+		defer close(done)
+
+		out := callTool[mcpMessagesPage](t, cs, "tail_subject", map[string]any{
+			"stream": stream, "subject": "mcp.orders.live", "seconds": 10, "maxMessages": 4,
+		})
+		require.Len(t, out.Messages, 4)
+		for _, m := range out.Messages {
+			assert.Equal(t, "mcp.orders.live", m.Subject)
+		}
+	})
+
 	t.Run("writes are not exposed", func(t *testing.T) {
 		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "publish_message", Arguments: map[string]any{"subject": "mcp.orders.eu", "text": "x"}})
 		if err == nil {
@@ -614,4 +646,77 @@ func TestMCPDisabled(t *testing.T) {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	assert.Equal(t, http.StatusMethodNotAllowed, resp.StatusCode, "a disabled /mcp falls through to the SPA")
+}
+
+// callToolRaw calls a tool without the Go client, which decodes structured content into float64.
+func callToolRaw(t *testing.T, env *e2eEnv, name, arguments string) (structured, text string) {
+	t.Helper()
+	body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, name, arguments)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.baseURL+"/mcp", strings.NewReader(body))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+
+	_, event, ok := strings.Cut(string(raw), "data: ")
+	require.True(t, ok, "%s", raw)
+	var answer struct {
+		Result struct {
+			IsError    bool            `json:"isError"`
+			Structured json.RawMessage `json:"structuredContent"`
+			Content    []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.NewDecoder(strings.NewReader(event)).Decode(&answer))
+	require.False(t, answer.Result.IsError, "%s", raw)
+	require.Len(t, answer.Result.Content, 1)
+	return string(answer.Result.Structured), answer.Result.Content[0].Text
+}
+
+func TestMCPKeepsLargeNumbers(t *testing.T) {
+	env := setupE2EWith(t, func(cfg *appconfig.Config) { cfg.MCP = &appconfig.MCPConfig{AllowWrites: true} })
+	const (
+		above53Bits = "9007199254740993"
+		payload     = `{"id":` + above53Bits + `}`
+	)
+	createLocalSource(t, env, "big", map[string]string{"big.proto": "syntax = \"proto3\";\npackage big;\nmessage Big { int64 id = 1; }\n"})
+	connID := createTestConnection(t, env, "big", env.natsURL, nil)
+	_, err := env.management.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
+		ConnectionId: connID, Name: "BIG", Subjects: []string{"big.>"},
+	}))
+	require.NoError(t, err)
+	nc, err := nats.Connect(env.natsURL)
+	require.NoError(t, err)
+	defer nc.Close()
+	stored, err := nc.SubscribeSync("big.>")
+	require.NoError(t, err)
+	_, err = nc.Subscribe("bigsvc.echo", func(m *nats.Msg) { _ = m.Respond(m.Data) })
+	require.NoError(t, err)
+	require.NoError(t, nc.Flush())
+
+	callToolRaw(t, env, "publish_message", `{"subject":"big.raw","json":`+payload+`}`)
+	msg, err := stored.NextMsg(5 * time.Second)
+	require.NoError(t, err)
+	assert.Equal(t, payload, string(msg.Data))
+
+	callToolRaw(t, env, "publish_message", `{"subject":"big.proto","type":"big.Big","json":`+payload+`}`)
+	msg, err = stored.NextMsg(5 * time.Second)
+	require.NoError(t, err)
+	id, n := protowire.ConsumeVarint(msg.Data[1:])
+	require.Positive(t, n)
+	assert.Equal(t, above53Bits, strconv.FormatUint(id, 10))
+
+	structured, text := callToolRaw(t, env, "request_message", `{"subject":"bigsvc.echo","json":`+payload+`}`)
+	assert.Contains(t, structured, payload, "the reply keeps its digits")
+	assert.Contains(t, text, payload)
+
+	// As a float64 the largest int64 rounds up to a value outside its range.
+	structured, _ = callToolRaw(t, env, "validate_payload", `{"type":"big.Big","payload":{"id":9223372036854775807}}`)
+	assert.JSONEq(t, `{"valid":true}`, structured)
 }

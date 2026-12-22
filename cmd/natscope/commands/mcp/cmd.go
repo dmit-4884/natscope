@@ -7,10 +7,12 @@ package mcpcmd
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"reflect"
 	"syscall"
 
 	"github.com/MakeNowJust/heredoc"
@@ -128,8 +130,25 @@ func relay(upstream *mcp.ClientSession, name string) mcp.ToolHandler {
 				Content: []mcp.Content{&mcp.TextContent{Text: "natscope did not answer: " + err.Error()}},
 			}, nil
 		}
-		return res, nil
+		return withExactNumbers(res), nil
 	}
+}
+
+// withExactNumbers puts back the digits the SDK client rounded: it decodes structured content into float64, and
+// natscope sends the same JSON as text next to it.
+func withExactNumbers(res *mcp.CallToolResult) *mcp.CallToolResult {
+	if res.StructuredContent == nil || len(res.Content) != 1 {
+		return res
+	}
+	text, ok := res.Content[0].(*mcp.TextContent)
+	if !ok {
+		return res
+	}
+	var rounded any
+	if err := json.Unmarshal([]byte(text.Text), &rounded); err == nil && reflect.DeepEqual(rounded, res.StructuredContent) {
+		res.StructuredContent = json.RawMessage(text.Text)
+	}
+	return res
 }
 
 func endpointFor(addr string) string {

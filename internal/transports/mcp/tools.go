@@ -18,31 +18,70 @@ import (
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/status"
 
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 )
 
 var schemaOptions = &jsonschema.ForOptions{
 	TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 		reflect.TypeFor[json.RawMessage](): {},
+		reflect.TypeFor[JSONObject]():      {Type: "object", AdditionalProperties: &jsonschema.Schema{}},
 	},
 }
 
 // AddTool registers a typed tool; its input is normalized by `normalize` tags, json.RawMessage fields accept any JSON and handler errors reach
 // the agent as sanitized, reason-coded messages. Schemas are serialized once here, so tools/list does not re-marshal them on every call.
+// The SDK passes arguments and results through float64, which rounds integers above 2^53, so the arguments are decoded from the bytes the
+// agent sent and the result is serialized here.
 func AddTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) {
 	t.InputSchema = mustSchema[In]()
 	t.OutputSchema = mustSchema[Out]()
-	mcp.AddTool(s, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
-		var zero Out
+	mcp.AddTool(s, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		if err := decodeArguments(req.Params.Arguments, &in); err != nil {
+			return nil, nil, toolError(ctx, err)
+		}
 		if err := normalize.Normalize(&in); err != nil {
-			return nil, zero, toolError(ctx, err)
+			return nil, nil, toolError(ctx, err)
 		}
 		res, out, err := h(ctx, req, in)
 		if err != nil {
-			return nil, zero, toolError(ctx, err)
+			return nil, nil, toolError(ctx, err)
 		}
-		return res, out, nil
+		res, err = withOutput(res, out)
+		if err != nil {
+			return nil, nil, toolError(ctx, err)
+		}
+		return res, nil, nil
 	})
+}
+
+// decodeArguments decodes raw, which the SDK has checked against the input schema, into a fresh In.
+func decodeArguments[In any](raw json.RawMessage, in *In) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var decoded In
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return Errorf("arguments do not decode: %v", err)
+	}
+	*in = decoded
+	return nil
+}
+
+// withOutput puts out into res as structured content and, for clients that read only text, as JSON text.
+func withOutput(res *mcp.CallToolResult, out any) (*mcp.CallToolResult, error) {
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, coreerrs.WrapOperation(err, "marshal tool output")
+	}
+	if res == nil {
+		res = &mcp.CallToolResult{}
+	}
+	res.StructuredContent = json.RawMessage(raw)
+	if res.Content == nil {
+		res.Content = []mcp.Content{&mcp.TextContent{Text: string(raw)}}
+	}
+	return res, nil
 }
 
 func mustSchema[T any]() json.RawMessage {

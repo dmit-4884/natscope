@@ -4,10 +4,12 @@
 package mcpcmd
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -48,4 +50,29 @@ func TestBasicAuthTransport(t *testing.T) {
 	assert.Equal(t, "pw", pass)
 	_, _, reqHasAuth := req.BasicAuth()
 	assert.False(t, reqHasAuth, "the caller's request must not be mutated")
+}
+
+func TestWithExactNumbers(t *testing.T) {
+	t.Parallel()
+
+	const exact = `{"id":9007199254740993}`
+	rounded := func() map[string]any { return map[string]any{"id": float64(9007199254740992)} }
+
+	for name, tc := range map[string]struct {
+		content []mcp.Content
+		want    string
+	}{
+		"the same JSON as text":  {[]mcp.Content{&mcp.TextContent{Text: exact}}, exact},
+		"a text of its own":      {[]mcp.Content{&mcp.TextContent{Text: "1 message"}}, `{"id":9007199254740992}`},
+		"no text":                {nil, `{"id":9007199254740992}`},
+		"another JSON as a text": {[]mcp.Content{&mcp.TextContent{Text: `{"id":7}`}}, `{"id":9007199254740992}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			res := withExactNumbers(&mcp.CallToolResult{Content: tc.content, StructuredContent: rounded()})
+			got, err := json.Marshal(res.StructuredContent)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(got))
+		})
+	}
 }
