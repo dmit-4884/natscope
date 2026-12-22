@@ -14,9 +14,9 @@ import (
 
 // liftRepositoryToken moves the password of an http(s) repository URL into the token, which the vault keeps; left in the
 // URL it would be stored and exported as plain text. A user name with no password and no token is a token itself, the
-// way Git hosts take one; stored tells that the source has a token already, which makes it the name of its user. An ssh
+// way Git hosts take one; named tells that it is known to be the name of a user. An ssh
 // repository is read with the keys of the ssh agent, so its URL may not hold a password.
-func liftRepositoryToken(repository string, token *string, stored bool) (string, *string, error) {
+func liftRepositoryToken(repository string, token *string, named bool) (string, *string, error) {
 	if repository == "" {
 		return "", nil, errs.InvalidRequest("a git source needs the URL of its repository")
 	}
@@ -52,10 +52,24 @@ func liftRepositoryToken(repository string, token *string, stored bool) (string,
 			u.User = url.User(user)
 		}
 		return u.String(), &password, nil
-	case user != "" && !hasToken && !stored:
+	case user != "" && !hasToken && !named:
 		u.User = nil
 		return u.String(), &user, nil
 	default:
 		return repository, token, nil
 	}
+}
+
+// withUsername makes username the user of an http(s) repository URL and leaves any other URL alone.
+func withUsername(repository, username string) string {
+	u, err := url.Parse(repository)
+	if username == "" || err != nil || u.Scheme != "http" && u.Scheme != "https" {
+		return repository
+	}
+	if password, hasPassword := u.User.Password(); hasPassword {
+		u.User = url.UserPassword(username, password)
+	} else {
+		u.User = url.User(username)
+	}
+	return u.String()
 }

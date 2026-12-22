@@ -128,6 +128,22 @@ func (s *ProtoSource) AuthenticatedURL() string {
 	return u.String()
 }
 
+// FullRef names the selected version, empty for none. A git branch or tag goes by its full name, which tells it from the
+// other kind when the two share a short one.
+func (s *ProtoSource) FullRef() string {
+	ref := s.SelectedRef
+	switch {
+	case ref == nil:
+		return ""
+	case s.SourceType == SourceTypeGit && ref.Kind == RefKindBranch:
+		return "refs/heads/" + ref.Name
+	case s.SourceType == SourceTypeGit && ref.Kind == RefKindTag:
+		return "refs/tags/" + ref.Name
+	default:
+		return ref.Name
+	}
+}
+
 // ProtoSources is a slice of ProtoSource pointers.
 type ProtoSources []*ProtoSource
 
@@ -149,6 +165,8 @@ type ProtoSourceCreate struct {
 	// Git type fields
 	Repository string  `normalize:"trim"`
 	Token      *string `normalize:"nil_on_empty"`
+	// Username is the user of an http(s) Repository when its password is not known. A user in the URL alone is a token.
+	Username string `normalize:"trim"`
 
 	// Disabled creates the source without letting it decode.
 	Disabled bool

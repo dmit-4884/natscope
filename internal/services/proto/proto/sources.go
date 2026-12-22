@@ -14,31 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
-
-	slogx "github.com/altessa-s/go-slogx"
 )
-
-// RestoreWatchers re-registers file watchers for enabled local sources; call on
-// startup so .proto edits resume triggering recompiles after a restart.
-func (s *Service) RestoreWatchers(ctx context.Context) {
-	if s.fileWatcher == nil {
-		return
-	}
-	sources, err := s.sourcesStorage.ListAll(ctx)
-	if err != nil {
-		s.logger.WarnContext(ctx, "restore watchers: list sources failed", slogx.Error(err))
-		return
-	}
-	for _, src := range sources {
-		if src.SourceType != entities.SourceTypeLocal || !src.Enabled || !src.WatcherEnabled || src.LocalPath == nil {
-			continue
-		}
-		if werr := s.fileWatcher.Watch(src.Id, *src.LocalPath); werr != nil {
-			s.logger.WarnContext(ctx, "restore watchers: watch failed",
-				slog.String("source_id", src.Id), slogx.Error(werr))
-		}
-	}
-}
 
 // CreateSource creates a proto source.
 func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
@@ -73,7 +49,7 @@ func (s *Service) ReplaceSources(ctx context.Context, in []*entities.ProtoSource
 		return nil, err
 	}
 	for _, id := range gone {
-		s.forgetSource(id)
+		s.forgetSource(ctx, id)
 	}
 	if len(gone) > 0 {
 		s.notifyReload(ctx)
@@ -96,8 +72,8 @@ func (s *Service) newSources(in []*entities.ProtoSourceCreate) (entities.ProtoSo
 
 func (s *Service) sourcesCreated(ctx context.Context, sources entities.ProtoSources) {
 	for _, source := range sources {
-		if source.SourceType == entities.SourceTypeLocal && source.Enabled && source.WatcherEnabled {
-			s.watchLocal(ctx, source)
+		if watchable(source) {
+			s.watchAndBuild(ctx, source.Id)
 		}
 		s.logger.InfoContext(ctx, "created proto source",
 			slog.String("id", source.Id),
@@ -107,10 +83,8 @@ func (s *Service) sourcesCreated(ctx context.Context, sources entities.ProtoSour
 }
 
 // forgetSource drops what the service holds in memory for a deleted source.
-func (s *Service) forgetSource(id string) {
-	if s.fileWatcher != nil {
-		s.fileWatcher.Unwatch(id)
-	}
+func (s *Service) forgetSource(ctx context.Context, id string) {
+	s.watchAndBuild(ctx, id) // ends the watch: the source is not stored anymore
 	s.registryCache.InvalidateSource(id)
 }
 
@@ -124,7 +98,7 @@ func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 	}
 	switch in.SourceType {
 	case entities.SourceTypeGit:
-		repository, token, err := liftRepositoryToken(in.Repository, in.Token, false)
+		repository, token, err := liftRepositoryToken(withUsername(in.Repository, in.Username), in.Token, in.Username != "")
 		if err != nil {
 			return err
 		}
@@ -178,12 +152,19 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		if err != nil {
 			return nil, err
 		}
-		if stored.SourceType == entities.SourceTypeGit {
-			repository, token, err := liftRepositoryToken(*in.Repository, in.Token, stored.Token != nil && !removeToken)
+		switch stored.SourceType {
+		case entities.SourceTypeGit:
+			named := *in.Repository == stored.Repository || stored.Token != nil && !removeToken
+			repository, token, err := liftRepositoryToken(*in.Repository, in.Token, named)
 			if err != nil {
 				return nil, err
 			}
 			in.Repository, in.Token = &repository, token
+		case entities.SourceTypeBSR:
+			if _, err := bsr.ParseModule(*in.Repository); err != nil {
+				return nil, err
+			}
+		default: // the other types have no repository
 		}
 	}
 
@@ -200,8 +181,8 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		return nil, err
 	}
 
-	if moved && current.SourceType == entities.SourceTypeLocal && current.Enabled && current.WatcherEnabled {
-		s.watchLocal(ctx, current)
+	if moved && current.SourceType == entities.SourceTypeLocal {
+		s.watchAndBuild(ctx, current.Id)
 	}
 
 	s.logger.InfoContext(ctx, "updated proto source",
@@ -217,7 +198,7 @@ func (s *Service) DeleteSource(ctx context.Context, id string) error {
 		return err
 	}
 
-	s.forgetSource(id)
+	s.forgetSource(ctx, id)
 	s.notifyReload(ctx)
 
 	s.logger.InfoContext(ctx, "deleted proto source", slog.String("id", id))
@@ -235,13 +216,8 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 		return nil, err
 	}
 
-	// Manage file watcher for local sources based on enabled state.
-	if s.fileWatcher != nil && source.SourceType == entities.SourceTypeLocal {
-		if !enabled {
-			s.fileWatcher.Unwatch(sourceID)
-		} else if source.WatcherEnabled && source.LocalPath != nil {
-			s.watchLocal(ctx, source)
-		}
+	if source.SourceType == entities.SourceTypeLocal {
+		s.watchAndBuild(ctx, sourceID)
 	}
 
 	s.registryCache.InvalidateSource(sourceID)
@@ -257,17 +233,23 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 // SetWatcher enables or disables the file watcher of a source with a local directory. A directory that cannot be
 // watched leaves the source as it was; a disabled source is watched once it is enabled.
 func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
+	unlock, err := s.watchLocks.Lock(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	source, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
 	}
-
 	if source.SourceType != entities.SourceTypeLocal {
 		return nil, errs.InvalidRequest("only a source with a local directory can be watched")
 	}
 
 	watched := source.WatcherEnabled
-	watch := enabled && source.Enabled && source.LocalPath != nil && s.fileWatcher != nil
+	source.WatcherEnabled = enabled
+	watch := watchable(source)
 	if watch {
 		err = s.fileWatcher.Watch(sourceID, *source.LocalPath)
 	}
@@ -284,10 +266,9 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 		return nil, err
 	}
 
-	switch {
-	case watch:
-		s.warmUpInBackground(ctx, source)
-	case !enabled && s.fileWatcher != nil:
+	if watch {
+		s.catchUpInBackground(ctx, sourceID)
+	} else {
 		s.fileWatcher.Unwatch(sourceID)
 	}
 

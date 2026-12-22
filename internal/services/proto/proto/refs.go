@@ -11,8 +11,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // ListRefs returns the tags and branches of a Git source, or the labels of a BSR source.
@@ -37,7 +35,7 @@ func (s *Service) SelectRef(ctx context.Context, sourceID, ref string) (*entitie
 	if err != nil {
 		return nil, nil, err
 	}
-	return s.activateRef(ctx, src.Id, resolved)
+	return s.switchRef(ctx, src.Id, resolved, nil)
 }
 
 // RefreshSource rebuilds the active schema: re-resolves the selected ref or recompiles the files.
@@ -53,15 +51,15 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 		if src.SelectedRef == nil {
 			return nil, nil, errs.InvalidRequest("the source has no version selected: select one first")
 		}
-		resolved, resolveErr := s.resolveRef(ctx, src, storedRefName(src))
+		resolved, resolveErr := s.resolveRef(ctx, src, src.FullRef())
 		if resolveErr != nil {
 			return nil, nil, resolveErr
 		}
-		return s.refreshRef(ctx, src, resolved)
+		return s.switchRef(ctx, src.Id, resolved, src)
 	case entities.SourceTypeLocal:
-		outcome, err = s.compileLocal(ctx, src, false)
+		outcome, err = s.compileLocal(ctx, sourceID, false)
 	case entities.SourceTypeUpload:
-		outcome, err = s.compileUpload(ctx, src)
+		outcome, err = s.compileUpload(ctx, sourceID)
 	default:
 		return nil, nil, errs.InvalidRequest("unsupported source type %q", src.SourceType)
 	}
@@ -107,113 +105,87 @@ func (s *Service) resolveRef(ctx context.Context, src *entities.ProtoSource, ref
 	return s.gitFetcher.ResolveRef(ctx, src.AuthenticatedURL(), ref)
 }
 
-// storedRefName names the selected version of src for resolveRef. A git branch or tag goes by its full name, which tells
-// it from the other kind when the two share a short one.
-func storedRefName(src *entities.ProtoSource) string {
-	ref := src.SelectedRef
-	if src.SourceType != entities.SourceTypeGit {
-		return ref.Name
-	}
-	switch ref.Kind {
-	case entities.RefKindBranch:
-		return "refs/heads/" + ref.Name
-	case entities.RefKindTag:
-		return "refs/tags/" + ref.Name
-	default:
-		return ref.Name
-	}
-}
-
-func (s *Service) activateRef(
-	ctx context.Context,
-	sourceID string,
-	ref entities.ProtoRef,
-) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	return s.switchRef(ctx, sourceID, ref, "", false)
-}
-
-func (s *Service) refreshRef(
-	ctx context.Context,
-	src *entities.ProtoSource,
-	ref entities.ProtoRef,
-) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	return s.switchRef(ctx, src.Id, ref, src.SelectedRef.Name, src.SourceType == entities.SourceTypeGit)
-}
-
+// switchRef makes ref the selected version of a source and its schema the active one. A refresh passes the source as it
+// was when ref was resolved in seen: when another version or repository was chosen since, that choice stays.
 func (s *Service) switchRef(
 	ctx context.Context,
 	sourceID string,
 	ref entities.ProtoRef,
-	expectedRef string,
-	rebuild bool,
+	seen *entities.ProtoSource,
 ) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	unlock := s.compileLocks.lock(sourceID)
+	unlock, err := s.compileLocks.Lock(ctx, sourceID)
+	if err != nil {
+		return nil, nil, err
+	}
 	defer unlock()
 
 	src, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if expectedRef != "" && (src.SelectedRef == nil || src.SelectedRef.Name != expectedRef) {
-		current, getErr := s.GetSource(ctx, sourceID)
-		return current, &entities.CompileOutcome{Valid: true}, getErr
+	if seen != nil && !sameVersion(src, seen) {
+		return src, &entities.CompileOutcome{Valid: true}, nil
 	}
-
-	d, err := s.descriptorsStorage.Get(ctx, sourceID, ref.Revision)
-	if rebuild && err == nil && d.CompileSettings != compileSettings(src) {
-		err = errs.ErrProtoDescriptorNotFound
-	}
-	outcome := &entities.CompileOutcome{Valid: true}
-	switch {
-	case err == nil:
-		outcome.MessageTypes = len(d.MessageTypes)
-	case errors.Is(err, errs.ErrProtoDescriptorNotFound):
-		if src.SourceType == entities.SourceTypeBSR {
-			d, outcome, err = s.storeBSRRevision(ctx, src, ref)
-		} else {
-			d, outcome, err = s.compileGitRevision(ctx, src, ref)
-		}
-		if err != nil {
-			return nil, outcome, err
-		}
-		if !outcome.Valid {
-			current, getErr := s.GetSource(ctx, sourceID)
-			return current, outcome, getErr
-		}
-		ref.Revision = d.Revision
-	default:
+	outcome, err := s.activateRef(ctx, src, ref)
+	if err != nil {
 		return nil, nil, err
 	}
-
-	s.patchSource(ctx, sourceID, func(src *entities.ProtoSource) {
-		src.SelectedRef = &ref
-		src.ActiveSchema = activeSchema(d)
-	})
-	s.registryCache.InvalidateSource(sourceID)
-	s.notifyReload(ctx)
-
-	s.logger.InfoContext(ctx, "selected ref",
-		slog.String("source_id", sourceID),
-		slog.String("ref", ref.Name),
-		slog.String("revision", ref.Revision))
-
+	if outcome.Valid {
+		s.logger.InfoContext(ctx, "selected ref",
+			slog.String("source_id", sourceID),
+			slog.String("ref", ref.Name),
+			slog.String("revision", ref.Revision))
+	}
 	updated, err := s.GetSource(ctx, sourceID)
 	return updated, outcome, err
 }
 
-func (s *Service) compileGitRevision(
+func sameVersion(a, b *entities.ProtoSource) bool {
+	return a.Repository == b.Repository && a.SelectedRef != nil && b.SelectedRef != nil && *a.SelectedRef == *b.SelectedRef
+}
+
+// activateRef activates the schema of ref, which it builds unless one built with the settings of src is stored.
+func (s *Service) activateRef(ctx context.Context, src *entities.ProtoSource, ref entities.ProtoRef) (*entities.CompileOutcome, error) {
+	stored, err := s.descriptorsStorage.Get(ctx, src.Id, ref.Revision)
+	switch {
+	case err == nil && (src.SourceType == entities.SourceTypeBSR || stored.CompileSettings == compileSettings(src)):
+		err = s.activate(ctx, src.Id, stored, func(src *entities.ProtoSource) { src.SelectedRef = &ref })
+		return &entities.CompileOutcome{Valid: true, MessageTypes: len(stored.MessageTypes)}, err
+	case err != nil && !errors.Is(err, errs.ErrProtoDescriptorNotFound):
+		return nil, err
+	}
+
+	var b *build
+	var fetched *entities.ProtoFileSet
+	if src.SourceType == entities.SourceTypeBSR {
+		b, err = s.buildBSRRevision(ctx, src, ref)
+	} else {
+		b, fetched, err = s.buildGitRevision(ctx, src, ref)
+	}
+	if err != nil {
+		if b != nil {
+			s.recordCompile(ctx, src.Id, b)
+		}
+		return nil, err
+	}
+	if b.schema != nil {
+		ref.Revision = b.schema.Revision
+	}
+	return b.outcome(), s.install(ctx, src.Id, b, fetched, &ref)
+}
+
+// buildGitRevision compiles a commit from the stored files, or fetches them and returns what is to be stored.
+func (s *Service) buildGitRevision(
 	ctx context.Context,
 	src *entities.ProtoSource,
 	ref entities.ProtoRef,
-) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
+) (_ *build, fetched *entities.ProtoFileSet, err error) {
 	fileSet, err := s.fileSetsStorage.Get(ctx, src.Id, ref.Revision)
-	fetched := errors.Is(err, errs.ErrProtoFileSetNotFound)
 	switch {
-	case fetched:
+	case errors.Is(err, errs.ErrProtoFileSetNotFound):
 		res, fetchErr := s.gitFetcher.Fetch(ctx, src.AuthenticatedURL(), ref)
 		if fetchErr != nil {
-			s.recordCompile(ctx, src.Id, false, fetchErr.Error(), 0, 0, nil, nil, "", nil)
-			return nil, nil, fetchErr
+			return &build{problem: fetchErr.Error()}, nil, fetchErr
 		}
 		fileSet = &entities.ProtoFileSet{
 			SourceID:  src.Id,
@@ -222,37 +194,10 @@ func (s *Service) compileGitRevision(
 			Configs:   res.Configs,
 			FetchedAt: time.Now().UTC(),
 		}
+		fetched = fileSet
 	case err != nil:
 		return nil, nil, err
 	}
-
-	out, err := s.compile(ctx, src, fileSet.Files, fileSet.Configs, "")
-	if err != nil {
-		s.recordCompile(ctx, src.Id, false, err.Error(), 0, len(fileSet.Files), nil, nil, "", nil)
-		return nil, nil, coreerrs.WrapOperation(err, "compile proto files")
-	}
-	if out.HasErrors() {
-		s.recordCompile(ctx, src.Id, false, summarizeDiagnostics(out.Diags), 0, len(fileSet.Files),
-			out.Diags, out.Roots, string(out.Origin), nil)
-		return nil, &entities.CompileOutcome{Diagnostics: out.Diags}, nil
-	}
-
-	if fetched {
-		if saveErr := s.fileSetsStorage.Save(ctx, fileSet); saveErr != nil {
-			return nil, nil, coreerrs.WrapOperation(saveErr, "save proto files")
-		}
-	}
-	d, err := s.storeSchema(ctx, src, fileSet.Revision, "", out.FDS)
-	if err != nil {
-		s.recordCompile(ctx, src.Id, false, err.Error(), 0, len(out.FDS), out.Diags, out.Roots, string(out.Origin), nil)
-		return nil, nil, err
-	}
-	s.recordCompile(ctx, src.Id, true, "", len(d.MessageTypes), len(out.FDS), out.Diags, out.Roots, string(out.Origin), nil)
-
-	return d, &entities.CompileOutcome{
-		Valid:           true,
-		MessageTypes:    len(d.MessageTypes),
-		FileDescriptors: len(out.FDS),
-		Diagnostics:     out.Diags,
-	}, nil
+	b, err := s.buildFiles(ctx, src, fileSet, nil, "", "")
+	return b, fetched, err
 }

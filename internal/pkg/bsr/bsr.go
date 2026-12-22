@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,7 +33,12 @@ const (
 	maxResponseBytes = 64 << 20
 )
 
-var commitID = regexp.MustCompile(`^[0-9a-f]{32}$`)
+var (
+	commitID       = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	moduleNamePart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+	errNotAModule = errs.InvalidRequest("a BSR module looks like buf.build/owner/module")
+)
 
 // Module is a BSR module reference such as buf.build/acme/payments.
 type Module struct {
@@ -41,20 +47,29 @@ type Module struct {
 	Name    string
 }
 
-// ParseModule parses "registry/owner/module"; an http:// or https:// prefix picks the scheme, https by default.
+// ParseModule parses "registry/owner/module"; an http:// or https:// prefix picks the scheme, https by default. The
+// reference is stored and exported as plain text, so it may not hold a secret.
 func ParseModule(ref string) (Module, error) {
 	ref = strings.TrimSuffix(strings.TrimSpace(ref), "/")
-	scheme := "https://"
-	for _, s := range []string{"https://", "http://"} {
-		if rest, ok := strings.CutPrefix(ref, s); ok {
-			scheme, ref = s, rest
-		}
+	if !strings.Contains(ref, "://") {
+		ref = "https://" + ref
 	}
-	parts := strings.Split(ref, "/")
-	if len(parts) != 3 || slices.Contains(parts, "") {
-		return Module{}, errs.InvalidRequest("a BSR module looks like buf.build/owner/module")
+	u, err := url.Parse(ref)
+	switch {
+	case err != nil || u.Hostname() == "":
+		return Module{}, errNotAModule
+	case u.Scheme != "https" && u.Scheme != "http":
+		return Module{}, errs.InvalidRequest("a BSR module is read over https or http")
+	case u.User != nil:
+		return Module{}, errs.InvalidRequest("a BSR module has no user or password, put the access token into the token field")
+	case strings.ContainsAny(ref, "?#"):
+		return Module{}, errs.InvalidRequest("a BSR module has no query or fragment, put the access token into the token field")
 	}
-	return Module{BaseURL: scheme + parts[0], Owner: parts[1], Name: parts[2]}, nil
+	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+	if len(parts) != 2 || !moduleNamePart.MatchString(parts[0]) || !moduleNamePart.MatchString(parts[1]) {
+		return Module{}, errNotAModule
+	}
+	return Module{BaseURL: u.Scheme + "://" + u.Host, Owner: parts[0], Name: parts[1]}, nil
 }
 
 // IsCommitID reports whether ref is a BSR commit id rather than a label.

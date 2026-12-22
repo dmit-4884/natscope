@@ -19,8 +19,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
-
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (
@@ -37,35 +35,46 @@ func (s *Service) UploadSchema(
 	sourceID string,
 	upload entities.SchemaUpload,
 ) (*entities.ProtoSource, *entities.CompileOutcome, error) {
+	unlock, err := s.compileLocks.Lock(ctx, sourceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+
 	src, err := s.uploadSource(ctx, sourceID)
 	if err != nil {
 		return nil, nil, err
 	}
-
-	unlock := s.compileLocks.lock(sourceID)
-	var (
-		d       *entities.ProtoDescriptor
-		outcome *entities.CompileOutcome
-	)
-	if len(upload.DescriptorSet) > 0 {
-		d, outcome, err = s.storeUploadedSet(ctx, src, upload.DescriptorSet)
-	} else {
-		d, outcome, err = s.compileUploadedFiles(ctx, src, upload.Files)
-	}
-	unlock()
+	b, fileSet, err := s.buildUpload(ctx, src, upload)
 	if err != nil {
-		return nil, outcome, err
+		s.recordCompile(ctx, sourceID, b)
+		return nil, nil, err
 	}
-	if outcome.Valid {
-		s.registryCache.InvalidateSource(sourceID)
-		s.notifyReload(ctx)
+	if err = s.install(ctx, sourceID, b, fileSet, nil); err != nil {
+		return nil, nil, err
+	}
+	if b.schema != nil {
 		s.logger.InfoContext(ctx, "uploaded proto schema",
 			slog.String("source_id", sourceID),
-			slog.String("revision", d.Revision),
-			slog.Int("message_types", len(d.MessageTypes)))
+			slog.String("revision", b.schema.Revision),
+			slog.Int("message_types", len(b.schema.MessageTypes)))
 	}
 	updated, err := s.GetSource(ctx, sourceID)
-	return updated, outcome, err
+	return updated, b.outcome(), err
+}
+
+// ValidateUpload builds the schema of upload as UploadSchema would for the source of in, without storing anything, and
+// returns why it cannot be used.
+func (s *Service) ValidateUpload(ctx context.Context, in *entities.ProtoSourceCreate, upload entities.SchemaUpload) error {
+	src := &entities.ProtoSource{ImportRoots: in.ImportRoots, ExcludePrefixes: in.ExcludePrefixes}
+	b, _, err := s.buildUpload(ctx, src, upload)
+	if err != nil {
+		return err
+	}
+	if b.schema == nil {
+		return errs.InvalidRequest("%s", b.problem)
+	}
+	return nil
 }
 
 // UploadedSchema returns what was uploaded for the active schema of an upload source.
@@ -102,95 +111,57 @@ func (s *Service) uploadSource(ctx context.Context, sourceID string) (*entities.
 	return src, nil
 }
 
-func (s *Service) storeUploadedSet(
+// buildUpload builds the schema of what was uploaded, and returns the files to store with it unless it came compiled.
+func (s *Service) buildUpload(
 	ctx context.Context,
 	src *entities.ProtoSource,
-	data []byte,
-) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
-	set, schema, err := protoutils.NormalizeDescriptorSet(data)
-	if err != nil {
-		diags := []entities.CompileDiagnostic{{
-			Severity: entities.DiagnosticError,
-			Message:  "not a valid descriptor set: " + err.Error(),
-			Hint:     "upload the output of `buf build -o schema.binpb` or `protoc --include_imports --descriptor_set_out`",
-		}}
-		s.recordCompile(ctx, src.Id, false, diags[0].Message, 0, 0, diags, nil, "", nil)
-		return nil, &entities.CompileOutcome{Diagnostics: diags}, nil
+	upload entities.SchemaUpload,
+) (*build, *entities.ProtoFileSet, error) {
+	if len(upload.DescriptorSet) > 0 {
+		return buildUploadedSet(src.Id, upload.DescriptorSet), nil, nil
 	}
-
-	own := protoutils.OwnFiles(schema)
-	messageTypes := schema.MessagesIn(own)
-
-	fingerprint := hash.SHA256HexBytes(set)
-	d, err := s.saveSchema(ctx, src.Id, fingerprint[:uploadRevisionChars], set, messageTypes, own, "", "")
-	if err != nil {
-		return nil, nil, err
-	}
-	files := schema.Files.NumFiles()
-	s.recordCompile(ctx, src.Id, true, "", len(messageTypes), files, nil, nil, "", activeSchema(d))
-	return d, &entities.CompileOutcome{Valid: true, MessageTypes: len(messageTypes), FileDescriptors: files}, nil
-}
-
-func (s *Service) compileUploadedFiles(
-	ctx context.Context,
-	src *entities.ProtoSource,
-	upload []entities.ProtoFileEntry,
-) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
-	files, configs, diags := sortUpload(upload)
+	files, configs, diags := sortUpload(upload.Files)
 	if hasErrors(diags) {
-		s.recordCompile(ctx, src.Id, false, summarizeDiagnostics(diags), 0, len(files), diags, nil, "", nil)
-		return nil, &entities.CompileOutcome{Diagnostics: diags}, nil
+		return failedBuild(diags, len(files)), nil, nil
 	}
-	return s.compileFileSet(ctx, src, &entities.ProtoFileSet{
+	fileSet := &entities.ProtoFileSet{
 		SourceID:  src.Id,
 		Revision:  uploadRevision(files, configs),
 		Files:     files,
 		Configs:   configs,
 		FetchedAt: time.Now().UTC(),
-	}, diags)
+	}
+	b, err := s.buildFiles(ctx, src, fileSet, diags, "", "")
+	return b, fileSet, err
 }
 
-func (s *Service) compileFileSet(
-	ctx context.Context,
-	src *entities.ProtoSource,
-	fileSet *entities.ProtoFileSet,
-	diags []entities.CompileDiagnostic,
-) (*entities.ProtoDescriptor, *entities.CompileOutcome, error) {
-	out, err := s.compile(ctx, src, fileSet.Files, fileSet.Configs, "")
+func buildUploadedSet(sourceID string, data []byte) *build {
+	set, parsed, err := protoutils.NormalizeDescriptorSet(data)
 	if err != nil {
-		s.recordCompile(ctx, src.Id, false, err.Error(), 0, len(fileSet.Files), diags, nil, "", nil)
-		return nil, nil, coreerrs.WrapOperation(err, "compile proto files")
+		return failedBuild([]entities.CompileDiagnostic{{
+			Severity: entities.DiagnosticError,
+			Message:  "not a valid descriptor set: " + err.Error(),
+			Hint:     "upload the output of `buf build -o schema.binpb` or `protoc --include_imports --descriptor_set_out`",
+		}}, 0)
 	}
-	diags = append(diags, out.Diags...)
-	if out.HasErrors() {
-		s.recordCompile(ctx, src.Id, false, summarizeDiagnostics(diags), 0, len(fileSet.Files),
-			diags, out.Roots, string(out.Origin), nil)
-		return nil, &entities.CompileOutcome{Diagnostics: diags}, nil
-	}
-	if saveErr := s.fileSetsStorage.Save(ctx, fileSet); saveErr != nil {
-		return nil, nil, coreerrs.WrapOperation(saveErr, "save proto files")
-	}
-	d, err := s.storeSchema(ctx, src, fileSet.Revision, "", out.FDS)
-	if err != nil {
-		return nil, nil, err
-	}
-	s.recordCompile(ctx, src.Id, true, "", len(d.MessageTypes), len(out.FDS),
-		diags, out.Roots, string(out.Origin), activeSchema(d))
-	return d, &entities.CompileOutcome{
-		Valid:           true,
-		MessageTypes:    len(d.MessageTypes),
-		FileDescriptors: len(out.FDS),
-		Diagnostics:     diags,
-	}, nil
+	return buildSet(sourceID, hash.SHA256HexBytes(set)[:uploadRevisionChars], set, parsed, protoutils.OwnFiles(parsed))
 }
 
-func (s *Service) compileUpload(ctx context.Context, src *entities.ProtoSource) (*entities.CompileOutcome, error) {
+// compileUpload builds the active schema of an upload source again from its files.
+func (s *Service) compileUpload(ctx context.Context, sourceID string) (*entities.CompileOutcome, error) {
+	unlock, err := s.compileLocks.Lock(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	src, err := s.uploadSource(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
 	if src.ActiveSchema == nil {
 		return nil, errs.InvalidRequest("the source has no schema yet: upload one first")
 	}
-	unlock := s.compileLocks.lock(src.Id)
-	defer unlock()
-
 	fileSet, err := s.fileSetsStorage.Get(ctx, src.Id, src.ActiveSchema.Revision)
 	if errors.Is(err, errs.ErrProtoFileSetNotFound) {
 		return nil, errs.InvalidRequest("an uploaded descriptor set is compiled already, there is nothing to refresh")
@@ -198,11 +169,12 @@ func (s *Service) compileUpload(ctx context.Context, src *entities.ProtoSource) 
 	if err != nil {
 		return nil, err
 	}
-	_, outcome, err := s.compileFileSet(ctx, src, fileSet, nil)
-	if err == nil && outcome.Valid {
-		s.notifyReload(ctx)
+	b, err := s.buildFiles(ctx, src, fileSet, nil, "", "")
+	if err != nil {
+		s.recordCompile(ctx, src.Id, b)
+		return nil, err
 	}
-	return outcome, err
+	return b.outcome(), s.install(ctx, src.Id, b, nil, nil)
 }
 
 func sortUpload(upload []entities.ProtoFileEntry) (files, configs []entities.ProtoFileEntry, diags []entities.CompileDiagnostic) {

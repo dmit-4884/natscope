@@ -5,17 +5,14 @@ package proto
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"sync"
-	"time"
 
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 	"github.com/altessa-s/go-atlas/cache/lru"
 
-	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
+	"github.com/dmit-4884/natscope/internal/pkg/keylock"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
@@ -51,9 +48,10 @@ type Service struct {
 	learned            *lru.Cache[string, learnedType]
 	detectBudget       *rate.Limiter
 
-	// compileLocks serializes compile->persist per source; zero-value usable
-	// (lock() lazily inits) so intentionally NOT set in New().
-	compileLocks sourceLocks
+	// compileLocks lets one compile of a source run at a time, from reading the source to activating the schema.
+	compileLocks keylock.Table
+	// watchLocks keeps the watched directory of a source and the stored one in step.
+	watchLocks keylock.Table
 
 	reloadMu sync.RWMutex
 	onReload ProtoReloadCallback
@@ -143,51 +141,6 @@ func (s *Service) recomputeConflicts(ctx context.Context) {
 	}
 	if err := s.conflictsStorage.ReplaceAll(ctx, protoutils.FindConflicts(inputs)); err != nil {
 		s.logger.WarnContext(ctx, "recompute conflicts: persist failed", slogx.Error(err))
-	}
-}
-
-// maxStoredDiagnostics bounds the diagnostics head persisted on LastCompile so
-// storage doesn't balloon (full lists stay in RPC responses).
-const maxStoredDiagnostics = 50
-
-// recordCompile persists compile telemetry onto the source's LastCompile,
-// without Touch: a compile is not an edit of the source.
-func (s *Service) recordCompile(
-	ctx context.Context, sourceID string, ok bool, errMsg string,
-	messageCount, fileCount int,
-	diags []entities.CompileDiagnostic, roots []string, origin string,
-	active *entities.SchemaRevision,
-) {
-	if len(diags) > maxStoredDiagnostics {
-		diags = diags[:maxStoredDiagnostics]
-	}
-	result := &entities.ProtoCompileResult{
-		At:           time.Now().UnixMilli(),
-		Ok:           ok,
-		MessageCount: int32(messageCount), //nolint:gosec // counts are bounded by descriptor size
-		FileCount:    int32(fileCount),    //nolint:gosec
-		Diagnostics:  diags,
-		Roots:        roots,
-		RootsOrigin:  origin,
-	}
-	if !ok && errMsg != "" {
-		result.Error = &errMsg
-	}
-	s.patchSource(ctx, sourceID, func(src *entities.ProtoSource) {
-		src.LastCompile = result
-		if active != nil {
-			src.ActiveSchema = active
-		}
-	})
-}
-
-// patchSource saves an outcome on the source, even when the request that led to it has timed out or gone.
-func (s *Service) patchSource(ctx context.Context, sourceID string, fn func(*entities.ProtoSource)) {
-	_, err := s.sourcesStorage.Update(context.WithoutCancel(ctx), sourceID, fn)
-	if err != nil && !errors.Is(err, errs.ErrProtoSourceNotFound) {
-		s.logger.WarnContext(ctx, "failed to update proto source",
-			slog.String("source_id", sourceID),
-			slogx.Error(err))
 	}
 }
 

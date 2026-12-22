@@ -159,6 +159,10 @@ type SourceManager interface {
 	// compile errors come back in the outcome.
 	UploadSchema(ctx context.Context, sourceID string, upload entities.SchemaUpload) (*entities.ProtoSource, *entities.CompileOutcome, error)
 
+	// ValidateUpload builds the schema of upload as UploadSchema would for the source of in, whose import roots and
+	// excluded paths it takes, without storing anything; an error tells why the upload cannot be used.
+	ValidateUpload(ctx context.Context, in *entities.ProtoSourceCreate, upload entities.SchemaUpload) error
+
 	// UploadedSchema returns what was uploaded for the active schema of an upload source.
 	UploadedSchema(ctx context.Context, sourceID string) (*entities.SchemaUpload, error)
 }

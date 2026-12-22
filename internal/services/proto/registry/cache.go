@@ -6,7 +6,9 @@ package registry
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
@@ -36,6 +38,11 @@ const maxCachedSnapshots = 32
 type Cache struct {
 	descriptors DescriptorsLookup
 	entries     *lru.Cache[string, *Snapshot]
+
+	mu sync.Mutex
+	// versions counts the invalidations of a source. Its snapshots are kept under the version their parse started at,
+	// so nobody finds one whose parse an invalidation overtook.
+	versions map[string]uint64
 }
 
 // NewCache constructs a new Cache wrapping the given descriptor storage.
@@ -43,6 +50,7 @@ func NewCache(descriptors DescriptorsLookup) *Cache {
 	return &Cache{
 		descriptors: descriptors,
 		entries:     panics.MustResult(lru.NewCache[string, *Snapshot](maxCachedSnapshots)),
+		versions:    make(map[string]uint64),
 	}
 }
 
@@ -56,7 +64,7 @@ func (c *Cache) GetOrBuild(ctx context.Context, sourceID, revision string) (*Sna
 		return nil, errs.ErrMappingDescriptorMissing
 	}
 
-	return c.entries.GetOrCompute(ctx, snapshotKey(sourceID, revision), func(ctx context.Context) (*Snapshot, error) {
+	return c.entries.GetOrCompute(ctx, c.key(sourceID, revision), func(ctx context.Context) (*Snapshot, error) {
 		d, err := c.descriptors.Get(ctx, sourceID, revision)
 		if err != nil {
 			if errors.Is(err, errs.ErrProtoDescriptorNotFound) {
@@ -94,8 +102,9 @@ func (c *Cache) GetByFingerprint(ctx context.Context, sourceID, fingerprint stri
 		return nil, errs.ErrMappingSourceIDRequired
 	}
 
-	for _, snap := range c.entries.All() {
-		if snap.SourceID == sourceID && snap.Fingerprint == fingerprint {
+	current := c.key(sourceID, "")
+	for key, snap := range c.entries.All() {
+		if strings.HasPrefix(key, current) && snap.Fingerprint == fingerprint {
 			return snap, nil
 		}
 	}
@@ -110,24 +119,21 @@ func (c *Cache) GetByFingerprint(ctx context.Context, sourceID, fingerprint stri
 	return c.GetOrBuild(ctx, d.SourceID, d.Revision)
 }
 
-// Invalidate drops the cached snapshot for (sourceID, revision) if present.
-func (c *Cache) Invalidate(sourceID, revision string) {
-	c.entries.Remove(snapshotKey(sourceID, revision))
-}
-
-// InvalidateSource drops all cached snapshots belonging to the given source.
+// InvalidateSource drops the cached snapshots of a source whose stored schemas changed.
 func (c *Cache) InvalidateSource(sourceID string) {
-	if sourceID == "" {
-		return
-	}
-	prefix := sourceID + "\x00"
-	for k := range c.entries.Keys() {
-		if strings.HasPrefix(k, prefix) {
-			c.entries.Remove(k)
+	c.mu.Lock()
+	c.versions[sourceID]++
+	c.mu.Unlock()
+	for key := range c.entries.Keys() {
+		if strings.HasPrefix(key, sourceID+"\x00") {
+			c.entries.Remove(key)
 		}
 	}
 }
 
-func snapshotKey(sourceID, revision string) string {
-	return sourceID + "\x00" + revision
+// key names the current snapshot of a revision; without a revision, it starts the keys of all current ones of a source.
+func (c *Cache) key(sourceID, revision string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return sourceID + "\x00" + strconv.FormatUint(c.versions[sourceID], 10) + "\x00" + revision
 }

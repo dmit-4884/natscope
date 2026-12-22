@@ -6,6 +6,7 @@ package proto
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -148,9 +149,48 @@ func TestCompileLocal_TriesAFailedWatchAgain(t *testing.T) {
 	watcher.fail(errs.InvalidRequest("too many files"))
 	env.svc.fileWatcher = watcher
 
-	outcome, err := env.svc.compileLocal(t.Context(), src, false)
+	outcome, err := env.svc.compileLocal(t.Context(), src.Id, false)
 
 	require.NoError(t, err)
 	assert.Empty(t, warnings(outcome.Diagnostics))
 	assert.Equal(t, dir, watcher.path(src.Id))
+}
+
+// movingWatcher runs move while the first Watch goes on.
+type movingWatcher struct {
+	fakeWatcher
+	once sync.Once
+	move func()
+}
+
+func (w *movingWatcher) Watch(sourceID, dirPath string) error {
+	w.once.Do(w.move)
+	return w.fakeWatcher.Watch(sourceID, dirPath)
+}
+
+func TestSetWatcher_FollowsASourceThatMovesMeanwhile(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
+	newDir := t.TempDir()
+	writeTree(t, newDir, map[string]string{"shop.proto": orderV2})
+	var moving sync.WaitGroup
+	watcher := &movingWatcher{move: func() {
+		moving.Go(func() {
+			_, err := env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, LocalPath: &newDir})
+			assert.NoError(t, err)
+		})
+		assert.Eventually(t, func() bool {
+			stored, err := env.sources.Get(t.Context(), src.Id)
+			return err == nil && *stored.LocalPath == newDir
+		}, 5*time.Second, time.Millisecond)
+	}}
+	env.svc.fileWatcher = watcher
+
+	_, err := env.svc.SetWatcher(t.Context(), src.Id, true)
+	require.NoError(t, err)
+	moving.Wait()
+
+	assert.Equal(t, newDir, watcher.path(src.Id))
+	require.Eventually(t, func() bool { return len(messageNames(env.svc, t, src.Id)) == 2 }, 5*time.Second, 5*time.Millisecond)
 }

@@ -8,15 +8,9 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
-	"time"
-
-	"github.com/altessa-s/go-atlas-core/collections/slices"
-	"github.com/altessa-s/go-atlas-core/encoding/hash"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	"google.golang.org/protobuf/reflect/protoreflect"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	slogx "github.com/altessa-s/go-slogx"
@@ -44,21 +38,6 @@ func activeRevision(src *entities.ProtoSource) (string, error) {
 	}
 }
 
-func (s *Service) storeSchema(
-	ctx context.Context,
-	src *entities.ProtoSource,
-	revision, digest string,
-	fds []protoreflect.FileDescriptor,
-) (*entities.ProtoDescriptor, error) {
-	descSet, err := s.serialize(fds)
-	if err != nil {
-		return nil, coreerrs.WrapOperation(err, "serialize descriptors")
-	}
-	d, err := s.saveSchema(ctx, src.Id, revision, descSet, s.extractTypes(fds), slices.To(fds, protoreflect.FileDescriptor.Path),
-		compileSettings(src), digest)
-	return d, err
-}
-
 func compileSettings(src *entities.ProtoSource) string {
 	if len(src.ImportRoots) == 0 && len(src.ExcludePrefixes) == 0 {
 		return ""
@@ -66,30 +45,13 @@ func compileSettings(src *entities.ProtoSource) string {
 	return strings.Join(src.ImportRoots, "\x00") + "\x01" + strings.Join(src.ExcludePrefixes, "\x00")
 }
 
-func (s *Service) saveSchema(
-	ctx context.Context,
-	sourceID, revision string,
-	descSet []byte,
-	messageTypes, targetFiles []string,
-	settings, digest string,
-) (*entities.ProtoDescriptor, error) {
-	d := &entities.ProtoDescriptor{
-		SourceID:        sourceID,
-		Revision:        revision,
-		DescriptorSet:   descSet,
-		Fingerprint:     hash.SHA256HexBytes(descSet),
-		MessageTypes:    messageTypes,
-		TargetFiles:     targetFiles,
-		CompiledAt:      time.Now().UnixMilli(),
-		CompileSettings: settings,
-		FilesDigest:     digest,
-	}
+func (s *Service) saveSchema(ctx context.Context, d *entities.ProtoDescriptor) error {
 	if err := s.descriptorsStorage.Save(ctx, d); err != nil {
-		return nil, coreerrs.WrapOperation(err, "save descriptor")
+		return coreerrs.WrapOperation(err, "save descriptor")
 	}
-	s.registryCache.Invalidate(sourceID, revision)
-	s.pruneRevisions(ctx, sourceID, revision)
-	return d, nil
+	s.registryCache.InvalidateSource(d.SourceID)
+	s.pruneRevisions(ctx, d.SourceID, d.Revision)
+	return nil
 }
 
 func (s *Service) pruneRevisions(ctx context.Context, sourceID, saved string) {
@@ -123,7 +85,6 @@ func (s *Service) pruneRevisions(ctx context.Context, sourceID, saved string) {
 		}
 		//nolint:errcheck // a leftover file set only costs disk
 		_ = s.fileSetsStorage.Delete(ctx, sourceID, d.Revision)
-		s.registryCache.Invalidate(sourceID, d.Revision)
 	}
 }
 

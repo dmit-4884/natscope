@@ -20,7 +20,7 @@ func TestLiftRepositoryToken(t *testing.T) {
 		name       string
 		repository string
 		token      *string
-		stored     bool
+		named      bool
 		want       string
 		wantToken  *string
 	}{
@@ -46,7 +46,7 @@ func TestLiftRepositoryToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			repository, token, err := liftRepositoryToken(tt.repository, tt.token, tt.stored)
+			repository, token, err := liftRepositoryToken(tt.repository, tt.token, tt.named)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, repository)
 			assert.Equal(t, tt.wantToken, token)
@@ -106,4 +106,51 @@ func TestSource_KeepsThePasswordOfItsURLAsTheToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://host/store.git", src.Repository)
 	assert.Equal(t, new("pat"), src.Token, "with its token removed, the source takes the user name as one")
+}
+
+func TestCreateSource_TakesTheUserOfAnExportedRepository(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	tests := []struct {
+		name string
+		in   entities.ProtoSourceCreate
+		want string
+	}{
+		{"apart from the URL", entities.ProtoSourceCreate{Repository: "https://host/shop.git", Username: "ann"}, "https://ann@host/shop.git"},
+		{"in the URL as well", entities.ProtoSourceCreate{Repository: "https://ann@host/shop.git", Username: "ann"}, "https://ann@host/shop.git"},
+		{"of an ssh repository", entities.ProtoSourceCreate{Repository: "git@host:shop.git", Username: "ann"}, "git@host:shop.git"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.in.Name, tt.in.SourceType = tt.name, entities.SourceTypeGit
+			require.NoError(t, env.svc.ValidateCreateSource(&tt.in))
+			src, err := env.svc.CreateSource(t.Context(), &tt.in)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, src.Repository)
+			assert.Nil(t, src.Token)
+		})
+	}
+}
+
+func TestUpdateSource_KeepsTheUserOfAnUnchangedRepository(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+		Name: "imported", SourceType: entities.SourceTypeGit, Repository: "https://host/shop.git", Username: "ann",
+	})
+	require.NoError(t, err)
+
+	src, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Name: new("shop"), Repository: &src.Repository})
+	require.NoError(t, err)
+	assert.Equal(t, "https://ann@host/shop.git", src.Repository)
+	assert.Nil(t, src.Token)
+
+	src, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: &src.Repository, Token: new("pw")})
+	require.NoError(t, err)
+	assert.Equal(t, "https://ann:pw@host/shop.git", src.AuthenticatedURL())
+
+	src, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: &src.Repository, Token: new("")})
+	require.NoError(t, err)
+	assert.Equal(t, "https://ann@host/shop.git", src.Repository)
+	assert.Nil(t, src.Token, "the token goes, the user stays")
 }
