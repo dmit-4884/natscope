@@ -2,8 +2,6 @@ import type { FilterValues } from '@/types/messages'
 import { parseStartDate } from './jumpToTime'
 import type { SearchQuery } from './unified/useMessageSearch'
 
-export type { FilterValues } from '@/types/messages'
-
 const MINUTE_END_MS = 59_999
 
 export const EMPTY_FILTERS: FilterValues = {

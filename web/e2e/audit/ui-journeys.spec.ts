@@ -30,18 +30,6 @@ test.describe('routing & shell', () => {
     await page.goto('/this-route-does-not-exist-xyz')
     await expect(page.getByText('Page Not Found')).toBeVisible()
   })
-
-  test('CHK legacy /storage/kv redirects to /kv', async ({ page, env: _env }) => {
-    await page.goto('/storage/kv')
-    await page.waitForURL(/\/kv$/)
-    await expect(page).toHaveURL(/\/kv$/)
-  })
-
-  test('CHK legacy /management/streams redirects to /streams', async ({ page, env: _env }) => {
-    await page.goto('/management/streams')
-    await page.waitForURL(/\/streams$/)
-    await expect(page).toHaveURL(/\/streams$/)
-  })
 })
 
 test.describe('messages tab UI states', () => {

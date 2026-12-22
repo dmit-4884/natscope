@@ -1,7 +1,4 @@
-import type { AuthMethod } from '@/contexts/connection'
-import type { LabelColor } from '@/api/connections'
-
-export type AuthMethodTab = AuthMethod
+import type { AuthMethod, LabelColor } from '@/api/connections'
 
 /**
  * The shape `ConnectionForm` operates on. Pure data — no React. Lives in its
@@ -12,7 +9,7 @@ export interface ConnectionFormData {
   name: string
   description: string
   urls: string[]
-  authMethod: AuthMethodTab
+  authMethod: AuthMethod
   username: string
   password: string
   token: string
@@ -63,7 +60,7 @@ export const emptyTls: ConnectionFormData['tls'] = {
   tlsFirst: false,
 }
 
-export const AUTH_LABELS: Record<AuthMethodTab, string> = {
+export const AUTH_LABELS: Record<AuthMethod, string> = {
   none: 'None',
   userpass: 'User/Pass',
   token: 'Token',

@@ -2,15 +2,12 @@ import { Entity } from '@/shared'
 import type { AuthMethod, ConnectionLabel, SavedConnection } from '@/api/connections'
 import { NatsUrl } from '../value-objects/NatsUrl'
 
-/** @deprecated use AuthMethod from '@/contexts/connection' */
-export type AuthMethodType = AuthMethod
-
 interface ConnectionProps {
   id: string
   name: string
   description: string | null
   urls: NatsUrl[]
-  authMethod: AuthMethodType
+  authMethod: AuthMethod
   hasTls: boolean
   hasAdvancedConfig: boolean
   readOnly: boolean
@@ -57,7 +54,7 @@ export class Connection extends Entity<ConnectionProps> {
     return this.props.urls[0]
   }
 
-  get authMethod(): AuthMethodType {
+  get authMethod(): AuthMethod {
     return this.props.authMethod
   }
 

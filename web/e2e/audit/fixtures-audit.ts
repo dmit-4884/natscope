@@ -11,7 +11,7 @@
  *   - KV/object buckets: `audit-<slice>`
  *   - templates/mappings/sources: prefix `AUDIT_<SLICE>` / `audit.<slice>.`
  * Each spec creates its own state and cleans it up in afterAll via the API.
- * Never touch the legacy E2E_PUBLISH fixtures except through ../fixtures.
+ * Never touch the E2E_PUBLISH fixtures except through ../fixtures.
  */
 export { test, expect, publishUrl } from '../fixtures'
 

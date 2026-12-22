@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLayoutEffect } from 'react'
 import { act, renderHook } from '@testing-library/react'
-import type { WSBatchPayload, WSErrorPayload, WSMessagePayload, WSStatsPayload } from '@/contexts/live'
+import type { LiveBatchPayload, LiveErrorPayload, LiveMessagePayload, LiveStatsPayload } from '@/contexts/live'
 import { useLiveSubscription } from './useLiveSubscription'
 
 const { clients, setStats } = vi.hoisted(() => ({ clients: [] as FakeClient[], setStats: vi.fn() }))
 
 interface FakeClient {
-  deliver: (payload: WSBatchPayload) => void
+  deliver: (payload: LiveBatchPayload) => void
   onSubscribed?: () => void
-  onError?: (payload: WSErrorPayload) => void
-  onStats?: (payload: WSStatsPayload) => void
+  onError?: (payload: LiveErrorPayload) => void
+  onStats?: (payload: LiveStatsPayload) => void
   onBuffered?: (count: number) => void
   onLink?: (connected: boolean) => void
   subscribe: ReturnType<typeof vi.fn>
@@ -22,14 +22,14 @@ vi.mock('@/contexts/live', () => {
   class LiveStreamClient {
     onConnected?: () => void
     onSubscribed?: () => void
-    onBatch?: (payload: WSBatchPayload) => void
-    onStats?: (payload: WSStatsPayload) => void
-    onError?: (payload: WSErrorPayload) => void
+    onBatch?: (payload: LiveBatchPayload) => void
+    onStats?: (payload: LiveStatsPayload) => void
+    onError?: (payload: LiveErrorPayload) => void
     onDisconnect?: () => void
     onReconnecting?: () => void
     onLink?: (connected: boolean) => void
     onBuffered?: (count: number) => void
-    paused: WSBatchPayload[] | null = null
+    paused: LiveBatchPayload[] | null = null
     subscribe = vi.fn()
     subscribeSubjects = vi.fn()
     unsubscribe = vi.fn()
@@ -52,7 +52,7 @@ vi.mock('@/contexts/live', () => {
       if (this.paused) this.paused = []
       this.onBuffered?.(0)
     }
-    deliver(payload: WSBatchPayload) {
+    deliver(payload: LiveBatchPayload) {
       if (this.paused) this.paused.push(payload)
       else this.onBatch?.(payload)
     }
@@ -67,7 +67,7 @@ vi.mock('@/contexts/live', () => {
 
 const STREAM = 'ORDERS'
 
-function message(seq: number): WSMessagePayload {
+function message(seq: number): LiveMessagePayload {
   return { stream_name: STREAM, subject: `ORDERS.${seq}`, sequence: seq, timestamp: seq, data_base64: '', data_size: 0 }
 }
 
@@ -180,7 +180,7 @@ describe('useLiveSubscription subjects', () => {
     )
   }
 
-  const core = (subject: string): WSMessagePayload => ({
+  const core = (subject: string): LiveMessagePayload => ({
     stream_name: '',
     subject,
     timestamp: 1,
@@ -225,7 +225,7 @@ describe('useLiveSubscription subjects', () => {
     const seen: string[] = []
     renderHook(() => {
       const live = useLiveSubscription({ connectionId: 'conn-1', streamName: 'ORDERS', enabled: true, initialLimit: 100 })
-      seen.push(live.wsStatus)
+      seen.push(live.liveStatus)
       return live
     })
 
@@ -235,10 +235,10 @@ describe('useLiveSubscription subjects', () => {
   it('calls the subscription live only once the server answers', () => {
     const { result } = renderSubjects(['>'])
     const client = clients[clients.length - 1]
-    expect(result.current.wsStatus).toBe('connecting')
+    expect(result.current.liveStatus).toBe('connecting')
 
     act(() => client.onSubscribed?.())
-    expect(result.current.wsStatus).toBe('connected')
+    expect(result.current.liveStatus).toBe('connected')
   })
 
   it('counts every received message per subject', () => {
@@ -262,7 +262,7 @@ describe('useLiveSubscription subjects', () => {
       }),
     )
     expect(result.current.deniedSubjects).toEqual(['secret.>'])
-    expect(result.current.wsError).toBeNull()
+    expect(result.current.liveError).toBeNull()
 
     rerender({ list: ['open.>'] })
     expect(client.subscribeSubjects).toHaveBeenLastCalledWith(['open.>'], undefined)
@@ -432,9 +432,9 @@ describe('useLiveSubscription subjects', () => {
     act(() => client.onStats?.({ messages_received: 40, messages_dropped: 6, msg_per_second: 1 }))
 
     act(() => client.onLink?.(false))
-    expect(result.current.wsStatus).toBe('reconnecting')
+    expect(result.current.liveStatus).toBe('reconnecting')
     act(() => client.onLink?.(true))
-    expect(result.current.wsStatus).toBe('connected')
+    expect(result.current.liveStatus).toBe('connected')
 
     act(() => client.onStats?.({ messages_received: 41, messages_dropped: 6, msg_per_second: 1 }))
     expect(result.current.messagesDropped).toBe(6)
@@ -497,7 +497,7 @@ describe('useLiveSubscription subject sessions and the server', () => {
     vi.useRealTimers()
   })
 
-  const core = (subject: string): WSMessagePayload => ({ stream_name: '', subject, timestamp: 1, data_base64: '', data_size: 0 })
+  const core = (subject: string): LiveMessagePayload => ({ stream_name: '', subject, timestamp: 1, data_base64: '', data_size: 0 })
 
   it('reopens the subscription with the muted subjects so the server leaves them out', () => {
     const { rerender } = renderHook(

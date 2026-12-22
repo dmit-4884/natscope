@@ -1,6 +1,6 @@
 import { formatTimestamp } from '@/utils/formatters'
 import { FilterChip, FilterChipsGroup } from '@/components/ui'
-import type { FilterValues } from './AdvancedFilters'
+import type { FilterValues } from '@/types/messages'
 
 interface FilterChipsProps {
   filters: FilterValues

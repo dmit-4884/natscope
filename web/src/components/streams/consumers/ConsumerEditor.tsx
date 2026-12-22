@@ -1,9 +1,8 @@
 import { Button, JsonEditor, ClipboardIcon, Tabs, tabPanelProps } from '@/components/ui'
 import { ConsumerFormFields } from '@/components/common/forms'
+import type { EditorMode } from '@/stores/streamTabState/consumerEditorStore'
 import type { ConsumerCreateRequest } from '@/types/management'
 import { CONSUMER_IMMUTABLE_FIELDS } from '@/types/management'
-
-type EditorMode = 'form' | 'json'
 
 const EDITOR_TABS_PREFIX = 'consumer-editor'
 

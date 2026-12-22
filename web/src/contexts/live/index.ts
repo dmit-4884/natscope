@@ -1,17 +1,14 @@
-/** Live context — message streaming, connection state, storage, stats. */
+/** Live context — message streaming, connection state, stats. */
 
 // Application exports
 export {
   useLiveStatsStore,
-  clearLiveMessagesStorage,
   useProtoReloadInvalidation,
   LiveStreamClient,
-  type WSMessagePayload,
-  type WSBatchPayload,
-  type WSStatsPayload,
-  type WSErrorPayload,
-  type WSSubscribedPayload,
-  type WSConnectedPayload,
-  type WSProtoReloadPayload,
+  type LiveBatchPayload,
+  type LiveStatsPayload,
+  type LiveErrorPayload,
+  type LiveProtoReloadPayload,
   type SubjectSessionLimits,
 } from './application'
+export type { LiveMessagePayload } from './adapters/toLiveMessagePayload'

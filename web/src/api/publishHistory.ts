@@ -1,7 +1,6 @@
 import { tsToMillis } from '@/utils/timestamp'
 import { historyClient } from './grpc/clients'
 
-// Legacy interface type kept for existing consumers
 export interface PublishHistoryEntry {
   id: string
   connection_id?: string
@@ -46,7 +45,7 @@ export async function getPublishHistory(
     stream: item.stream,
     subject: item.subject,
     subject_pattern: item.subjectPattern,
-    encoding_type: item.encodingType || (item.messageType ? 'protobuf' : 'json'),
+    encoding_type: item.encodingType,
     message_type: item.messageType,
     payload_json: item.payloadJson,
     payload_size: item.payloadSize,

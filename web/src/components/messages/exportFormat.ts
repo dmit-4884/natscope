@@ -1,8 +1,7 @@
+import type { ExportFormat } from '@/contexts/settings'
 import type { Message } from '@/types/nats'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
-
-export type ExportFormat = 'json' | 'ndjson' | 'csv'
 
 export interface ExportSerializeOptions {
   format: ExportFormat

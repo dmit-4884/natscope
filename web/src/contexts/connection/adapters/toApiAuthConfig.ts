@@ -4,8 +4,8 @@ import {
   AuthMethod as ProtoAuthMethod,
   type AuthConfig as ProtoAuthConfig,
 } from '@/gen/types/nats/nats_connection_pb'
+import type { AuthMethod } from '@/api/connections'
 import type { AuthConfig } from '../domain/value-objects/AuthConfig'
-import type { AuthMethod } from '../domain/value-objects/AuthMethod'
 
 const DOMAIN_TO_PROTO: Record<AuthMethod, ProtoAuthMethod> = {
   none: ProtoAuthMethod.UNSPECIFIED,

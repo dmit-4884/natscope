@@ -1,1 +1,1 @@
-export { Connection, type AuthMethodType } from './Connection'
+export { Connection } from './Connection'

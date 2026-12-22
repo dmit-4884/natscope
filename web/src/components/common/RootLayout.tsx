@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useDisplayPreferences } from '@/contexts/settings'
-import { useMigrateLegacyTemplates } from '@/contexts/templates'
 import { toast } from '@/utils/toast'
 import Toaster from './Toaster'
 import CommandPalette from './CommandPalette'
@@ -63,8 +62,6 @@ export default function RootLayout() {
   const density = useDisplayPreferences().density
   useDismissToastsOnRouteChange()
   useDocumentTitle()
-  // One-time upload of legacy localStorage templates → backend (idempotent).
-  useMigrateLegacyTemplates()
 
   return (
     <div className="h-dvh bg-surface-tertiary flex flex-col overflow-hidden" data-density={density}>

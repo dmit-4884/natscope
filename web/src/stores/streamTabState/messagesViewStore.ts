@@ -15,7 +15,7 @@ export interface NavQuery {
  */
 interface MessagesViewEntry {
   selectedMessage: SelectedMessage | null
-  /** Optional: entries persisted before this field existed return undefined. */
+  /** Undefined until the message list of this stream mounts. */
   navQuery?: NavQuery
   mode?: 'history' | 'realtime'
   limit?: number

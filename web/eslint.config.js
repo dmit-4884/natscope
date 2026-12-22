@@ -23,8 +23,7 @@ import tanstackQuery from '@tanstack/eslint-plugin-query'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
 
 // Semantic-token guard: raw Tailwind palette classes with an exact
-// semantic-token equivalent (web/tailwind.config.js) are banned so new
-// code can't regress the finished token migration.
+// semantic-token equivalent (web/tailwind.config.js) are banned.
 const BANNED_PALETTE_CLASSES = [
   ['bg-white', 'bg-surface-primary'],
   ['bg-gray-100', 'bg-surface-tertiary'],
@@ -148,7 +147,7 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
   },
 
-  // import-x: TypeScript resolver, no-cycle only (parity-first) -----------
+  // import-x: TypeScript resolver, no-cycle -------------------------------
   {
     files: ['**/*.{ts,tsx}'],
     plugins: {
@@ -167,9 +166,9 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     plugins: { boundaries },
     settings: {
-      // eslint-plugin-boundaries still resolves modules via
-      // eslint-module-utils, which reads the legacy `import/resolver` key
-      // (separate from import-x's `import-x/resolver-next`).
+      // eslint-plugin-boundaries resolves modules via eslint-module-utils,
+      // which reads the `import/resolver` key (import-x has its own
+      // `import-x/resolver-next`).
       'import/resolver': {
         typescript: { project: './tsconfig.json' },
       },
@@ -195,8 +194,6 @@ export default tseslint.config(
       'boundaries/ignore': ['**/*.test.ts', '**/*.test.tsx'],
     },
     rules: {
-      // Also enabled (bare) by the old `plugin:boundaries/recommended` (v4.2.2)
-      // extends: entry-point, external, no-private. Ported for parity.
       'boundaries/entry-point': ['error'],
       'boundaries/external': ['error'],
       'boundaries/no-private': ['error', { allowUncles: true }],
@@ -340,7 +337,7 @@ export default tseslint.config(
     },
   },
 
-  // Parity: migration-only carve-outs, see migration report ------------------
+  // Per-file exceptions -------------------------------------------------------
   {
     // Playwright fixture `use` callback, not a React hook.
     files: ['e2e/**'],
@@ -349,8 +346,7 @@ export default tseslint.config(
     },
   },
   {
-    // Route table mixes lazy-loaded page refs with a non-component export;
-    // react-refresh's newer local-component check isn't applicable here.
+    // The route table mixes lazy-loaded page refs with a non-component export.
     files: ['src/router.tsx'],
     rules: {
       'react-refresh/only-export-components': 'off',
@@ -364,16 +360,7 @@ export default tseslint.config(
     },
   },
   {
-    // Pre-existing type-only re-export of @/types/management, self-documented
-    // as temporary debt. v7 now tracks type-only re-exports; v4.2.2 didn't.
-    files: ['src/contexts/kv/index.ts', 'src/contexts/objects/index.ts'],
-    rules: {
-      'boundaries/element-types': 'off',
-    },
-  },
-  {
-    // jsx-a11y is new in this pass; these rules fire beyond the trivial-fix
-    // budget on existing markup (counts in the migration report).
+    // The markup does not satisfy these jsx-a11y rules.
     files: ['**/*.{ts,tsx}'],
     rules: {
       'jsx-a11y/click-events-have-key-events': 'off',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { EmptyState, WarningIcon, InfoIcon } from '@/components/ui'
-import type { WsStatus } from './messageListUtils'
+import type { LiveStatus } from './messageListUtils'
 
 export function NoStreamSelected() {
   return <div className="p-4 text-content-tertiary text-sm">Select a stream to view messages</div>
@@ -22,7 +22,7 @@ export function MessagesLoading() {
 
 const STATUS_BAR_DELAY_MS = 200
 
-export function RealtimeStatusBar({ status }: { status: WsStatus }) {
+export function RealtimeStatusBar({ status }: { status: LiveStatus }) {
   const [shown, setShown] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), STATUS_BAR_DELAY_MS)

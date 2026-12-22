@@ -1,7 +1,6 @@
 // Reset session-scoped stores on logout. Preferences (density, panel sizes)
 // are kept — not session data.
-import { useLiveStatsStore, clearLiveMessagesStorage } from '@/contexts/live'
-import { useManagementStore } from './managementStore'
+import { useLiveStatsStore } from '@/contexts/live'
 import { clearAllMessagesView } from './streamTabState/messagesViewStore'
 import { clearAllPublishDrafts } from './streamTabState/publishDraftStore'
 import { clearAllConsumerEditor } from './streamTabState/consumerEditorStore'
@@ -11,7 +10,6 @@ import { clearAllSubscribeDrafts } from './subscribeDraftStore'
 
 /** Reset all stores on logout. Templates live on the backend, not wiped. */
 export function resetAllStores(): void {
-  useManagementStore.getState().reset()
   useLiveStatsStore.getState().setStats(null)
   // Drop per-stream scoped state (message selections, publish/consumer/config drafts)
   clearAllMessagesView()
@@ -20,6 +18,4 @@ export function resetAllStores(): void {
   clearAllConfigEditor()
   clearAllRequestDrafts()
   clearAllSubscribeDrafts()
-  // Prune live message localStorage keys
-  clearLiveMessagesStorage()
 }

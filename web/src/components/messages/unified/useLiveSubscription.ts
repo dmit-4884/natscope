@@ -4,13 +4,13 @@ import {
   useLiveStatsStore,
   useProtoReloadInvalidation,
   type SubjectSessionLimits,
-  type WSBatchPayload,
-  type WSMessagePayload,
-  type WSStatsPayload,
+  type LiveBatchPayload,
+  type LiveMessagePayload,
+  type LiveStatsPayload,
 } from '@/contexts/live'
 import { usePageVisible } from '@/hooks/usePageVisible'
 import { matchSubject } from '@/shared/domain/subjectMatch'
-import type { LiveMessage, LiveMessageLimit, WsStatus } from './messageListUtils'
+import type { LiveMessage, LiveMessageLimit, LiveStatus } from './messageListUtils'
 
 interface Options {
   connectionId: string | null
@@ -29,8 +29,8 @@ export interface LiveSubscription {
   liveMessages: LiveMessage[]
   liveLimit: LiveMessageLimit
   setLiveLimit: (limit: LiveMessageLimit) => void
-  wsStatus: WsStatus
-  wsError: string | null
+  liveStatus: LiveStatus
+  liveError: string | null
   isPaused: boolean
   togglePause: () => void
   newMessageIds: Set<string>
@@ -74,7 +74,7 @@ function clearTallies(t: Tallies): Tallies {
   }
 }
 
-function toLiveMessage(msg: WSMessagePayload): LiveMessage {
+function toLiveMessage(msg: LiveMessagePayload): LiveMessage {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
   return {
     ...msg,
@@ -89,8 +89,8 @@ function toLiveMessage(msg: WSMessagePayload): LiveMessage {
 }
 
 /**
- * Live WS lifecycle for a stream subscription: connection, batch processing,
- * FIFO cap, stats, pause/resume.
+ * Lifecycle of one live subscription: connection, batch processing, FIFO cap,
+ * stats, pause/resume.
  */
 export function useLiveSubscription({
   connectionId,
@@ -106,9 +106,9 @@ export function useLiveSubscription({
 }: Options): LiveSubscription {
   const [liveMessages, setLiveMessages] = useState<LiveMessage[]>([])
   const [liveLimit, setLiveLimit] = useState<LiveMessageLimit>(initialLimit)
-  const [wsStatus, setWsStatus] = useState<WsStatus>('disconnected')
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>('disconnected')
   const [natsDown, setNatsDown] = useState(false)
-  const [wsError, setWsError] = useState<string | null>(null)
+  const [liveError, setLiveError] = useState<string | null>(null)
   const [isPaused, setIsPaused] = useState(false)
   const [newMessageIds, setNewMessageIds] = useState<Set<string>>(new Set())
   const [subjectCounts, setSubjectCounts] = useState<Record<string, number>>({})
@@ -129,11 +129,11 @@ export function useLiveSubscription({
 
   const visible = usePageVisible()
   const active = enabled && visible
-  const [ws, setWs] = useState<LiveStreamClient | null>(null)
-  const wsRef = useRef<LiveStreamClient | null>(null)
+  const [client, setClient] = useState<LiveStreamClient | null>(null)
+  const clientRef = useRef<LiveStreamClient | null>(null)
   useEffect(() => {
-    wsRef.current = ws
-  }, [ws])
+    clientRef.current = client
+  }, [client])
   const liveLimitRef = useRef(liveLimit)
   const streamNameRef = useRef(streamName)
   const subjectsKey = subjects && subjects.length > 0 ? subjects.join('\n') : null
@@ -161,9 +161,8 @@ export function useLiveSubscription({
     maxDisplayRateRef.current = maxDisplayRate
   }, [maxDisplayRate])
 
-  // `ws` in state (not ref) so proto-reload re-subscribes once the socket
-  // exists; a ref read null forever.
-  useProtoReloadInvalidation(ws)
+  // `client` is state, not a ref, so this hook runs again once the client exists.
+  useProtoReloadInvalidation(client)
 
   useEffect(() => {
     liveLimitRef.current = liveLimit
@@ -243,7 +242,7 @@ export function useLiveSubscription({
   }, [flush, flushQueue])
 
   const processBatch = useCallback(
-    (batch: WSBatchPayload) => {
+    (batch: LiveBatchPayload) => {
       const pattern = subjectFilterRef.current
       const subjectMode = subjectsKeyRef.current !== null
       const muted = excludeRef.current ?? []
@@ -284,22 +283,22 @@ export function useLiveSubscription({
   useEffect(() => {
     if (!connectionId || !active) return
 
-    setWsStatus('connecting')
-    const socket = new LiveStreamClient(connectionId)
-    if (pausedRef.current) socket.pause()
+    setLiveStatus('connecting')
+    const liveClient = new LiveStreamClient(connectionId)
+    if (pausedRef.current) liveClient.pause()
 
-    socket.onConnected = () => {
-      setWsError(null)
-      if (subjectsKeyRef.current) socket.subscribeSubjects(subjectsKeyRef.current.split('\n'), limitsRef.current)
-      else if (streamNameRef.current) socket.subscribe(streamNameRef.current)
+    liveClient.onConnected = () => {
+      setLiveError(null)
+      if (subjectsKeyRef.current) liveClient.subscribeSubjects(subjectsKeyRef.current.split('\n'), limitsRef.current)
+      else if (streamNameRef.current) liveClient.subscribe(streamNameRef.current)
     }
-    socket.onSubscribed = () => {
-      setWsStatus('connected')
+    liveClient.onSubscribed = () => {
+      setLiveStatus('connected')
       setNatsDown(false)
-      setWsError(null)
+      setLiveError(null)
     }
-    socket.onBatch = processBatch
-    socket.onStats = (payload: WSStatsPayload) => {
+    liveClient.onBatch = processBatch
+    liveClient.onStats = (payload: LiveStatsPayload) => {
       setMsgPerSecond(payload.msg_per_second)
       const tallies = talliesRef.current
       tallies.dropped.session = payload.messages_dropped
@@ -314,30 +313,30 @@ export function useLiveSubscription({
         isConnected: true,
       })
     }
-    socket.onError = (payload) => {
+    liveClient.onError = (payload) => {
       const denied = payload.access?.status === 'denied' ? payload.access.subject : null
       if (denied) {
         setDeniedSubjects((prev) => (prev.includes(denied) ? prev : [...prev, denied]))
         if (subjectsKeyRef.current) return
       }
-      setWsError(payload.message)
+      setLiveError(payload.message)
     }
-    socket.onDisconnect = () => {
-      setWsStatus('disconnected')
+    liveClient.onDisconnect = () => {
+      setLiveStatus('disconnected')
       setNatsDown(false)
       setMsgPerSecond(undefined)
       if (globalStats) setGlobalStats(null)
     }
-    socket.onReconnecting = () => setWsStatus('reconnecting')
-    socket.onBuffered = setPausedCount
-    socket.onLink = (connected) => setNatsDown(!connected)
+    liveClient.onReconnecting = () => setLiveStatus('reconnecting')
+    liveClient.onBuffered = setPausedCount
+    liveClient.onLink = (connected) => setNatsDown(!connected)
 
-    setWs(socket)
-    socket.connect()
+    setClient(liveClient)
+    liveClient.connect()
 
     return () => {
-      socket.disconnect()
-      setWs(null)
+      liveClient.disconnect()
+      setClient(null)
       setMsgPerSecond(undefined)
       talliesRef.current = carryTallies(talliesRef.current)
       setPausedCount(0)
@@ -358,12 +357,12 @@ export function useLiveSubscription({
 
   // Subscribe / unsubscribe when stream changes on an open connection.
   useEffect(() => {
-    if (!ws || wsStatus === 'disconnected') return
+    if (!client || liveStatus === 'disconnected') return
     talliesRef.current = carryTallies(talliesRef.current)
-    if (subjectsKey) ws.subscribeSubjects(subjectsKey.split('\n'), limitsRef.current)
-    else if (streamName) ws.subscribe(streamName)
-    else ws.unsubscribe()
-  }, [ws, streamName, subjectsKey, limitsKey, wsStatus])
+    if (subjectsKey) client.subscribeSubjects(subjectsKey.split('\n'), limitsRef.current)
+    else if (streamName) client.subscribe(streamName)
+    else client.unsubscribe()
+  }, [client, streamName, subjectsKey, limitsKey, liveStatus])
 
   // Clear on stream change
   useEffect(() => {
@@ -377,24 +376,24 @@ export function useLiveSubscription({
   }, [liveLimit])
 
   const togglePause = useCallback(() => {
-    if (!ws) return
+    if (!client) return
     if (isPaused) {
       resumingRef.current = true
-      ws.resume()
+      client.resume()
       resumingRef.current = false
       pausedRef.current = false
       setIsPaused(false)
     } else {
-      ws.pause()
+      client.pause()
       flushQueue()
       pausedRef.current = true
       setIsPaused(true)
     }
-  }, [ws, isPaused, flushQueue])
+  }, [client, isPaused, flushQueue])
 
   const clearMessages = useCallback(() => {
     stopDrip()
-    wsRef.current?.discardPaused()
+    clientRef.current?.discardPaused()
     setPausedCount(0)
     setLiveMessages([])
     setSubjectCounts({})
@@ -403,16 +402,16 @@ export function useLiveSubscription({
     setMessagesReceived((prev) => (prev === undefined ? prev : 0))
   }, [stopDrip])
 
-  const opening = !!connectionId && active && ws === null && wsStatus === 'disconnected'
-  const shownStatus = opening ? 'connecting' : natsDown && wsStatus === 'connected' ? 'reconnecting' : wsStatus
+  const opening = !!connectionId && active && client === null && liveStatus === 'disconnected'
+  const shownStatus = opening ? 'connecting' : natsDown && liveStatus === 'connected' ? 'reconnecting' : liveStatus
 
   return useMemo(
     () => ({
       liveMessages,
       liveLimit,
       setLiveLimit,
-      wsStatus: shownStatus,
-      wsError,
+      liveStatus: shownStatus,
+      liveError,
       isPaused,
       togglePause,
       newMessageIds,
@@ -428,7 +427,7 @@ export function useLiveSubscription({
       liveMessages,
       liveLimit,
       shownStatus,
-      wsError,
+      liveError,
       isPaused,
       togglePause,
       newMessageIds,
