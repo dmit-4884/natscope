@@ -319,12 +319,15 @@ func TestPublishFeatureHeaders(t *testing.T) {
 		require.NotNil(t, rejected.Error, "a counter stream refuses messages without Nats-Incr")
 	})
 
-	t.Run("empty data needs Nats-Incr", func(t *testing.T) {
-		_, err := env.publish.PublishMessage(ctx, connect.NewRequest(&publishpb.PublishMessageRequest{
-			ConnectionId: connID, Subject: "hits.page",
+	t.Run("a message may have no payload", func(t *testing.T) {
+		_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
+			ConnectionId: connID, Name: "PUB_EMPTY", Subjects: []string{"empty.>"},
 		}))
-		require.Error(t, err)
-		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+		require.NoError(t, err)
+
+		ack := publish("empty.one", "", nil)
+		require.Nil(t, ack.Error)
+		assert.Equal(t, uint64(1), ack.GetSequence())
 	})
 
 	t.Run("per-message ttl", func(t *testing.T) {
