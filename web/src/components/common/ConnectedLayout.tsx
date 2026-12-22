@@ -11,6 +11,7 @@ import {
 } from '@/contexts/connection'
 import type { SavedConnection } from '@/api/connections'
 import { getErrorMessage } from '@/api/errors'
+import { clearRequestHistory } from '@/contexts/messages'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { resetAllStores } from '@/stores/resetAllStores'
 import { logger } from '@/utils/logger'
@@ -78,9 +79,10 @@ export default function ConnectedLayout() {
     setConnectionId(null)
     clearActiveConnection()
     resetAllStores()
+    clearRequestHistory(queryClient)
     await dropConnectionQueries()
     navigate('/', { replace: true })
-  }, [dropConnectionQueries, navigate])
+  }, [queryClient, dropConnectionQueries, navigate])
 
   // Handle invalid connection (lazy connect failed on backend, or it stayed unreachable).
   const handleInvalidConnection = useCallback(async (error: unknown) => {
@@ -102,6 +104,7 @@ export default function ConnectedLayout() {
     if (connectionId) await queryClient.cancelQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
     await navigate('/streams', { flushSync: true })
     resetAllStores()
+    clearRequestHistory(queryClient)
 
     setActiveConnectionId(connection.id)
     storeActiveConnectionInfo(connection)
@@ -141,6 +144,8 @@ export default function ConnectedLayout() {
     return null
   }
 
+  const inSettings = location.pathname.startsWith('/settings')
+
   return (
     <>
       {/* Compact Header */}
@@ -151,12 +156,13 @@ export default function ConnectedLayout() {
         onDisconnect={handleDisconnect}
         onOpenConnections={() => openSettings()}
         onConnectionResolved={handleConnectionResolved}
+        hasSidebar={!inSettings}
       />
 
       {/* Main Content Area */}
       <SubscribeSessionProvider connectionId={connectionId}>
         <div className="flex-1 flex overflow-hidden">
-          {!location.pathname.startsWith('/settings') && <Sidebar connectionId={connectionId} />}
+          <Sidebar connectionId={connectionId} drawerOnly={inSettings} />
 
           {/* Main Content */}
           <Outlet context={outletContext} />

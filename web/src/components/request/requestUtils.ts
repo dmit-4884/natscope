@@ -1,8 +1,12 @@
-import { getErrorReason } from '@/api/errors'
+import { Code } from '@connectrpc/connect'
+import { getErrorReason, isErrorCode } from '@/api/errors'
+import type { RequestMessageRequest } from '@/contexts/messages'
+import { matchSubject } from '@/shared/domain/subjectMatch'
+import { shellQuote } from '@/utils/shell'
 
 export const REQUEST_TIMEOUT_OPTIONS_MS = [500, 1000, 2000, 5000, 10000, 30000, 60000]
 
-export type RequestFailureKind = 'no-responders' | 'timeout' | 'error'
+export type RequestFailureKind = 'no-responders' | 'timeout' | 'canceled' | 'error'
 
 export interface ReplyTypeCandidate {
   id: string
@@ -31,7 +35,35 @@ export function literalSubjects(patterns: string[]): string[] {
   return patterns.filter((p) => literalSubjectError(p) === null && p.trim() !== '')
 }
 
+/** The value stored under the subject, or under a wildcard endpoint subject that covers it. */
+export function lookupBySubject<T>(record: Record<string, T>, subject: string): T | undefined {
+  if (!subject) return undefined
+  if (Object.prototype.hasOwnProperty.call(record, subject)) return record[subject]
+  const pattern = Object.keys(record).find((key) => /[*>]/.test(key) && matchSubject(subject, key))
+  return pattern === undefined ? undefined : record[pattern]
+}
+
+/** The start and end of the first wildcard token, for selecting it in the subject field. */
+export function firstWildcardRange(subject: string): [number, number] | null {
+  let at = 0
+  for (const token of subject.split('.')) {
+    if (token === '*' || token === '>') return [at, at + 1]
+    at += token.length + 1
+  }
+  return null
+}
+
+/** The nats CLI command that sends the same request. */
+export function requestCliCommand(request: Pick<RequestMessageRequest, 'subject' | 'data' | 'headers' | 'timeout_ms'>): string {
+  const parts = ['nats request', shellQuote(request.subject), shellQuote(request.data)]
+  for (const [key, value] of Object.entries(request.headers ?? {})) parts.push(`-H ${shellQuote(`${key}:${value}`)}`)
+  if (request.timeout_ms) parts.push(`--timeout=${request.timeout_ms}ms`)
+  if (/\{\{/.test(request.subject + request.data)) parts.push('--no-templates')
+  return parts.join(' ')
+}
+
 export function requestFailureKind(error: unknown): RequestFailureKind {
+  if (isErrorCode(error, Code.Canceled)) return 'canceled'
   switch (getErrorReason(error)) {
     case 'NATS_NO_RESPONDERS':
       return 'no-responders'

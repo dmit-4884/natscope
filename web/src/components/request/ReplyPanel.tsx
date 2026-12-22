@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { decodeMessage } from '@/api/decode'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import type { RequestMessageRequest, RequestReply } from '@/contexts/messages'
 import { useMessageTypes } from '@/contexts/proto'
 import { Alert, Badge, EmptyState, SearchableSelect, Spinner, SwitchHorizontalIcon } from '@/components/ui'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
-import { formatBytes, formatNanoseconds } from '@/utils/formatters'
+import { ExactNumber, parseJson } from '@/utils/json'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
 import PayloadViewer from '../messages/PayloadViewer'
+import { replyMeta, serviceErrorOf } from './requestOutcome'
 import { formatTimeout, requestFailureKind } from './requestUtils'
 
-const SERVICE_ERROR_HEADER = 'Nats-Service-Error'
-const SERVICE_ERROR_CODE_HEADER = 'Nats-Service-Error-Code'
 const NO_DECODING = ''
 
 interface ReplyPanelProps {
@@ -21,6 +20,10 @@ interface ReplyPanelProps {
   error: unknown
   decodeAs: string
   onDecodeAsChange: (typeId: string) => void
+  /** Controls beside the title, such as the history toggle. */
+  actions?: ReactNode
+  /** Rendered between the header and the reply. */
+  children?: ReactNode
 }
 
 interface DecodedReply {
@@ -30,10 +33,10 @@ interface DecodedReply {
   error?: string
 }
 
-function parseJson(reply: RequestReply): unknown {
+function jsonBody(reply: RequestReply): unknown {
   try {
-    const value: unknown = JSON.parse(decodeBase64ToUtf8(reply.data_base64))
-    return typeof value === 'object' && value !== null ? value : undefined
+    const value = parseJson(decodeBase64ToUtf8(reply.data_base64))
+    return typeof value === 'object' && value !== null && !(value instanceof ExactNumber) ? value : undefined
   } catch {
     return undefined
   }
@@ -61,6 +64,12 @@ function RequestFailure({ error, request }: { error: unknown; request: RequestMe
           A responder may be subscribed to <code>{subject}</code> but did not answer in time. Raise the timeout or check the service.
         </Alert>
       )
+    case 'canceled':
+      return (
+        <Alert variant="info" title="Request canceled" data-testid="reply-canceled">
+          You stopped waiting for a reply on <code>{subject}</code>. The request was already sent, so a responder may still handle it.
+        </Alert>
+      )
     default:
       return (
         <Alert variant="error" title="Request failed" data-testid="reply-error">
@@ -70,7 +79,7 @@ function RequestFailure({ error, request }: { error: unknown; request: RequestMe
   }
 }
 
-export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeAsChange }: ReplyPanelProps) {
+export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeAsChange, actions, children }: ReplyPanelProps) {
   const { messages } = useMessageTypes()
   const [decoded, setDecoded] = useState<DecodedReply | null>(null)
 
@@ -106,35 +115,35 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
     }
   }, [reply, decodeType])
 
-  const jsonData = useMemo(() => (reply ? parseJson(reply) : undefined), [reply])
+  const jsonData = useMemo(() => (reply ? jsonBody(reply) : undefined), [reply])
   const current = decoded && decoded.reply === reply && decoded.typeId === decodeType?.id ? decoded : null
   const isDecoding = !!reply && !!decodeType && !current
   const showDecoded = !!decodeType && !current?.error
-  const serviceError = reply?.headers[SERVICE_ERROR_HEADER]
-  const serviceErrorCode = reply?.headers[SERVICE_ERROR_CODE_HEADER]
+  const serviceError = serviceErrorOf(reply?.headers)
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="min-h-[63px] px-4 py-3 border-b border-border flex items-center justify-between gap-3 flex-wrap">
+      <div className="min-h-[52px] px-4 py-2 border-b border-border flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-sm font-semibold text-content-primary">Reply</h3>
           {reply && !pending && (
             <>
-              <Badge variant="success" size="sm">
-                Received
+              <Badge variant={serviceError ? 'error' : 'success'} size="sm">
+                {serviceError ? 'Service error' : 'Received'}
               </Badge>
-              <span className="text-xs text-content-tertiary tabular-nums" data-testid="reply-meta">
-                {formatNanoseconds(Math.round(reply.duration_ms * 1_000_000))} · {formatBytes(reply.size)}
+              <span className="whitespace-nowrap text-xs text-content-tertiary tabular-nums" data-testid="reply-meta">
+                {replyMeta(reply)}
               </span>
             </>
           )}
         </div>
+        {actions}
         {messages.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <span className="text-xs text-content-tertiary whitespace-nowrap" aria-hidden="true">
               Decode as
             </span>
-            <div className="w-64 max-w-full">
+            <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
               <SearchableSelect
                 label="Decode reply as"
                 options={typeOptions}
@@ -146,6 +155,8 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
           </div>
         )}
       </div>
+
+      {children}
 
       <div className="flex-1 min-h-0 flex flex-col" aria-live="polite" aria-busy={pending}>
         {pending ? (
@@ -171,10 +182,10 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
               {serviceError && (
                 <Alert
                   variant="error"
-                  title={serviceErrorCode ? `Service error ${serviceErrorCode}` : 'Service error'}
+                  title={serviceError.code ? `Service error ${serviceError.code}` : 'Service error'}
                   data-testid="reply-service-error"
                 >
-                  {serviceError}
+                  {serviceError.message}
                 </Alert>
               )}
               {current?.error && (

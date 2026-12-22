@@ -3,9 +3,9 @@ import { decodeBase64ToUtf8 } from '@/utils/base64'
 import type { LiveMessage } from '../messages/unified/messageListUtils'
 
 export const SUBJECT_PRESETS = [
+  { subject: '>', label: 'All messages' },
   { subject: '$JS.EVENT.ADVISORY.>', label: 'JetStream advisories' },
   { subject: '$JS.EVENT.>', label: 'All JetStream events' },
-  { subject: '>', label: 'Everything (busy)' },
 ] as const
 
 function commonSubjectError(trimmed: string): string | null {

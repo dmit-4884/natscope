@@ -3,3 +3,4 @@ export { filterRegularStreams, isRegularStreamName, useStreams, useStreamNames, 
 export { useStreamEntities } from './useStreams'
 export { useConsumers } from './useConsumers'
 export { useConsumersOverview, CONSUMERS_REFRESH_MS } from './useConsumersOverview'
+export { useAllStreamSubjects } from './useAllStreamSubjects'

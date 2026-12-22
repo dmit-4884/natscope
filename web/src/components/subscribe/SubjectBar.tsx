@@ -5,8 +5,35 @@ import { Button, CloseIcon, LockClosedIcon, PlayIcon, StopIcon } from '@/compone
 import { SUBJECT_PRESETS, subscribeSubjectError } from './subscribeUtils'
 
 const MAX_SUBJECTS = 100
+const MAX_STREAM_PICKS = 6
 const INPUT_ID = 'subscribe-subject'
 const ERROR_ID = 'subscribe-subject-error'
+const HINT_ID = 'subscribe-subject-hint'
+
+interface QuickPick {
+  subject: string
+  label?: string
+}
+
+function QuickPicks({ title, picks, onPick }: { title: string; picks: QuickPick[]; onPick: (subject: string) => void }) {
+  if (picks.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={title}>
+      <span className="text-xs text-content-tertiary">{title}:</span>
+      {picks.map(({ subject, label }) => (
+        <Tooltip key={subject} content={label ? subject : `Subscribe to ${subject}`}>
+          <button
+            type="button"
+            onClick={() => onPick(subject)}
+            className="max-w-full break-all rounded-full border border-border px-2.5 py-1 text-left text-xs text-content-secondary transition-colors hover:border-accent hover:bg-accent-light hover:text-accent-text"
+          >
+            {label ?? <span className="font-mono">{subject}</span>}
+          </button>
+        </Tooltip>
+      ))}
+    </div>
+  )
+}
 
 interface Props {
   subjects: string[]
@@ -14,6 +41,7 @@ interface Props {
   deniedSubjects: string[]
   suggestions: string[]
   recentSubjects: string[]
+  streamSubjects: string[]
   running: boolean
   onStart: (subjects: string[]) => void
   onStop: () => void
@@ -26,6 +54,7 @@ export const SubjectBar = memo(function SubjectBar({
   deniedSubjects,
   suggestions,
   recentSubjects,
+  streamSubjects,
   running,
   onStart,
   onStop,
@@ -48,13 +77,9 @@ export const SubjectBar = memo(function SubjectBar({
     return subjects.includes(subject) ? subjects : [...subjects, subject]
   }
 
-  const add = (subject?: string) => {
-    if (subject !== undefined) {
-      if (!subjects.includes(subject)) onSubjectsChange([...subjects, subject])
-      return
-    }
-    const next = withInput()
-    if (next && next !== subjects) onSubjectsChange(next)
+  const listen = (next: string[]) => {
+    if (next !== subjects) onSubjectsChange(next)
+    if (!running) onStart(next)
   }
 
   const remove = (subject: string) => {
@@ -63,23 +88,31 @@ export const SubjectBar = memo(function SubjectBar({
     if (next.length === 0 && running) onStop()
   }
 
-  const start = () => {
+  const subscribe = () => {
     const next = withInput()
-    if (!next || next.length === 0) {
-      if (next) setError('Add a subject to subscribe to')
+    if (!next) return
+    if (next.length === 0) {
+      setError('Add a subject to subscribe to')
       return
     }
-    if (next !== subjects) onSubjectsChange(next)
-    onStart(next)
+    listen(next)
   }
 
-  const quickAdd = [
-    ...SUBJECT_PRESETS.map((p) => ({ subject: p.subject, label: p.label })),
-    ...recentSubjects.filter((s) => !SUBJECT_PRESETS.some((p) => p.subject === s)).map((s) => ({ subject: s, label: s })),
-  ].filter((o) => !subjects.includes(o.subject))
+  const pick = (subject: string) => {
+    setError(null)
+    listen(subjects.includes(subject) ? subjects : [...subjects, subject])
+  }
+
+  const unused = (picks: QuickPick[]) => picks.filter((p) => !subjects.includes(p.subject))
+  const presets = unused(SUBJECT_PRESETS.map((p) => ({ ...p })))
+  const known = new Set<string>(SUBJECT_PRESETS.map((p) => p.subject))
+  const recent = unused(recentSubjects.filter((s) => !known.has(s)).map((subject) => ({ subject })))
+  const fromStreams = unused(
+    streamSubjects.filter((s) => !known.has(s) && !recentSubjects.includes(s)).map((subject) => ({ subject })),
+  ).slice(0, MAX_STREAM_PICKS)
 
   return (
-    <div className="mt-4">
+    <div className="mt-3">
       <label htmlFor={INPUT_ID} className="block text-sm font-medium text-gray-700 mb-1">
         Subjects
       </label>
@@ -104,7 +137,7 @@ export const SubjectBar = memo(function SubjectBar({
                 }`}
               >
                 {denied && <LockClosedIcon className="w-3 h-3 shrink-0" />}
-                <span className="font-mono">{subject}</span>
+                <span className="break-all font-mono">{subject}</span>
                 {denied && (
                   <Tooltip content="The server refused this subscription for your NATS user">
                     <span className="font-medium">· no permission</span>
@@ -122,12 +155,11 @@ export const SubjectBar = memo(function SubjectBar({
             )
           })}
           <div
-            className="flex-1 min-w-[12rem]"
+            className="flex-1 min-w-[7rem]"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.defaultPrevented) {
                 e.preventDefault()
-                if (e.metaKey || e.ctrlKey) start()
-                else add()
+                if (input.trim() || !running) subscribe()
               } else if (e.key === 'Backspace' && !input && subjects.length > 0) {
                 remove(subjects[subjects.length - 1])
               }
@@ -141,20 +173,22 @@ export const SubjectBar = memo(function SubjectBar({
                 if (error) setError(null)
               }}
               options={suggestions.filter((s) => !subjects.includes(s))}
-              placeholder={subjects.length === 0 ? 'orders.> — press Enter to add' : 'Add another subject'}
+              placeholder={subjects.length === 0 ? 'orders.>' : 'Add another subject'}
               invalid={!!error}
-              describedBy={error ? ERROR_ID : undefined}
+              describedBy={error ? ERROR_ID : subjects.length === 0 ? HINT_ID : undefined}
               className="w-full border-0 bg-transparent px-1 py-0.5 text-sm font-mono focus:outline-none focus:ring-0"
             />
           </div>
         </div>
         {running ? (
-          <Button variant="secondary" icon={<StopIcon className="w-3.5 h-3.5" />} onClick={onStop}>
-            Stop
-          </Button>
+          <Tooltip content="End the subscription; the received messages stay">
+            <Button variant="secondary" icon={<StopIcon className="w-3.5 h-3.5" />} onClick={onStop}>
+              Stop
+            </Button>
+          </Tooltip>
         ) : (
-          <Button icon={<PlayIcon className="w-3.5 h-3.5" />} onClick={start}>
-            Start
+          <Button icon={<PlayIcon className="w-3.5 h-3.5" />} onClick={subscribe}>
+            Subscribe
           </Button>
         )}
       </div>
@@ -163,20 +197,16 @@ export const SubjectBar = memo(function SubjectBar({
           {error}
         </p>
       )}
-      {showQuickAdd && quickAdd.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-content-tertiary">Quick add:</span>
-          {quickAdd.map((o) => (
-            <Tooltip key={o.subject} content={o.label === o.subject ? 'Recent subject' : o.subject}>
-              <button
-                type="button"
-                onClick={() => add(o.subject)}
-                className="rounded-full border border-border px-2 py-0.5 text-xs text-content-secondary hover:bg-surface-hover hover:text-content-primary transition-colors"
-              >
-                {o.label === o.subject ? <span className="font-mono">{o.subject}</span> : o.label}
-              </button>
-            </Tooltip>
-          ))}
+      {!error && subjects.length === 0 && (
+        <p id={HINT_ID} className="mt-1 text-xs text-content-tertiary">
+          Press Enter to start listening. <code>*</code> stands for one part of a subject, <code>&gt;</code> for everything after it.
+        </p>
+      )}
+      {showQuickAdd && (
+        <div className="mt-2 space-y-1.5">
+          <QuickPicks title="Recent" picks={recent} onPick={pick} />
+          <QuickPicks title="From your streams" picks={fromStreams} onPick={pick} />
+          <QuickPicks title="Everything and system events" picks={presets} onPick={pick} />
         </div>
       )}
     </div>

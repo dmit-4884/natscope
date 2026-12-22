@@ -1,27 +1,12 @@
 import { useState } from 'react'
 import Tooltip from '@/components/common/Tooltip'
-import { Button, CloseIcon, Dropdown, EyeOffIcon, PauseIcon, PlayIcon, SearchInput } from '@/components/ui'
+import { Button, CloseIcon, EyeOffIcon, PauseIcon, PlayIcon, SearchInput } from '@/components/ui'
 import { matchSubject } from '@/shared/domain/subjectMatch'
 import { formatCount, formatNumber } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { SkippedCount } from '../messages/unified/SkippedCount'
-import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit } from '../messages/unified/messageListUtils'
-
-const RATE_OPTIONS = [
-  { value: '0', label: 'All messages' },
-  { value: '1', label: 'At most 1 msg/s' },
-  { value: '5', label: 'At most 5 msg/s' },
-  { value: '10', label: 'At most 10 msg/s' },
-  { value: '25', label: 'At most 25 msg/s' },
-  { value: '50', label: 'At most 50 msg/s' },
-]
-
-function rateOptions(current: number) {
-  if (RATE_OPTIONS.some((o) => Number(o.value) === current)) return RATE_OPTIONS
-  return [...RATE_OPTIONS, { value: String(current), label: `At most ${formatCount(current)} msg/s` }].sort(
-    (a, b) => Number(a.value) - Number(b.value),
-  )
-}
+import type { LiveMessageLimit } from '../messages/unified/messageListUtils'
+import { FeedOptions } from './FeedOptions'
 
 const MAX_SUBJECT_CHIPS = 12
 
@@ -61,7 +46,7 @@ interface Props {
 
 function FeedSummary({ counts, liveLimit }: { counts: FeedCounts; liveLimit: number }) {
   return (
-    <span className="mr-1 text-xs text-content-tertiary tabular-nums" data-testid="feed-counts">
+    <span className="mr-1 basis-full text-xs text-content-tertiary tabular-nums 2xl:basis-auto" data-testid="feed-counts">
       {plural(counts.received, 'message', undefined, formatCount)} received
       {!!counts.msgPerSecond && ` · ${formatCount(counts.msgPerSecond)} msg/s`}
       {counts.received > counts.shown && ` · showing the last ${formatCount(liveLimit)}`}
@@ -104,49 +89,37 @@ export function SubscribeToolbar({
   return (
     <div className="border-b bg-surface-secondary">
       <div className="px-4 py-2 flex flex-wrap items-center gap-2">
-        <div className="flex-1 min-w-[10rem] max-w-xs">
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1 sm:max-w-xs">
           <SearchInput value={query} onChange={onQueryChange} placeholder="Search received messages" size="sm" debounce={150} clearable />
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {running && (
-            <Button
-              size="sm"
-              variant="secondary"
-              icon={isPaused ? <PlayIcon className="w-3 h-3" /> : <PauseIcon className="w-3 h-3" />}
-              onClick={onTogglePause}
-            >
-              {isPaused ? `Resume${pausedCount > 0 ? ` (+${formatNumber(pausedCount)})` : ''}` : 'Pause'}
-            </Button>
+            <Tooltip content={isPaused ? 'Show the messages that arrived meanwhile' : 'Freeze the list; new messages wait until you resume'}>
+              <Button
+                size="sm"
+                variant={isPaused ? 'primary' : 'secondary'}
+                icon={isPaused ? <PlayIcon className="w-3 h-3" /> : <PauseIcon className="w-3 h-3" />}
+                onClick={onTogglePause}
+              >
+                {isPaused ? `Resume${pausedCount > 0 ? ` (+${formatNumber(pausedCount)})` : ''}` : 'Pause'}
+              </Button>
+            </Tooltip>
           )}
-          <Button size="sm" variant="ghost" onClick={onClear}>
-            Clear
-          </Button>
-          <Tooltip content="How many of the latest messages the feed keeps">
-            <span>
-              <Dropdown
-                size="sm"
-                label="Keep last"
-                value={String(liveLimit)}
-                onChange={(v) => onLiveLimitChange(Number(v) as LiveMessageLimit)}
-                options={LIVE_MESSAGE_LIMITS.map((l) => ({ value: String(l), label: `Keep ${formatCount(l)}` }))}
-              />
-            </span>
+          <Tooltip content="Remove the received messages from the list">
+            <Button size="sm" variant="ghost" onClick={onClear}>
+              Clear
+            </Button>
           </Tooltip>
-          <Tooltip content="On a busy subject, show at most this many messages per second; the rest are skipped. Applies to this subscription only.">
-            <span>
-              <Dropdown
-                size="sm"
-                label="Display rate"
-                value={String(displayRate)}
-                onChange={(v) => onDisplayRateChange(Number(v))}
-                options={rateOptions(displayRate)}
-              />
-            </span>
-          </Tooltip>
+          <FeedOptions
+            liveLimit={liveLimit}
+            onLiveLimitChange={onLiveLimitChange}
+            displayRate={displayRate}
+            onDisplayRateChange={onDisplayRateChange}
+          />
         </div>
       </div>
       <div
-        className="px-4 pb-2 flex flex-wrap items-center gap-1.5"
+        className="max-h-20 overflow-y-auto px-4 pb-2 flex flex-wrap items-center gap-1.5"
         role={subjects.length > 1 ? 'group' : undefined}
         aria-label={subjects.length > 1 ? 'Filter by subject' : undefined}
       >
@@ -164,7 +137,7 @@ export function SubscribeToolbar({
                   aria-pressed={subjectFilter === subject}
                   className={`${chipClass(subjectFilter === subject)} inline-flex items-center gap-1.5 rounded-r-none pr-1.5`}
                 >
-                  <span className="font-mono">{subject}</span>
+                  <span className="break-all text-left font-mono">{subject}</span>
                   <span className="tabular-nums opacity-80">{formatCount(n)}</span>
                 </button>
                 <Tooltip content={`Hide ${subject} from the feed`}>

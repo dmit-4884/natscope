@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
-import { render, screen, fireEvent, waitFor } from '@/test/utils'
+import { render, screen, fireEvent, waitFor, within } from '@/test/utils'
 import { requestMessage, type RequestReply } from '@/api/publish'
 import { clearAllRequestDrafts, patchRequestDraft } from '@/stores/requestDraftStore'
 import { encodeBytesToBase64 } from '@/utils/base64'
@@ -245,5 +245,69 @@ describe('RequestPage', () => {
     expect(mockedRequest.mock.calls[0][0]).toEqual(
       expect.objectContaining({ subject: 'orders.create', message_type: 'shop.CreateOrderRequest', source_id: 'src-1' }),
     )
+  })
+
+  it('keeps the service endpoint type after its wildcard token is filled in', async () => {
+    mockedRequest.mockResolvedValue(reply(''))
+    patchRequestDraft('conn-1', {
+      subject: 'orders.*.status',
+      payload: '{"id":1}',
+      requestTypes: { 'orders.*.status': { messageType: 'shop.StatusRequest', sourceId: 'src-1' } },
+    })
+    await renderPage()
+    const subject = screen.getByLabelText<HTMLInputElement>('Subject')
+    expect([subject.selectionStart, subject.selectionEnd]).toEqual([7, 8])
+
+    fireEvent.change(subject, { target: { value: 'orders.42.status' } })
+    fireEvent.click(sendButton())
+
+    await waitFor(() => expect(mockedRequest).toHaveBeenCalled())
+    expect(mockedRequest.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ subject: 'orders.42.status', message_type: 'shop.StatusRequest', source_id: 'src-1' }),
+    )
+  })
+
+  it('stops waiting when the request is canceled', async () => {
+    mockedRequest.mockImplementation(
+      (_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new ConnectError('canceled', Code.Canceled)))
+        }),
+    )
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.slow' } })
+    fireEvent.click(sendButton())
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByTestId('reply-canceled')).toHaveTextContent('svc.slow')
+    expect(sendButton()).toBeEnabled()
+  })
+
+  it('goes back to an earlier reply and puts its request into the form', async () => {
+    mockedRequest.mockResolvedValueOnce(reply('{"n":1}')).mockResolvedValueOnce(reply('{"n":2}', { 'Nats-Service-Error-Code': '409' }))
+    const editor = await renderPage()
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.first' } })
+    fireEvent.change(editor, { target: { value: 'one' } })
+    fireEvent.click(sendButton())
+    await screen.findByText('Received')
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.second' } })
+    fireEvent.change(screen.getByTestId('json-editor'), { target: { value: 'two' } })
+    fireEvent.click(sendButton())
+    await screen.findByText('Service error')
+
+    fireEvent.click(screen.getByRole('button', { name: 'History · 2' }))
+    const sent = screen.getByRole('list', { name: 'Sent requests' })
+    expect(sent).toHaveTextContent('Service error 409')
+    fireEvent.click(within(sent).getByRole('button', { name: /^svc\.first/ }))
+    expect(screen.getByText('Received')).toBeInTheDocument()
+    expect(screen.getByTestId('reply-from-history')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use the request to svc.first again' }))
+    expect(screen.getByLabelText('Subject')).toHaveValue('svc.first')
+    expect(screen.getByTestId('json-editor')).toHaveValue('one')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the latest' }))
+    expect(screen.queryByTestId('reply-from-history')).not.toBeInTheDocument()
   })
 })

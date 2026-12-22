@@ -4,10 +4,12 @@ import type { MicroEndpoint } from '@/api/discovery'
 import { getErrorMessage } from '@/api/errors'
 import Tooltip from '@/components/common/Tooltip'
 import { useMicroServices } from '@/contexts/discovery'
+import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { describePermission, isDenied } from '@/shared/domain/access'
 import { getRequestDraft, patchRequestDraft } from '@/stores/requestDraftStore'
 import {
   Button,
+  ChevronLeftIcon,
   CopyButton,
   EmptyState,
   LockClosedIcon,
@@ -51,10 +53,12 @@ export default function ServicesPage() {
   const navigate = useNavigate()
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [filter, setFilter] = useState('')
+  const [onlyUnhealthy, setOnlyUnhealthy] = useState(false)
   const [manualRefresh, setManualRefresh] = useState(false)
+  const compact = useCompactLayout()
 
   const {
-    query: { data, error, isLoading, isFetching, dataUpdatedAt },
+    query: { data, error, isLoading, dataUpdatedAt },
     recheck,
   } = useMicroServices(connectionId, { autoRefresh })
   const windows = useServiceWindows(connectionId, data, dataUpdatedAt)
@@ -64,13 +68,25 @@ export default function ServicesPage() {
   const statsUnavailable = data?.stats_access?.status === 'unknown'
   const statsShown = !!data && !statsDenied && !statsUnavailable
   const all = useMemo(() => data?.services ?? [], [data?.services])
-  const services = useMemo(() => filterServices(all, filter), [all, filter])
   const selected = all.find((s) => s.name === name) ?? null
-  const failing = windows ? all.filter((s) => healthOf(sumWindows(windows, (w) => w.service === s.name)) === 'failing').length : 0
+  const unhealthy = useMemo(() => {
+    const names = new Set<string>()
+    if (!windows) return names
+    for (const s of all) {
+      const health = healthOf(sumWindows(windows, (w) => w.service === s.name))
+      if (health === 'failing' || health === 'degraded') names.add(s.name)
+    }
+    return names
+  }, [all, windows])
+  const narrowed = onlyUnhealthy && unhealthy.size > 0
+  const services = useMemo(() => {
+    const matching = filterServices(all, filter)
+    return narrowed ? matching.filter((s) => unhealthy.has(s.name)) : matching
+  }, [all, filter, narrowed, unhealthy])
 
   useEffect(() => {
-    if (!name && all.length > 0) navigate(`/services/${encodeURIComponent(all[0].name)}`, { replace: true })
-  }, [name, all, navigate])
+    if (!compact && !name && all.length > 0) navigate(`/services/${encodeURIComponent(all[0].name)}`, { replace: true })
+  }, [compact, name, all, navigate])
 
   const refresh = () => {
     setManualRefresh(true)
@@ -156,37 +172,60 @@ export default function ServicesPage() {
             <span>Statistics could not be read this time; they come back with the next refresh that gets them.</span>
           </Notice>
         )}
-        <div className="flex-1 min-h-0 flex mt-3 border-t border-border">
-          <div className="w-72 shrink-0 border-r border-border flex flex-col min-h-0">
-            <div className="p-3 border-b border-border">
-              <SearchInput value={filter} onChange={setFilter} placeholder="Filter by name or subject" size="sm" clearable />
+        <div className="flex-1 min-h-0 flex">
+          {(!compact || !name) && (
+            <div className="flex w-full min-h-0 flex-col border-border lg:w-64 lg:shrink-0 lg:border-r xl:w-72">
+              <div className="space-y-2 border-b border-border p-3">
+                <SearchInput value={filter} onChange={setFilter} placeholder="Filter by name or subject" size="sm" clearable />
+                {unhealthy.size > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={narrowed}
+                    onClick={() => setOnlyUnhealthy((v) => !v)}
+                    className={`rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${
+                      narrowed
+                        ? 'border-status-error-border bg-status-error-bg text-status-error-text'
+                        : 'border-border text-content-secondary hover:bg-surface-hover'
+                    }`}
+                  >
+                    With errors · {unhealthy.size}
+                  </button>
+                )}
+              </div>
+              <div className="flex-1 min-h-0 overflow-auto">
+                {services.length > 0 ? (
+                  <ServiceList services={services} windows={windows} statsShown={statsShown} />
+                ) : (
+                  <p className="px-4 py-3 text-sm text-content-tertiary">
+                    {filter.trim() ? `No service matches “${filter}”.` : 'No service has errors right now.'}
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="flex-1 min-h-0 overflow-auto">
-              {services.length > 0 ? (
-                <ServiceList
-                  services={services}
-                  selected={selected?.name ?? null}
-                  windows={windows}
-                  statsShown={statsShown}
-                  onSelect={(n) => navigate(`/services/${encodeURIComponent(n)}`)}
-                />
+          )}
+          {(!compact || name) && (
+            <div className="flex-1 min-w-0 overflow-auto">
+              {compact && (
+                <Link
+                  to="/services"
+                  className="sticky top-0 z-10 flex items-center gap-1 border-b border-border bg-surface-primary px-3 py-2 text-sm font-medium text-accent hover:text-accent-text"
+                >
+                  <ChevronLeftIcon className="w-4 h-4" />
+                  All services
+                </Link>
+              )}
+              {selected ? (
+                <ServiceDetail key={selected.name} service={selected} statsShown={statsShown} windows={windows} onCall={call} />
               ) : (
-                <p className="px-4 py-3 text-sm text-content-tertiary">No service matches “{filter}”.</p>
+                name && (
+                  <EmptyState
+                    title={`${name} is not answering`}
+                    description="It stopped, or it answers too slowly. Pick another service or look again."
+                  />
+                )
               )}
             </div>
-          </div>
-          <div className="flex-1 min-w-0 overflow-auto">
-            {selected ? (
-              <ServiceDetail service={selected} statsShown={statsShown} windows={windows} onCall={call} />
-            ) : (
-              name && (
-                <EmptyState
-                  title={`${name} is not answering`}
-                  description="It stopped, or it answers too slowly. Pick another service or look again."
-                />
-              )
-            )}
-          </div>
+          )}
         </div>
       </div>
     )
@@ -194,9 +233,9 @@ export default function ServicesPage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
-      <div className="px-6 pt-5 pb-4 border-b border-border">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+      <div className="px-4 py-3 border-b border-border sm:px-6 sm:pt-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold text-content-primary">Services</h2>
               <Tooltip content={WHAT_IS_IT}>
@@ -205,13 +244,20 @@ export default function ServicesPage() {
                 </span>
               </Tooltip>
             </div>
-            <p className="text-sm text-content-tertiary mt-0.5" data-testid="services-summary">
+            <p className="text-sm text-content-tertiary mt-0.5">
+              <span data-testid="services-summary">
               {data && !infoDenied && all.length > 0
                 ? `${plural(all.length, 'service')} · ${plural(
                     all.reduce((n, s) => n + s.instances.length, 0),
                     'instance',
-                  )}${failing > 0 ? ` · ${failing} failing` : ''}`
+                  )}${unhealthy.size > 0 ? ` · ${unhealthy.size} with errors` : ''}`
                 : 'Request/reply services built with NATS Micro that answer on this connection.'}
+              </span>
+              {dataUpdatedAt > 0 && !infoDenied && (
+                <span className="ml-2 text-xs text-content-muted" data-testid="services-updated">
+                  Updated {formatTime(dataUpdatedAt)}
+                </span>
+              )}
             </p>
           </div>
           {!infoDenied && (
@@ -235,12 +281,6 @@ export default function ServicesPage() {
             </div>
           )}
         </div>
-        {dataUpdatedAt > 0 && !infoDenied && (
-          <p className="mt-1 text-xs text-content-muted" data-testid="services-updated">
-            Updated {formatTime(dataUpdatedAt)}
-            {isFetching && !manualRefresh && ' · refreshing…'}
-          </p>
-        )}
       </div>
       {body()}
     </div>
