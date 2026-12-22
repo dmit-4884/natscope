@@ -6,6 +6,8 @@ package live
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -232,6 +234,73 @@ func TestSubscribe_OverlappingSubjectsDeliverAMessageOnce(t *testing.T) {
 			assert.Equal(t, map[string]int{"once": 1, "end": 1}, collectPayloads(t, events, "end"))
 		})
 	}
+}
+
+// fakeStreams serves the subjects and config of one stream.
+type fakeStreams struct {
+	natssvc.StreamReader
+	subjects []string
+}
+
+func (f fakeStreams) GetStreamSubjects(context.Context, string, string) ([]string, error) {
+	return f.subjects, nil
+}
+
+func (f fakeStreams) GetStreamInfo(context.Context, string, string) (*entities.StreamInfo, error) {
+	return &entities.StreamInfo{}, nil
+}
+
+func TestSubscribeTarget_AStreamTargetTakesItsOwnSubject(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		subject   string
+		stream    []string
+		want      []string
+		delivered []string
+		dropped   []string
+	}{
+		{name: "full wildcard", subject: ">", stream: []string{"orders.>", "refunds.*"}, want: []string{"orders.>", "refunds.*"}, delivered: []string{"orders.new"}},
+		{name: "all of the stream", subject: "orders.>", stream: []string{"orders.*", "orders.*.eu"}, want: []string{"orders.*", "orders.*.eu"}},
+		{name: "one literal", subject: "orders.new", stream: []string{"orders.>"}, want: []string{"orders.new"}, delivered: []string{"orders.new"}},
+		{name: "one of the stream's subjects", subject: "refunds.*", stream: []string{"orders.>", "refunds.*"}, want: []string{"refunds.*"}},
+		{name: "partial overlap", subject: "*.new", stream: []string{"orders.*"}, want: []string{"*.new"},
+			delivered: []string{"orders.new"}, dropped: []string{"refunds.new"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
+			svc := New(fakeStreams{subjects: tt.stream}, sub, nil, fakeCodec{}, fakeSettings{})
+			var got []string
+			target := &entities.LiveSubscriptionTarget{Subject: tt.subject, StreamName: new("S")}
+
+			_, err := svc.subscribeTarget(t.Context(), "conn", target, subscriptionModeCoreNATS,
+				func(m *entities.NatsMessage) { got = append(got, m.Subject) }, newSessionState("conn"))
+
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.want, slices.Collect(maps.Keys(sub.handlers)))
+			for _, subject := range slices.Concat(tt.delivered, tt.dropped) {
+				sub.deliver(t, tt.want[0], &entities.NatsMessage{Subject: subject})
+			}
+			assert.Equal(t, tt.delivered, got)
+		})
+	}
+}
+
+func TestSubscribe_RefusesASubjectTheStreamDoesNotTake(t *testing.T) {
+	t.Parallel()
+	sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
+	svc := New(fakeStreams{subjects: []string{"orders.>"}}, sub, nil, fakeCodec{}, fakeSettings{})
+
+	err := svc.Subscribe(t.Context(), &entities.LiveSubscribeRequest{
+		ConnectionId:  "conn",
+		Subscriptions: []*entities.LiveSubscriptionTarget{{Subject: "refunds.new", StreamName: new("ORDERS")}},
+	}, func(*entities.LiveEvent) error { return nil })
+
+	require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
+	assert.Empty(t, sub.handlers)
 }
 
 func TestSubscribe_TheNextSubjectDeliversWhenAnOverlappingOneIsDenied(t *testing.T) {
