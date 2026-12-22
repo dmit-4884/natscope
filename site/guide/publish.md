@@ -14,7 +14,8 @@ type.
 1. Open a stream and go to the **Publish** tab.
 2. Enter a **Subject Pattern**. When a mapping matches, the editor resolves the message type on its own.
 3. Pick the encoding: automatic, JSON, or Protobuf.
-4. Write the payload. With a resolved Protobuf type you get field autocompletion and live validation.
+4. Write the payload, or leave it empty for a message without a body. With a resolved Protobuf type you get
+   field autocompletion and live validation.
 5. Add NATS headers if you need them.
 6. Click **Publish Message**, or press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux).
 

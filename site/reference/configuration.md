@@ -50,7 +50,7 @@ so on. Run `natscope version --full` to print the active prefix.
 | `grpcWebAddress` | `GRPC_WEB_ADDRESS` | `127.0.0.1:4280` | Address serving the API and the embedded UI |
 | `allowRemote` | `ALLOW_REMOTE` | `false` | Permit a non-loopback bind |
 | `allowInsecure` | `ALLOW_INSECURE` | `false` | Permit a non-loopback bind with no basic auth |
-| `allowedHosts` | `ALLOWED_HOSTS` | unset | Comma-separated host names accepted in the `Host` header besides `localhost` and IP addresses |
+| `allowedHosts` | `ALLOWED_HOSTS` | unset | Comma-separated host names accepted in the `Host` header besides `localhost` and IP addresses, by the internal HTTP server too |
 | `webAuth.username` | `WEB_AUTH__USERNAME` | unset | HTTP basic auth username for the whole listener |
 | `webAuth.password` | `WEB_AUTH__PASSWORD` | unset | HTTP basic auth password |
 

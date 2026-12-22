@@ -88,7 +88,7 @@ Each connection row carries its own actions:
 - **Connect**: make it the active connection
 - **Ping**: test it without switching
 - **Duplicate**: copy it as a starting point for a similar endpoint
-- **Edit**
+- **Edit**: a password, token or key you leave blank stays as it is
 - **Delete**
 
 Rows show a **Connected** chip when active, a node count for multi-URL connections, and TLS badges
