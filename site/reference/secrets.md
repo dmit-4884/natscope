@@ -21,8 +21,8 @@ Set `SECRETS__BACKEND` (or `secrets.backend` in the config file):
 | `keyring` | OS keychain only. macOS Keychain, Windows Credential Manager, or Linux Secret Service over D-Bus. |
 | `file` | AES-256-GCM encrypted file vault under the data directory. |
 
-With `auto`, a data directory stays with the vault it started with. When its secrets are in a keychain
-that is locked, Natscope says so and stops instead of starting an empty file vault.
+With `auto`, secrets stay in the vault that holds them. When they are in a keychain that is locked, Natscope
+says so and stops instead of starting an empty file vault. A workspace without secrets starts with either.
 
 Use `auto` on a desktop. Headless Linux boxes and containers have no keychain, so they
 land on the file vault, which is why the published Docker image sets `SECRETS__BACKEND=file`.
