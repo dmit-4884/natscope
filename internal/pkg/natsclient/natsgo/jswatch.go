@@ -219,6 +219,12 @@ func (w *jetStreamWatch) StreamNames(ctx context.Context, opts ...jetstream.Stre
 	return &streamNameLister{StreamNameLister: w.JetStream.StreamNames(ctx, opts...), w: w, end: end}
 }
 
+func (w *jetStreamWatch) StreamNameBySubject(ctx context.Context, subject string) (string, error) {
+	return watchCall(ctx, w, w.subjects(subjStreamNames), func(ctx context.Context) (string, error) {
+		return w.JetStream.StreamNameBySubject(ctx, subject)
+	})
+}
+
 func (w *jetStreamWatch) Publish(ctx context.Context, subject string, payload []byte, opts ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
 	return watchCall(ctx, w, []string{subject}, func(ctx context.Context) (*jetstream.PubAck, error) {
 		return w.JetStream.Publish(ctx, subject, payload, opts...)

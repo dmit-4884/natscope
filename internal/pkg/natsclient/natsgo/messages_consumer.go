@@ -78,6 +78,8 @@ func (c *Client) getMessagesViaConsumer(
 		return c.consumeBrowseBatch(ctx, stream, info, optStartSeq, startSeq, filterSubjects, limit, direction)
 	}
 
+	// Nothing is stored past LastSeq, so a later start reads the newest page.
+	startSeq = min(startSeq, info.State.LastSeq)
 	endSeq := startSeq
 	if endSeq == 0 {
 		endSeq = info.State.LastSeq
@@ -396,9 +398,7 @@ func (c *Client) consumeBrowseWindow(
 				nextSeq = lastMsg.Sequence - 1
 			}
 		} else {
-			if lastMsg.Sequence < info.State.LastSeq {
-				nextSeq = lastMsg.Sequence + 1
-			}
+			nextSeq = lastMsg.Sequence + 1
 		}
 	}
 

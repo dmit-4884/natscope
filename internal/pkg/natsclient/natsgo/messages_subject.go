@@ -36,6 +36,11 @@ func (c *Client) getMessagesWithSubjectFilter(
 		return &entities.MessagesResponse{Messages: []*entities.Message{}, HasMore: false}, nil
 	}
 
+	if direction == DefaultDirection {
+		// Nothing is stored past LastSeq, so a later start reads the newest page.
+		startSeq = min(startSeq, info.State.LastSeq)
+	}
+
 	if !containsWildcard(subjectFilter) {
 		if direction == "forward" {
 			return c.getMessagesForExactSubjectForward(ctx, stream, info, subjectFilter, startSeq, limit)
@@ -116,10 +121,11 @@ func (c *Client) getMessagesForExactSubjectBackward(
 		messages = append(messages, toMessage(lastMsg))
 
 		if len(messages) >= limit {
+			hasMore := hasMoreMessages(DefaultDirection, startSeq, info)
 			return &entities.MessagesResponse{
 				Messages: messages,
-				HasMore:  true,
-				NextSeq:  startSeq - 1,
+				HasMore:  hasMore,
+				NextSeq:  calculateNextSeq(hasMore, DefaultDirection, startSeq, info),
 			}, nil
 		}
 		startSeq--
@@ -127,7 +133,10 @@ func (c *Client) getMessagesForExactSubjectBackward(
 
 	scanned := 0
 	for startSeq >= info.State.FirstSeq && len(messages) < limit && scanned < exactSubjectScanRange {
-		msg, err := stream.GetMsg(ctx, startSeq)
+		msg, err := c.getMsgWithRetry(ctx, stream, startSeq)
+		if err != nil && !errors.Is(err, jetstream.ErrMsgNotFound) {
+			return nil, err
+		}
 		if err == nil && msg.Subject == subjectFilter {
 			messages = append(messages, toMessage(msg))
 		}
