@@ -1,5 +1,6 @@
 import type { Message } from '@/types/nats'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { parseJson, stringifyJson } from '@/utils/json'
 
 /**
  * Short preview of a base64 payload: tries JSON, then raw text, then
@@ -9,8 +10,7 @@ export function getPayloadPreview(dataBase64: string, maxLength = 50): string {
   try {
     const decoded = decodeBase64ToUtf8(dataBase64)
     try {
-      const json = JSON.parse(decoded)
-      const str = JSON.stringify(json)
+      const str = stringifyJson(parseJson(decoded))
       return str.length > maxLength ? str.slice(0, maxLength) + '...' : str
     } catch {
       const text = decoded.slice(0, maxLength)

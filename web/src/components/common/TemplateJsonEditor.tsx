@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
+import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
 import type { ProtoSchema } from '@/components/common/editor/protoSchema'
 import { CopyIcon, RefreshIcon } from '@/components/ui'
 import HelpersDropdown from './HelpersDropdown'
@@ -130,8 +131,7 @@ export default function TemplateJsonEditor({
   const handleFormat = useCallback(() => {
     try {
       const { processed, restore } = withPlaceholders(value)
-      const parsed = JSON.parse(processed)
-      const formatted = JSON.stringify(parsed, null, 2)
+      const formatted = stringifyJson(parseJson(processed), 2)
       onChange(restore(formatted))
       toast.success('JSON formatted')
     } catch {
@@ -143,8 +143,7 @@ export default function TemplateJsonEditor({
   const handleMinify = useCallback(() => {
     try {
       const { processed, restore } = withPlaceholders(value)
-      const parsed = JSON.parse(processed)
-      const minified = JSON.stringify(parsed)
+      const minified = minifyJson(processed)
       onChange(restore(minified))
       toast.success('JSON minified')
     } catch {
@@ -159,9 +158,9 @@ export default function TemplateJsonEditor({
   return (
     <div className="bg-surface-inverse rounded-lg border border-gray-800 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-gray-800/50 border-b border-gray-800">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 bg-gray-800/50 border-b border-gray-800">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-medium text-sm text-content-muted">{title}</span>
+          <span className="whitespace-nowrap font-medium text-sm text-content-muted">{title}</span>
           {sizeBytes !== undefined && sizeBytes > 0 && (
             <span
               className={`text-2xs font-mono px-1.5 py-0.5 rounded ${
@@ -182,13 +181,14 @@ export default function TemplateJsonEditor({
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           {onUseExample && (
             <Tooltip content="Use Example Message">
               <button
                 onClick={onUseExample}
+                aria-label="Use Example Message"
                 disabled={exampleLoading || exampleDisabled}
-                className="px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                className="whitespace-nowrap px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
               >
                 {exampleLoading ? (
                   <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -198,7 +198,8 @@ export default function TemplateJsonEditor({
                 ) : (
                   <RefreshIcon className="w-3.5 h-3.5" />
                 )}
-                Use Example Message
+                <span className="sm:hidden">Example</span>
+                <span className="hidden sm:inline">Use Example Message</span>
               </button>
             </Tooltip>
           )}
@@ -208,7 +209,7 @@ export default function TemplateJsonEditor({
               <button
                 onClick={onPrefillFromLast}
                 disabled={prefillLoading}
-                className="px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                className="whitespace-nowrap px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                 data-testid="prefill-from-last"
               >
                 {prefillLoading ? (

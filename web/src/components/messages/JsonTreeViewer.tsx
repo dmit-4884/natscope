@@ -3,6 +3,7 @@ import { CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { copyText } from '@/utils/clipboard'
+import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 
@@ -48,7 +49,7 @@ const tryParseJsonString = (value: unknown): { parsed: unknown; isJsonString: bo
   const trimmed = value.trim()
   if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
     try {
-      const parsed = JSON.parse(trimmed)
+      const parsed = parseJson(trimmed)
       if (typeof parsed === 'object' && parsed !== null) {
         return { parsed, isJsonString: true }
       }
@@ -62,6 +63,7 @@ const getValueType = (value: unknown): string => {
   if (value === null) return 'null'
   if (value === undefined) return 'undefined'
   if (Array.isArray(value)) return 'array'
+  if (value instanceof ExactNumber) return 'number'
   return typeof value
 }
 
@@ -155,7 +157,7 @@ const TreeNode: React.FC<TreeNodeProps> = memo(function TreeNode({
 
   const handleValueClick = useCallback(() => {
     const valueToCopy = isExpandable
-      ? JSON.stringify(value, null, jsonIndentSize)
+      ? stringifyJson(value, jsonIndentSize)
       : String(value)
     copyText(valueToCopy, 'Copied value')
   }, [value, isExpandable, jsonIndentSize])
@@ -391,7 +393,7 @@ const getAllPaths = (obj: unknown, prefix = '', maxDepth = Infinity, depth = 0):
   const paths: string[] = []
   if (depth > maxDepth) return paths
 
-  if (obj === null || typeof obj !== 'object') {
+  if (obj === null || typeof obj !== 'object' || obj instanceof ExactNumber) {
     const { parsed, isJsonString } = tryParseJsonString(obj)
     if (isJsonString) {
       paths.push(prefix)
@@ -505,7 +507,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
 
   // Copy entire JSON
   const copyAll = useCallback(() => {
-    copyText(JSON.stringify(data, null, jsonIndentSize), 'Copied entire JSON')
+    copyText(stringifyJson(data, jsonIndentSize), 'Copied entire JSON')
   }, [data, jsonIndentSize])
 
   const debouncedSearch = useDebouncedValue(searchTerm, 250)
@@ -517,7 +519,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
   }, [debouncedSearch, expandAll])
 
   const jsonString = useMemo(
-    () => (isStringPreview ? '' : JSON.stringify(data)),
+    () => (isStringPreview ? '' : stringifyJson(data)),
     [data, isStringPreview],
   )
 

@@ -18,6 +18,7 @@ import { getSubjectPattern as getPatternFromSubject, matchesPattern as subjectMa
 import { resolveMapping } from '@/shared/domain/resolveMapping'
 import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { parseJson, stringifyJson } from '@/utils/json'
 import { getErrorMessage } from '@/api/errors'
 import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
 import PayloadViewer from './PayloadViewer'
@@ -53,7 +54,7 @@ interface UnifiedMessageViewerProps {
 // Parse base64 as JSON (content_type 'json' only).
 const parseJsonData = (base64Data: string): unknown | null => {
   try {
-    return JSON.parse(decodeBase64ToUtf8(base64Data))
+    return parseJson(decodeBase64ToUtf8(base64Data))
   } catch {
     return null
   }
@@ -115,6 +116,7 @@ function UnifiedMessageViewer({
   const [viewedId, setViewedId] = useState<string | undefined>(undefined)
   if (viewedId !== selectedMessage?.id) {
     setViewedId(selectedMessage?.id)
+    setDeleteOpen(false)
     const server = selectedMessage?.decoded && selectedMessage.decodedType ? selectedMessage : null
     const mapped = selectedMessage && !selectedMessage.isLive && !selectedMessage.decodedType
       ? findMappingMatch(selectedMessage.subject, mappings)
@@ -233,8 +235,10 @@ function UnifiedMessageViewer({
     let resendDecoded =
       decodedData ?? jsonData ?? (typeof message.decoded === 'object' ? message.decoded : undefined)
     if (isTruncated && connectionId && streamName && selectedMessage?.sequence) {
+      const requestedId = selectionIdRef.current
       try {
         const full = await getMessage(connectionId, streamName, selectedMessage.sequence)
+        if (selectionIdRef.current !== requestedId) return
         // Normalize snake_case→camelCase (as handleLoadFull) so cached
         // selection updates and merged decoded view stays consistent.
         const normalized = {
@@ -549,7 +553,7 @@ function UnifiedMessageViewer({
                 streamName={streamName}
                 sequence={displayMessage.sequence}
                 subject={displayMessage.subject}
-                dataPreview={jsonData ? JSON.stringify(jsonData).slice(0, 100) : displayMessage.data_base64?.slice(0, 100)}
+                dataPreview={jsonData ? stringifyJson(jsonData).slice(0, 100) : displayMessage.data_base64?.slice(0, 100)}
               />
             )}
             {!readOnly && onResend && displayMessage?.subject && (

@@ -3,11 +3,13 @@ import type { Message } from '@/types/nats'
 import { Modal, DownloadIcon } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
 import { getErrorMessage } from '@/api/errors'
-import { getMessages } from '@/api/messages'
+import { getMessage, getMessages } from '@/api/messages'
 import { useMessagesPolicy } from '@/contexts/settings'
+import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
 import { createExportSerializer, type ExportFormat } from './exportFormat'
 import { walkRange } from './exportRange'
+import { withFullPayloads } from './fullPayloads'
 
 type ExportScope = 'filtered' | 'all' | 'range'
 
@@ -188,12 +190,15 @@ export default function ExportDialog({
     setIsExporting(true)
     try {
       const limit = options.limit || messagesToExport.length
+      const selected = messagesToExport.slice(0, limit)
+      const { messages: exported, missing } = connectionId
+        ? await withFullPayloads(selected, (sequence) => getMessage(connectionId, streamName, sequence))
+        : { messages: selected, missing: selected.filter((m) => m.truncated).length }
       const serializer = createExportSerializer(serializerOptions())
-      download(
-        [serializer.begin(), serializer.chunk(messagesToExport.slice(0, limit)), serializer.end()],
-        serializer.mime,
-        serializer.extension,
-      )
+      download([serializer.begin(), serializer.chunk(exported), serializer.end()], serializer.mime, serializer.extension)
+      if (missing > 0) {
+        toast.warning(`${plural(missing, 'message')} could not be loaded in full, so the file holds only the beginning of the payload`)
+      }
       onClose()
     } catch (error) {
       toast.error(`Export failed: ${getErrorMessage(error)}`)

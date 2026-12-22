@@ -17,9 +17,9 @@ beforeEach(() => {
 
 describe('publishMessage', () => {
   it('sends a JSON body as a string', async () => {
-    await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: { id: 1 } })
+    await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: '{"id":9007199254740993}' })
 
-    expect(publishMessageCall.mock.calls[0][0].data).toBe('{"id":1}')
+    expect(publishMessageCall.mock.calls[0][0].data).toBe('{"id":9007199254740993}')
   })
 
   it('sends no body for a counter increment', async () => {
@@ -43,7 +43,7 @@ describe('publishMessage', () => {
   })
 
   it('omits the counter total for plain messages', async () => {
-    const res = await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: {} })
+    const res = await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: '{}' })
 
     expect(res.counter_value).toBeUndefined()
   })

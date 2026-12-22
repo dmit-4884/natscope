@@ -12,6 +12,7 @@ import { useTypeDescription } from '@/contexts/proto'
 import { useSubjectMappingEntity } from '@/contexts/mappings'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
+import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
 import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
@@ -209,11 +210,11 @@ export default function PublishContent({
       }
       let body: string
       if (msg.decoded && typeof msg.decoded === 'object') {
-        body = JSON.stringify(msg.decoded, null, 2)
+        body = stringifyJson(msg.decoded, 2)
       } else {
         const raw = decodeBase64ToUtf8(msg.data_base64)
         try {
-          body = JSON.stringify(JSON.parse(raw), null, 2)
+          body = stringifyJson(parseJson(raw), 2)
         } catch {
           body = raw
         }
@@ -243,8 +244,7 @@ export default function PublishContent({
       // doesn't flash on every keystroke.
       setValidating(true)
       try {
-        const processedJson = processHelpers(messageJson)
-        const data = JSON.parse(processedJson)
+        const data = minifyJson(processHelpers(messageJson))
         const result = await validateJSON({
           message_type: messageType,
           source_id: sourceId,
@@ -318,7 +318,7 @@ export default function PublishContent({
     try {
       const shared: Record<string, string> = {}
       const processedSubject = processHelpers(finalSubject, shared)
-      const data = incrementMode ? null : JSON.parse(processHelpers(messageJson, shared))
+      const data = incrementMode ? null : minifyJson(processHelpers(messageJson, shared))
       // Headers share the SAME `shared` map as subject/body so {{uuid}}
       // expands per-publish (else JetStream dedups it away).
       const userHeaders = Object.fromEntries(

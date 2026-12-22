@@ -14,8 +14,8 @@ export interface PublishRequest {
   source_id?: string
   schema_fingerprint?: string
   framing?: Framing
-  /** null publishes without a body (counter increments). */
-  data: Record<string, unknown> | null
+  /** The JSON body as text; null publishes without a body (counter increments). */
+  data: string | null
   headers?: Record<string, string>
 }
 
@@ -42,7 +42,8 @@ export interface ValidateJSONRequest {
   message_type: string
   source_id: string
   schema_fingerprint?: string
-  data: Record<string, unknown>
+  /** The message as JSON text. */
+  data: string
 }
 
 export async function publishMessage(request: PublishRequest): Promise<PublishResponse> {
@@ -52,7 +53,7 @@ export async function publishMessage(request: PublishRequest): Promise<PublishRe
     messageType: request.message_type || undefined,
     sourceId: request.source_id || undefined,
     schemaFingerprint: request.schema_fingerprint || undefined,
-    data: request.data === null ? '' : JSON.stringify(request.data),
+    data: request.data ?? '',
     headers: request.headers ?? {},
     subjectPattern: request.subject_pattern || undefined,
     framing: framingToProto(request.framing),
@@ -117,7 +118,7 @@ export interface RequestReply {
   duration_ms: number
 }
 
-export async function requestMessage(request: RequestMessageRequest): Promise<RequestReply> {
+export async function requestMessage(request: RequestMessageRequest, signal?: AbortSignal): Promise<RequestReply> {
   const response = await publishClient.requestMessage({
     connectionId: request.connection_id,
     subject: request.subject,
@@ -128,7 +129,7 @@ export async function requestMessage(request: RequestMessageRequest): Promise<Re
     schemaFingerprint: request.schema_fingerprint || undefined,
     framing: framingToProto(request.framing),
     timeout: millisToDur(request.timeout_ms),
-  })
+  }, { signal })
   return {
     subject: response.subject,
     data_base64: encodeBytesToBase64(response.data),
@@ -143,7 +144,7 @@ export async function validateJSON(request: ValidateJSONRequest): Promise<Valida
     messageType: request.message_type,
     sourceId: request.source_id,
     schemaFingerprint: request.schema_fingerprint || undefined,
-    data: JSON.stringify(request.data),
+    data: request.data,
   })
   const result = response.result
   return {

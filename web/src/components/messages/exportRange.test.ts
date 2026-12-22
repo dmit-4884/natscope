@@ -105,16 +105,16 @@ describe('walkRange', () => {
     expect(r.reachedEnd).toBe(true)
   })
 
-  it('breaks out when has_more=true but the page is empty', async () => {
-    let calls = 0
-    const fetchPage = async (startSeq: number): Promise<RangePage> => {
-      calls++
-      return { messages: [], has_more: true, next_seq: startSeq + 1 }
+  it('walks past windows the server scanned without a match', async () => {
+    const pages: Record<number, RangePage> = {
+      1: { messages: [], has_more: true, next_seq: 5001 },
+      5001: { messages: [], has_more: true, next_seq: 10001 },
+      10001: { messages: [msg(10050)], has_more: false, next_seq: 0 },
     }
-    const r = await collect(fetchPage, { startSeq: 1, limit: 1000 })
-    expect(calls).toBe(1)
-    expect(r.count).toBe(0)
+    const r = await collect(async (startSeq) => pages[startSeq], { startSeq: 1, limit: 1000 })
+    expect(r.seqs).toEqual([10050])
     expect(r.reachedEnd).toBe(true)
+    expect(r.truncated).toBe(false)
   })
 
   it('keeps what was handed over when the abort lands between pages', async () => {

@@ -75,9 +75,9 @@ export async function walkRange(
     if (count >= limit) {
       break
     }
-    // m19: guard against infinite loop when has_more=true but no forward
-    // progress (cursor stalls / empty page).
-    if (page.next_seq <= seq || page.messages.length === 0) {
+    // An empty page with has_more is normal: the server scans a bounded window per call. Only a cursor that does not
+    // move forward ends the walk.
+    if (page.next_seq <= seq) {
       reachedEnd = true
       break
     }

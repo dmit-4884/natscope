@@ -1,5 +1,6 @@
 import type { Message } from '@/types/nats'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { parseJson, stringifyJson } from '@/utils/json'
 
 export type ExportFormat = 'json' | 'ndjson' | 'csv'
 
@@ -26,7 +27,7 @@ const MIME: Record<ExportFormat, string> = {
 
 function parsePayload(msg: Message): unknown {
   try {
-    return JSON.parse(decodeBase64ToUtf8(msg.data_base64))
+    return parseJson(decodeBase64ToUtf8(msg.data_base64))
   } catch {
     return msg.data_base64
   }
@@ -65,11 +66,11 @@ function escapeCsvValue(value: string): string {
 }
 
 function csvRow(formatted: unknown, options: ExportSerializeOptions): string {
-  if (!options.includeMetadata) return escapeCsvValue(JSON.stringify(formatted))
+  if (!options.includeMetadata) return escapeCsvValue(stringifyJson(formatted))
   const typed = formatted as Record<string, unknown>
   const row = [String(typed.sequence || ''), escapeCsvValue(String(typed.subject || '')), String(typed.timestamp || '')]
   if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(typed.headers || {})))
-  row.push(escapeCsvValue(JSON.stringify(typed.data)))
+  row.push(escapeCsvValue(stringifyJson(typed.data)))
   return row.join(',')
 }
 
@@ -84,7 +85,7 @@ function csvHeader(options: ExportSerializeOptions): string {
 }
 
 function indentJson(item: unknown): string {
-  return '  ' + JSON.stringify(item, null, 2).replace(/\n/g, '\n  ')
+  return '  ' + stringifyJson(item, 2).replace(/\n/g, '\n  ')
 }
 
 export function createExportSerializer(options: ExportSerializeOptions): ExportSerializer {
@@ -109,7 +110,7 @@ export function createExportSerializer(options: ExportSerializeOptions): ExportS
       return {
         ...base,
         begin: () => '',
-        chunk: (messages) => messages.map((msg) => `${JSON.stringify(formatMessage(msg, options))}\n`).join(''),
+        chunk: (messages) => messages.map((msg) => `${stringifyJson(formatMessage(msg, options))}\n`).join(''),
         end: () => '',
       }
     case 'csv':
