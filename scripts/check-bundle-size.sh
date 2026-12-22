@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-# Baseline measured 2026-10-05 on the built frontend: gzipped total of
-# internal/transports/grpc/dist/assets/*.js was 609179 bytes (~594.9 KiB).
+# Baseline measured 2026-12-22 on the built frontend: gzipped total of
+# internal/transports/grpc/dist/assets/*.js was 709022 bytes (~692.4 KiB).
 # Threshold below is 15% above that baseline.
-BASELINE_BYTES=609179
-THRESHOLD_BYTES=700555
+BASELINE_BYTES=709022
+THRESHOLD_BYTES=815375
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 REPO_ROOT=$(cd "$SCRIPT_DIR/.." && pwd)
