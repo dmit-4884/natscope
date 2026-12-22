@@ -70,9 +70,26 @@ describe('NatsUrl', () => {
     })
 
     it('rejects malformed URL', () => {
-      const result = NatsUrl.create('not-a-url')
+      const result = NatsUrl.create('not a url')
       expect(result.isErr()).toBe(true)
       expect(result.error.code).toBe('INVALID_FORMAT')
+    })
+
+    it.each([
+      ['127.0.0.1:4222', 'nats', '127.0.0.1', 4222],
+      ['nats.local', 'nats', 'nats.local', 4222],
+      ['nats://[::1]:4223', 'nats', '[::1]', 4223],
+      ['tls://user:pass@[fe80::1]:4443', 'tls', '[fe80::1]', 4443],
+    ])('accepts %s as the server does', (url, protocol, host, port) => {
+      const result = NatsUrl.create(url)
+      expect(result.isOk()).toBe(true)
+      expect(result.value).toMatchObject({ protocol, host, port, value: url })
+    })
+
+    it.each(['nats://host:0', 'nats://host:99999'])('rejects the port of %s', (url) => {
+      const result = NatsUrl.create(url)
+      expect(result.isErr()).toBe(true)
+      expect(result.error.code).toBe('INVALID_PORT')
     })
   })
 
@@ -85,7 +102,7 @@ describe('NatsUrl', () => {
     })
 
     it('handles unparseable URL gracefully', () => {
-      const url = NatsUrl.fromTrusted('garbage')
+      const url = NatsUrl.fromTrusted('gar bage')
       expect(url.protocol).toBe('nats')
       expect(url.host).toBe('unknown')
       expect(url.port).toBe(4222)

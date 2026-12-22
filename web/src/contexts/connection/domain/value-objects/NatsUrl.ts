@@ -4,7 +4,7 @@ import { ValueObject, Result } from '@/shared'
 export class NatsUrlValidationError extends Error {
   constructor(
     message: string,
-    public readonly code: 'EMPTY' | 'INVALID_FORMAT'
+    public readonly code: 'EMPTY' | 'INVALID_FORMAT' | 'INVALID_PORT'
   ) {
     super(message)
     this.name = 'NatsUrlValidationError'
@@ -18,10 +18,12 @@ interface NatsUrlProps {
   port: number
 }
 
-/** NATS server URL with protocol, host, and port. */
+/** NATS server URL with protocol, host, and port. The scheme may be left out, and an IPv6 host stands in brackets. */
 export class NatsUrl extends ValueObject<NatsUrlProps> {
   private static readonly DEFAULT_PORT = 4222
-  private static readonly URL_PATTERN = /^(nats|tls|ws|wss):\/\/(?:[^@/]*@)?([^:/@]+)(?::(\d+))?$/
+  private static readonly MAX_PORT = 65535
+  private static readonly URL_PATTERN =
+    /^(?:(nats|tls|ws|wss):\/\/)?(?:[^\s<>/@]*@)?(\[[0-9A-Fa-f:.]+\]|[^\s<>:/@[\]]+)(?::(\d{1,5}))?$/
 
   static create(value: string): Result<NatsUrl, NatsUrlValidationError> {
     const trimmed = value.trim()
@@ -36,14 +38,17 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
     if (!match) {
       return Result.err(
         new NatsUrlValidationError(
-          'Invalid NATS URL format. Expected: nats://host:port',
+          'Enter a server as nats://host:port, host:port or nats://[::1]:4222',
           'INVALID_FORMAT'
         )
       )
     }
 
-    const [, protocol, host, portStr] = match
+    const [, protocol = 'nats', host, portStr] = match
     const port = portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORT
+    if (port < 1 || port > NatsUrl.MAX_PORT) {
+      return Result.err(new NatsUrlValidationError(`A port is a number from 1 to ${NatsUrl.MAX_PORT}`, 'INVALID_PORT'))
+    }
 
     return Result.ok(
       new NatsUrl({
@@ -58,7 +63,7 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
   static fromTrusted(value: string): NatsUrl {
     const match = NatsUrl.URL_PATTERN.exec(value)
     if (match) {
-      const [, protocol, host, portStr] = match
+      const [, protocol = 'nats', host, portStr] = match
       return new NatsUrl({
         value,
         protocol: protocol as 'nats' | 'tls' | 'ws' | 'wss',
