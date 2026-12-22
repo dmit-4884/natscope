@@ -21,7 +21,8 @@ import (
 	filesetssqlite "github.com/dmit-4884/natscope/internal/storages/proto/filesets/sqlite"
 )
 
-const vaultNamespace = "proto_sources"
+// tokenSet is what the vault holds for a source(name).
+var tokenSet = map[string]string{"token": "token"}
 
 func newStorage(t *testing.T) (*sqlite.Storage, *secrets.Memory) {
 	t.Helper()
@@ -77,9 +78,7 @@ func TestSave_KeepsEveryField(t *testing.T) {
 			got, err := storage.Get(t.Context(), in.Id)
 			require.NoError(t, err)
 			assert.Equal(t, in, got)
-			stored, err := vault.Get(t.Context(), vaultNamespace, in.Id)
-			require.NoError(t, err)
-			assert.Equal(t, map[string]string{"token": "token"}, stored)
+			assert.Equal(t, []map[string]string{tokenSet}, vault.Sets())
 		})
 	}
 }
@@ -119,9 +118,7 @@ func TestReplaceAll(t *testing.T) {
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
 	assert.ElementsMatch(t, next, all)
-	stored, err := vault.Get(t.Context(), vaultNamespace, old.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Equal(t, []map[string]string{tokenSet, tokenSet}, vault.Sets(), "the tokens of the new sources alone")
 	_, err = schemas.Get(t.Context(), old.Id, "r")
 	require.ErrorIs(t, err, errs.ErrProtoDescriptorNotFound)
 
@@ -147,9 +144,7 @@ func TestUpdate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, updated, got)
 	assert.False(t, got.Enabled)
-	stored, err := vault.Get(t.Context(), vaultNamespace, in.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Empty(t, vault.Sets())
 
 	_, err = storage.Update(t.Context(), "missing", func(*entities.ProtoSource) { t.Error("mutate ran") })
 	require.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
@@ -210,9 +205,7 @@ func TestDelete_TakesEverythingOfTheSource(t *testing.T) {
 	left, err := conflicts.ListAll(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, left)
-	stored, err := vault.Get(t.Context(), vaultNamespace, gone.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Equal(t, []map[string]string{tokenSet}, vault.Sets(), "the token of the other source")
 
 	_, err = schemas.Get(t.Context(), kept.Id, "r")
 	require.NoError(t, err)

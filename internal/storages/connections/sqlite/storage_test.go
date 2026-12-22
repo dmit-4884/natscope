@@ -4,6 +4,7 @@
 package sqlite_test
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -18,7 +19,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 )
 
-const vaultNamespace = "connections"
+// passwordSet is what the vault holds for a connection(name).
+var passwordSet = map[string]string{"auth.password": "secret password"}
 
 func newStorage(t *testing.T) (*sqlite.Storage, *secrets.Memory) {
 	t.Helper()
@@ -93,14 +95,12 @@ func TestSave_PutsSecretsIntoVaultAlone(t *testing.T) {
 	in := fullConnection()
 	require.NoError(t, storage.Save(t.Context(), in))
 
-	stored, err := vault.Get(t.Context(), vaultNamespace, in.Id)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{
+	assert.Equal(t, []map[string]string{{
 		"auth.password": "password", "auth.token": "token", "auth.nkeySeed": "seed", "auth.credentials": "credentials",
 		"auth.jwt": "jwt", "tls.clientKey": "key",
-	}, stored)
+	}}, vault.Sets())
 
-	require.NoError(t, vault.Delete(t.Context(), vaultNamespace, in.Id))
+	vault.Clear()
 	got, err := storage.Get(t.Context(), in.Id)
 	require.NoError(t, err)
 	assert.Equal(t, &entities.AuthConfig{Method: entities.AuthMethodCredentials, Username: new("user")}, got.Auth)
@@ -114,9 +114,7 @@ func TestSave_RefusesTakenName(t *testing.T) {
 
 	second := connection("prod")
 	require.ErrorIs(t, storage.Save(t.Context(), second), errs.ErrConnectionNameAlreadyInUse)
-	stored, err := vault.Get(t.Context(), vaultNamespace, second.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Equal(t, []map[string]string{passwordSet}, vault.Sets())
 }
 
 func TestSave_StoresAllOrNone(t *testing.T) {
@@ -131,9 +129,7 @@ func TestSave_StoresAllOrNone(t *testing.T) {
 	names, err := storage.ListNames(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b"}, names)
-	stored, err := vault.Get(t.Context(), vaultNamespace, c.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Equal(t, []map[string]string{passwordSet, passwordSet}, vault.Sets())
 }
 
 func TestReplaceAll(t *testing.T) {
@@ -153,17 +149,14 @@ func TestReplaceAll(t *testing.T) {
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
 	assert.ElementsMatch(t, next, all)
-	for _, id := range gone {
-		stored, err := vault.Get(t.Context(), vaultNamespace, id)
-		require.NoError(t, err)
-		assert.Empty(t, stored)
-	}
+	assert.Equal(t, []map[string]string{passwordSet}, vault.Sets(), "the secrets of the new connection alone")
 
 	_, err = storage.ReplaceAll(t.Context(), entities.SavedConnections{connection("twice"), connection("twice")})
 	require.ErrorIs(t, err, errs.ErrConnectionNameAlreadyInUse)
 	kept, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, all, kept, "a refused set changes nothing")
+	assert.Equal(t, []map[string]string{passwordSet}, vault.Sets())
 }
 
 func TestUpdate(t *testing.T) {
@@ -172,24 +165,24 @@ func TestUpdate(t *testing.T) {
 	tests := []struct {
 		name    string
 		mutate  func(c *entities.SavedConnection)
-		secrets map[string]string
+		secrets []map[string]string
 	}{
 		{
 			name:    "keeps the secrets of an untouched group",
 			mutate:  func(c *entities.SavedConnection) { c.Description = new("renamed") },
-			secrets: map[string]string{"auth.password": "secret password", "tls.clientKey": "key"},
+			secrets: []map[string]string{{"auth.password": "secret password", "tls.clientKey": "key"}},
 		},
 		{
 			name: "drops the secrets of the previous auth method",
 			mutate: func(c *entities.SavedConnection) {
 				c.Auth = &entities.AuthConfig{Method: entities.AuthMethodToken, Token: new("token")}
 			},
-			secrets: map[string]string{"auth.token": "token", "tls.clientKey": "key"},
+			secrets: []map[string]string{{"auth.token": "token", "tls.clientKey": "key"}},
 		},
 		{
 			name:    "drops the secrets of a removed group",
 			mutate:  func(c *entities.SavedConnection) { c.Auth, c.TLS = nil, nil },
-			secrets: map[string]string{},
+			secrets: []map[string]string{},
 		},
 	}
 	for _, tt := range tests {
@@ -205,9 +198,7 @@ func TestUpdate(t *testing.T) {
 			got, err := storage.Get(t.Context(), in.Id)
 			require.NoError(t, err)
 			assert.Equal(t, updated, got)
-			stored, err := vault.Get(t.Context(), vaultNamespace, in.Id)
-			require.NoError(t, err)
-			assert.Equal(t, tt.secrets, stored)
+			assert.Equal(t, tt.secrets, vault.Sets())
 		})
 	}
 }
@@ -252,6 +243,47 @@ func TestUpdate_ConcurrentChangesAllStay(t *testing.T) {
 	assert.Len(t, got.URLs, 1+writers)
 }
 
+// TestReads_NeverMixTwoVersions updates the server and the password of a connection together while others read it. A
+// password next to the server of another version would go to the wrong place.
+func TestReads_NeverMixTwoVersions(t *testing.T) {
+	t.Parallel()
+	storage, vault := newStorage(t)
+	in := connection("prod")
+	in.URLs, in.Auth.Password = []string{"nats://v0"}, new("v0")
+	require.NoError(t, storage.Save(t.Context(), in))
+
+	done := make(chan struct{})
+	var group sync.WaitGroup
+	for range 4 {
+		group.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				all, err := storage.ListAll(t.Context())
+				if !assert.NoError(t, err) || !assert.Len(t, all, 1) || !assert.NotNil(t, all[0].Auth.Password) {
+					return
+				}
+				if !assert.Equal(t, all[0].URLs[0], "nats://"+*all[0].Auth.Password) {
+					return
+				}
+			}
+		})
+	}
+	for i := range 200 {
+		version := "v" + strconv.Itoa(i)
+		_, err := storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) {
+			c.URLs, c.Auth.Password = []string{"nats://" + version}, &version
+		})
+		require.NoError(t, err)
+	}
+	close(done)
+	group.Wait()
+	assert.Equal(t, []map[string]string{{"auth.password": "v199"}}, vault.Sets())
+}
+
 func TestSaveProbe(t *testing.T) {
 	t.Parallel()
 	storage, _ := newStorage(t)
@@ -290,9 +322,7 @@ func TestDelete(t *testing.T) {
 	exists, err := storage.Exists(t.Context(), in.Id)
 	require.NoError(t, err)
 	assert.False(t, exists)
-	stored, err := vault.Get(t.Context(), vaultNamespace, in.Id)
-	require.NoError(t, err)
-	assert.Empty(t, stored)
+	assert.Empty(t, vault.Sets())
 	require.ErrorIs(t, storage.Delete(t.Context(), in.Id), errs.ErrSavedConnectionNotFound)
 	require.NoError(t, storage.Save(t.Context(), connection("prod")), "the name is free again")
 }

@@ -3,9 +3,10 @@
 -- Go checks enumerations: changing a CHECK in SQLite means rebuilding the table.
 -- Columns that describe one optional thing are NULL together, and a CHECK keeps them so.
 
--- The vault keeps passwords, tokens, seeds and private keys by connection id, so no column here holds a secret.
+-- No column here holds a secret: passwords, tokens, seeds and private keys are in the vault under secrets_key.
 CREATE TABLE connections (
     id TEXT NOT NULL PRIMARY KEY,
+    secrets_key TEXT,
     name TEXT NOT NULL UNIQUE,
     description TEXT,
     urls TEXT NOT NULL CHECK (json_type(urls) = 'array'),
@@ -128,6 +129,7 @@ CREATE INDEX publish_history_newest ON publish_history (created_at DESC, id DESC
 
 CREATE TABLE proto_sources (
     id TEXT NOT NULL PRIMARY KEY,
+    secrets_key TEXT, -- where the vault keeps the token
     name TEXT NOT NULL UNIQUE,
     source_type TEXT NOT NULL,
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),

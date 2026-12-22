@@ -47,22 +47,27 @@ func (q *Queries) DeleteConnection(ctx context.Context, id string) (int64, error
 }
 
 const deleteConnections = `-- name: DeleteConnections :many
-DELETE FROM connections RETURNING id
+DELETE FROM connections RETURNING id, secrets_key
 `
 
-func (q *Queries) DeleteConnections(ctx context.Context) ([]string, error) {
+type DeleteConnectionsRow struct {
+	ID         string
+	SecretsKey *string
+}
+
+func (q *Queries) DeleteConnections(ctx context.Context) ([]DeleteConnectionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, deleteConnections)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []string
+	var items []DeleteConnectionsRow
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var i DeleteConnectionsRow
+		if err := rows.Scan(&i.ID, &i.SecretsKey); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -74,7 +79,7 @@ func (q *Queries) DeleteConnections(ctx context.Context) ([]string, error) {
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections WHERE id = ?
+SELECT id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections WHERE id = ?
 `
 
 func (q *Queries) GetConnection(ctx context.Context, id string) (ConnectionRow, error) {
@@ -82,6 +87,7 @@ func (q *Queries) GetConnection(ctx context.Context, id string) (ConnectionRow, 
 	var i ConnectionRow
 	err := row.Scan(
 		&i.ID,
+		&i.SecretsKey,
 		&i.Name,
 		&i.Description,
 		&i.Urls,
@@ -153,7 +159,7 @@ func (q *Queries) ListConnectionNames(ctx context.Context) ([]string, error) {
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT id, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections ORDER BY created_at, id
+SELECT id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections ORDER BY created_at, id
 `
 
 func (q *Queries) ListConnections(ctx context.Context) ([]ConnectionRow, error) {
@@ -167,6 +173,7 @@ func (q *Queries) ListConnections(ctx context.Context) ([]ConnectionRow, error) 
 		var i ConnectionRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SecretsKey,
 			&i.Name,
 			&i.Description,
 			&i.Urls,
@@ -221,7 +228,7 @@ func (q *Queries) ListConnections(ctx context.Context) ([]ConnectionRow, error) 
 }
 
 const pageConnections = `-- name: PageConnections :many
-SELECT id, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections
+SELECT id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections
 WHERE (created_at, id) < (CAST(?1 AS INTEGER), CAST(?2 AS TEXT))
 ORDER BY created_at DESC, id DESC
 LIMIT ?3
@@ -244,6 +251,7 @@ func (q *Queries) PageConnections(ctx context.Context, arg PageConnectionsParams
 		var i ConnectionRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SecretsKey,
 			&i.Name,
 			&i.Description,
 			&i.Urls,
@@ -299,14 +307,15 @@ func (q *Queries) PageConnections(ctx context.Context, arg PageConnectionsParams
 
 const putConnection = `-- name: PutConnection :exec
 INSERT INTO connections (
-    id, name, description, urls, read_only, label_text, label_color, auth_method, auth_username,
+    id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username,
     tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first,
     connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain,
     jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect,
     ping_interval, max_pings_outstanding, created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
+    secrets_key = excluded.secrets_key,
     name = excluded.name,
     description = excluded.description,
     urls = excluded.urls,
@@ -338,6 +347,7 @@ ON CONFLICT (id) DO UPDATE SET
 
 type PutConnectionParams struct {
 	ID                      string
+	SecretsKey              *string
 	Name                    string
 	Description             *string
 	Urls                    sqlitedb.Strings
@@ -371,6 +381,7 @@ type PutConnectionParams struct {
 func (q *Queries) PutConnection(ctx context.Context, arg PutConnectionParams) error {
 	_, err := q.db.ExecContext(ctx, putConnection,
 		arg.ID,
+		arg.SecretsKey,
 		arg.Name,
 		arg.Description,
 		arg.Urls,

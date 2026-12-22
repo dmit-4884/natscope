@@ -11,6 +11,7 @@ import (
 
 type ConnectionRow struct {
 	ID                      string
+	SecretsKey              *string
 	Name                    string
 	Description             *string
 	Urls                    sqlitedb.Strings

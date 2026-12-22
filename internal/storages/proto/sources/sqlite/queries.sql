@@ -1,13 +1,14 @@
 -- name: PutSource :exec
 INSERT INTO proto_sources (
-    id, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes,
+    id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes,
     ref_name, ref_kind, ref_revision,
     active_revision, active_fingerprint, active_compiled_at, active_message_count,
     compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics,
     compile_roots, compile_roots_origin, created_at, updated_at
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
+    secrets_key = excluded.secrets_key,
     name = excluded.name,
     source_type = excluded.source_type,
     enabled = excluded.enabled,
@@ -52,4 +53,4 @@ SELECT count(*) FROM proto_sources;
 DELETE FROM proto_sources WHERE id = ?;
 
 -- name: DeleteSources :many
-DELETE FROM proto_sources RETURNING id;
+DELETE FROM proto_sources RETURNING id, secrets_key;

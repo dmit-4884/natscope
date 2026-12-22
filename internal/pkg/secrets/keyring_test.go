@@ -6,6 +6,7 @@ package secrets_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -32,9 +33,16 @@ func parts(t *testing.T) []string {
 	}
 	require.NoError(t, err)
 	require.LessOrEqual(t, len(text), windowsLimit)
-	var item struct{ Parts []string }
+	var item struct {
+		Version string
+		Parts   int
+	}
 	require.NoError(t, json.Unmarshal([]byte(text), &item))
-	return item.Parts
+	names := make([]string, item.Parts)
+	for i := range names {
+		names[i] = fmt.Sprintf("%s/%s/%d", mainItem, item.Version, i)
+	}
+	return names
 }
 
 func assertGone(t *testing.T, names []string) {
@@ -66,7 +74,7 @@ func TestKeyring_SplitsSecretsTheSystemWouldRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, large, got)
 
-	large["auth.token"] = "t"
+	large["auth.token"], large["auth.jwt"] = "t", strings.Repeat("j", 100_000)
 	require.NoError(t, vault.Put(t.Context(), "connections", "a", large))
 	second := parts(t)
 	require.NotEmpty(t, second)

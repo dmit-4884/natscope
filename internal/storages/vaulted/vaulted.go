@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: MIT
 
 // Package vaulted keeps the rows of a storage and their secrets in the vault together. The two have no common
-// transaction, so the order of the steps decides what a failure leaves behind.
+// transaction, so a set of secrets never changes: a row names the key its set is under, and a change stores a new set
+// under a new key. Whichever version of a row a reader or a crash is left with, its secrets are there.
 package vaulted
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"maps"
@@ -17,11 +19,10 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-// Entry is the secrets of one row, by name, before and after a change. A deleted row has none after it.
-type Entry struct {
-	ID     string
-	Before map[string]string
-	After  map[string]string
+// Set is the secrets of a row, by name, and the key they are under. A row without secrets has no key.
+type Set struct {
+	Key    *string
+	Values map[string]string
 }
 
 // Rows is a table whose rows have secrets in a namespace of the vault.
@@ -31,43 +32,105 @@ type Rows struct {
 	Namespace string
 }
 
-// Change runs write in a transaction and stores the secrets of the entries it returns before the commit. When a step
-// fails, the previous secrets come back along with the previous rows. A keychain is slow and may ask the user for
-// permission, so it hears only about secrets that differ.
-func (r Rows) Change(ctx context.Context, write func(ctx context.Context) ([]Entry, error)) error {
-	var touched []Entry
-	err := r.DB.WithTransaction(ctx, func(ctx context.Context) error {
-		entries, err := write(ctx)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			if maps.Equal(entry.Before, entry.After) {
-				continue
-			}
-			touched = append(touched, entry)
-			if err := r.Vault.Put(ctx, r.Namespace, entry.ID, entry.After); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err == nil {
-		return nil
-	}
-	for _, entry := range touched {
-		err = errors.Join(err, r.Vault.Put(context.WithoutCancel(ctx), r.Namespace, entry.ID, entry.Before))
-	}
-	return err
+// HasSecrets reports whether any row of db has secrets in a vault.
+func HasSecrets(ctx context.Context, db *sqlitedb.DB) (found bool, err error) {
+	err = db.Queryer(ctx).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE secrets_key IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM proto_sources WHERE secrets_key IS NOT NULL)`).Scan(&found)
+	return found, err
 }
 
-// Forget removes the secrets of rows whose deletion is committed. One that stays goes to the log: nothing reads it, and
-// the deletion cannot be repeated.
-func (r Rows) Forget(ctx context.Context, ids ...string) {
-	for _, id := range ids {
-		if err := r.Vault.Delete(ctx, r.Namespace, id); err != nil {
-			slog.Default().With(slogx.Module("storage:vaulted")).WarnContext(ctx, "secrets of a deleted entity stay in the vault",
-				slog.String("namespace", r.Namespace), slog.String("id", id), slogx.Error(err))
+// Read returns a row and its secrets. An update may replace both after the row was read; reread then gets the row anew.
+func Read[R any](
+	ctx context.Context,
+	rows Rows,
+	row R,
+	key func(row R) *string,
+	reread func(ctx context.Context) (R, error),
+) (R, Set, error) {
+	for {
+		set := Set{Key: key(row)}
+		if set.Key == nil {
+			return row, set, nil
+		}
+		var err error
+		if set.Values, err = rows.Vault.Get(ctx, rows.Namespace, *set.Key); err != nil || len(set.Values) > 0 {
+			return row, set, err
+		}
+		if row, err = reread(ctx); err != nil {
+			return row, set, err
+		}
+		if again := key(row); again != nil && *again == *set.Key {
+			return row, set, nil // the secrets left the vault by other means
 		}
 	}
+}
+
+// Change is one transaction on the rows, with what it does to the vault.
+type Change struct {
+	rows  Rows
+	added []string
+	// removed is what the vault loses before the commit, replaced after it.
+	removed  []Set
+	replaced []string
+}
+
+// Change runs write in a transaction. When it fails, the vault is as it was: the sets write stored are gone, and those
+// it removed are back.
+func (r Rows) Change(ctx context.Context, write func(ctx context.Context, change *Change) error) error {
+	change := &Change{rows: r}
+	err := r.DB.WithTransaction(ctx, func(ctx context.Context) error { return write(ctx, change) })
+	ctx = context.WithoutCancel(ctx)
+	if err != nil {
+		return errors.Join(err, change.undo(ctx))
+	}
+	for _, key := range change.replaced {
+		if err := r.Vault.Delete(ctx, r.Namespace, key); err != nil {
+			slog.Default().With(slogx.Module("storage:vaulted")).WarnContext(ctx, "replaced secrets stay in the vault",
+				slog.String("namespace", r.Namespace), slog.String("key", key), slogx.Error(err))
+		}
+	}
+	return nil
+}
+
+// Put stores values in place of the set before and returns the key for the row, nil without secrets. A keychain is slow
+// and may ask the user for permission, so it hears only about secrets that differ.
+func (c *Change) Put(ctx context.Context, before Set, values map[string]string) (*string, error) {
+	if maps.Equal(before.Values, values) {
+		return before.Key, nil
+	}
+	c.Replace(before.Key)
+	if len(values) == 0 {
+		return nil, nil //nolint:nilnil // the row has no secrets
+	}
+	key := rand.Text()
+	c.added = append(c.added, key)
+	return &key, c.rows.Vault.Put(ctx, c.rows.Namespace, key, values)
+}
+
+// Replace drops the set under key once the change is committed. A vault that refuses then leaves a set nothing names.
+func (c *Change) Replace(key *string) {
+	if key != nil {
+		c.replaced = append(c.replaced, *key)
+	}
+}
+
+// Remove drops the set of a deleted row at once, so a vault that refuses keeps the row too. A crash before the commit
+// leaves the row without its secrets, and it can be deleted again.
+func (c *Change) Remove(ctx context.Context, set Set) error {
+	if set.Key == nil {
+		return nil
+	}
+	c.removed = append(c.removed, set)
+	return c.rows.Vault.Delete(ctx, c.rows.Namespace, *set.Key)
+}
+
+func (c *Change) undo(ctx context.Context) error {
+	var err error
+	for _, key := range c.added {
+		err = errors.Join(err, c.rows.Vault.Delete(ctx, c.rows.Namespace, key))
+	}
+	for _, set := range c.removed {
+		err = errors.Join(err, c.rows.Vault.Put(ctx, c.rows.Namespace, *set.Key, set.Values))
+	}
+	return err
 }

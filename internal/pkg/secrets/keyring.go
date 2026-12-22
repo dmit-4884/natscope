@@ -37,8 +37,18 @@ type Keyring struct {
 // item is the keychain item of one entity.
 type item struct {
 	Secrets map[string]string `json:"secrets,omitempty"`
-	// Parts names the items that hold the JSON of Secrets together when it does not fit into this one.
-	Parts []string `json:"parts,omitempty"`
+	// Version and Parts say which items hold the JSON of Secrets when it does not fit into this one: see partNames.
+	Version string `json:"version,omitempty"`
+	Parts   int    `json:"parts,omitempty"`
+}
+
+// partNames returns the names of the items that hold the secrets of the item called name together.
+func (i item) partNames(name string) []string {
+	names := make([]string, i.Parts)
+	for part := range names {
+		names[part] = fmt.Sprintf("%s/%s/%d", name, i.Version, part)
+	}
+	return names
 }
 
 // NewKeyring returns a vault under the given service name, or ErrUnavailable when the keychain does not take a probe
@@ -73,19 +83,18 @@ func (k *Keyring) Put(ctx context.Context, namespace, id string, secrets map[str
 		return err
 	}
 	if len(text) > maxItemBytes {
-		if next.Parts, err = k.setParts(name, clean); err != nil {
+		if next, err = k.setParts(name, clean); err != nil {
 			return err
 		}
-		next.Secrets = nil
 		if text, err = json.Marshal(next); err != nil {
 			return err
 		}
 	}
 	if err := k.set(name, string(text)); err != nil {
-		return errors.Join(err, k.remove(next.Parts...))
+		return errors.Join(err, k.remove(next.partNames(name)...))
 	}
 	k.known[name] = clean
-	return k.remove(previous.Parts...)
+	return k.remove(previous.partNames(name)...)
 }
 
 // Get implements [Vault].
@@ -101,8 +110,8 @@ func (k *Keyring) Get(_ context.Context, namespace, id string) (map[string]strin
 		return nil, err
 	}
 	secrets := stored.Secrets
-	if len(stored.Parts) > 0 {
-		if secrets, err = k.joinParts(stored.Parts); err != nil {
+	if stored.Parts > 0 {
+		if secrets, err = k.joinParts(stored.partNames(name)); err != nil {
 			return nil, err
 		}
 	}
@@ -126,7 +135,7 @@ func (k *Keyring) Delete(_ context.Context, namespace, id string) error {
 		return err
 	}
 	delete(k.known, name)
-	return k.remove(previous.Parts...)
+	return k.remove(previous.partNames(name)...)
 }
 
 // item reads an entity's item; a missing one is empty.
@@ -145,21 +154,21 @@ func (k *Keyring) item(name string) (item, error) {
 	return out, nil
 }
 
-func (k *Keyring) setParts(name string, secrets map[string]string) ([]string, error) {
+// setParts stores secrets in items of their own and returns the item that leads to them.
+func (k *Keyring) setParts(name string, secrets map[string]string) (item, error) {
 	text, err := json.Marshal(secrets)
 	if err != nil {
-		return nil, err
+		return item{}, err
 	}
-	version := rand.Text()
-	var names []string
+	lead := item{Version: rand.Text()}
 	for chunk := range slices.Chunk(text, maxItemBytes) {
-		part := fmt.Sprintf("%s/%s/%d", name, version, len(names))
+		part := fmt.Sprintf("%s/%s/%d", name, lead.Version, lead.Parts)
 		if err := k.set(part, string(chunk)); err != nil {
-			return nil, errors.Join(err, k.remove(names...))
+			return item{}, errors.Join(err, k.remove(lead.partNames(name)...))
 		}
-		names = append(names, part)
+		lead.Parts++
 	}
-	return names, nil
+	return lead, nil
 }
 
 func (k *Keyring) joinParts(names []string) (map[string]string, error) {
