@@ -23,7 +23,7 @@ export default function ObjectsOverviewPage() {
     <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
       <div className="px-6 pt-5 pb-4 border-b border-border flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-content-primary">Object Store</h2>
+          <h1 className="text-lg font-semibold text-content-primary">Object Store</h1>
           <p className="text-sm text-content-tertiary mt-0.5">
             {isLoading ? '\u00a0' : plural(buckets.length, 'bucket')}
           </p>
@@ -59,7 +59,7 @@ export default function ObjectsOverviewPage() {
             }
           />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {buckets.map((b) => (
               <li key={b.bucket}>
                 <button
@@ -75,7 +75,7 @@ export default function ObjectsOverviewPage() {
                     </span>
                   </div>
                   <p className="text-xs text-content-tertiary mt-2">
-                    {plural(b.objects, 'object')} · {formatBytes(b.size)}
+                    {b.objects != null && `${plural(b.objects, 'object')} · `}{formatBytes(b.size)}
                   </p>
                   {b.description && (
                     <p className="text-xs text-content-muted mt-1 truncate">{b.description}</p>

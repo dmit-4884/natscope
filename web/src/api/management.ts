@@ -624,12 +624,12 @@ export async function purgeKVKey(
   await managementClient.purgeKVKey({ connectionId, bucket, key })
 }
 
-function toObjectBucketInfo(b: { bucket: string; description: string; size: bigint; objects: bigint; storage: number; numReplicas: number; sealed: boolean; isCompressed: boolean; metadata: Record<string, string> }): ObjectBucketInfo {
+function toObjectBucketInfo(b: { bucket: string; description: string; size: bigint; objects?: bigint; storage: number; numReplicas: number; sealed: boolean; isCompressed: boolean; metadata: Record<string, string> }): ObjectBucketInfo {
   return {
     bucket: b.bucket,
     description: b.description || undefined,
     size: Number(b.size),
-    objects: Number(b.objects),
+    objects: b.objects == null ? undefined : Number(b.objects),
     storage: STORAGE_STR[b.storage] ?? 'file',
     num_replicas: b.numReplicas,
     sealed: b.sealed || undefined,
