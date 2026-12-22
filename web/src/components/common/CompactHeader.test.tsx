@@ -25,7 +25,6 @@ function renderHeader() {
       connectionId="conn-1"
       currentConnection={connection}
       onSwitchConnection={vi.fn()}
-      onDisconnect={vi.fn()}
       onOpenConnections={vi.fn()}
     />,
   )

@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
+import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from '@/components/common/editor/protoSchema'
 import { CopyIcon, RefreshIcon } from '@/components/ui'
 import HelpersDropdown from './HelpersDropdown'
@@ -30,7 +31,7 @@ interface JsonEditorProps {
   schema?: ProtoSchema
   height?: string
   /** Called on Cmd/Ctrl+Enter */
-  onSubmit?: () => void
+  onSubmit?: (event: SubmitEvent) => void
 }
 
 function formatByteSize(n: number): string {
@@ -160,13 +161,13 @@ export default function TemplateJsonEditor({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 bg-gray-800/50 border-b border-gray-800">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="whitespace-nowrap font-medium text-sm text-content-muted">{title}</span>
+          <span className="whitespace-nowrap font-medium text-sm text-content-on-dark">{title}</span>
           {sizeBytes !== undefined && sizeBytes > 0 && (
             <span
               className={`text-2xs font-mono px-1.5 py-0.5 rounded ${
                 sizeLimitBytes && sizeLimitBytes > 0 && sizeBytes > sizeLimitBytes
                   ? 'text-red-400 bg-red-900/30'
-                  : 'text-content-tertiary bg-gray-800'
+                  : 'text-content-on-dark bg-gray-800'
               }`}
               title={
                 sizeLimitBytes && sizeLimitBytes > 0
@@ -188,7 +189,7 @@ export default function TemplateJsonEditor({
                 onClick={onUseExample}
                 aria-label="Use Example Message"
                 disabled={exampleLoading || exampleDisabled}
-                className="whitespace-nowrap px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                className="whitespace-nowrap px-2 py-1 text-xs text-content-on-dark hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
               >
                 {exampleLoading ? (
                   <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -209,7 +210,7 @@ export default function TemplateJsonEditor({
               <button
                 onClick={onPrefillFromLast}
                 disabled={prefillLoading}
-                className="whitespace-nowrap px-2 py-1 text-xs text-content-muted hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                className="whitespace-nowrap px-2 py-1 text-xs text-content-on-dark hover:text-gray-200 hover:bg-gray-700 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
                 data-testid="prefill-from-last"
               >
                 {prefillLoading ? (
@@ -232,7 +233,7 @@ export default function TemplateJsonEditor({
           <Tooltip content="Format JSON (Cmd/Ctrl+S)">
             <button
               onClick={handleFormat}
-              className="p-1 text-content-tertiary hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
+              className="p-1 text-content-on-dark hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
               aria-label="Format JSON (Cmd/Ctrl+S)"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -244,7 +245,7 @@ export default function TemplateJsonEditor({
           <Tooltip content="Minify JSON">
             <button
               onClick={handleMinify}
-              className="p-1 text-content-tertiary hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
+              className="p-1 text-content-on-dark hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
               aria-label="Minify JSON"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -256,7 +257,7 @@ export default function TemplateJsonEditor({
           <Tooltip content="Copy JSON">
             <button
               onClick={handleCopy}
-              className="p-1 text-content-tertiary hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
+              className="p-1 text-content-on-dark hover:text-gray-300 hover:bg-gray-700 rounded transition-colors"
               aria-label="Copy JSON"
             >
               <CopyIcon className="w-4 h-4" />
@@ -273,7 +274,7 @@ export default function TemplateJsonEditor({
       <div style={{ height: editorHeight }} className="relative">
         <Suspense
           fallback={
-            <div className="h-full flex items-center justify-center text-xs text-content-secondary font-mono reveal-after-delay">
+            <div className="h-full flex items-center justify-center text-xs text-content-on-dark font-mono reveal-after-delay">
               Loading editor…
             </div>
           }

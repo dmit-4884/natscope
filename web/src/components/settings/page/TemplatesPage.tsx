@@ -129,27 +129,20 @@ export default function TemplatesPage() {
 
   const closeModal = () => setModal({ kind: 'closed' })
 
-  const handleSave = (values: TemplateValues) => {
-    if (modal.kind === 'edit') {
-      updateMutation.mutate(
+  const handleSave = async (values: TemplateValues) => {
+    const editing = modal.kind === 'edit'
+    try {
+      if (editing) {
         // The dialog holds the whole template, so headers and wildcards missing from it were removed.
-        { id: modal.id, patch: { ...values, headers: values.headers ?? {}, wildcards: values.wildcards ?? [] } },
-        {
-          onSuccess: () => {
-            toast.success(`Updated "${values.name}"`)
-            closeModal()
-          },
-          onError: (e) => toast.error(`Update failed: ${getErrorMessage(e)}`),
-        },
-      )
-    } else {
-      createMutation.mutate(values, {
-        onSuccess: () => {
-          toast.success(`Saved "${values.name}"`)
-          closeModal()
-        },
-        onError: (e) => toast.error(`Save failed: ${getErrorMessage(e)}`),
-      })
+        const patch = { ...values, headers: values.headers ?? {}, wildcards: values.wildcards ?? [] }
+        await updateMutation.mutateAsync({ id: modal.id, patch })
+      } else {
+        await createMutation.mutateAsync(values)
+      }
+      toast.success(`${editing ? 'Updated' : 'Saved'} "${values.name}"`)
+      closeModal()
+    } catch (e) {
+      toast.error(`${editing ? 'Update' : 'Save'} failed: ${getErrorMessage(e)}`)
     }
   }
 
@@ -431,7 +424,6 @@ export default function TemplatesPage() {
         initial={modal.kind === 'closed' ? {} : modal.initial}
         onClose={closeModal}
         onSave={handleSave}
-        isSaving={createMutation.isPending || updateMutation.isPending}
       />
 
       <ImportTemplatesModal

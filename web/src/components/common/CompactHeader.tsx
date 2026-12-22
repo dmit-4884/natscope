@@ -37,7 +37,6 @@ interface CompactHeaderProps {
   connectionId: string | null
   currentConnection: ConnectionSummary | null
   onSwitchConnection: (connection: SavedConnection) => void
-  onDisconnect: () => void
   onOpenConnections: () => void
   onConnectionResolved?: (connection: SavedConnection) => void
   /** False where the page has no docked sidebar; the compact drawer stays available. */
@@ -148,7 +147,7 @@ export default function CompactHeader({
       )}
       {/* Left side - Logo and connection */}
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
-        {(hasSidebar || compact) && (
+        {connectionId && (hasSidebar || compact) && (
           <Tooltip content={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}>
             <button
               type="button"

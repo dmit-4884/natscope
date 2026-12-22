@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Alert, Button, EmptyState, Modal, QueryErrorState, SkeletonRows, UploadIcon, WarningIcon } from '@/components/ui'
+import { Alert, Button, EmptyState, Modal, QueryErrorState, SkeletonRows, SubmitButton, UploadIcon, WarningIcon } from '@/components/ui'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
 import type { CliContextFile, CliContextSummary } from '@/api/connections'
 import { useCliContexts, useImportCliContexts } from '@/contexts/connection'
@@ -78,9 +78,9 @@ export function CliContextImportDialog({ isOpen, onClose }: Props) {
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={() => void handleImport()} disabled={chosen.size === 0} loading={importMutation.isPending}>
+            <SubmitButton onSubmit={handleImport} disabled={chosen.size === 0} loading={importMutation.isPending}>
               {`Import ${plural(chosen.size, 'connection')}`}
-            </Button>
+            </SubmitButton>
           </div>
         </div>
       }

@@ -36,7 +36,7 @@ export default function StreamConsumersTab() {
 
   // Per-stream UI state — persisted across navigations via consumerEditorStore.
   const [editorState, setEditorState] = useConsumerEditorEntry(scope)
-  const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft } = editorState
+  const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local — they should never survive a route change.
   const [showDiffModal, setShowDiffModal] = useState(false)
@@ -71,7 +71,7 @@ export default function StreamConsumersTab() {
     }
     if (handledLink.current === requestedConsumer) return
     handledLink.current = requestedConsumer
-    setEditorState({ selectedName: requestedConsumer, isCreating: false, isEditing: false, editorMode: 'form', formDraft: null })
+    setEditorState({ selectedName: requestedConsumer, isCreating: false, isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
     if (!consumers.some((c) => c.name === requestedConsumer)) {
       setLinkedAt(answeredAt)
       if (!isLoading) void refetch()
@@ -113,7 +113,7 @@ export default function StreamConsumersTab() {
     try {
       await deleteConsumer.mutateAsync(consumer.name)
       if (selectedName === consumer.name) {
-        setEditorState({ selectedName: null, isEditing: false, formDraft: null })
+        setEditorState({ selectedName: null, isEditing: false, formDraft: null, formBase: null })
       }
       return true
     } catch {
@@ -140,53 +140,49 @@ export default function StreamConsumersTab() {
   // Drop a stale selection if the consumer no longer exists upstream.
   useEffect(() => {
     if (selectedName && !isLoading && !awaitingLink && consumers.length > 0 && !selectedConsumer) {
-      setEditorState({ selectedName: null, isEditing: false, formDraft: null })
+      setEditorState({ selectedName: null, isEditing: false, formDraft: null, formBase: null })
     }
   }, [selectedName, isLoading, awaitingLink, consumers.length, selectedConsumer, setEditorState])
-
-  // "Original" config derived from live consumer; not persisted, recomputed to
-  // stay in sync with backend.
-  const originalConfig = useMemo(() => {
-    if (!selectedConsumer || !isEditing) return null
-    return consumerToConfig(selectedConsumer)
-  }, [selectedConsumer, isEditing])
 
   // Seed formDraft on entering create/edit if empty; preserve existing drafts
   // (e.g. returned mid-edit).
   useEffect(() => {
     if (isCreating && !formDraft) {
       setEditorState({ formDraft: defaultConsumerConfig })
-    } else if (selectedConsumer && isEditing && !formDraft) {
-      setEditorState({ formDraft: consumerToConfig(selectedConsumer) })
+    } else if (selectedConsumer && isEditing && (!formDraft || !formBase)) {
+      const config = consumerToConfig(selectedConsumer)
+      setEditorState({ formDraft: config, formBase: config })
     }
-  }, [isCreating, isEditing, selectedConsumer, formDraft, setEditorState])
+  }, [isCreating, isEditing, selectedConsumer, formDraft, formBase, setEditorState])
 
   const formValue = formDraft ?? defaultConsumerConfig
   const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
 
-  const hasChanges = useMemo(() => {
-    if (!formDraft || !originalConfig) return false
-    return JSON.stringify(formDraft) !== JSON.stringify(originalConfig)
-  }, [formDraft, originalConfig])
+  const pendingUpdate = useMemo(() => {
+    if (!formDraft || !formBase || !selectedConsumer || !isEditing) return null
+    const update = toConsumerUpdateRequest(formBase, formDraft)
+    const current = consumerToConfig(selectedConsumer)
+    return { update, current, next: { ...current, ...update } }
+  }, [formDraft, formBase, selectedConsumer, isEditing])
+  const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.update).length > 0
 
   const handleCreate = async () => {
     try {
-      await createConsumer.mutateAsync(formValue)
-      setEditorState({ isCreating: false, formDraft: null })
+      const created = await createConsumer.mutateAsync(formValue)
+      // The list on screen does not hold the new consumer until its next answer.
+      setLinkedAt(answeredAt)
+      setEditorState({ isCreating: false, formDraft: null, selectedName: created.name })
     } catch {
       /* toasted by the mutation hook; keep the editor open */
     }
   }
 
   const handleUpdate = async () => {
-    if (!selectedConsumer || !originalConfig) return
+    if (!selectedConsumer || !pendingUpdate) return
     try {
-      await updateConsumer.mutateAsync({
-        name: selectedConsumer.name,
-        config: toConsumerUpdateRequest(originalConfig, formValue),
-      })
+      await updateConsumer.mutateAsync({ name: selectedConsumer.name, config: pendingUpdate.update })
       setShowDiffModal(false)
-      setEditorState({ isEditing: false, formDraft: null })
+      setEditorState({ isEditing: false, formDraft: null, formBase: null })
     } catch {
       /* toasted by the mutation hook; keep the editor open */
     }
@@ -256,10 +252,11 @@ export default function StreamConsumersTab() {
             isEditing: false,
             editorMode: 'form',
             formDraft: null,
+            formBase: null,
           })
         }}
         onCreate={readOnly ? undefined : () => {
-          setEditorState({ isCreating: true, selectedName: null, formDraft: null })
+          setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
         }}
         issues={issues}
       />
@@ -267,7 +264,7 @@ export default function StreamConsumersTab() {
       <div className={`flex-1 flex-col min-h-0 min-w-0 md:flex ${detailOpen ? 'flex' : 'hidden'}`}>
         <BackToList
           label="All consumers"
-          onBack={() => setEditorState({ isCreating: false, isEditing: false, selectedName: null, formDraft: null })}
+          onBack={() => setEditorState({ isCreating: false, isEditing: false, selectedName: null, formDraft: null, formBase: null })}
         />
         {isCreating && !readOnly ? (
           <ConsumerEditor
@@ -279,7 +276,7 @@ export default function StreamConsumersTab() {
             onChange={setFormValue}
             isEditMode={false}
             isSaving={createConsumer.isPending}
-            onCancel={() => setEditorState({ isCreating: false, formDraft: null })}
+            onCancel={() => setEditorState({ isCreating: false, formDraft: null, formBase: null })}
             onCreate={handleCreate}
             priorityUnsupportedReason={unpinUnsupportedReason}
             prioritizedUnsupportedReason={prioritizedUnsupportedReason}
@@ -295,12 +292,12 @@ export default function StreamConsumersTab() {
               onModeChange={(m) => setEditorState({ editorMode: m })}
               value={formValue}
               onChange={setFormValue}
-              originalValue={originalConfig}
+              originalValue={formBase}
               isEditMode={true}
               hasChanges={hasChanges}
               isSaving={updateConsumer.isPending}
               onCancel={() => {
-                setEditorState({ isEditing: false, editorMode: 'form', formDraft: null })
+                setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
               }}
               onShowDiff={() => setShowDiffModal(true)}
               priorityUnsupportedReason={unpinUnsupportedReason}
@@ -353,7 +350,7 @@ export default function StreamConsumersTab() {
               {!readOnly && (
                 <Button
                   onClick={() => {
-                    setEditorState({ isCreating: true, selectedName: null, formDraft: null })
+                    setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
                   }}
                 >
                   <PlusIcon className="w-4 h-4 mr-2" />
@@ -374,15 +371,15 @@ export default function StreamConsumersTab() {
         />
       )}
 
-      {showDiffModal && originalConfig && selectedConsumer && (
+      {showDiffModal && pendingUpdate && selectedConsumer && (
         <ConfigDiffModal
           isOpen={showDiffModal}
           onClose={() => setShowDiffModal(false)}
           onConfirm={handleUpdate}
           title="Confirm Consumer Configuration Changes"
           description={`Review the changes to the consumer "${selectedConsumer.name}" before applying them.`}
-          originalConfig={originalConfig}
-          newConfig={formValue}
+          originalConfig={pendingUpdate.current}
+          newConfig={pendingUpdate.next}
           isLoading={updateConsumer.isPending}
         />
       )}

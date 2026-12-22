@@ -2,9 +2,10 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
+import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { getErrorMessage } from '@/api/errors'
-import { Button, DownloadIcon, UploadIcon } from '@/components/ui'
+import { Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import {
   listSections,
@@ -18,6 +19,9 @@ import { SettingsPage } from './SettingsPage'
 
 const SECTIONS_QUERY_KEY = ['workspace', 'sections'] as const
 const REPLACE_CONFIRM_WORD = 'REPLACE'
+
+/** The largest file the server reads. */
+const MAX_FILE_BYTES = 64 * 1024 * 1024
 
 function toggle(set: Set<string>, key: string): Set<string> {
   const next = new Set(set)
@@ -89,7 +93,8 @@ export default function WorkspacePage() {
           onError: (e) => {
             if (validateSeq.current !== seq) return
             setReports(null)
-            toast.error(`Invalid workspace file: ${getErrorMessage(e)}`)
+            const reason = getErrorMessage(e)
+            toast.error(/^invalid workspace file/i.test(reason) ? reason : `Invalid workspace file: ${reason}`)
           },
         },
       )
@@ -114,11 +119,19 @@ export default function WorkspacePage() {
     // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
     onSettled: () => void queryClient.invalidateQueries(),
   })
-  const { mutate: runImportMutate } = importMut
+  const { mutateAsync: runImport } = importMut
 
   const handleFile = useCallback(
     async (file: File) => {
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(`${file.name} takes ${formatBytes(file.size, 0)}, and an import reads ${formatBytes(MAX_FILE_BYTES, 0)} at most`)
+        return
+      }
       const bytes = new Uint8Array(await file.arrayBuffer())
+      if (bytes.length === 0) {
+        toast.error(`${file.name} is empty`)
+        return
+      }
       setPayload(bytes)
       setFileName(file.name)
       setConfirmOpen(false)
@@ -149,12 +162,16 @@ export default function WorkspacePage() {
 
   const needsConfirm = strategy === 'replace' && selectedDeletions > 0
 
-  const doImport = useCallback(() => {
+  const doImport = useCallback(async () => {
     if (!payload) return
-    runImportMutate({ bytes: payload, keys: [...importSel], strat: strategy })
-  }, [payload, importSel, strategy, runImportMutate])
+    try {
+      await runImport({ bytes: payload, keys: [...importSel], strat: strategy })
+    } catch {
+      /* toasted by the mutation */
+    }
+  }, [payload, importSel, strategy, runImport])
 
-  const handleApply = useCallback(() => {
+  const handleApply = useCallback(async () => {
     if (!payload || importSel.size === 0) return
     // Replace with deletions is irreversible (removes saved connections and
     // proto sources along with their credentials/tokens) — require type-to-confirm.
@@ -162,11 +179,10 @@ export default function WorkspacePage() {
       setConfirmOpen(true)
       return
     }
-    doImport()
+    await doImport()
   }, [payload, importSel, needsConfirm, doImport])
 
   const validating = validateMut.isPending
-  const importing = importMut.isPending
 
   return (
     <SettingsPage
@@ -335,14 +351,14 @@ export default function WorkspacePage() {
                     className="w-40 px-3 py-1.5 text-sm border border-red-300 rounded-md focus:ring-status-error-border focus:border-status-error-border"
                   />
                   <div className="flex items-center gap-2">
-                    <Button
+                    <SubmitButton
                       variant="danger"
-                      onClick={doImport}
-                      disabled={importing || confirmText !== REPLACE_CONFIRM_WORD}
+                      onSubmit={doImport}
+                      disabled={confirmText !== REPLACE_CONFIRM_WORD}
                       data-testid="replace-confirm-btn"
                     >
-                      {importing ? 'Applying…' : `Delete ${selectedDeletions} & apply`}
-                    </Button>
+                      {`Delete ${selectedDeletions} & apply`}
+                    </SubmitButton>
                     <Button
                       variant="secondary"
                       onClick={() => {
@@ -356,14 +372,14 @@ export default function WorkspacePage() {
                 </div>
               ) : (
                 <div className="mt-2">
-                  <Button
+                  <SubmitButton
                     variant={needsConfirm ? 'danger' : 'primary'}
-                    onClick={handleApply}
-                    disabled={importing || importSel.size === 0}
+                    onSubmit={handleApply}
+                    disabled={importSel.size === 0}
                     data-testid="workspace-import-btn"
                   >
-                    {importing ? 'Applying…' : `Apply ${strategy} import`}
-                  </Button>
+                    {`Apply ${strategy} import`}
+                  </SubmitButton>
                 </div>
               )}
             </div>

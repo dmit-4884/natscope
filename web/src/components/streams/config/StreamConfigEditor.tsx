@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, JsonEditor } from '@/components/ui'
 import { StreamFormFields } from '@/components/common/forms'
+import { streamConfigSchema } from '@/components/common/forms/configSchemas'
 import type { StreamCreateRequest } from '@/types/management'
 import { getStreamUpdateLockedKeys } from './streamFieldDefinitions'
 
@@ -30,7 +31,11 @@ export function StreamConfigEditor({
   onSave,
 }: Props) {
   const [invalidFields, setInvalidFields] = useState<string[]>([])
-  const blocked = invalidFields.length > 0 && editorMode === 'form'
+  const [jsonError, setJsonError] = useState<string | null>(null)
+  const blockedReason =
+    editorMode === 'json'
+      ? jsonError && 'Fix the JSON first.'
+      : invalidFields.length > 0 && `Fix the value of ${invalidFields.join(', ')} first.`
   return (
     <>
       <div className="flex items-center justify-between px-4 py-2 border-b bg-surface-secondary shrink-0 gap-3">
@@ -59,12 +64,12 @@ export function StreamConfigEditor({
           <Button variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          {blocked && (
+          {blockedReason && (
             <span className="text-xs text-status-warning-text" data-testid="save-blocked-reason">
-              Fix the value of {invalidFields.join(', ')} first.
+              {blockedReason}
             </span>
           )}
-          <Button size="sm" onClick={onSave} disabled={isSaving || !hasChanges || blocked}>
+          <Button size="sm" onClick={onSave} disabled={isSaving || !hasChanges || !!blockedReason}>
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
@@ -86,6 +91,8 @@ export function StreamConfigEditor({
           <JsonEditor
             value={value}
             onChange={onChange}
+            schema={streamConfigSchema}
+            onError={setJsonError}
             immutableFields={LOCKED_UPDATE_KEYS}
             originalValue={originalValue}
           />

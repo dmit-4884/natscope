@@ -1,5 +1,8 @@
+import { NumberInput } from '@/components/ui'
 import type { PublishPolicyInput } from '@/contexts/settings'
-import { Section, Field, numberClass } from '../SettingsPrimitives'
+import { Section, Field } from '../SettingsPrimitives'
+
+const MAX_TIMEOUT_SEC = 300
 
 interface Props {
   value: PublishPolicyInput
@@ -17,16 +20,14 @@ export function PublishPolicySection({ value, onChange, isOpen, onToggle, onHelp
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <Field label="Publish timeout" description="JetStream ack timeout (seconds)" helpKey="publish.publishTimeoutSec" onHelp={onHelp}>
-        <input
-          type="number"
-          className={numberClass}
-          placeholder="10"
+      <Field label="Publish timeout" description={`JetStream ack timeout in seconds, up to ${MAX_TIMEOUT_SEC}`} helpKey="publish.publishTimeoutSec" onHelp={onHelp}>
+        <NumberInput
+          size="sm"
           min={1}
-          max={60}
+          max={MAX_TIMEOUT_SEC}
           step={1}
-          value={value.publishTimeoutSec ?? ''}
-          onChange={(e) => onChange({ publishTimeoutSec: e.target.value ? Number(e.target.value) : undefined })}
+          value={value.publishTimeoutSec ?? 10}
+          onChange={(sec) => onChange({ publishTimeoutSec: Math.min(MAX_TIMEOUT_SEC, Math.max(1, sec)) })}
         />
       </Field>
     </Section>

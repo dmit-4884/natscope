@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useProtoSources } from '@/contexts/proto'
 import { SourcePicker } from '@/components/proto/SourcePicker'
-import { Modal, Button, Badge, WarningIcon, TrashIcon, UploadIcon } from '@/components/ui'
+import { Modal, Button, SubmitButton, Badge, WarningIcon, TrashIcon, UploadIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { cn } from '@/utils/cn'
 import type { ImportDraftRow, ParseError, ParseResult } from './useMappingImportExport'
@@ -141,18 +141,18 @@ export function ImportMappingsModal({
           Cancel
         </Button>
         {emptyCount > 0 && rows.length > emptyCount && (
-          <Button
+          <SubmitButton
             variant="secondary"
-            onClick={() => submit(true)}
+            onSubmit={() => submit(true)}
             disabled={isCommitting || dupCount > 0}
             className="!text-amber-700 !border-amber-300 hover:!bg-status-warning-bg"
           >
             Skip {emptyCount} & Import {readyCount}
-          </Button>
+          </SubmitButton>
         )}
-        <Button onClick={() => submit(false)} disabled={!ready} loading={isCommitting}>
+        <SubmitButton onSubmit={() => submit(false)} disabled={!ready} loading={isCommitting}>
           Import {rows.length}
-        </Button>
+        </SubmitButton>
       </>
     )
 

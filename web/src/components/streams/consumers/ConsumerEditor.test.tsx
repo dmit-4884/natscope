@@ -5,50 +5,59 @@ import type { ConsumerCreateRequest } from '@/types/management'
 import { ConsumerEditor } from './ConsumerEditor'
 import { defaultConsumerConfig } from './consumerUtils'
 
+const onCreate = vi.fn().mockResolvedValue(undefined)
+
 function Harness({ initial }: { initial: ConsumerCreateRequest }) {
   const [value, setValue] = useState(initial)
   const [mode, setMode] = useState<'form' | 'json'>('form')
   return (
-    <ConsumerEditor
-      title="Create New Consumer"
-      subtitle="Create a consumer"
-      mode={mode}
-      onModeChange={setMode}
-      value={value}
-      onChange={setValue}
-      isEditMode={false}
-      isSaving={false}
-      onCancel={vi.fn()}
-      onCreate={vi.fn()}
-    />
+    <>
+      <ConsumerEditor
+        title="Create New Consumer"
+        subtitle="Create a consumer"
+        mode={mode}
+        onModeChange={setMode}
+        value={value}
+        onChange={setValue}
+        isEditMode={false}
+        isSaving={false}
+        onCancel={vi.fn()}
+        onCreate={onCreate}
+      />
+      <output data-testid="value">{JSON.stringify(value)}</output>
+    </>
   )
 }
 
-function renderEditor(initial: ConsumerCreateRequest = defaultConsumerConfig) {
-  const view = render(<Harness initial={initial} />)
-  const jsonEditor = view.container.querySelector('textarea')
-  if (!jsonEditor) throw new Error('JSON editor textarea not rendered')
-  return { ...view, jsonEditor }
+const renderEditor = (initial: ConsumerCreateRequest = defaultConsumerConfig) => render(<Harness initial={initial} />)
+
+function currentValue(): ConsumerCreateRequest {
+  return JSON.parse(screen.getByTestId('value').textContent ?? '{}')
+}
+
+function typeJson(text: string) {
+  fireEvent.click(screen.getByRole('tab', { name: 'JSON View' }))
+  fireEvent.input(screen.getByLabelText('Configuration as JSON'), { target: { value: text } })
 }
 
 describe('ConsumerEditor ephemeral toggle', () => {
   it('starts durable so existing behaviour is preserved', () => {
-    const { jsonEditor } = renderEditor()
+    renderEditor()
     expect(screen.getByTestId('consumer-ephemeral-toggle')).not.toBeChecked()
-    expect(JSON.parse(jsonEditor.value).ephemeral).toBe(false)
+    expect(currentValue().ephemeral).toBe(false)
   })
 
   it('mirrors the toggle into the raw JSON view', () => {
-    const { jsonEditor } = renderEditor()
+    renderEditor()
     fireEvent.click(screen.getByTestId('consumer-ephemeral-toggle'))
-    expect(JSON.parse(jsonEditor.value).ephemeral).toBe(true)
+    fireEvent.click(screen.getByRole('tab', { name: 'JSON View' }))
+    expect(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>('Configuration as JSON').value).ephemeral).toBe(true)
   })
 
   it('mirrors an ephemeral key typed into the raw JSON view back into the toggle', () => {
-    const { jsonEditor } = renderEditor()
-    fireEvent.input(jsonEditor, {
-      target: { value: JSON.stringify({ ...defaultConsumerConfig, ephemeral: true }) },
-    })
+    renderEditor()
+    typeJson(JSON.stringify({ ...defaultConsumerConfig, ephemeral: true }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Form View' }))
     expect(screen.getByTestId('consumer-ephemeral-toggle')).toBeChecked()
   })
 
@@ -61,11 +70,11 @@ describe('ConsumerEditor ephemeral toggle', () => {
 
 describe('ConsumerEditor filter subjects', () => {
   it('lets the single filter be edited when no list is in use', () => {
-    const { jsonEditor } = renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
+    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
     const input = screen.getByLabelText('Filter Subject')
     expect(input).not.toBeDisabled()
     fireEvent.change(input, { target: { value: 'orders.paid' } })
-    expect(JSON.parse(jsonEditor.value).filter_subject).toBe('orders.paid')
+    expect(currentValue().filter_subject).toBe('orders.paid')
   })
 
   it('disables the single filter while the multi-subject list is in use', () => {
@@ -74,9 +83,9 @@ describe('ConsumerEditor filter subjects', () => {
   })
 
   it('clears the single filter as soon as a list entry is added', () => {
-    const { jsonEditor } = renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
+    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    const next = JSON.parse(jsonEditor.value)
+    const next = currentValue()
     expect(next.filter_subject).toBe('')
     expect(next.filter_subjects).toEqual([''])
     expect(screen.getByLabelText('Filter Subject')).toBeDisabled()
@@ -89,9 +98,31 @@ describe('ConsumerEditor filter subjects', () => {
   })
 
   it('allows explicitly clearing the single filter', () => {
-    const { jsonEditor } = renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
+    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
     fireEvent.change(screen.getByLabelText('Filter Subject'), { target: { value: '' } })
-    expect(JSON.parse(jsonEditor.value).filter_subject).toBe('')
+    expect(currentValue().filter_subject).toBe('')
+  })
+})
+
+describe('ConsumerEditor blocked creation', () => {
+  it.each([
+    ['broken JSON', '{"name": "other" oops', /JSON Error/],
+    ['a misspelt field', '{"name": "a", "max_delivr": 3}', /Unknown field "max_delivr"/],
+    ['a value outside the list', '{"name": "a", "ack_policy": "sometimes"}', /"ack_policy" must be one of: none, all, explicit/],
+  ])('refuses %s instead of sending the last correct text', (_name, text, message) => {
+    renderEditor()
+    typeJson('{"name": "first"}')
+    typeJson(text)
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: 'Create Consumer' })).toBeDisabled()
+  })
+
+  it('names the character a consumer name cannot hold', () => {
+    renderEditor({ ...defaultConsumerConfig, name: 'bad name' })
+
+    expect(screen.getByTestId('consumer-blocked-reason')).toHaveTextContent(/cannot contain spaces/)
+    expect(screen.getByRole('button', { name: 'Create Consumer' })).toBeDisabled()
   })
 })
 
@@ -124,10 +155,6 @@ function PriorityHarness({
       <output data-testid="value">{JSON.stringify(value)}</output>
     </>
   )
-}
-
-function currentValue(): ConsumerCreateRequest {
-  return JSON.parse(screen.getByTestId('value').textContent ?? '{}')
 }
 
 function openPrioritySection() {

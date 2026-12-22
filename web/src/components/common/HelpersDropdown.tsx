@@ -31,7 +31,7 @@ export default function HelpersDropdown() {
       <Tooltip content="Dynamic value helpers">
         <button
           onClick={() => setShowHelpers(!showHelpers)}
-          className={`p-1 rounded transition-colors ${showHelpers ? 'text-orange-400 bg-orange-400/10' : 'text-content-tertiary hover:text-gray-300 hover:bg-gray-700'}`}
+          className={`p-1 rounded transition-colors ${showHelpers ? 'text-orange-400 bg-orange-400/10' : 'text-content-on-dark hover:text-gray-300 hover:bg-gray-700'}`}
           aria-label="Dynamic value helpers"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -50,7 +50,7 @@ export default function HelpersDropdown() {
         >
           <div className="px-3 pb-2 mb-1 border-b border-gray-700">
             <span className="text-xs font-medium text-gray-300">Dynamic Helpers</span>
-            <p className="text-xs text-content-tertiary mt-0.5">Click to copy. Replaced on publish.</p>
+            <p className="text-xs text-content-on-dark mt-0.5">Click to copy. Replaced on publish.</p>
           </div>
           <ul className="min-h-0 max-h-64 overflow-y-auto">
             {helpers.map((helper) => (
@@ -61,16 +61,16 @@ export default function HelpersDropdown() {
                   className="w-full flex items-center justify-between gap-3 px-3 py-1.5 whitespace-nowrap hover:bg-gray-700 cursor-pointer"
                 >
                   <code className="text-xs font-mono text-orange-400">{helper.template}</code>
-                  <span className="text-xs text-content-tertiary">{helper.description}</span>
+                  <span className="text-xs text-content-on-dark">{helper.description}</span>
                 </button>
               </li>
             ))}
           </ul>
           <div className="px-3 pt-2 mt-1 border-t border-gray-700">
-            <p className="text-xs text-content-tertiary">
+            <p className="text-xs text-content-on-dark">
               <code className="text-orange-400/70">$</code> prefix = same value everywhere
             </p>
-            <p className="text-xs text-content-secondary mt-0.5">
+            <p className="text-xs text-content-on-dark mt-0.5">
               e.g. <code className="text-orange-400/70">{'{{'}<span className="text-yellow-400">$</span>uuid{'}}'}</code> in subject & body
             </p>
           </div>

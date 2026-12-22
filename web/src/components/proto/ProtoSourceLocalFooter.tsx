@@ -37,14 +37,14 @@ export function ProtoSourceLocalFooter({
 }: Props) {
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <FolderIcon className="w-3.5 h-3.5 text-content-muted" />
-          <span className="text-xs text-content-tertiary font-mono truncate max-w-[160px]" title={localPath}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <FolderIcon className="w-3.5 h-3.5 shrink-0 text-content-muted" />
+          <span className="text-xs text-content-tertiary font-mono truncate" title={localPath}>
             {localPath}
           </span>
         </div>
-        <Button size="sm" variant="secondary" onClick={onCompile} loading={isCompiling}>
+        <Button size="sm" variant="secondary" onClick={onCompile} loading={isCompiling} className="shrink-0 whitespace-nowrap">
           Compile now
         </Button>
       </div>

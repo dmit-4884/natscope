@@ -61,14 +61,12 @@ describe('StreamConfigTab', () => {
     render(<MemoryRouter><StreamConfigTab /></MemoryRouter>)
   })
 
-  it('leaves the sources as they are when another field is edited', async () => {
+  it('sends only the field the user edited, so what others changed meanwhile stays', async () => {
     fireEvent.change(screen.getByPlaceholderText('Optional description'), { target: { value: 'edited' } })
 
     const config = await save()
 
-    expect(config.description).toBe('edited')
-    expect(config.sources).toEqual(detail.config.sources)
-    expect(config.republish).toEqual(detail.config.republish)
+    expect(config).toEqual({ description: 'edited' })
   })
 
   it('tells the server to clear a republish the user emptied', async () => {

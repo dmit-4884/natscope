@@ -6,7 +6,6 @@ import { Alert, Spinner } from '@/components/ui'
 import { useStreamDetail, useUpdateStream, useDeleteStream, usePurgeStream, useSealStream } from '@/contexts/streams'
 import { useConfigEditorEntry } from '@/stores/streamTabState/configEditorStore'
 import type { StreamPurgeRequest } from '@/types/management'
-import { stableJson } from '@/utils/stableJson'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import type { StreamViewOutletContext } from './StreamView'
 import StreamNotFoundState from './StreamNotFoundState'
@@ -15,7 +14,7 @@ import { StreamConfigEditor } from './config/StreamConfigEditor'
 import { StreamConfigView } from './config/StreamConfigView'
 import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConfirmDialog'
 import { streamToConfig } from './config/streamConfigUtils'
-import { buildStreamUpdatePayload, getIgnoredUpdateKeys, toStreamUpdateRequest } from './config/streamFieldDefinitions'
+import { applyStreamUpdate, buildStreamUpdatePayload, getIgnoredUpdateKeys, toStreamUpdateRequest } from './config/streamFieldDefinitions'
 
 export default function StreamConfigTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
@@ -23,7 +22,7 @@ export default function StreamConfigTab() {
 
   // Long-lived per-stream UI state (survives navigation).
   const [editorState, setEditorState] = useConfigEditorEntry(scope)
-  const { isEditing, editorMode, formDraft } = editorState
+  const { isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local.
   const [showDiffModal, setShowDiffModal] = useState(false)
@@ -37,47 +36,41 @@ export default function StreamConfigTab() {
   const purgeStream = usePurgeStream(connectionId)
   const sealStream = useSealStream(connectionId)
 
-  // Original config derived from live server data, recomputed each render to
-  // avoid drift if backend changes mid-edit.
-  const originalConfig = useMemo(() => {
-    if (!streamDetail || !isEditing) return null
-    return streamToConfig(streamDetail)
-  }, [streamDetail, isEditing])
-
   // Seed the form draft on entering edit mode if no draft exists yet.
   useEffect(() => {
-    if (isEditing && streamDetail && !formDraft) {
-      setEditorState({ formDraft: streamToConfig(streamDetail) })
+    if (isEditing && streamDetail && (!formDraft || !formBase)) {
+      const config = streamToConfig(streamDetail)
+      setEditorState({ formDraft: config, formBase: config })
     }
-  }, [isEditing, streamDetail, formDraft, setEditorState])
+  }, [isEditing, streamDetail, formDraft, formBase, setEditorState])
 
   const formValue = formDraft
 
   const handleCancelEdit = () => {
-    setEditorState({ isEditing: false, editorMode: 'form', formDraft: null })
+    setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
     setShowDiffModal(false)
   }
 
   const pendingUpdate = useMemo(() => {
-    if (!formValue || !originalConfig) return null
-    const original = buildStreamUpdatePayload(originalConfig)
-    const next = buildStreamUpdatePayload(formValue)
+    if (!formValue || !formBase || !streamDetail) return null
+    const update = toStreamUpdateRequest(buildStreamUpdatePayload(formBase), buildStreamUpdatePayload(formValue))
+    const current = buildStreamUpdatePayload(streamToConfig(streamDetail))
     return {
-      original,
-      next,
-      ignoredKeys: getIgnoredUpdateKeys(originalConfig, formValue),
-      hasEffectiveChanges: stableJson(original) !== stableJson(next),
+      update,
+      current,
+      next: applyStreamUpdate(current, update),
+      ignoredKeys: getIgnoredUpdateKeys(formBase, formValue),
     }
-  }, [formValue, originalConfig])
+  }, [formValue, formBase, streamDetail])
 
-  const hasChanges = !!pendingUpdate && (pendingUpdate.hasEffectiveChanges || pendingUpdate.ignoredKeys.length > 0)
+  const hasChanges = !!pendingUpdate && (Object.keys(pendingUpdate.update).length > 0 || pendingUpdate.ignoredKeys.length > 0)
 
   const handleUpdate = async () => {
     if (!pendingUpdate) return
     try {
       await updateStream.mutateAsync({
         name: streamName,
-        config: toStreamUpdateRequest(pendingUpdate.original, pendingUpdate.next),
+        config: pendingUpdate.update,
       })
       setShowDiffModal(false)
       handleCancelEdit()
@@ -144,7 +137,7 @@ export default function StreamConfigTab() {
             onModeChange={(m) => setEditorState({ editorMode: m })}
             value={formValue}
             onChange={(v) => setEditorState({ formDraft: v })}
-            originalValue={originalConfig}
+            originalValue={formBase}
             isSaving={updateStream.isPending}
             hasChanges={hasChanges}
             onCancel={handleCancelEdit}
@@ -180,7 +173,7 @@ export default function StreamConfigTab() {
           onConfirm={handleUpdate}
           title="Confirm Stream Configuration Changes"
           description={`Review the changes to the stream "${streamName}" before applying them.`}
-          originalConfig={pendingUpdate.original}
+          originalConfig={pendingUpdate.current}
           newConfig={pendingUpdate.next}
           notice={
             pendingUpdate.ignoredKeys.length > 0 ? (

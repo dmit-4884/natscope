@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { call, createKVBucket, deleteKVBucket, ensureStream, publishRaw } from './api'
+import { call, createKVBucket, deleteKVBucket, ensureStream, getMessageAt, publishRaw } from './api'
 import { test, expect, downloadedText } from './fixtures'
 
 const SAFE_STREAM = 'E2E_SAFETY'
@@ -12,15 +12,6 @@ function details(page: Page) {
   return page.getByRole('complementary', { name: 'Details panel' })
 }
 
-async function storedText(connectionId: string, sequence: number): Promise<string> {
-  const res = await call<{ message?: { dataBase64?: string } }>('natscope.nats.messages.v1.MessagesService', 'GetMessage', {
-    connectionId,
-    streamName: SAFE_STREAM,
-    sequence: String(sequence),
-  })
-  return Buffer.from(res.message?.dataBase64 ?? '', 'base64').toString()
-}
-
 test.describe('data safety', () => {
   test.beforeEach(async ({ env }) => {
     await call('natscope.nats.management.v1.ManagementService', 'DeleteStream', { connectionId: env.connectionId, streamName: SAFE_STREAM }).catch(() => {})
@@ -31,12 +22,12 @@ test.describe('data safety', () => {
     await page.goto(`/streams/${SAFE_STREAM}/publish`)
     await page.getByText('Select Subject Pattern').click()
     await page.getByRole('option', { name: 'safety.>' }).click()
-    await page.getByRole('main').locator('input').last().fill('ids')
+    await page.getByRole('main').getByPlaceholder('*').fill('ids')
     await page.locator('.cm-content').fill(`{"id": ${BIG_ID}}`)
     await page.getByRole('button', { name: /^Format JSON/ }).click()
     await expect(page.locator('.cm-content')).toContainText(BIG_ID)
     await page.getByRole('button', { name: 'Publish Message' }).click()
-    await expect.poll(() => storedText(env.connectionId, 1).catch(() => '')).toBe(`{"id":${BIG_ID}}`)
+    await expect.poll(() => getMessageAt(env.connectionId, SAFE_STREAM, 1).then((m) => m.text, () => '')).toBe(`{"id":${BIG_ID}}`)
 
     await page.goto(url)
     await page.getByRole('row').filter({ hasText: 'safety.ids' }).click()

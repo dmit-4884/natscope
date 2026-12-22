@@ -94,14 +94,13 @@ Simple raw subscription. Only receives messages published after connecting.
 ---
 
 **JetStream Ordered**
-Creates an ephemeral ordered consumer. Can replay history.
+Creates an ephemeral ordered consumer that starts at the next message.
 
 \`\`\`
   Client ── OrderedConsumer(stream) ──→ NATS Server
-           ←── history + new msgs ────
+           ←── only NEW messages ─────
 \`\`\`
 
-• Replay last message on connect (see Deliver Policy)
 • Guaranteed message ordering
 • Server-side subject filtering
 • Auto-recreates consumer on gaps
@@ -110,7 +109,7 @@ Creates an ephemeral ordered consumer. Can replay history.
 
 **When to use what?**
 • **Core NATS** — simple monitoring, lowest overhead
-• **JetStream Ordered** — need history replay or ordering guarantees`,
+• **JetStream Ordered** — sequence numbers and ordering guarantees`,
   },
   'live.maxDisplayRate': {
     title: 'Max Display Rate',
@@ -123,7 +122,7 @@ Creates an ephemeral ordered consumer. Can replay history.
 1000   →  1000 msg/s (light throttle)
 \`\`\`
 
-Dropped messages are still counted in total stats. The toolbar shows "X dropped" when throttling is active. Requires reconnecting to the live stream to take effect.
+Dropped messages are still counted in total stats. The line above the feed shows "X skipped" when throttling is active. Requires reconnecting to the live stream to take effect.
 
 **Important:** the throttle is display-only — dropped messages are skipped in the live view but **remain in the stream**. Real consumers reading from the stream are unaffected.`,
   },
@@ -147,7 +146,7 @@ Dropped messages are still counted in total stats. The toolbar shows "X dropped"
     body: `How timestamps appear in the message list.
 
 **Relative** (default) — human-friendly, auto-updates ("3s ago", "2m ago").
-**Absolute** — browser locale format, fixed at the message receive time.
+**Absolute** — day, month, year and time ("22.12.26 14:05:09"), fixed at the message receive time.
 **ISO 8601** — precise, copy-pasteable for log correlation.`,
   },
   'display.jsonIndentSize': {
@@ -162,7 +161,7 @@ Dropped messages are still counted in total stats. The toolbar shows "X dropped"
     body: `Controls scroll behavior when new messages arrive in live mode.
 
 **Enabled** (default) — the list scrolls to the top so the newest message is always visible.
-**Disabled** — the list stays put; an "↑ N new messages" banner appears at the top. Click it to jump to the latest.
+**Disabled** — the list stays put and an "↑ N new messages" button appears over it. Click it to jump to the latest.
 
 When enabled, scrolling down manually pauses auto-scroll. Scrolling back to the top re-enables it.`,
   },

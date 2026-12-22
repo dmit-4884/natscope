@@ -4,6 +4,7 @@ import {
   SubjectPattern,
   type PatternValidationError,
 } from '@/contexts/mappings/domain/value-objects/SubjectPattern'
+import { SubmitButton } from '@/components/ui'
 import { SourcePicker } from '../proto/SourcePicker'
 import { ProtoTypePicker } from '../proto/ProtoTypePicker'
 import { SchemaVersionPicker } from '../proto/SchemaVersionPicker'
@@ -30,7 +31,7 @@ interface Props {
   pinnedFingerprint: string
   onPinnedFingerprintChange: (value: string) => void
   unmappedPatterns: string[]
-  onSubmit: () => void
+  onSubmit: () => Promise<void>
   onCancel: () => void
   mode?: 'create' | 'edit'
   isSubmitting?: boolean
@@ -140,13 +141,9 @@ export function MappingAddForm({
         >
           Cancel
         </button>
-        <button
-          onClick={onSubmit}
-          disabled={!canSubmit}
-          className="px-3 py-1.5 text-sm font-medium text-content-inverse bg-accent hover:bg-accent-hover disabled:bg-gray-300 disabled:cursor-not-allowed rounded-md transition-colors"
-        >
+        <SubmitButton onSubmit={onSubmit} disabled={!canSubmit} className="py-1.5">
           {mode === 'edit' ? 'Save changes' : 'Add mapping'}
-        </button>
+        </SubmitButton>
       </div>
     </div>
   )

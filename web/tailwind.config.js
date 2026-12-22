@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin'
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -28,12 +30,13 @@ export default {
           hover: '#E5E7EB',       // gray-200
           inverse: '#111827',     // gray-900
         },
-        // Semantic content/text colors
+        // Semantic content/text colors. Each has a contrast of 4.5:1 or more on every light surface, on-dark on the inverse one.
         content: {
           primary: '#111827',     // gray-900
           secondary: '#4B5563',   // gray-600
-          tertiary: '#6B7280',    // gray-500
-          muted: '#9CA3AF',       // gray-400
+          tertiary: '#555D6B',
+          muted: '#5F6775',
+          'on-dark': '#9CA3AF',   // gray-400
           inverse: 'white',
         },
         // Border colors
@@ -55,19 +58,19 @@ export default {
           success: {
             bg: '#ECFDF5',        // green-50
             border: '#10B981',    // green-500
-            text: '#059669',      // green-600
+            text: '#047857',      // green-700
             light: '#D1FAE5',     // green-100
           },
           warning: {
             bg: '#FFFBEB',        // amber-50
             border: '#F59E0B',    // amber-500
-            text: '#D97706',      // amber-600
+            text: '#B45309',      // amber-700
             light: '#FEF3C7',     // amber-100
           },
           error: {
             bg: '#FEF2F2',        // red-50
             border: '#EF4444',    // red-500
-            text: '#DC2626',      // red-600
+            text: '#B91C1C',      // red-700
             light: '#FEE2E2',     // red-100
           },
           info: {
@@ -141,5 +144,8 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // A window too low for a page with a fixed header and footer, see useVisibleHeight.
+    plugin(({ addVariant }) => addVariant('short', ':root[data-short] &')),
+  ],
 }

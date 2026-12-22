@@ -7,7 +7,8 @@ import { cn } from '@/utils/cn'
  *
  * `scroll="page"` scrolls the whole content area (cards flow naturally);
  * `scroll="fill"` gives children the full remaining height so they manage
- * their own scrolling (tables with sticky toolbars).
+ * their own scrolling (tables with sticky toolbars). A short window has no
+ * height to give, so there both scroll as one page.
  */
 
 const CONTAINER = 'mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8'
@@ -30,7 +31,7 @@ export function SettingsPage({
   children,
 }: SettingsPageProps) {
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden short:block short:overflow-y-auto">
       <header className="shrink-0 bg-surface-primary border-b border-border">
         <div
           className={cn(
@@ -58,12 +59,12 @@ export function SettingsPage({
       </header>
 
       {scroll === 'page' ? (
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto short:overflow-visible">
           <div className={cn(CONTAINER, 'py-6 space-y-6')}>{children}</div>
         </div>
       ) : (
-        <div className="flex-1 overflow-hidden">
-          <div className={cn(CONTAINER, 'py-6 h-full flex flex-col min-h-0')}>{children}</div>
+        <div className="flex-1 overflow-hidden short:overflow-visible">
+          <div className={cn(CONTAINER, 'py-6 h-full flex flex-col min-h-0 short:h-auto')}>{children}</div>
         </div>
       )}
     </div>

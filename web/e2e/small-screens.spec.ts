@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { call, deleteConnectionsByPrefix, publishCore } from './api'
-import { test, expect, STREAM } from './fixtures'
+import { call, deleteConnectionsByPrefix, publishCore, publishRaw } from './api'
+import { test, expect, PLAIN_SUBJECT, STREAM, publishUrl } from './fixtures'
 import { startMicroService } from './microService'
 
 const LONG_NAME_PREFIX = 'e2e-production-with-a-long-name'
@@ -145,6 +145,17 @@ test.describe('small screens', () => {
       } finally {
         service.stop()
       }
+    })
+
+    test('an entry of the publish history opens in the form', async ({ page, env }) => {
+      const text = `again-${Date.now()}`
+      await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, text)
+      await page.goto(publishUrl)
+      await page.getByRole('tab', { name: 'History' }).tap()
+      await page.getByRole('complementary').getByRole('button', { name: PLAIN_SUBJECT }).first().tap()
+      await page.getByTestId('history-load-into-form').tap()
+      await expect(page.locator('.cm-content')).toBeVisible()
+      await expect(page.locator('.cm-content')).toHaveText(text)
     })
 
     test('a received message opens over the feed and closes back to it', async ({ page, env }) => {

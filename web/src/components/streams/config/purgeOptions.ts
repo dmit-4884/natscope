@@ -1,4 +1,5 @@
 import type { StreamPurgeRequest } from '@/types/management'
+import { validateSubject } from './streamConfigUtils'
 
 export type PurgeLimitMode = 'all' | 'sequence' | 'keep'
 
@@ -22,6 +23,11 @@ function parsePositive(raw: string): number | undefined {
   if (!/^\d+$/.test(trimmed)) return undefined
   const parsed = Number(trimmed)
   return parsed >= 1 && Number.isSafeInteger(parsed) ? parsed : undefined
+}
+
+/** What is wrong with the subject filter; an empty one means every subject. */
+export function getPurgeFilterError(form: PurgeFormState): string | undefined {
+  return validateSubject(form.filter)
 }
 
 export function getPurgeFormError(form: PurgeFormState): string | undefined {

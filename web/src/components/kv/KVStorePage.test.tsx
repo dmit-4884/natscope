@@ -18,6 +18,8 @@ const keys = vi.hoisted(() => ({
   watchEnabled: [] as boolean[],
   revisions: {} as Record<string, number>,
   keyError: null as Error | null,
+  /** The value read before keyError stays in the cache. */
+  keepsLastValue: false,
   refetchKey: vi.fn(),
 }))
 
@@ -53,7 +55,7 @@ vi.mock('@/contexts/kv', async (importOriginal) => ({
     return { data: keys.list, isLoading: false, error: null, refetch: vi.fn() }
   },
   useKVKey: (_conn: string, _bucket: string, key?: string) => ({
-    data: key && !keys.keyError ? { ...entries[key], revision: keys.revisions[key] ?? entries[key].revision } : undefined,
+    data: key && (!keys.keyError || keys.keepsLastValue) ? { ...entries[key], revision: keys.revisions[key] ?? entries[key].revision } : undefined,
     isLoading: false,
     error: key ? keys.keyError : null,
     refetch: keys.refetchKey,
@@ -94,6 +96,7 @@ describe('KVStorePage', () => {
     keys.watchEnabled = []
     keys.revisions = {}
     keys.keyError = null
+    keys.keepsLastValue = false
     keys.refetchKey.mockReset()
     mutation.mutateAsync.mockReset()
   })
@@ -204,6 +207,17 @@ describe('KVStorePage', () => {
     expect(screen.queryByRole('button', { name: 'Save Value' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(keys.refetchKey).toHaveBeenCalled()
+  })
+
+  it('says that the value on screen is an old one when the key can no longer be read', () => {
+    keys.keyError = new Error('key not found')
+    keys.keepsLastValue = true
+    renderPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
+
+    expect(screen.getByLabelText('Key value')).toHaveValue('first value')
+    expect(screen.getByRole('alert')).toHaveTextContent(/value loaded last.*key not found/)
   })
 
   it('shows a binary value read-only', () => {
@@ -353,7 +367,7 @@ describe('KVStorePage', () => {
 
     renderPage()
 
-    expect(screen.getByText('2+ keys')).toBeInTheDocument()
+    expect(screen.getByText('2 keys loaded')).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'zeta' } })
     return waitFor(() => {
       expect(screen.getByText(/only searched the 2 loaded keys/i)).toBeInTheDocument()

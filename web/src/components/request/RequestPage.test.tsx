@@ -88,7 +88,7 @@ describe('RequestPage', () => {
 
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.echo' } })
     fireEvent.change(editor, { target: { value: 'ping' } })
-    expect(screen.getByTestId('request-plain-text-hint')).toBeInTheDocument()
+    expect(screen.getByTestId('payload-note')).toHaveTextContent('plain text')
 
     fireEvent.click(sendButton())
 

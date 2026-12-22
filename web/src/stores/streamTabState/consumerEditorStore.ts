@@ -5,8 +5,8 @@ export type EditorMode = 'form' | 'json'
 
 /**
  * Persisted Consumers-tab state for one stream (selection, search, form draft).
- * Excluded on purpose: selectedConsumer (derive from live list), originalConfig
- * (recomputed at edit-start), modal flags (ephemeral, shouldn't survive nav).
+ * Excluded on purpose: selectedConsumer (derive from live list), modal flags
+ * (ephemeral, shouldn't survive nav).
  */
 interface ConsumerEditorEntry {
   selectedName: string | null
@@ -16,6 +16,8 @@ interface ConsumerEditorEntry {
   editorMode: EditorMode
   /** Draft body — only present when creating or editing. */
   formDraft: ConsumerCreateRequest | null
+  /** The config an edit started from; the difference to the draft is what the user changed. */
+  formBase: ConsumerCreateRequest | null
 }
 
 const DEFAULTS: ConsumerEditorEntry = {
@@ -25,6 +27,7 @@ const DEFAULTS: ConsumerEditorEntry = {
   isEditing: false,
   editorMode: 'form',
   formDraft: null,
+  formBase: null,
 }
 
 const consumerEditorStore = createStreamScopedStore<ConsumerEditorEntry>({

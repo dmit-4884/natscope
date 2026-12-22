@@ -1,3 +1,4 @@
+import { deleteConnectionsByPrefix, findConnectionByName } from './api'
 import { test, expect } from './fixtures'
 
 test.describe('Connections management (Settings > Connections)', () => {
@@ -15,7 +16,7 @@ test.describe('Connections management (Settings > Connections)', () => {
     await page.goto('/settings/connections/new')
     await page.getByRole('button', { name: 'Create connection' }).click()
     await expect(page.getByText('Name is required')).toBeVisible()
-    await expect(page.getByText('At least one server URL is required')).toBeVisible()
+    await expect(page.getByText('Add at least one server URL')).toBeVisible()
   })
 
   test('create: duplicate name is rejected by the backend unique constraint', async ({ page, env }) => {
@@ -102,5 +103,41 @@ test.describe('Connections management (Settings > Connections)', () => {
     // Cleanup.
     await page.getByRole('button', { name: `Delete ${name}` }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  })
+
+  test('a saved password stays when the form is saved with the field blank', async ({ page, env }) => {
+    void env
+    const name = `e2e-secret-${Date.now()}`
+    await page.goto('/settings/connections/new')
+    await page.getByLabel('Name').fill(name)
+    await page.getByLabel('Server URL 1').fill('nats://127.0.0.1:4300')
+    await page.getByRole('button', { name: 'User/Pass' }).click()
+    await page.getByLabel('Username').fill('app')
+    await page.getByLabel('Password', { exact: true }).fill('s3cret')
+    await page.getByRole('button', { name: 'Create connection' }).click()
+    await expect(page.getByText(name)).toBeVisible()
+
+    await page.getByRole('button', { name: `Edit ${name}` }).click()
+    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('')
+    await page.getByLabel('Description').fill('edited')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('edited')).toBeVisible()
+
+    expect((await findConnectionByName(name)).auth).toMatchObject({ username: 'app', hasPassword: true })
+    await deleteConnectionsByPrefix(name)
+  })
+
+  test('one field takes several servers, as nats.go does', async ({ page, env }) => {
+    const name = `e2e-servers-${Date.now()}`
+    await page.goto('/settings/connections/new')
+    await page.getByLabel('Name').fill(name)
+    await page.getByLabel('Server URL 1').fill(`${env.connectionUrl}, tls://[::1]:4443`)
+    await page.getByRole('button', { name: 'Add server' }).click()
+    await page.getByLabel('Server URL 2', { exact: true }).fill('wss://nats.example:443')
+    await page.getByRole('button', { name: 'Create connection' }).click()
+    await expect(page.getByText(name)).toBeVisible()
+
+    expect((await findConnectionByName(name)).urls).toEqual([env.connectionUrl, 'tls://[::1]:4443', 'wss://nats.example:443'])
+    await deleteConnectionsByPrefix(name)
   })
 })

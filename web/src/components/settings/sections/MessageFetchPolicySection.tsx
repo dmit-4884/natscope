@@ -58,7 +58,7 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
 
       <Field
         label="Preview payload cap (KB)"
-        description="Max payload bytes shown per message in list & live. 0 = unlimited. Detail view always loads the full payload."
+        description="How much of a payload the list and the live view load, 0 = all of it. The details of a longer message offer to load the rest."
         helpKey="messages.maxPayloadBytesInList"
         onHelp={onHelp}
       >

@@ -290,7 +290,7 @@ export default function ConsumersPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-content-primary">Consumers</h2>
+              <h1 className="text-lg font-semibold text-content-primary">Consumers</h1>
               <Tooltip content={WHAT_IS_IT}>
                 <span className="text-xs text-accent cursor-help underline decoration-dotted" tabIndex={0}>
                   What is this?

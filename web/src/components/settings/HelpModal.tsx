@@ -67,7 +67,7 @@ export function HelpModal({ helpKey, onClose }: HelpModalProps) {
         aria-label={help.title}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className="bg-surface-primary rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[80vh] flex flex-col focus:outline-none"
+        className="bg-surface-primary rounded-xl shadow-2xl max-w-2xl w-full mx-4 max-h-[calc(var(--visible-height)*0.8)] flex flex-col focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">

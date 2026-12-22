@@ -2,9 +2,6 @@ import { cloneElement, isValidElement, useId, type ReactNode } from 'react'
 import Tooltip from '@/components/common/Tooltip'
 import { SettingsSection } from './SettingsSection'
 
-export const numberClass =
-  'w-full px-3 py-1.5 text-sm border border-border-strong rounded-md focus:ring-border-focus focus:border-border-focus'
-
 export interface SectionProps {
   title: string
   description: string

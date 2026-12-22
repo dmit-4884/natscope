@@ -102,9 +102,9 @@ describe('toStreamUpdateRequest', () => {
     })
   })
 
-  it('leaves settings out when they were never set, and keeps the ones that stay', () => {
-    const limits = { max_ack_pending: 5 }
-    expect(toStreamUpdateRequest({ consumer_limits: limits }, { consumer_limits: limits })).toEqual({ consumer_limits: limits })
+  it('leaves out what the user did not change', () => {
+    const base = { max_msgs: 5, description: 'orders', consumer_limits: { max_ack_pending: 5 } }
+    expect(toStreamUpdateRequest(base, { ...base, consumer_limits: { max_ack_pending: 5 }, max_msgs: 9 })).toEqual({ max_msgs: 9 })
   })
 })
 

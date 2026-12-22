@@ -6,6 +6,7 @@ import { Prec } from '@codemirror/state'
 import { autocompletion } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
+import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from './protoSchema'
 import { protoCompletionSource } from './protoCompletion'
 
@@ -15,7 +16,7 @@ interface Props {
   heightPx: number
   placeholder?: string
   /** Called on Cmd/Ctrl+Enter. */
-  onSubmit?: () => void
+  onSubmit?: (event: SubmitEvent) => void
   /** Called on Cmd/Ctrl+S. */
   onFormat?: () => void
   /** When set, completes field names and enum values of this message type. */
@@ -99,12 +100,13 @@ export default function JsonCodeMirror({
       Prec.highest(
         keymap.of([
           {
-            key: 'Mod-Enter',
-            run: () => {
+            // Unlike a `run` command, `any` sees the event and so the repeats of a held key.
+            any: (_view, event) => {
               // Return false when unwired so CodeMirror's default behaviour
               // runs instead of silently swallowing the key.
-              if (!submitRef.current) return false
-              submitRef.current()
+              if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || !submitRef.current) return false
+              event.preventDefault()
+              submitRef.current(event)
               return true
             },
           },

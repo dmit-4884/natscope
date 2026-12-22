@@ -1,4 +1,5 @@
-import { test, expect } from './fixtures'
+import { deleteKVBucket } from './api'
+import { test, expect, flip } from './fixtures'
 
 /** Covers the KV Store: bucket create (every config field), key put/get/edit/reset/purge/delete, bucket delete. */
 test.describe('KV store', () => {
@@ -65,5 +66,29 @@ test.describe('KV store', () => {
     await page.getByPlaceholder(bucket).fill(bucket)
     await page.getByRole('button', { name: 'Delete KV Store' }).click()
     await expect(page).not.toHaveURL(new RegExp(`/kv/${bucket}$`))
+  })
+
+  test('a key with a TTL shows its expiry and leaves the live list when it ends', async ({ page, env }) => {
+    const bucket = `E2E_TTL_${Date.now()}`
+    await page.goto('/kv/new')
+    await page.getByPlaceholder('my-kv-bucket').fill(bucket)
+    await page.getByRole('button', { name: 'Limits' }).click()
+    await page.getByLabel('Key TTL marker (ns)').fill('5')
+    await expect(page.getByTestId('create-blocked-reason')).toContainText('Key TTL marker: At least')
+    await page.getByLabel('Key TTL marker (ns)').fill('1000000000')
+    await page.getByRole('button', { name: 'Create KV Store' }).click()
+    await expect(page).toHaveURL(new RegExp(`/kv/${bucket}$`))
+
+    await flip(page.getByLabel('Live updates'))
+    await page.getByRole('button', { name: 'New key', exact: true }).click()
+    await page.getByLabel('Key Name').fill('session')
+    await page.getByLabel('TTL', { exact: true }).fill('3s')
+    await page.getByLabel('Value', { exact: true }).fill('x')
+    await page.getByRole('button', { name: 'Create Key' }).click()
+    await page.getByRole('button', { name: 'session', exact: true }).click()
+    await expect(page.getByTestId('kv-key-expiry')).toContainText('TTL 3s')
+    await expect(page.getByRole('button', { name: 'session', exact: true })).toHaveCount(0, { timeout: 15_000 })
+
+    await deleteKVBucket(env.connectionId, bucket)
   })
 })

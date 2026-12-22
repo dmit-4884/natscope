@@ -23,6 +23,7 @@ import { useConfirmation } from '@/contexts/settings'
 import type { KVChange, KVEntry } from '@/types/management'
 import {
   Button,
+  DestructiveConfirm,
   Modal,
   Input,
   Badge,
@@ -30,6 +31,7 @@ import {
   EmptyState,
   QueryErrorState,
   Spinner,
+  SubmitButton,
   SearchInput,
   CloseIcon,
   PlusIcon,
@@ -38,9 +40,11 @@ import {
   Tabs,
   Toggle,
   tabPanelProps,
+  type DestructiveConfirmProps,
 } from '@/components/ui'
 import Tooltip from '../common/Tooltip'
 import { BackToList } from '../common/BackToList'
+import { useUnsavedChanges } from '../common/unsavedChanges'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import PayloadViewer from '../messages/PayloadViewer'
 import { WireView } from '../messages/WireView'
@@ -101,10 +105,53 @@ function isValidKeyPattern(text: string): boolean {
   )
 }
 
-type KVConfirmAction = {
+interface KVConfirmAction {
   type: 'delete-bucket' | 'clear-bucket' | 'delete-key' | 'purge-key'
   name: string
-  confirmText: string
+}
+
+function confirmCopy({ type, name }: KVConfirmAction): Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'requireTypedName'> {
+  const strong = <strong className="break-all">{name}</strong>
+  switch (type) {
+    case 'delete-bucket':
+      return {
+        title: 'Delete KV Store',
+        description: <span>This will permanently delete the KV store {strong} and all its keys. This action cannot be undone.</span>,
+        confirmLabel: 'Delete KV Store',
+        requireTypedName: name,
+      }
+    case 'clear-bucket':
+      return {
+        title: 'Clear KV Store',
+        description: (
+          <span>
+            This removes every key and every revision of the KV store {strong} at once and keeps the bucket. Apps watching
+            the bucket are not told: no delete markers are left, so the values they cached stay until they reload. This
+            action cannot be undone.
+          </span>
+        ),
+        confirmLabel: 'Clear KV Store',
+        requireTypedName: name,
+      }
+    case 'delete-key':
+      return {
+        title: 'Delete Key',
+        description: <span>This will delete the key {strong}. The deletion will be recorded in the key's history.</span>,
+        confirmLabel: 'Delete Key',
+      }
+    case 'purge-key':
+      return {
+        title: 'Purge Key',
+        description: <span>This will permanently purge all revisions of the key {strong}. This action cannot be undone.</span>,
+        confirmLabel: 'Purge Key',
+      }
+  }
+}
+
+/** An edited value that is not saved yet, with the revision the edit started from. */
+interface KeyDraft {
+  value: string
+  revision?: number
 }
 
 export default function KVStorePage() {
@@ -118,7 +165,7 @@ export default function KVStorePage() {
   const [newKeyName, setNewKeyName] = useState('')
   const [newKeyValue, setNewKeyValue] = useState('')
   const [newKeyTtl, setNewKeyTtl] = useState('')
-  const [draft, setDraft] = useState<{ key: string | null; value: string; revision?: number } | null>(null)
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, KeyDraft>>(new Map())
   const [live, setLive] = useState(false)
   const [listView, setListView] = useState<'keys' | 'changes'>('keys')
   const [showHistory, setShowHistory] = useState(false)
@@ -185,16 +232,24 @@ export default function KVStorePage() {
   const filteredKeys = exactKey && !textMatches.includes(exactKey) ? [exactKey, ...textMatches] : textMatches
   const partial = !!keyList?.truncated
 
-  const valueDirty = draft !== null && draft.key === selectedKey
+  const draft = selectedKey === null ? undefined : drafts.get(selectedKey)
+  const valueDirty = draft !== undefined
   const loadedValue = keyEntry && !isCreatingKey ? editableValue(keyEntry, !!target) : ''
   const editingValue = valueDirty ? draft.value : (loadedValue ?? '')
   const binaryValue = !valueDirty && loadedValue === null
-  const setEditingValue = (value: string) =>
-    setDraft((prev) => ({
-      key: selectedKey,
-      value,
-      revision: prev && prev.key === selectedKey ? prev.revision : keyEntry?.revision,
-    }))
+  const setDraft = (key: string, next: KeyDraft | null) =>
+    setDrafts((prev) => {
+      const drafts = new Map(prev)
+      if (next) drafts.set(key, next)
+      else drafts.delete(key)
+      return drafts
+    })
+  const setEditingValue = (value: string) => {
+    if (selectedKey === null) return
+    const revision = draft?.revision ?? keyEntry?.revision
+    setDraft(selectedKey, value === loadedValue && revision === keyEntry?.revision ? null : { value, revision })
+  }
+  const release = useUnsavedChanges(drafts.size > 0 || newKeyName !== '' || newKeyValue !== '')
   const changedWhileEditing =
     valueDirty && draft.revision !== undefined && !!keyEntry && keyEntry.revision !== draft.revision
 
@@ -215,23 +270,27 @@ export default function KVStorePage() {
     setShowHistory(false)
   }, [selectedKey, bucketName])
 
+  const closeNewKey = () => {
+    setIsCreatingKey(false)
+    setNewKeyName('')
+    setNewKeyValue('')
+    setNewKeyTtl('')
+  }
+
   // Handle create/update key
   const handleSaveKey = async () => {
     try {
       if (isCreatingKey) {
         if (!newKeyName.trim() || keyTtl.error) return
-        await putKey.mutateAsync({ key: newKeyName, value: storedValue(newKeyTarget, newKeyValue), ttl: keyTtl.ns, createOnly: true })
-        setIsCreatingKey(false)
-        setNewKeyName('')
-        setNewKeyValue('')
-        setNewKeyTtl('')
+        await putKey.mutateAsync({ key: newKeyName.trim(), value: storedValue(newKeyTarget, newKeyValue), ttl: keyTtl.ns, createOnly: true })
+        closeNewKey()
       } else if (selectedKey) {
         await putKey.mutateAsync({
           key: selectedKey,
           value: storedValue(target, editingValue),
-          expectedRevision: valueDirty ? draft.revision : keyEntry?.revision,
+          expectedRevision: draft ? draft.revision : keyEntry?.revision,
         })
-        setDraft(null)
+        setDraft(selectedKey, null)
       }
       refetchKeys()
     } catch {
@@ -243,20 +302,23 @@ export default function KVStorePage() {
     try {
       if (action.type === 'delete-bucket') {
         await deleteBucket.mutateAsync(action.name)
+        release()
         navigate('/kv')
       } else if (action.type === 'clear-bucket') {
         await purgeBucket.mutateAsync(action.name)
         setSelectedKey(null)
-        setDraft(null)
+        setDrafts(new Map())
         refetchKeys()
       } else if (action.type === 'delete-key') {
         await deleteKey.mutateAsync(action.name)
+        setDraft(action.name, null)
         if (selectedKey === action.name) {
           setSelectedKey(null)
         }
         refetchKeys()
       } else if (action.type === 'purge-key') {
         await purgeKey.mutateAsync(action.name)
+        setDraft(action.name, null)
         if (selectedKey === action.name) {
           setSelectedKey(null)
         }
@@ -281,22 +343,17 @@ export default function KVStorePage() {
     setConfirmAction(action)
   }
 
-  const handleConfirmAction = () => {
-    if (!confirmAction) return
-    void performAction(confirmAction)
-  }
-
   if (!connectionId || !bucketName) {
     return null
   }
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-primary">
       {/* Header */}
       <div className="px-4 py-3 border-b bg-surface-secondary">
         <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-semibold text-content-primary">{bucketName}</h3>
+          <div className="min-w-0">
+            <h1 className="truncate font-semibold text-content-primary">{bucketName}</h1>
             <p className="text-sm text-content-tertiary mt-0.5">
               {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
               {bucketInfo && (
@@ -321,7 +378,6 @@ export default function KVStorePage() {
                     onSelect: () => setConfirmAction({
                       type: 'clear-bucket',
                       name: bucketName,
-                      confirmText: '',
                     }),
                   },
                 ]),
@@ -331,7 +387,6 @@ export default function KVStorePage() {
                   onSelect: () => setConfirmAction({
                     type: 'delete-bucket',
                     name: bucketName,
-                    confirmText: '',
                   }),
                 },
               ]}
@@ -365,7 +420,7 @@ export default function KVStorePage() {
               />
               <div className="flex items-center justify-between">
                 <span className="text-xs text-content-tertiary">
-                  {partial ? `${formatCount(filteredKeys.length)}+ keys` : plural(filteredKeys.length, 'key')}
+                  {`${plural(filteredKeys.length, 'key', undefined, formatCount)}${partial && (!searchText || keyPattern) ? ' loaded' : ''}`}
                 </span>
                 {!readOnly && (
                   <Button
@@ -375,9 +430,6 @@ export default function KVStorePage() {
                     onClick={() => {
                       setIsCreatingKey(true)
                       setSelectedKey(null)
-                      setNewKeyName('')
-                      setNewKeyValue('')
-                      setNewKeyTtl('')
                     }}
                   >
                     <PlusIcon className="w-4 h-4" />
@@ -514,6 +566,14 @@ export default function KVStorePage() {
                         }}
                       >
                         {key}
+                        {drafts.has(key) && (
+                          <span
+                            role="img"
+                            aria-label="Unsaved changes"
+                            title="Unsaved changes"
+                            className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle"
+                          />
+                        )}
                       </button>
                       {!readOnly && (
                         <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
@@ -524,7 +584,6 @@ export default function KVStorePage() {
                                 requestAction({
                                   type: 'purge-key',
                                   name: key,
-                                  confirmText: '',
                                 })
                               }}
                               className="p-1 hover:text-orange-600"
@@ -540,7 +599,6 @@ export default function KVStorePage() {
                                 requestAction({
                                   type: 'delete-key',
                                   name: key,
-                                  confirmText: '',
                                 })
                               }}
                               className="p-1 hover:text-status-error-text"
@@ -576,7 +634,7 @@ export default function KVStorePage() {
             {isCreatingKey && !readOnly ? (
               <>
                 <div className="p-4 border-b bg-surface-secondary">
-                  <h3 className="font-semibold text-content-primary">Create New Key</h3>
+                  <h2 className="font-semibold text-content-primary">Create New Key</h2>
                   <p className="text-sm text-content-tertiary mt-1">
                     Add a new key to bucket "{bucketName}"
                   </p>
@@ -584,8 +642,9 @@ export default function KVStorePage() {
 
                 <div className="flex-1 overflow-auto p-4 space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Key Name</label>
+                    <label htmlFor="kv-new-key-name" className="block text-sm font-medium text-gray-700 mb-1">Key Name</label>
                     <Input
+                      id="kv-new-key-name"
                       value={newKeyName}
                       onChange={(e) => setNewKeyName(e.target.value)}
                       placeholder="my.key.name"
@@ -626,8 +685,9 @@ export default function KVStorePage() {
                   )}
 
                   <div className="flex-1 flex flex-col">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Value</label>
+                    <label htmlFor="kv-new-key-value" className="block text-sm font-medium text-gray-700 mb-1">Value</label>
                     <textarea
+                      id="kv-new-key-value"
                       value={newKeyValue}
                       onChange={(e) => setNewKeyValue(e.target.value)}
                       className="flex-1 w-full p-3 font-mono text-sm border border-border-strong rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
@@ -638,15 +698,12 @@ export default function KVStorePage() {
                 </div>
 
                 <div className="flex justify-end gap-2 p-3 border-t bg-surface-secondary">
-                  <Button variant="secondary" onClick={() => setIsCreatingKey(false)}>
+                  <Button variant="secondary" onClick={closeNewKey}>
                     Cancel
                   </Button>
-                  <Button
-                    onClick={handleSaveKey}
-                    disabled={putKey.isPending || !newKeyName.trim() || !!keyTtl.error}
-                  >
-                    {putKey.isPending ? 'Creating...' : 'Create Key'}
-                  </Button>
+                  <SubmitButton onSubmit={handleSaveKey} disabled={!newKeyName.trim() || !!keyTtl.error}>
+                    Create Key
+                  </SubmitButton>
                 </div>
               </>
             ) : selectedKey ? (
@@ -654,7 +711,7 @@ export default function KVStorePage() {
                 <div className="p-4 border-b bg-surface-secondary">
                   <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <div className="min-w-0">
-                      <h3 className="break-all font-semibold text-content-primary">{selectedKey}</h3>
+                      <h2 className="break-all font-semibold text-content-primary">{selectedKey}</h2>
                       <p className="text-sm text-content-tertiary mt-1">
                         {keyEntry && (
                           <span className="flex flex-wrap items-center gap-2">
@@ -685,7 +742,6 @@ export default function KVStorePage() {
                             onClick={() => requestAction({
                               type: 'purge-key',
                               name: selectedKey,
-                              confirmText: '',
                             })}
                           >
                             Purge
@@ -696,7 +752,6 @@ export default function KVStorePage() {
                             onClick={() => requestAction({
                               type: 'delete-key',
                               name: selectedKey,
-                              confirmText: '',
                             })}
                           >
                             Delete
@@ -723,6 +778,11 @@ export default function KVStorePage() {
                       A TTL can only be set when a key is created, so saving writes a revision without one and the key
                       will stop expiring.
                     </p>
+                  )}
+                  {keyEntry && keyError && (
+                    <Alert variant="warning">
+                      This is the value loaded last. The server gave no newer one: {getErrorMessage(keyError)}
+                    </Alert>
                   )}
                   {changedWhileEditing && (
                     <Alert variant="warning">
@@ -771,16 +831,15 @@ export default function KVStorePage() {
                   <div className="flex justify-end gap-2 p-3 border-t bg-surface-secondary">
                     <Button
                       variant="secondary"
-                      onClick={() => setDraft(null)}
+                      onClick={() => setDraft(selectedKey, null)}
+                      disabled={!valueDirty}
                     >
                       Reset
                     </Button>
-                    <Button
-                      onClick={handleSaveKey}
-                      disabled={putKey.isPending || showRaw}
-                    >
-                      {putKey.isPending ? 'Saving...' : 'Save Value'}
-                    </Button>
+                    {/* Saving the same value still means something for a key with a TTL: it stops expiring. */}
+                    <SubmitButton onSubmit={handleSaveKey} disabled={showRaw || (!valueDirty && !keyEntry.ttl)}>
+                      Save Value
+                    </SubmitButton>
                   </div>
                 )}
               </>
@@ -796,9 +855,6 @@ export default function KVStorePage() {
                       onClick={() => {
                         setIsCreatingKey(true)
                         setSelectedKey(null)
-                        setNewKeyName('')
-                        setNewKeyValue('')
-                        setNewKeyTtl('')
                       }}
                     >
                       <PlusIcon className="w-4 h-4 mr-2" />
@@ -876,78 +932,13 @@ export default function KVStorePage() {
         </Modal>
       )}
 
-      {/* Confirm Dialog */}
       {confirmAction && (
-        <Modal
-          isOpen={true}
-          onClose={() => setConfirmAction(null)}
-          title={
-            confirmAction.type === 'delete-bucket'
-              ? 'Delete KV Store'
-              : confirmAction.type === 'clear-bucket'
-              ? 'Clear KV Store'
-              : confirmAction.type === 'delete-key'
-              ? 'Delete Key'
-              : 'Purge Key'
-          }
-        >
-          <Modal.Body>
-            <Alert variant="warning">
-              {confirmAction.type === 'delete-bucket' && (
-                <span>This will permanently delete the KV store <strong>{confirmAction.name}</strong> and all its keys. This action cannot be undone.</span>
-              )}
-              {confirmAction.type === 'clear-bucket' && (
-                <span>
-                  This removes every key and every revision of the KV store <strong>{confirmAction.name}</strong> at once and
-                  keeps the bucket. Apps watching the bucket are not told: no delete markers are left, so the values they
-                  cached stay until they reload. This action cannot be undone.
-                </span>
-              )}
-              {confirmAction.type === 'delete-key' && (
-                <span>This will delete the key <strong>{confirmAction.name}</strong>. The deletion will be recorded in the key's history.</span>
-              )}
-              {confirmAction.type === 'purge-key' && (
-                <span>This will permanently purge all revisions of the key <strong>{confirmAction.name}</strong>. This action cannot be undone.</span>
-              )}
-            </Alert>
-
-            {(confirmAction.type === 'delete-bucket' || confirmAction.type === 'clear-bucket') && (
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Type "{confirmAction.name}" to confirm
-                </label>
-                <Input
-                  value={confirmAction.confirmText}
-                  onChange={(e) => setConfirmAction({ ...confirmAction, confirmText: e.target.value })}
-                  placeholder={confirmAction.name}
-                />
-              </div>
-            )}
-          </Modal.Body>
-
-          <Modal.Footer>
-            <Button variant="secondary" onClick={() => setConfirmAction(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={handleConfirmAction}
-              disabled={
-                ((confirmAction.type === 'delete-bucket' || confirmAction.type === 'clear-bucket') &&
-                  confirmAction.confirmText !== confirmAction.name) ||
-                deleteBucket.isPending || purgeBucket.isPending || deleteKey.isPending || purgeKey.isPending
-              }
-            >
-              {confirmAction.type === 'delete-bucket'
-                ? deleteBucket.isPending ? 'Deleting...' : 'Delete KV Store'
-                : confirmAction.type === 'clear-bucket'
-                ? purgeBucket.isPending ? 'Clearing...' : 'Clear KV Store'
-                : confirmAction.type === 'delete-key'
-                ? deleteKey.isPending ? 'Deleting...' : 'Delete Key'
-                : purgeKey.isPending ? 'Purging...' : 'Purge Key'}
-            </Button>
-          </Modal.Footer>
-        </Modal>
+        <DestructiveConfirm
+          isOpen
+          {...confirmCopy(confirmAction)}
+          onCancel={() => setConfirmAction(null)}
+          onConfirm={() => performAction(confirmAction)}
+        />
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { StreamCreateRequest, StreamUpdateRequest } from '@/types/management'
+import { changedFields } from '@/utils/changedFields'
 import { stableJson } from '@/utils/stableJson'
 import { isMirrorConfigured, namedSources, normalizeSubjects, validateStreamName } from './streamConfigUtils'
 
@@ -473,15 +474,23 @@ export function buildStreamUpdatePayload(values: StreamCreateRequest): StreamUpd
 
 const STREAM_UPDATE_CLEARABLE_KEYS = ['republish', 'subject_transform', 'consumer_limits'] as const
 
-/** The update to send: what the user removed goes out as null or empty, since an absent setting is left alone. */
-export function toStreamUpdateRequest(original: StreamUpdateRequest, next: StreamUpdateRequest): StreamUpdateRequest {
-  const cleared = STREAM_UPDATE_CLEARABLE_KEYS.filter((key) => original[key] && !next[key])
+/**
+ * The update to send: only what differs between `base`, the config the edit started from, and `next`. The server leaves an
+ * absent setting alone, so a change somebody else made meanwhile stays. What the user removed goes out as null or empty.
+ */
+export function toStreamUpdateRequest(base: StreamUpdateRequest, next: StreamUpdateRequest): StreamUpdateRequest {
+  const cleared = STREAM_UPDATE_CLEARABLE_KEYS.filter((key) => base[key] && !next[key])
   return {
-    ...next,
+    ...changedFields(base, next),
     ...Object.fromEntries(cleared.map((key) => [key, null])),
-    ...(original.sources?.length && !next.sources?.length ? { sources: [] } : {}),
-    ...(Object.keys(original.metadata ?? {}).length > 0 && !next.metadata ? { metadata: {} } : {}),
+    ...(base.sources?.length && !next.sources?.length ? { sources: [] } : {}),
+    ...(Object.keys(base.metadata ?? {}).length > 0 && !next.metadata ? { metadata: {} } : {}),
   }
+}
+
+/** The config the server holds once the update is applied to `current`. */
+export function applyStreamUpdate(current: StreamUpdateRequest, update: StreamUpdateRequest): StreamUpdateRequest {
+  return Object.fromEntries(Object.entries({ ...current, ...update }).filter(([, value]) => value !== null))
 }
 
 /**

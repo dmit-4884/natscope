@@ -25,7 +25,9 @@ import {
 } from '@/components/settings/page/settingsNav'
 import { SubscribeSessionProvider } from '../subscribe/SubscribeSessionProvider'
 import CompactHeader from './CompactHeader'
+import { MainContent } from './MainContent'
 import Sidebar from './Sidebar'
+import { useLeave } from './unsavedChanges'
 
 function getLastSettingsTab(): SettingsTab {
   const v = safeGetItem(SETTINGS_LAST_TAB_KEY)
@@ -39,7 +41,6 @@ export interface ConnectionOutletContext {
   currentConnection: ConnectionSummary | null
   handleOpenMappings: (subjectPattern?: string) => void
   handleSwitchConnection: (connection: SavedConnection) => void
-  handleDisconnect: () => Promise<void> | void
 }
 
 export default function ConnectedLayout() {
@@ -47,6 +48,8 @@ export default function ConnectedLayout() {
   const queryClient = useQueryClient()
 
   const location = useLocation()
+  const inSettings = location.pathname.startsWith('/settings')
+  const leave = useLeave()
 
   // Initialize currentConnection from localStorage for instant display
   const [currentConnection, setCurrentConnection] = useState<ConnectionSummary | null>(() => {
@@ -59,12 +62,12 @@ export default function ConnectedLayout() {
     getActiveConnectionId()
   )
 
-  // If no connectionId, redirect to connection selector
+  // Settings hold what every connection shares, so they open without one; the other pages need it.
   useEffect(() => {
-    if (!connectionId) {
+    if (!connectionId && !inSettings) {
       navigate('/', { replace: true })
     }
-  }, [connectionId, navigate])
+  }, [connectionId, inSettings, navigate])
 
   const dropConnectionQueries = useCallback(async () => {
     // Every connection-scoped query lives under [CONNECTION_QUERY_PREFIX, ...],
@@ -73,16 +76,6 @@ export default function ConnectedLayout() {
     await queryClient.cancelQueries(filter)
     queryClient.removeQueries(filter)
   }, [queryClient])
-
-  const handleDisconnect = useCallback(async () => {
-    setCurrentConnection(null)
-    setConnectionId(null)
-    clearActiveConnection()
-    resetAllStores()
-    clearRequestHistory(queryClient)
-    await dropConnectionQueries()
-    navigate('/', { replace: true })
-  }, [queryClient, dropConnectionQueries, navigate])
 
   // Handle invalid connection (lazy connect failed on backend, or it stayed unreachable).
   const handleInvalidConnection = useCallback(async (error: unknown) => {
@@ -95,22 +88,27 @@ export default function ConnectedLayout() {
     setConnectionId(null)
     clearActiveConnection()
     await dropConnectionQueries()
-    navigate('/', { replace: true, state: { disconnectReason: message } })
-  }, [currentConnection?.name, dropConnectionQueries, navigate])
+    if (!inSettings) navigate('/', { replace: true, state: { disconnectReason: message } })
+  }, [currentConnection?.name, dropConnectionQueries, inSettings, navigate])
 
   useConnectionValidation(connectionId, handleInvalidConnection)
 
-  const handleSwitchConnection = useCallback(async (connection: SavedConnection) => {
-    if (connectionId) await queryClient.cancelQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
-    await navigate('/streams', { flushSync: true })
-    resetAllStores()
-    clearRequestHistory(queryClient)
-
-    setActiveConnectionId(connection.id)
-    storeActiveConnectionInfo(connection)
-    setConnectionId(connection.id)
-    setCurrentConnection(connection)
-  }, [connectionId, queryClient, navigate])
+  const handleSwitchConnection = useCallback((connection: SavedConnection) => {
+    leave(async () => {
+      if (connectionId) {
+        // The page of the old connection goes first, so it asks the new one nothing.
+        await queryClient.cancelQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
+        await navigate('/streams', { flushSync: true })
+        resetAllStores()
+        clearRequestHistory(queryClient)
+      }
+      setActiveConnectionId(connection.id)
+      storeActiveConnectionInfo(connection)
+      setConnectionId(connection.id)
+      setCurrentConnection(connection)
+      if (!connectionId) await navigate('/streams')
+    })
+  }, [connectionId, queryClient, navigate, leave])
 
   // When CompactHeader resolves full connection data from lazy-loaded connections
   const handleConnectionResolved = useCallback((connection: SavedConnection) => {
@@ -137,14 +135,11 @@ export default function ConnectedLayout() {
     currentConnection,
     handleOpenMappings,
     handleSwitchConnection,
-    handleDisconnect,
-  }), [connectionId, currentConnection, handleOpenMappings, handleSwitchConnection, handleDisconnect])
+  }), [connectionId, currentConnection, handleOpenMappings, handleSwitchConnection])
 
-  if (!connectionId) {
+  if (!connectionId && !inSettings) {
     return null
   }
-
-  const inSettings = location.pathname.startsWith('/settings')
 
   return (
     <>
@@ -153,19 +148,18 @@ export default function ConnectedLayout() {
         connectionId={connectionId}
         currentConnection={currentConnection}
         onSwitchConnection={handleSwitchConnection}
-        onDisconnect={handleDisconnect}
         onOpenConnections={() => openSettings()}
         onConnectionResolved={handleConnectionResolved}
         hasSidebar={!inSettings}
       />
 
       {/* Main Content Area */}
-      <SubscribeSessionProvider connectionId={connectionId}>
-        <div className="flex-1 flex overflow-hidden">
-          <Sidebar connectionId={connectionId} drawerOnly={inSettings} />
-
-          {/* Main Content */}
-          <Outlet context={outletContext} />
+      <SubscribeSessionProvider connectionId={connectionId ?? ''}>
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          {connectionId && <Sidebar connectionId={connectionId} drawerOnly={inSettings} />}
+          <MainContent>
+            <Outlet context={outletContext} />
+          </MainContent>
         </div>
       </SubscribeSessionProvider>
     </>
