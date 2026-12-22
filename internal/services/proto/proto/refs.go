@@ -62,7 +62,7 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 		}
 		return s.refreshRef(ctx, src, resolved)
 	case entities.SourceTypeLocal:
-		outcome, err = s.compileLocal(ctx, src)
+		outcome, err = s.compileLocal(ctx, src, false)
 	case entities.SourceTypeUpload:
 		outcome, err = s.compileUpload(ctx, src)
 	default:
@@ -230,7 +230,7 @@ func (s *Service) compileGitRevision(
 			return nil, nil, coreerrs.WrapOperation(saveErr, "save proto files")
 		}
 	}
-	d, err := s.storeSchema(ctx, src, fileSet.Revision, out.FDS)
+	d, err := s.storeSchema(ctx, src, fileSet.Revision, "", out.FDS)
 	if err != nil {
 		s.recordCompile(ctx, src.Id, false, err.Error(), 0, len(out.FDS), out.Diags, out.Roots, string(out.Origin), nil)
 		return nil, nil, err

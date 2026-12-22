@@ -4,10 +4,17 @@
 package bbolt_test
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bbstore"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 
@@ -17,12 +24,17 @@ import (
 // The git token is kept in the keychain vault, not in the database.
 func newSourcesStorage(t *testing.T) *sourcesbbolt.Storage {
 	t.Helper()
+	return newSourcesStorageWithVault(t, secrets.NewMemory())
+}
+
+func newSourcesStorageWithVault(t *testing.T, vault secrets.Vault) *sourcesbbolt.Storage {
+	t.Helper()
 	db, err := bbstore.NewDB(filepath.Join(t.TempDir(), "test.bolt"))
 	if err != nil {
 		t.Fatalf("new db: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	s, err := sourcesbbolt.New(t.Context(), db, secrets.NewMemory())
+	s, err := sourcesbbolt.New(t.Context(), db, vault)
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
@@ -86,4 +98,42 @@ func TestSources_LastCompileAndChildrenRoundTrip(t *testing.T) {
 	if len(lc.Roots) != 3 || lc.Roots[2] != "r3" {
 		t.Fatalf("roots mismatch: %v", lc.Roots)
 	}
+}
+
+// failingVault refuses to delete.
+type failingVault struct {
+	secrets.Vault
+	err error
+}
+
+func (v failingVault) Delete(context.Context, string, string) error { return v.err }
+
+func TestSoftDelete_DropsTheToken(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source := func() *entities.ProtoSource {
+		return entities.ProtoSourceNew(func(p *entities.ProtoSource) {
+			p.Name = "src"
+			p.Token = new("secret")
+		})
+	}
+
+	vault := secrets.NewMemory()
+	s := newSourcesStorageWithVault(t, vault)
+	in := source()
+	require.NoError(t, s.Save(ctx, in))
+	require.NoError(t, s.SoftDelete(ctx, &entities.SoftDelete{Id: in.Id, NewUpdatedAt: time.Now()}))
+	left, err := vault.Get(ctx, "proto_sources", in.Id)
+	require.NoError(t, err)
+	assert.Empty(t, left)
+	_, err = s.Get(ctx, in.Id)
+	require.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
+
+	refused := errors.New("keychain is locked")
+	s = newSourcesStorageWithVault(t, failingVault{Vault: secrets.NewMemory(), err: refused})
+	in = source()
+	require.NoError(t, s.Save(ctx, in))
+	require.ErrorIs(t, s.SoftDelete(ctx, &entities.SoftDelete{Id: in.Id, NewUpdatedAt: time.Now()}), refused)
+	_, err = s.Get(ctx, in.Id)
+	require.NoError(t, err, "a source whose token could not be deleted stays")
 }

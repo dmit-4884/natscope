@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
 
@@ -58,11 +59,8 @@ func (s *Service) RestoreWatchers(ctx context.Context) {
 
 // CreateSource creates a new proto source for a user.
 func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
-	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
-	if in.SourceType == entities.SourceTypeBSR {
-		if _, err := bsr.ParseModule(in.Repository); err != nil {
-			return nil, err
-		}
+	if err := s.ValidateCreateSource(in); err != nil {
+		return nil, err
 	}
 
 	source := convert.Convert(in, entities.ProtoSourceNew())
@@ -83,6 +81,24 @@ func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCrea
 	return source, nil
 }
 
+// ValidateCreateSource normalizes and checks in as CreateSource would, without saving it.
+func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+
+	if in.Name == "" {
+		return fmt.Errorf("%w: a proto source needs a name", errs.ErrInvalidRequest)
+	}
+	switch in.SourceType {
+	case entities.SourceTypeGit, entities.SourceTypeLocal, entities.SourceTypeUpload:
+		return nil
+	case entities.SourceTypeBSR:
+		_, err := bsr.ParseModule(in.Repository)
+		return err
+	default:
+		return fmt.Errorf("%w: unsupported source type %q", errs.ErrInvalidRequest, in.SourceType)
+	}
+}
+
 // GetSource retrieves a source by Id.
 func (s *Service) GetSource(ctx context.Context, id string) (*entities.ProtoSource, error) {
 	return s.sourcesStorage.Get(ctx, id, false)
@@ -100,21 +116,27 @@ func (s *Service) ListSources(
 func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	current, err := s.sourcesStorage.Get(ctx, in.Id, false)
+	// Token wire semantics: nil = no change, empty string = remove.
+	removeToken := in.Token != nil && *in.Token == ""
+	if removeToken {
+		in.Token = nil // Don't copy empty string into the entity's Token.
+	}
+
+	moved := false
+	current, err := s.sourcesStorage.Update(ctx, in.Id, func(src *entities.ProtoSource) {
+		oldPath := ptr.Unwrap(src.LocalPath)
+		if removeToken {
+			src.Token = nil
+		}
+		src.ApplyUpdate(in)
+		moved = ptr.Unwrap(src.LocalPath) != oldPath
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	// Token wire semantics: nil = no change, empty string = remove.
-	if in.Token != nil && *in.Token == "" {
-		current.Token = nil
-		in.Token = nil // Don't copy empty string into the entity's Token.
-	}
-
-	current.ApplyUpdate(in)
-
-	if err := s.sourcesStorage.Update(ctx, current); err != nil {
-		return nil, err
+	if moved && current.SourceType == entities.SourceTypeLocal && current.Enabled && current.WatcherEnabled {
+		s.watchLocal(ctx, current)
 	}
 
 	s.logger.InfoContext(ctx, "updated proto source",
@@ -124,8 +146,8 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 	return current, nil
 }
 
-// DeleteSource soft-deletes a proto source and invalidates its cached snapshots
-// so subsequent decodes fail-closed.
+// DeleteSource soft-deletes a proto source, drops its token and invalidates its cached
+// snapshots so subsequent decodes fail-closed.
 func (s *Service) DeleteSource(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 
@@ -155,15 +177,11 @@ func (s *Service) DeleteSource(ctx context.Context, id string) error {
 
 // SetEnabled enables or disables a source.
 func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
-	source, err := s.sourcesStorage.Get(ctx, sourceID, false)
+	source, err := s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
+		src.Enabled = enabled
+		src.BeforeUpdate()
+	})
 	if err != nil {
-		return nil, err
-	}
-
-	source.Enabled = enabled
-	source.BeforeUpdate()
-
-	if err := s.sourcesStorage.Update(ctx, source); err != nil {
 		return nil, err
 	}
 
@@ -198,10 +216,11 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 		return nil, fmt.Errorf("%w: file watcher is only available for local directory sources", errs.ErrInvalidRequest)
 	}
 
-	source.WatcherEnabled = enabled
-	source.BeforeUpdate()
-
-	if err := s.sourcesStorage.Update(ctx, source); err != nil {
+	source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
+		src.WatcherEnabled = enabled
+		src.BeforeUpdate()
+	})
+	if err != nil {
 		return nil, err
 	}
 

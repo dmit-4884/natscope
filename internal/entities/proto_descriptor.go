@@ -17,6 +17,8 @@ type ProtoDescriptor struct {
 	CompiledAt   int64
 	// CompileSettings records the import roots and exclude prefixes the schema compiled with.
 	CompileSettings string
+	// FilesDigest is the SHA-256 of the local files the schema compiled from; empty for other source types.
+	FilesDigest string
 }
 
 // ProtoDescriptorNew creates a new ProtoDescriptor with generated Id and

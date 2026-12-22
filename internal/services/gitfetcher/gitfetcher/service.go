@@ -105,7 +105,7 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 	if err := s.checkRepoURL(repositoryURL); err != nil {
 		return nil, err
 	}
-	opts := &git.CloneOptions{URL: repositoryURL, Auth: extractAuth(repositoryURL), Tags: git.NoTags}
+	opts := &git.CloneOptions{URL: repositoryURL, Auth: gitAuth(repositoryURL), Tags: git.NoTags}
 	switch ref.Kind {
 	case entities.RefKindTag:
 		opts.ReferenceName, opts.Depth, opts.SingleBranch = plumbing.NewTagReferenceName(ref.Name), 1, true
@@ -179,7 +179,7 @@ func (s *Service) listRemote(ctx context.Context, repositoryURL string) ([]*plum
 		return nil, err
 	}
 	remote := git.NewRemote(nil, &gitconfig.RemoteConfig{Name: "origin", URLs: []string{repositoryURL}})
-	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: extractAuth(repositoryURL), PeelingOption: git.AppendPeeled})
+	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: gitAuth(repositoryURL), PeelingOption: git.AppendPeeled})
 	if err != nil {
 		s.logger.Error("ls-remote failed", slog.String("url", maskURL(repositoryURL)), slogx.Error(err))
 		return nil, fmt.Errorf("list remote refs: %s", classifyGitErr(err))
@@ -275,6 +275,15 @@ func (s *Service) checkRepoURL(repositoryURL string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: unsupported or relative repository URL", errs.ErrInvalidRequest)
+}
+
+// gitAuth returns the URL's credentials for go-git, or a nil interface without any: go-git's ssh transport refuses a nil
+// *http.BasicAuth as a wrong auth method instead of using the ssh agent.
+func gitAuth(repositoryURL string) transport.AuthMethod {
+	if auth := extractAuth(repositoryURL); auth != nil {
+		return auth
+	}
+	return nil
 }
 
 // extractAuth lifts HTTP basic credentials out of an http(s) URL's userinfo.

@@ -137,10 +137,13 @@ func (w *fakeWatcher) Unwatch(sourceID string) {
 }
 
 func (w *fakeWatcher) isWatching(sourceID string) bool {
+	return w.path(sourceID) != ""
+}
+
+func (w *fakeWatcher) path(sourceID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	_, ok := w.watched[sourceID]
-	return ok
+	return w.watched[sourceID]
 }
 
 func (w *fakeWatcher) SetCallback(fwsvc.ChangeCallback) {}
@@ -159,9 +162,14 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
+	return newTestEnvWithVault(t, secrets.NewMemory())
+}
+
+func newTestEnvWithVault(t *testing.T, vault secrets.Vault) *testEnv {
+	t.Helper()
 	ctx := t.Context()
 	db := bbstoretest.NewMemoryDB(t)
-	sources, err := sourcesBbolt.New(ctx, db, secrets.NewMemory())
+	sources, err := sourcesBbolt.New(ctx, db, vault)
 	require.NoError(t, err)
 	fileSets, err := filesetsBbolt.New(ctx, db)
 	require.NoError(t, err)
@@ -486,8 +494,10 @@ func TestStart_BuildsMissingSchemasAndRefreshesBranches(t *testing.T) {
 	env.git.point("main", entities.RefKindBranch, "aaa")
 
 	tagSrc := env.createGit(t)
-	tagSrc.SelectedRef = &entities.ProtoRef{Name: "v1", Kind: entities.RefKindTag, Revision: "aaa"}
-	require.NoError(t, env.sources.Update(t.Context(), tagSrc))
+	_, err := env.sources.Update(t.Context(), tagSrc.Id, func(src *entities.ProtoSource) {
+		src.SelectedRef = &entities.ProtoRef{Name: "v1", Kind: entities.RefKindTag, Revision: "aaa"}
+	})
+	require.NoError(t, err)
 
 	branchSrc, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
 		Name: "branch", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git",
@@ -511,6 +521,98 @@ func TestStart_BuildsMissingSchemasAndRefreshesBranches(t *testing.T) {
 		return tagOK && localOK && err == nil && branch.SelectedRef.Revision == "bbb"
 	}, 10*time.Second, 20*time.Millisecond)
 	assert.True(t, env.watcher.isWatching(localSrc.Id))
+}
+
+// TestStart_CatchesUpWithFilesEditedWhileStopped restarts the service over the storage of a watched local source.
+func TestStart_CatchesUpWithFilesEditedWhileStopped(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src, dir := env.createLocal(t, map[string]string{"shop.proto": orderV1})
+	_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	_, err = env.sources.Update(t.Context(), src.Id, func(src *entities.ProtoSource) { src.WatcherEnabled = true })
+	require.NoError(t, err)
+	schemaID := func() string {
+		d, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
+		require.NoError(t, err)
+		return d.Id
+	}
+	built := schemaID()
+
+	env.svc.catchUp(t.Context(), src.Id)
+	assert.Equal(t, built, schemaID(), "unchanged files are not compiled again")
+
+	writeTree(t, dir, map[string]string{"shop.proto": orderV2})
+	restarted := New(env.sources, env.fileSets, env.descriptors, env.svc.conflictsStorage, env.git, env.bsr, nil, env.watcher)
+	restarted.Start(t.Context())
+
+	require.Eventually(t, func() bool { return len(messageNames(restarted, t, src.Id)) == 2 }, 10*time.Second, 10*time.Millisecond)
+	assert.ElementsMatch(t, []string{"shop.Order", "shop.Refund"}, messageNames(restarted, t, src.Id))
+}
+
+func TestCatchUp_CompilesAgain(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]func(*entities.ProtoSource){
+		"after the import roots changed":   func(src *entities.ProtoSource) { src.ImportRoots = []string{"."} },
+		"when the last compile has failed": func(src *entities.ProtoSource) { src.LastCompile.Ok = false },
+	}
+	for name, change := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := newTestEnv(t)
+			src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
+			_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
+			require.NoError(t, err)
+			before, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
+			require.NoError(t, err)
+			_, err = env.sources.Update(t.Context(), src.Id, change)
+			require.NoError(t, err)
+
+			env.svc.catchUp(t.Context(), src.Id)
+
+			after, err := env.descriptors.GetBySourceRevision(t.Context(), src.Id, LocalRevision)
+			require.NoError(t, err)
+			assert.NotEqual(t, before.Id, after.Id)
+		})
+	}
+}
+
+// slowVault answers reads as late as an OS keychain does.
+type slowVault struct{ secrets.Vault }
+
+func (v slowVault) Get(ctx context.Context, namespace, id string) (map[string]string, error) {
+	time.Sleep(20 * time.Millisecond)
+	return v.Vault.Get(ctx, namespace, id)
+}
+
+func TestConcurrentUpdatesOfASourceAllStay(t *testing.T) {
+	t.Parallel()
+	env := newTestEnvWithVault(t, slowVault{secrets.NewMemory()})
+	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "old", SourceType: entities.SourceTypeGit, Token: new("secret")})
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		_, err := env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Name: new("new")})
+		assert.NoError(t, err)
+	})
+	wg.Go(func() {
+		_, err := env.svc.SetEnabled(t.Context(), src.Id, false)
+		assert.NoError(t, err)
+	})
+	wg.Go(func() {
+		env.svc.recordCompile(t.Context(), src.Id, true, "", 7, 1, nil, nil, "", nil)
+	})
+	wg.Wait()
+
+	got, err := env.sources.Get(t.Context(), src.Id)
+	require.NoError(t, err)
+	assert.Equal(t, "new", got.Name)
+	assert.False(t, got.Enabled)
+	require.NotNil(t, got.LastCompile)
+	assert.Equal(t, int32(7), got.LastCompile.MessageCount)
+	assert.Equal(t, "secret", *got.Token)
 }
 
 func TestCreateSource(t *testing.T) {
@@ -576,6 +678,25 @@ func TestCreateSource(t *testing.T) {
 	})
 }
 
+func TestValidateCreateSource(t *testing.T) {
+	t.Parallel()
+	svc := newBareService()
+
+	for _, in := range []entities.ProtoSourceCreate{
+		{Name: "git", SourceType: entities.SourceTypeGit},
+		{Name: "bsr", SourceType: " BSR ", Repository: "buf.build/acme/payments"},
+	} {
+		require.NoError(t, svc.ValidateCreateSource(&in), in.Name)
+	}
+	for name, in := range map[string]entities.ProtoSourceCreate{
+		"a blank name":     {Name: "  ", SourceType: entities.SourceTypeGit},
+		"no source type":   {Name: "x"},
+		"a partial module": {Name: "x", SourceType: entities.SourceTypeBSR, Repository: "buf.build/acme"},
+	} {
+		require.ErrorIs(t, svc.ValidateCreateSource(&in), errs.ErrInvalidRequest, name)
+	}
+}
+
 func TestUpdateSource(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
@@ -591,6 +712,32 @@ func TestUpdateSource(t *testing.T) {
 
 	_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: "missing", Name: new("x")})
 	require.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
+}
+
+func TestUpdateSource_WatchesAChangedPath(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	oldDir, newDir := t.TempDir(), t.TempDir()
+	writeTree(t, oldDir, map[string]string{"shop.proto": orderV1})
+	writeTree(t, newDir, map[string]string{"shop.proto": orderV2})
+	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+		Name: "moved", SourceType: entities.SourceTypeLocal, LocalPath: &oldDir, WatcherEnabled: new(true),
+	})
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { return len(messageNames(env.svc, t, src.Id)) == 1 }, 10*time.Second, 10*time.Millisecond)
+
+	_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, LocalPath: &newDir})
+	require.NoError(t, err)
+
+	assert.Equal(t, newDir, env.watcher.path(src.Id))
+	require.Eventually(t, func() bool { return len(messageNames(env.svc, t, src.Id)) == 2 }, 10*time.Second, 10*time.Millisecond,
+		"the files of the new directory are compiled")
+
+	_, err = env.svc.SetEnabled(t.Context(), src.Id, false)
+	require.NoError(t, err)
+	_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, LocalPath: &oldDir})
+	require.NoError(t, err)
+	assert.False(t, env.watcher.isWatching(src.Id), "a disabled source is not watched")
 }
 
 func TestSetEnabled(t *testing.T) {

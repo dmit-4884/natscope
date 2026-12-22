@@ -17,4 +17,5 @@ type descriptorDoc struct {
 	CompiledAt    int64    `json:"compiledAt,omitempty"`
 
 	CompileSettings string `json:"compileSettings,omitempty"`
+	FilesDigest     string `json:"filesDigest,omitempty"`
 }
