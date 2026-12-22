@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
@@ -25,14 +25,10 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // kvKeyPattern mirrors nats.go's key charset (jetstream/kv.go validKeyRe).
 var kvKeyPattern = regexp.MustCompile(`^[-/_=.a-zA-Z0-9]+$`)
-
-// kvStreamPrefix names the stream behind a bucket: KV_<bucket>.
-const kvStreamPrefix = "KV_"
 
 // validateKVKey rejects empty path segments and wildcards with nats.go's "invalid key" error.
 func validateKVKey(key string) error {
@@ -44,23 +40,6 @@ func validateKVKey(key string) error {
 		Description: jetstream.ErrInvalidKey.Error(),
 		Cause:       jetstream.ErrInvalidKey,
 	}
-}
-
-// wrapBucketErr wraps bucket-level KV/Object errors, preferring the bucket sentinel over the stream one
-// and mapping jetstream.ErrBadBucket to errs.ErrNotAKVOrObjectBucket.
-func wrapBucketErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	switch {
-	case errors.Is(err, jetstream.ErrBadBucket):
-		return errors.Join(errs.ErrNotAKVOrObjectBucket, err)
-	case errors.Is(err, jetstream.ErrBucketNotFound):
-		return errors.Join(errs.ErrBucketNotFound, err)
-	case errors.Is(err, jetstream.ErrBucketExists):
-		return errors.Join(errs.ErrBucketExists, err)
-	}
-	return wrapErr(err)
 }
 
 // ListKVBuckets returns all KeyValue buckets in the connection.
@@ -134,17 +113,15 @@ func (c *Client) CreateKVBucket(ctx context.Context, config entities.KVBucketCon
 		}
 	}
 	if config.Mirror != nil {
-		kvConfig.Mirror = convert.Convert(config.Mirror, &jetstream.StreamSource{})
+		kvConfig.Mirror = toStreamSource(config.Mirror)
 	}
-	for _, src := range config.Sources {
-		kvConfig.Sources = append(kvConfig.Sources, convert.Convert(src, &jetstream.StreamSource{}))
-	}
+	kvConfig.Sources = slices.To(config.Sources, toStreamSource)
 	if config.Republish != nil {
 		kvConfig.RePublish = convert.Convert(config.Republish, &jetstream.RePublish{}, srcDestToJetStream)
 	}
 	kv, err := c.jetStream.CreateKeyValue(ctx, *kvConfig)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	status, err := kv.Status(ctx)
@@ -162,11 +139,11 @@ func (c *Client) DeleteKVBucket(ctx context.Context, bucket string) error {
 	defer cancel()
 
 	if _, err := c.jetStream.KeyValue(ctx, bucket); err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 
 	if err := c.jetStream.DeleteKeyValue(ctx, bucket); err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 
 	return nil
@@ -179,11 +156,11 @@ func (c *Client) PurgeKVBucket(ctx context.Context, bucket string) error {
 	defer cancel()
 
 	if _, err := c.jetStream.KeyValue(ctx, bucket); err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 	stream, err := c.jetStream.Stream(ctx, kvStreamPrefix+bucket)
 	if err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 	if err := stream.Purge(ctx); err != nil {
 		return wrapErr(err)
@@ -198,12 +175,12 @@ func (c *Client) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBu
 
 	kv, err := c.jetStream.KeyValue(ctx, bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	status, err := kv.Status(ctx)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	result := toKVBucketInfo(status)
@@ -214,8 +191,7 @@ func (c *Client) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBu
 const defaultKVKeysLimit = 1000
 
 // ListKVKeys returns up to query.Limit keys matching query.Filter. The server applies the filter, and reading stops
-// once one key past the limit has arrived. The listing runs an ephemeral consumer, so a missing CONSUMER.CREATE perm
-// surfaces only as a timeout. An empty bucket returns an empty list.
+// once one key past the limit has arrived. An empty bucket returns an empty list.
 func (c *Client) ListKVKeys(ctx context.Context, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error) {
 	filter := strings.TrimSpace(query.Filter)
 	if filter != "" {
@@ -246,10 +222,8 @@ func (c *Client) ListKVKeys(ctx context.Context, bucket string, query entities.K
 	}
 
 	list, err := collectKVKeys(kvCtx, watcher, limit)
-	if coreerrs.IsContextDeadlineExceeded(err) {
-		if asyncErr := c.takeAsyncError(browseAsyncErrorWait); asyncErr != nil {
-			return entities.KVKeyList{}, asyncErr
-		}
+	if isTimeout(err) {
+		return entities.KVKeyList{}, c.permWatch.explainTimeout(err, browseAsyncErrorWait)
 	}
 	if err != nil {
 		return entities.KVKeyList{}, wrapErr(err)
@@ -303,11 +277,11 @@ func (c *Client) WatchKV(ctx context.Context, bucket, filter string) (<-chan ent
 	defer cancel()
 	kv, err := c.jetStream.KeyValue(lookupCtx, bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 	stream, err := c.jetStream.Stream(lookupCtx, kvStreamPrefix+bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 	start := stream.CachedInfo().State.LastSeq
 
@@ -477,8 +451,7 @@ func (c *Client) CreateKVKey(ctx context.Context, bucket string, key string, val
 }
 
 // GetKVKeyHistory returns the stored revisions of a key, oldest first,
-// bounded by the bucket's history depth. History() creates an ephemeral
-// consumer, so a missing CONSUMER.CREATE perm surfaces only as a timeout.
+// bounded by the bucket's history depth.
 func (c *Client) GetKVKeyHistory(ctx context.Context, bucket string, key string) ([]entities.KVEntry, error) {
 	if err := validateNATSSubjectLength("key", key); err != nil {
 		return nil, wrapErr(err)
@@ -497,11 +470,6 @@ func (c *Client) GetKVKeyHistory(ctx context.Context, bucket string, key string)
 
 	entries, err := kv.History(kvCtx, key)
 	if err != nil {
-		if coreerrs.IsContextDeadlineExceeded(err) || errors.Is(err, nats.ErrTimeout) {
-			if asyncErr := c.takeAsyncError(browseAsyncErrorWait); asyncErr != nil {
-				return nil, asyncErr
-			}
-		}
 		return nil, wrapErr(err)
 	}
 
@@ -656,15 +624,6 @@ func mirroredBucket(mirror *jetstream.StreamSource) string {
 	return strings.TrimPrefix(mirror.Name, kvStreamPrefix)
 }
 
-// kvDuplicateWindow mirrors nats.go: two minutes, or the bucket TTL when that is shorter.
-func kvDuplicateWindow(ttl time.Duration) time.Duration {
-	const window = 2 * time.Minute
-	if ttl > 0 && ttl < window {
-		return ttl
-	}
-	return window
-}
-
 // UpdateKVBucket applies new settings to a bucket's stream and keeps every other stream setting as it is.
 func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, settings entities.KVBucketSettings) (*entities.KVBucketInfo, error) {
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
@@ -672,13 +631,19 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, settings ent
 
 	_ = normalize.Normalize(&settings) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
+	unlock, err := c.configLocks.lock(ctx, kvStreamPrefix+bucket)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	defer unlock()
+
 	kv, err := c.jetStream.KeyValue(ctx, bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 	stream, err := c.jetStream.Stream(ctx, kvStreamPrefix+bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	cfg := stream.CachedInfo().Config
@@ -688,7 +653,10 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, settings ent
 	cfg.Description = settings.Description
 	cfg.MaxMsgsPerSubject = int64(max(settings.History, 1))
 	cfg.MaxAge = settings.TTL
-	cfg.Duplicates = kvDuplicateWindow(settings.TTL)
+	if settings.TTL > 0 {
+		// The server refuses a duplicate window longer than the TTL.
+		cfg.Duplicates = min(cfg.Duplicates, settings.TTL)
+	}
 	cfg.MaxMsgSize = settings.MaxValueSize
 	if cfg.MaxMsgSize <= 0 {
 		cfg.MaxMsgSize = -1

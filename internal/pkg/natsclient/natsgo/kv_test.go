@@ -132,38 +132,27 @@ func TestValidateKVKey(t *testing.T) {
 	}
 }
 
-// TestWrapBucketErr checks that the bucket sentinel wins and ErrBadBucket maps to ErrNotAKVOrObjectBucket.
-func TestWrapBucketErr(t *testing.T) {
+// TestWrapErr_Buckets checks that the bucket sentinel wins and ErrBadBucket maps to ErrNotAKVOrObjectBucket.
+func TestWrapErr_Buckets(t *testing.T) {
 	t.Parallel()
-
-	t.Run("nil in, nil out", func(t *testing.T) {
-		t.Parallel()
-		assert.NoError(t, wrapBucketErr(nil))
-	})
 
 	t.Run("bucket-not-found wins over stream-not-found", func(t *testing.T) {
 		t.Parallel()
 		joined := errors.Join(jetstream.ErrBucketNotFound, jetstream.ErrStreamNotFound)
-		err := wrapBucketErr(joined)
+		err := wrapErr(joined)
 		assert.ErrorIs(t, err, errs.ErrBucketNotFound)
 	})
 
 	t.Run("bucket-exists wins over stream-name-in-use", func(t *testing.T) {
 		t.Parallel()
 		joined := errors.Join(jetstream.ErrBucketExists, jetstream.ErrStreamNameAlreadyInUse)
-		err := wrapBucketErr(joined)
+		err := wrapErr(joined)
 		assert.ErrorIs(t, err, errs.ErrBucketExists)
 	})
 
 	t.Run("translates ErrBadBucket instead of falling through to Internal", func(t *testing.T) {
 		t.Parallel()
-		err := wrapBucketErr(jetstream.ErrBadBucket)
+		err := wrapErr(jetstream.ErrBadBucket)
 		assert.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
-	})
-
-	t.Run("falls through to wrapErr for anything else", func(t *testing.T) {
-		t.Parallel()
-		err := wrapBucketErr(jetstream.ErrKeyNotFound)
-		assert.ErrorIs(t, err, errs.ErrKeyNotFound)
 	})
 }

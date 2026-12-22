@@ -15,7 +15,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
-	corecontext "github.com/altessa-s/go-atlas-core/context"
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
@@ -224,15 +223,11 @@ func (c *Client) pendingFrom(ctx context.Context, stream jetstream.Stream, filte
 		InactiveThreshold: browseConsumerInactiveThreshold,
 		MemoryStorage:     true,
 	}
-	defer c.trackOwnConsumer(cfg.Name)()
-
-	consumer, err := stream.CreateConsumer(ctx, cfg)
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
 		return 0, wrapErr(noAnswer(err))
 	}
-	cleanupCtx, cancel := corecontext.ApplyTimeout(context.WithoutCancel(ctx), ephemeralCleanupTimeout)
-	defer cancel()
-	_ = stream.DeleteConsumer(cleanupCtx, cfg.Name) //nolint:errcheck // best-effort cleanup
+	release()
 	return consumer.CachedInfo().NumPending, nil
 }
 
@@ -341,17 +336,11 @@ func (c *Client) consumeBrowseWindow(
 	} else if len(filterSubjects) > 1 {
 		ephCfg.FilterSubjects = filterSubjects
 	}
-	defer c.trackOwnConsumer(ephCfg.Name)()
-
-	consumer, err := stream.CreateConsumer(ctx, ephCfg)
+	consumer, release, err := c.readConsumer(ctx, stream, ephCfg)
 	if err != nil {
 		return nil, wrapErr(err)
 	}
-	defer func() {
-		cleanupCtx, cancel := corecontext.ApplyTimeout(context.WithoutCancel(ctx), ephemeralCleanupTimeout)
-		defer cancel()
-		_ = stream.DeleteConsumer(cleanupCtx, ephCfg.Name) //nolint:errcheck // best-effort cleanup
-	}()
+	defer release()
 	if ci := consumer.CachedInfo(); ci != nil && ci.NumPending == 0 {
 		return &entities.MessagesResponse{Messages: []*entities.Message{}}, nil
 	}

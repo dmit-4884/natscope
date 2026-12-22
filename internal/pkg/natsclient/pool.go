@@ -76,9 +76,10 @@ func (p *Pool) Client(ctx context.Context, connectionID string) (Client, error) 
 	}
 
 	// Slow path: singleflight dedups concurrent connects. DoChan + select-on-ctx
-	// lets the caller bail on cancel while the dial finishes in the background.
+	// lets the caller bail on cancel while the dial, which other callers may wait
+	// for, finishes in the background.
 	ch := p.group.DoChan(connectionID, func() (any, error) {
-		return p.dial(ctx, connectionID)
+		return p.dial(context.WithoutCancel(ctx), connectionID)
 	})
 
 	select {

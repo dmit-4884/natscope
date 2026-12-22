@@ -48,7 +48,7 @@ func TestStreamCreateConversion(t *testing.T) {
 		SubjectTransform:     &entities.SubjectTransformConfig{Source: "src.>", Destination: "dst.>"},
 	}
 
-	jsConfig := convert.Convert(entity, &jetstream.StreamConfig{})
+	jsConfig := toJetStreamStreamConfig(entity)
 
 	assert.Equal(t, "test-stream", jsConfig.Name)
 	assert.Equal(t, "test description", jsConfig.Description)
@@ -107,7 +107,7 @@ func TestStreamCreateConversion_Mirror(t *testing.T) {
 		},
 	}
 
-	jsConfig := convert.Convert(entity, &jetstream.StreamConfig{})
+	jsConfig := toJetStreamStreamConfig(entity)
 
 	require.NotNil(t, jsConfig.Mirror)
 	assert.Equal(t, "origin", jsConfig.Mirror.Name)
@@ -127,7 +127,7 @@ func TestStreamCreateConversion_Mirror(t *testing.T) {
 }
 
 func TestStreamCreateConversion_Republish(t *testing.T) {
-	jsConfig := convert.Convert(entities.StreamCreateRequest{
+	jsConfig := toJetStreamStreamConfig(entities.StreamCreateRequest{
 		Name:     "republish-stream",
 		Subjects: []string{"qa.complex.>"},
 		Republish: &entities.StreamRePublish{
@@ -135,7 +135,7 @@ func TestStreamCreateConversion_Republish(t *testing.T) {
 			Dest:        "audit.qa.>",
 			HeadersOnly: true,
 		},
-	}, &jetstream.StreamConfig{}, srcDestToJetStream)
+	})
 
 	require.NotNil(t, jsConfig.RePublish)
 	assert.Equal(t, "qa.complex.>", jsConfig.RePublish.Source)
@@ -639,7 +639,7 @@ func TestStreamConversion_FeatureFlags(t *testing.T) {
 			PersistMode:            entities.PersistAsync,
 			AllowBatchPublish:      true,
 		}
-		js := convert.Convert(req, &jetstream.StreamConfig{}, srcDestToJetStream)
+		js := toJetStreamStreamConfig(req)
 		assert.True(t, js.AllowMsgCounter)
 		assert.True(t, js.AllowMsgSchedules)
 		assert.Equal(t, 5*time.Minute, js.SubjectDeleteMarkerTTL)
@@ -738,12 +738,9 @@ func TestClient_OwnConsumersAreTrackedByName(t *testing.T) {
 	t.Parallel()
 	c := &Client{}
 
-	forget := c.trackOwnConsumer("natscope-live-abc")
+	c.ownConsumers.Store("natscope-live-abc", struct{}{})
 	assert.True(t, c.isOwnConsumer("natscope-live-abc"))
 	assert.False(t, c.isOwnConsumer("natscope-live-other"), "a matching prefix is not enough")
-
-	forget()
-	assert.False(t, c.isOwnConsumer("natscope-live-abc"))
 }
 
 func TestToConsumerInfo_Pause(t *testing.T) {

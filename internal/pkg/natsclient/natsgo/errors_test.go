@@ -7,7 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -205,4 +208,40 @@ func TestWrapErr_Unknown(t *testing.T) {
 func TestWrapErr_Nil(t *testing.T) {
 	t.Parallel()
 	assert.NoError(t, wrapErr(nil))
+}
+
+func TestWrapErr_BrokenConnection(t *testing.T) {
+	t.Parallel()
+	broken := fmt.Errorf("publish: %w", &net.OpError{Op: "write", Net: "tcp", Err: syscall.EPIPE})
+	assert.ErrorIs(t, wrapErr(broken), errs.ErrNATSConnectionClosed)
+
+	dial := fmt.Errorf("%w: %w", errs.ErrNATSConnectionFailed, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED})
+	assert.NotErrorIs(t, wrapErr(dial), errs.ErrNATSConnectionClosed, "a failed dial keeps its own error")
+}
+
+func TestExplainTimeout(t *testing.T) {
+	t.Parallel()
+	denied := errors.New(`nats: permissions violation for publish to "$KV.B.k"`)
+
+	tests := []struct {
+		name  string
+		async error
+		want  error
+	}{
+		{"nothing else happened", nil, errs.ErrNATSTimeout},
+		{"a violation is the cause", denied, errs.ErrNATSPermissionViolation},
+		{"another async error is not", nats.ErrConsumerNotActive, errs.ErrNATSTimeout},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pw := NewPermissionWatcher()
+			pw.HandleAsyncError(tt.async)
+			for _, timeout := range []error{context.DeadlineExceeded, nats.ErrTimeout, jetstream.ErrAsyncPublishTimeout} {
+				assert.True(t, isTimeout(timeout))
+				assert.ErrorIs(t, pw.explainTimeout(timeout, time.Minute), tt.want)
+				pw.HandleAsyncError(tt.async)
+			}
+		})
+	}
 }

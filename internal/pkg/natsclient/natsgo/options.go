@@ -6,18 +6,19 @@ package natsgo
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-tlsutils"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // Defaults for connections that don't pin their own values: short connect
@@ -83,7 +84,7 @@ func buildTestOptions(in *entities.TestConnectionRequest, connectTimeout time.Du
 	return opts, entities.CheckStepUnspecified, nil
 }
 
-// buildAuthOptions translates the auth config into nats.Options; an unparsable NKey seed is an error.
+// buildAuthOptions translates the auth config into nats.Options; an NKey seed or credentials that do not parse are an error.
 func buildAuthOptions(auth *entities.AuthConfig) ([]nats.Option, error) {
 	if auth == nil {
 		return nil, nil
@@ -104,27 +105,66 @@ func buildAuthOptions(auth *entities.AuthConfig) ([]nats.Option, error) {
 		if auth.NkeySeed != nil && *auth.NkeySeed != "" {
 			kp, err := nkeys.FromSeed([]byte(*auth.NkeySeed))
 			if err != nil {
-				return nil, coreerrs.Wrap(err, "invalid nkey seed")
+				return nil, invalidNKeySeed(err)
 			}
 			pub, err := kp.PublicKey()
 			if err != nil {
-				return nil, coreerrs.Wrap(err, "invalid nkey seed")
+				return nil, invalidNKeySeed(err)
 			}
 			opts = append(opts, nats.Nkey(pub, kp.Sign))
 		}
 	case entities.AuthMethodCredentials:
-		if auth.Credentials != nil && *auth.Credentials != "" {
-			opts = append(opts, nats.UserCredentialBytes([]byte(*auth.Credentials)))
-		} else if auth.JWT != nil && auth.NkeySeed != nil {
-			opts = append(opts, nats.UserCredentialBytes([]byte(*auth.JWT), []byte(*auth.NkeySeed)))
+		credentials, err := credentialsOption(auth)
+		if err != nil {
+			return nil, err
 		}
+		opts = append(opts, credentials)
 	case entities.AuthMethodNone:
 		// No auth; explicit case for exhaustiveness.
 	default:
-		return nil, fmt.Errorf("unsupported auth method: %d", auth.Method)
+		return nil, &errs.NATSValidationError{
+			Description: fmt.Sprintf("the connection has an unknown auth method %d: choose one in its settings", auth.Method),
+		}
 	}
 
 	return opts, nil
+}
+
+// userJWT is the form of a JWT: three base64 parts.
+var userJWT = regexp.MustCompile(`^[\w=-]+(\.[\w=-]+){2}$`)
+
+// credentialsOption signs in with the .creds text of auth, or with its JWT and NKey seed when it has none. The SDK reads
+// both only while it dials, and reports a dial that failed on them as a server out of reach.
+func credentialsOption(auth *entities.AuthConfig) (nats.Option, error) {
+	jwt, seed := []byte(ptr.Unwrap(auth.JWT)), []byte(ptr.Unwrap(auth.NkeySeed))
+	if text := ptr.Unwrap(auth.Credentials); text != "" {
+		jwt, seed = []byte(text), []byte(text)
+	}
+
+	token, err := nkeys.ParseDecoratedJWT(jwt)
+	if err != nil || !userJWT.MatchString(strings.TrimSpace(token)) {
+		return nil, &errs.NATSValidationError{
+			Description: "the credentials of the connection hold no user JWT: paste the whole .creds file",
+			Cause:       err,
+		}
+	}
+	keys, err := nkeys.ParseDecoratedNKey(seed)
+	if err != nil {
+		return nil, &errs.NATSValidationError{
+			Description: fmt.Sprintf("the credentials of the connection hold no valid NKey seed (%v): paste the whole .creds file", err),
+			Cause:       err,
+		}
+	}
+	keys.Wipe()
+	return nats.UserCredentialBytes(jwt, seed), nil
+}
+
+// invalidNKeySeed reports an NKey seed that does not parse.
+func invalidNKeySeed(cause error) error {
+	return &errs.NATSValidationError{
+		Description: fmt.Sprintf("the NKey seed of the connection is not valid (%v): enter the whole seed, which starts with SU", cause),
+		Cause:       cause,
+	}
 }
 
 func buildTLSOptions(tlsCfg *entities.TlsConfig) ([]nats.Option, error) {
@@ -154,7 +194,9 @@ func buildTLSConfig(tlsCfg *entities.TlsConfig) (*tls.Config, bool, error) {
 	if tlsCfg.CaCert != nil && *tlsCfg.CaCert != "" {
 		pool := x509.NewCertPool()
 		if !pool.AppendCertsFromPEM([]byte(*tlsCfg.CaCert)) {
-			return nil, false, errors.New("invalid TLS CA certificate: no PEM certificates found")
+			return nil, false, &errs.NATSValidationError{
+				Description: "the TLS CA certificate of the connection is not valid: enter one or more certificates in PEM form",
+			}
 		}
 		tlsConfig.RootCAs = pool
 		hasTLS = true
@@ -164,7 +206,11 @@ func buildTLSConfig(tlsCfg *entities.TlsConfig) (*tls.Config, bool, error) {
 		*tlsCfg.ClientCert != "" && *tlsCfg.ClientKey != "" {
 		cert, err := tlsutils.LoadFromBytes([]byte(*tlsCfg.ClientCert), []byte(*tlsCfg.ClientKey), "")
 		if err != nil {
-			return nil, false, coreerrs.Wrap(err, "invalid TLS client certificate/key")
+			return nil, false, &errs.NATSValidationError{
+				Description: fmt.Sprintf("the TLS client certificate and key of the connection do not load (%v): "+
+					"enter both in PEM form, the key without a passphrase", err),
+				Cause: err,
+			}
 		}
 		tlsConfig.Certificates = []tls.Certificate{*cert}
 		hasTLS = true

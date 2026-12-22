@@ -123,7 +123,7 @@ message KVBucketConfig {
   google.protobuf.Duration ttl = 6;
 
   // Optional. Storage backend type (0 = FileStorage, 1 = MemoryStorage).
-  int32 storage = 7;
+  int32 storage = 7 [(buf.validate.field).int32 = {in: [0, 1]}];
 
   // Optional. Number of replicas in the cluster.
   int32 num_replicas = 8;

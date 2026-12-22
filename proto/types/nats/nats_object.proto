@@ -19,8 +19,9 @@ message ObjectBucketInfo {
   // Required. Total size of all objects in the bucket in bytes.
   uint64 size = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Required. Total number of objects in the bucket.
-  uint64 objects = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Optional. Total number of objects in the bucket; unset when they could not be counted, for example without the
+  // permission to read them.
+  optional uint64 objects = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Required. Storage backend type (0 = FileStorage, 1 = MemoryStorage).
   int32 storage = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -53,7 +54,7 @@ message ObjectBucketConfig {
   google.protobuf.Duration ttl = 4;
 
   // Optional. Storage backend type (0 = FileStorage, 1 = MemoryStorage).
-  int32 storage = 5;
+  int32 storage = 5 [(buf.validate.field).int32 = {in: [0, 1]}];
 
   // Optional. Number of replicas in the cluster.
   int32 num_replicas = 6;

@@ -8,12 +8,12 @@ import (
 	"context"
 	"errors"
 	"io"
-	"sync"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/runtime/concurrency"
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
 
@@ -26,6 +26,9 @@ import (
 const (
 	// objectOperationTimeout bounds Object Store operations; longer than kvOperationTimeout for larger payloads.
 	objectOperationTimeout = 30 * time.Second
+
+	// objectCountTimeout bounds the count of the objects of one bucket, which a listing does without.
+	objectCountTimeout = 5 * time.Second
 
 	// objectStallTimeout ends a streamed download that gets no data from NATS for that long.
 	objectStallTimeout = 30 * time.Second
@@ -48,38 +51,37 @@ func (c *Client) ListObjectBuckets(ctx context.Context) ([]entities.ObjectBucket
 	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
 	defer cancel()
 
-	var buckets []entities.ObjectBucketInfo //nolint:prealloc
+	var statuses []jetstream.ObjectStoreStatus
 	lister := c.jetStream.ObjectStores(ctx)
 	for status := range lister.Status() {
-		count, err := countObjects(ctx, c.jetStream, status.Bucket())
-		if err != nil {
-			return nil, wrapErr(err)
-		}
-		buckets = append(buckets, toObjectBucketInfo(status, count))
+		statuses = append(statuses, status)
 	}
-
 	if err := lister.Error(); err != nil {
 		return nil, wrapErr(err)
 	}
 
-	return buckets, nil
+	buckets, err := concurrency.ProcessCollect(ctx, statuses,
+		func(ctx context.Context, status jetstream.ObjectStoreStatus) (entities.ObjectBucketInfo, error) {
+			return toObjectBucketInfo(status, countObjects(ctx, c.jetStream, status.Bucket())), nil
+		},
+	)
+	return buckets, wrapErr(err)
 }
 
-// countObjects returns the object count; an empty bucket surfaces as
-// jetstream.ErrNoObjectsFound instead of an empty slice, so that's treated as 0.
-func countObjects(ctx context.Context, js jetstream.JetStream, bucket string) (uint64, error) {
+// countObjects returns the object count, or nil when the bucket cannot be read: a missing permission or an offline
+// stream does not hide the bucket itself.
+func countObjects(ctx context.Context, js jetstream.JetStream, bucket string) *uint64 {
+	ctx, cancel := corecontext.WithMaxTimeout(ctx, objectCountTimeout)
+	defer cancel()
 	obj, err := js.ObjectStore(ctx, bucket)
 	if err != nil {
-		return 0, err
+		return nil
 	}
 	list, err := obj.List(ctx)
-	if errors.Is(err, jetstream.ErrNoObjectsFound) {
-		return 0, nil
+	if err != nil && !errors.Is(err, jetstream.ErrNoObjectsFound) {
+		return nil
 	}
-	if err != nil {
-		return 0, err
-	}
-	return uint64(len(list)), nil
+	return new(uint64(len(list)))
 }
 
 // CreateObjectBucket creates a new Object Store bucket.
@@ -95,16 +97,16 @@ func (c *Client) CreateObjectBucket(ctx context.Context, config entities.ObjectB
 	objConfig.TTL = config.TTL
 	obj, err := c.jetStream.CreateObjectStore(ctx, *objConfig)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	status, err := obj.Status(ctx)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	// A freshly created bucket has no objects yet.
-	result := toObjectBucketInfo(status, 0)
+	result := toObjectBucketInfo(status, new(uint64))
 	return &result, nil
 }
 
@@ -115,14 +117,14 @@ func (c *Client) DeleteObjectBucket(ctx context.Context, bucket string) error {
 
 	obj, err := c.jetStream.ObjectStore(ctx, bucket)
 	if err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 	if err := verifyObjectBucket(ctx, obj, bucket); err != nil {
 		return err
 	}
 
 	if err := c.jetStream.DeleteObjectStore(ctx, bucket); err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 
 	return nil
@@ -135,20 +137,15 @@ func (c *Client) GetObjectBucket(ctx context.Context, bucket string) (*entities.
 
 	obj, err := c.jetStream.ObjectStore(ctx, bucket)
 	if err != nil {
-		return nil, wrapBucketErr(err)
+		return nil, wrapErr(err)
 	}
 
 	status, err := obj.Status(ctx)
 	if err != nil {
-		return nil, wrapBucketErr(err)
-	}
-
-	count, err := countObjects(ctx, c.jetStream, bucket)
-	if err != nil {
 		return nil, wrapErr(err)
 	}
 
-	result := toObjectBucketInfo(status, count)
+	result := toObjectBucketInfo(status, countObjects(ctx, c.jetStream, bucket))
 	return &result, nil
 }
 
@@ -252,11 +249,14 @@ func (c *Client) PutObject(
 		return nil, wrapErr(err)
 	}
 
-	unlock := c.lockObjectPut(bucket, meta.Name)
-	defer unlock()
-
 	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
 	defer cancel()
+
+	unlock, err := c.lockObjectPut(ctx, bucket, meta.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 
 	obj, err := c.jetStream.ObjectStore(ctx, bucket)
 	if err != nil {
@@ -283,7 +283,7 @@ func putObject(ctx context.Context, obj jetstream.ObjectStore, meta jetstream.Ob
 	return obj.Put(context.WithoutCancel(ctx), meta, contextReader{ctx: ctx, r: r})
 }
 
-// contextReader fails a read once ctx is done.
+// contextReader fails a read once ctx is done, and reports a request body that ends early as canceled: its client left.
 type contextReader struct {
 	ctx context.Context //nolint:containedctx // io.Reader takes no context
 	r   io.Reader
@@ -293,7 +293,11 @@ func (c contextReader) Read(p []byte) (int, error) {
 	if err := c.ctx.Err(); err != nil {
 		return 0, err
 	}
-	return c.r.Read(p)
+	n, err := c.r.Read(p)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		err = context.Canceled
+	}
+	return n, err
 }
 
 // OpenObject streams an object's content for as long as ctx lives and data keeps coming; the caller closes the reader.
@@ -385,11 +389,15 @@ func (c *Client) PutObjectStream(
 		return nil, wrapErr(err)
 	}
 
-	unlock := c.lockObjectPut(bucket, meta.Name)
-	defer unlock()
-
 	lookupCtx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
 	defer cancel()
+
+	unlock, err := c.lockObjectPut(lookupCtx, bucket, meta.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	obj, err := c.jetStream.ObjectStore(lookupCtx, bucket)
 	if err != nil {
 		return nil, wrapErr(err)
@@ -407,13 +415,14 @@ func (c *Client) PutObjectStream(
 	return toObjectInfo(info), nil
 }
 
-// lockObjectPut serializes PutObject calls for the same (bucket, name); the lock table is never trimmed.
-func (c *Client) lockObjectPut(bucket, name string) (unlock func()) {
-	key := bucket + "\x00" + name
-	value, _ := c.putObjectLocks.LoadOrStore(key, &sync.Mutex{})
-	mu := value.(*sync.Mutex) //nolint:errcheck // always *sync.Mutex
-	mu.Lock()
-	return mu.Unlock
+// lockObjectPut serializes the uploads of one object. An upload that is still running when ctx times out fails the call
+// with errs.ErrObjectUploadRunning.
+func (c *Client) lockObjectPut(ctx context.Context, bucket, name string) (unlock func(), err error) {
+	unlock, err = c.objectLocks.lock(ctx, bucket+"\x00"+name)
+	if isTimeout(err) {
+		return nil, errs.ErrObjectUploadRunning
+	}
+	return unlock, err
 }
 
 // DeleteObject deletes an object from an Object Store bucket.
@@ -444,14 +453,19 @@ func (c *Client) SealObjectBucket(ctx context.Context, bucket string) error {
 
 	obj, err := c.jetStream.ObjectStore(ctx, bucket)
 	if err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
-	if err := verifyObjectBucket(ctx, obj, bucket); err != nil {
+	if err = verifyObjectBucket(ctx, obj, bucket); err != nil {
 		return err
 	}
 
+	unlock, err := c.configLocks.lock(ctx, objectStreamPrefix+bucket)
+	if err != nil {
+		return wrapErr(err)
+	}
+	defer unlock()
 	if err := obj.Seal(ctx); err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 
 	return nil
@@ -462,7 +476,7 @@ func (c *Client) SealObjectBucket(ctx context.Context, bucket string) error {
 func verifyObjectBucket(ctx context.Context, obj jetstream.ObjectStore, bucket string) error {
 	status, err := obj.Status(ctx)
 	if err != nil {
-		return wrapBucketErr(err)
+		return wrapErr(err)
 	}
 	provider, ok := status.(streamInfoProvider)
 	if !ok {
@@ -496,7 +510,7 @@ func objectStreamSubjectsValid(bucket string, subjects []string) bool {
 	return seenChunks && seenMeta
 }
 
-func toObjectBucketInfo(status jetstream.ObjectStoreStatus, objectCount uint64) entities.ObjectBucketInfo {
+func toObjectBucketInfo(status jetstream.ObjectStoreStatus, objectCount *uint64) entities.ObjectBucketInfo {
 	return entities.ObjectBucketInfo{
 		Bucket:       status.Bucket(),
 		Description:  status.Description(),

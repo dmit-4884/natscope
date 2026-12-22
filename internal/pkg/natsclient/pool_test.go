@@ -5,6 +5,7 @@ package natsclient
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -215,5 +216,39 @@ func TestPool_ASlowCloseDoesNotHoldOtherConnections(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("closing connection a held the pool for connection b")
+	}
+}
+
+// TestPool_ACallerThatLeavesDoesNotFailTheOthers cancels the call that started a dial while another call waits for it.
+func TestPool_ACallerThatLeavesDoesNotFailTheOthers(t *testing.T) {
+	t.Parallel()
+
+	loading, proceed := make(chan struct{}), make(chan struct{})
+	pool := NewPool(&fakeDialer{client: &fakeClient{connected: true}}, func(ctx context.Context, _ string) (*entities.SavedConnection, error) {
+		close(loading)
+		<-proceed
+		return &entities.SavedConnection{}, ctx.Err()
+	})
+
+	first, leave := context.WithCancel(t.Context())
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := pool.Client(first, "conn-1")
+		firstDone <- err
+	}()
+	<-loading
+	second := make(chan error, 1)
+	go func() {
+		_, err := pool.Client(t.Context(), "conn-1")
+		second <- err
+	}()
+	leave()
+	if err := <-firstDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("the canceled caller got %v", err)
+	}
+	close(proceed)
+
+	if err := <-second; err != nil {
+		t.Fatalf("the waiting caller got %v", err)
 	}
 }

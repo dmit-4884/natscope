@@ -114,6 +114,48 @@ func TestUpdateKVBucket_AppliesSettingsAndKeepsTheRest(t *testing.T) {
 	assert.Equal(t, "1", string(entry.Value()))
 }
 
+func TestUpdateKVBucket_KeepsACustomDuplicateWindow(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	js := rawJetStream(t, url)
+	_, err := js.CreateKeyValue(t.Context(), jetstream.KeyValueConfig{Bucket: "cfg"})
+	require.NoError(t, err)
+	cfg := kvStreamConfig(t, js, "cfg")
+	cfg.Duplicates = 45 * time.Second
+	_, err = js.UpdateStream(t.Context(), cfg)
+	require.NoError(t, err)
+
+	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{History: 1, TTL: time.Hour})
+
+	require.NoError(t, err)
+	assert.Equal(t, 45*time.Second, kvStreamConfig(t, js, "cfg").Duplicates)
+}
+
+// TestSources_AcceptAStartTimeAtTheEndOfTime sends the last second of the year 9999 in a time zone where it is the year 10000.
+func TestSources_AcceptAStartTimeAtTheEndOfTime(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	js := rawJetStream(t, url)
+	last := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC).In(time.FixedZone("ahead", 3600))
+	source := &entities.StreamSource{Name: "KV_cfg", OptStartTime: &last}
+
+	_, err := c.CreateKVBucket(t.Context(), entities.KVBucketConfig{Bucket: "late", Mirror: source})
+	require.NoError(t, err)
+	assert.True(t, last.Equal(*kvStreamConfig(t, js, "late").Mirror.OptStartTime))
+
+	created, err := c.CreateStream(t.Context(), entities.StreamCreateRequest{Name: "S", Sources: []*entities.StreamSource{source}})
+	require.NoError(t, err)
+	assert.True(t, last.Equal(*created.Config.Sources[0].OptStartTime))
+
+	updated, err := c.UpdateStream(t.Context(), "S", entities.StreamUpdateRequest{
+		Sources: &[]*entities.StreamSource{source, {Name: "KV_other", OptStartTime: &last}},
+	})
+	require.NoError(t, err)
+	assert.True(t, last.Equal(*updated.Config.Sources[1].OptStartTime))
+}
+
 func TestUpdateKVBucket_ZeroLimitsMeanUnlimited(t *testing.T) {
 	t.Parallel()
 	_, url := jetStreamServer(t)

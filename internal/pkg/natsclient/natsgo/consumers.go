@@ -33,10 +33,53 @@ const (
 	timeResConsumerPrefix = "natscope-timeres-"
 )
 
-// trackOwnConsumer remembers a consumer this client creates to read a stream; the returned func forgets it.
-func (c *Client) trackOwnConsumer(name string) func() {
-	c.ownConsumers.Store(name, struct{}{})
-	return func() { c.ownConsumers.Delete(name) }
+// readConsumer creates the consumer cfg names to read stream for one call; release deletes it. The consumer is one of
+// the client's own meanwhile. The creation goes on when the caller leaves: only a consumer known to exist can be deleted.
+func (c *Client) readConsumer(
+	ctx context.Context,
+	stream jetstream.Stream,
+	cfg jetstream.ConsumerConfig,
+) (_ jetstream.Consumer, release func(), err error) {
+	c.ownConsumers.Store(cfg.Name, struct{}{})
+	detached := context.WithoutCancel(ctx)
+	remove := func() {
+		defer c.ownConsumers.Delete(cfg.Name)
+		cleanupCtx, cancel := corecontext.ApplyTimeout(detached, ephemeralCleanupTimeout)
+		defer cancel()
+		_ = stream.DeleteConsumer(cleanupCtx, cfg.Name) //nolint:errcheck // the server drops an idle consumer by itself
+	}
+
+	type creation struct {
+		consumer jetstream.Consumer
+		err      error
+	}
+	created := make(chan creation, 1)
+	go func() {
+		defer panics.Handle(detached)
+		createCtx, cancel := context.WithCancel(detached)
+		if deadline, ok := ctx.Deadline(); ok {
+			createCtx, cancel = context.WithDeadline(detached, deadline.Add(ephemeralCleanupTimeout))
+		}
+		defer cancel()
+		consumer, createErr := stream.CreateConsumer(createCtx, cfg)
+		created <- creation{consumer: consumer, err: createErr}
+	}()
+
+	select {
+	case result := <-created:
+		if result.err != nil {
+			c.ownConsumers.Delete(cfg.Name)
+			return nil, nil, result.err
+		}
+		return result.consumer, remove, nil
+	case <-ctx.Done():
+		go func() {
+			defer panics.Handle(detached)
+			<-created
+			remove()
+		}()
+		return nil, nil, ctx.Err()
+	}
 }
 
 // trackOwnConsumerSeries remembers the consumers an ordered consumer named prefix creates one after another, named
@@ -229,6 +272,12 @@ func (c *Client) CreateConsumer(
 	return toConsumerInfo(consumer.CachedInfo(), streamName), nil
 }
 
+// lockConsumerConfig serializes the calls that change the configuration of one consumer.
+func (c *Client) lockConsumerConfig(ctx context.Context, streamName, consumerName string) (unlock func(), err error) {
+	unlock, err = c.configLocks.lock(ctx, streamName+"\x00"+consumerName)
+	return unlock, wrapErr(err)
+}
+
 // UpdateConsumer updates an existing consumer configuration.
 func (c *Client) UpdateConsumer(
 	ctx context.Context,
@@ -260,6 +309,12 @@ func (c *Client) UpdateConsumer(
 			return nil, wrapErr(err)
 		}
 	}
+
+	unlock, err := c.lockConsumerConfig(ctx, streamName, consumerName)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 
 	stream, err := c.jetStream.Stream(ctx, streamName)
 	if err != nil {
@@ -359,6 +414,11 @@ func (c *Client) PauseConsumer(
 		return nil, wrapErr(err)
 	}
 
+	unlock, err := c.lockConsumerConfig(ctx, streamName, consumerName)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	resp, err := stream.PauseConsumer(ctx, consumerName, pauseUntilTime)
 	if err != nil {
 		return nil, wrapErr(err)
@@ -385,6 +445,11 @@ func (c *Client) ResumeConsumer(ctx context.Context, streamName string, consumer
 		return nil, wrapErr(err)
 	}
 
+	unlock, err := c.lockConsumerConfig(ctx, streamName, consumerName)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	resp, err := stream.ResumeConsumer(ctx, consumerName)
 	if err != nil {
 		return nil, wrapErr(err)

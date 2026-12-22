@@ -671,8 +671,8 @@ type ObjectBucketInfo struct {
 	// Size is the total size in bytes.
 	Size uint64
 
-	// Objects is the number of objects in the bucket.
-	Objects uint64
+	// Objects is the number of objects in the bucket, nil when they could not be counted.
+	Objects *uint64
 
 	// Storage is the storage type.
 	Storage StorageType

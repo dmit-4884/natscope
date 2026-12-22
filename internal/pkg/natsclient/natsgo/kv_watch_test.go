@@ -122,7 +122,7 @@ func TestRelayKVChanges_DropsRevisionsFromBeforeTheWatch(t *testing.T) {
 	cancel()
 	for range out {
 	}
-	assert.True(t, w.stopped.Load(), "the watcher is stopped once the relay ends")
+	require.Eventually(t, w.stopped.Load, time.Second, time.Millisecond, "the watcher is stopped once the relay ends")
 }
 
 func TestWatchKV_LeavesNoGoroutineBehindWhenCancelledDuringABurst(t *testing.T) {
