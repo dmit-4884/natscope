@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -56,10 +57,14 @@ func (h *Handler) UpdateConsumer(
 	req *connect.Request[managementpb.UpdateConsumerRequest],
 ) (*connect.Response[managementpb.UpdateConsumerResponse], error) {
 	in := req.Msg
-	ur := convert.Convert(in, &entities.ConsumerUpdateRequest{}, protoCodecs)
-	// An absent back_off must stay nil so IgnoreNilValues keeps the existing backoff.
-	if len(in.GetBackOff()) == 0 {
-		ur.BackOff = nil
+	ur := convert.Convert(in, &entities.ConsumerUpdateRequest{}, protoCodecs, convert.WithIgnoreFields("BackOff", "Metadata"))
+	ur.Metadata = metadataPatch(in.Metadata)
+	// A nil BackOff keeps the stored one, an empty one removes it.
+	if in.BackOff != nil {
+		ur.BackOff = slices.To(in.GetBackOff().GetValues(), (*durationpb.Duration).AsDuration)
+		if ur.BackOff == nil {
+			ur.BackOff = []time.Duration{}
+		}
 	}
 	consumer, err := h.natsService.UpdateConsumer(ctx, in.GetConnectionId(), in.GetStreamName(), in.GetConsumerName(), *ur)
 	if err != nil {

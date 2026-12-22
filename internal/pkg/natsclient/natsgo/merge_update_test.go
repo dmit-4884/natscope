@@ -461,13 +461,21 @@ func TestApplyStreamUpdate(t *testing.T) {
 				Sources: []*jetstream.StreamSource{{Name: "src1"}},
 			}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Sources: []*entities.StreamSource{{Name: "src2"}},
+				Sources: &[]*entities.StreamSource{{Name: "src2"}},
 			})
 			assert.Len(t, result.Sources, 1)
 			assert.Equal(t, "src2", result.Sources[0].Name)
 		})
 
-		t.Run("empty sources preserved", func(t *testing.T) {
+		t.Run("an empty list removes the current sources", func(t *testing.T) {
+			current := jetstream.StreamConfig{
+				Sources: []*jetstream.StreamSource{{Name: "src1"}},
+			}
+			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{Sources: &[]*entities.StreamSource{}})
+			assert.Empty(t, result.Sources)
+		})
+
+		t.Run("unset sources preserved", func(t *testing.T) {
 			current := jetstream.StreamConfig{
 				Sources: []*jetstream.StreamSource{{Name: "src1"}},
 			}
@@ -544,7 +552,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 			AllowDirect:          new(true),
 			MirrorDirect:         new(true),
 			Metadata:             map[string]string{"new": "val"},
-			Sources:              []*entities.StreamSource{{Name: "src1"}},
+			Sources:              &[]*entities.StreamSource{{Name: "src1"}},
 		})
 
 		assert.Equal(t, []string{"new.>"}, result.Subjects)
@@ -714,7 +722,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 			DiscardNewPerSubject: new(false),
 			Subjects:             []string{"x"},
 			Metadata:             map[string]string{"x": "y"},
-			Sources:              []*entities.StreamSource{{Name: "new-src"}},
+			Sources:              &[]*entities.StreamSource{{Name: "new-src"}},
 		})
 
 		assert.Equal(t, "test-stream", result.Name)
@@ -781,7 +789,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 				Sources: []*jetstream.StreamSource{{Name: "existing1"}, {Name: "existing2"}},
 			}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Sources: []*entities.StreamSource{{Name: "new1"}, {Name: "new2"}},
+				Sources: &[]*entities.StreamSource{{Name: "new1"}, {Name: "new2"}},
 			})
 			assert.Len(t, result.Sources, 2)
 			assert.Equal(t, "new1", result.Sources[0].Name)
@@ -793,7 +801,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 				Sources: []*jetstream.StreamSource{{Name: "src1"}},
 			}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Sources: []*entities.StreamSource{{Name: "src1"}},
+				Sources: &[]*entities.StreamSource{{Name: "src1"}},
 			})
 			assert.Len(t, result.Sources, 1)
 			assert.Equal(t, "src1", result.Sources[0].Name)
@@ -804,7 +812,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 				Sources: []*jetstream.StreamSource{{Name: "src1"}},
 			}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Sources: []*entities.StreamSource{
+				Sources: &[]*entities.StreamSource{
 					{
 						Name:          "src2",
 						FilterSubject: "orders.>",

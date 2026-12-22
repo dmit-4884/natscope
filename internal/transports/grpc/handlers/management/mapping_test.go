@@ -88,7 +88,8 @@ func TestHandler_CreateStream_LeavesUnsetNestedConfigNil(t *testing.T) {
 	got := svc.createdStream
 	assert.Nil(t, got.Placement)
 	assert.Nil(t, got.Mirror)
-	assert.Empty(t, got.Sources)
+	assert.Nil(t, got.Sources)
+	assert.Nil(t, got.Metadata)
 	assert.Nil(t, got.SubjectTransform)
 	assert.Nil(t, got.Republish)
 	assert.Nil(t, got.ConsumerLimits)
@@ -121,7 +122,9 @@ func TestHandler_UpdateStream_MapsNestedConfig(t *testing.T) {
 		SubjectTransform: &natspb.SubjectTransformConfig{Source: "in.>", Destination: "out.>"},
 		Republish:        &natspb.RePublish{Src: "s", Dest: "d"},
 		ConsumerLimits:   &natspb.ConsumerLimits{InactiveThreshold: durationpb.New(time.Second), MaxAckPending: 2},
-		Sources:          []*managementpb.StreamSourceConfig{{Name: "s1", External: &managementpb.ExternalStreamConfig{ApiPrefix: "api"}}},
+		Sources: &managementpb.StreamSourcesPatch{Values: []*managementpb.StreamSourceConfig{
+			{Name: "s1", External: &managementpb.ExternalStreamConfig{ApiPrefix: "api"}},
+		}},
 	}))
 	require.NoError(t, err)
 
@@ -129,8 +132,9 @@ func TestHandler_UpdateStream_MapsNestedConfig(t *testing.T) {
 	assert.Equal(t, &entities.SubjectTransformConfig{Source: "in.>", Destination: "out.>"}, got.SubjectTransform)
 	assert.Equal(t, &entities.StreamRePublish{Src: "s", Dest: "d"}, got.Republish)
 	assert.Equal(t, &entities.StreamConsumerLimits{InactiveThreshold: time.Second, MaxAckPending: 2}, got.ConsumerLimits)
-	require.Len(t, got.Sources, 1)
-	assert.Equal(t, &entities.ExternalStream{APIPrefix: "api"}, got.Sources[0].External)
+	require.NotNil(t, got.Sources)
+	require.Len(t, *got.Sources, 1)
+	assert.Equal(t, &entities.ExternalStream{APIPrefix: "api"}, (*got.Sources)[0].External)
 }
 
 func TestHandler_UpdateStream_LeavesUnsetNestedConfigNil(t *testing.T) {

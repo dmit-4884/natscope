@@ -310,11 +310,11 @@ message UpdateStreamRequest {
   // Optional. Updated setting to apply discard new policy on a per-subject basis.
   optional bool discard_new_per_subject = 15;
 
-  // Optional. Updated list of source stream configurations.
-  repeated StreamSourceConfig sources = 16;
+  // Optional. Replaces the source streams; an empty patch removes them all.
+  optional StreamSourcesPatch sources = 16;
 
-  // Optional. Updated arbitrary key-value metadata attached to the stream.
-  map<string, string> metadata = 17;
+  // Optional. Replaces the key-value metadata attached to the stream; an empty patch clears it.
+  optional MetadataPatch metadata = 17;
 
   // Optional. Updated compression algorithm (mutable since NATS 2.10).
   // Values: 0 = None, 1 = S2.
@@ -343,6 +343,16 @@ message UpdateStreamRequest {
 
   // Optional. Updated fast-ingest batch publish setting.
   optional bool allow_batch_publish = 26;
+}
+
+// Source streams that replace the stored ones.
+message StreamSourcesPatch {
+  repeated StreamSourceConfig values = 1;
+}
+
+// Metadata that replaces the stored one.
+message MetadataPatch {
+  map<string, string> values = 1;
 }
 
 // Defines the response message for updating a JetStream stream.
@@ -644,8 +654,8 @@ message UpdateConsumerRequest {
   // Optional. Updated inactivity threshold before garbage collection.
   google.protobuf.Duration inactive_threshold = 11;
 
-  // Optional. Updated list of backoff durations between redelivery attempts.
-  repeated google.protobuf.Duration back_off = 12;
+  // Optional. Replaces the backoff between redelivery attempts; an empty patch removes it.
+  optional BackOffPatch back_off = 12;
 
   // Optional. Updated maximum number of messages per pull request batch.
   optional int32 max_request_batch = 13;
@@ -656,8 +666,8 @@ message UpdateConsumerRequest {
   // Optional. Updated maximum duration for pull request completion.
   google.protobuf.Duration max_request_expires = 15;
 
-  // Optional. Updated arbitrary key-value metadata attached to the consumer.
-  map<string, string> metadata = 16;
+  // Optional. Replaces the key-value metadata attached to the consumer; an empty patch clears it.
+  optional MetadataPatch metadata = 16;
 
   // Optional. Updated subject filter. When set, replaces the existing filter;
   // an empty value clears it. Requires NATS Server 2.10+.
@@ -676,6 +686,11 @@ message UpdateConsumerRequest {
 
   // Optional. Updated pinned client idle timeout.
   google.protobuf.Duration pinned_ttl = 21;
+}
+
+// Backoff intervals that replace the stored ones.
+message BackOffPatch {
+  repeated google.protobuf.Duration values = 1;
 }
 
 // Defines the response message for updating a consumer.
@@ -950,6 +965,11 @@ message PutKVKeyRequest {
     message: "a key TTL must be at least 1s"
     expression: "!has(this.ttl) || this.ttl == duration('0s') || this.ttl >= duration('1s')"
   };
+  option (buf.validate.message).cel = {
+    id: "natscope.nats.kv.create_only_without_revision"
+    message: "create_only cannot be combined with an expected revision"
+    expression: "!this.create_only || this.revision == 0u"
+  };
 
   // Required. Identifier of the NATS connection the bucket belongs to.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
@@ -975,6 +995,9 @@ message PutKVKeyRequest {
   // Optional. Expires the key after this long (at least 1s). Set, the call only creates the key and fails when it
   // exists; the bucket must allow a TTL per key (NATS 2.11+).
   google.protobuf.Duration ttl = 7;
+
+  // Optional. Only creates the key: the call fails when it already exists.
+  bool create_only = 8;
 }
 
 // JSON stored as a Protobuf message.

@@ -164,8 +164,8 @@ type StreamUpdateRequest struct {
 	// DiscardNewPerSubject applies discard policy per subject (mutable).
 	DiscardNewPerSubject *bool
 
-	// Sources to add (can only add, not remove).
-	Sources []*StreamSource
+	// Sources replace the stored ones; nil leaves them, an empty list removes them all (mutable).
+	Sources *[]*StreamSource
 
 	// Metadata is custom key-value metadata (mutable).
 	Metadata map[string]string
