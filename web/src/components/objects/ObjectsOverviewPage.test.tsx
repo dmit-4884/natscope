@@ -1,0 +1,37 @@
+import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
+import { render, screen } from '@/test/utils'
+import type { ObjectBucketInfo } from '@/types/management'
+import ObjectsOverviewPage from './ObjectsOverviewPage'
+
+const bucket: ObjectBucketInfo = { bucket: 'files', size: 2048, storage: 'file', num_replicas: 1 }
+
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useOutletContext: () => ({ connectionId: 'conn-1' }),
+}))
+
+vi.mock('@/contexts/connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/connection')>()),
+  useConnectionPolicy: () => ({ readOnly: false, label: null, known: true }),
+}))
+
+vi.mock('@/contexts/objects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/objects')>()),
+  useObjectBuckets: () => ({
+    data: [{ ...bucket, objects: 0 }, { ...bucket, bucket: 'locked' }],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}))
+
+describe('ObjectsOverviewPage', () => {
+  it('leaves out the count of a bucket whose objects could not be counted', () => {
+    render(<MemoryRouter><ObjectsOverviewPage /></MemoryRouter>)
+
+    expect(screen.getByText('files').closest('button')).toHaveTextContent('0 objects · 2.00 KB')
+    expect(screen.getByText('locked').closest('button')).toHaveTextContent('locked')
+    expect(screen.getByText('locked').closest('button')).not.toHaveTextContent('object')
+  })
+})

@@ -254,7 +254,7 @@ function ObjectsTab({ createMode = false }: ObjectsTabProps) {
               {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
               {selectedBucket && (
                 <span className="ml-2">
-                  | {plural(selectedBucket.objects, 'object')} | {formatBytes(selectedBucket.size)}
+                  {selectedBucket.objects != null && `| ${plural(selectedBucket.objects, 'object')} `}| {formatBytes(selectedBucket.size)}
                 </span>
               )}
             </p>

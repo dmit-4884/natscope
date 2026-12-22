@@ -307,7 +307,8 @@ export interface ObjectBucketInfo {
   bucket: string
   description?: string
   size: number
-  objects: number
+  /** Missing when the server could not count them. */
+  objects?: number
   storage: string
   num_replicas: number
   sealed?: boolean
