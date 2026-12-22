@@ -41,7 +41,10 @@ vi.mock('@/api/messages', () => ({
 }))
 
 vi.mock('@/contexts/mappings', () => ({
-  useSubjectMappingEntity: () => ({ mapping: null, messageType: null, sourceId: null }),
+  useSubjectMappingEntity: (subject: string | null) =>
+    subject === 'orders.eu.shipped'
+      ? { messageType: 'shop.Shipped', sourceId: 'src-1' }
+      : { messageType: null, sourceId: null },
 }))
 
 vi.mock('@/contexts/proto', () => ({
@@ -96,6 +99,8 @@ function Harness({
   )
 }
 
+const payloadNote = () => screen.queryByTestId('payload-note')
+
 const publishButton = () => screen.getByRole('button', { name: /publish message/i })
 
 function openJetStreamOptions() {
@@ -118,27 +123,26 @@ describe('PublishContent template loading', () => {
     }
   })
 
-  it('re-runs JSON validation when a template replaces invalid editor content', async () => {
+  it('checks the payload again when a template replaces it', async () => {
     const editor = await renderPublish({ initialJson: '{}' })
 
     fireEvent.change(editor, { target: { value: '{ broken' } })
-    expect(publishButton()).toBeDisabled()
+    expect(payloadNote()).toHaveTextContent(/^Not valid JSON/)
 
     fireEvent.click(screen.getByTestId('load-template'))
 
     expect(screen.getByTestId('json-editor')).toHaveValue('{"id":1}')
-    expect(publishButton()).toBeEnabled()
-    expect(screen.queryByTestId('publish-disabled-reason')).toBeNull()
+    expect(payloadNote()).toBeNull()
   })
 
-  it('flags a template whose payload is not valid JSON, exactly as typing would', async () => {
+  it('says that the payload of a template is not JSON, exactly as typing would', async () => {
     await renderPublish({ initialJson: '{"ok":true}' })
 
-    hoisted.template = { ...hoisted.template, data: '{ nope' }
+    hoisted.template = { ...hoisted.template, data: 'plain words' }
     fireEvent.click(screen.getByTestId('load-template'))
 
-    expect(publishButton()).toBeDisabled()
-    expect(screen.getByTestId('publish-disabled-reason')).toBeInTheDocument()
+    expect(payloadNote()).toHaveTextContent('sent as plain text')
+    expect(publishButton()).toBeEnabled()
   })
 
   it('recomputes the payload size chip from the loaded template', async () => {
@@ -163,8 +167,7 @@ describe('PublishContent template loading', () => {
     }
     fireEvent.click(screen.getByTestId('load-template'))
 
-    expect(publishButton()).toBeDisabled()
-    expect(screen.getByTestId('publish-disabled-reason')).toBeInTheDocument()
+    expect(payloadNote()).toHaveTextContent(/^Not valid JSON/)
   })
 
   it('explains why publishing is blocked when a template leaves wildcard slots empty', async () => {
@@ -189,15 +192,51 @@ describe('PublishContent template loading', () => {
 
     fireEvent.change(editor, { target: { value: '{ broken' } })
     fireEvent.click(screen.getByTestId('load-template'))
-    expect(publishButton()).toBeEnabled()
+    expect(payloadNote()).toBeNull()
 
     const calls = vi.mocked(toast.success).mock.calls
     const undo = calls[calls.length - 1]?.[1]?.action?.onClick
     act(() => undo?.())
 
     expect(screen.getByTestId('json-editor')).toHaveValue('{ broken')
-    expect(publishButton()).toBeDisabled()
-    expect(screen.getByTestId('publish-disabled-reason')).toBeInTheDocument()
+    expect(payloadNote()).toHaveTextContent(/^Not valid JSON/)
+  })
+})
+
+describe('PublishContent payloads that are not JSON', () => {
+  it.each(['plain text: 42', '  \n', ''])('publishes %j as typed', async (text) => {
+    const { publishMessage } = await import('@/api/publish')
+    const editor = await renderPublish({ initialJson: '{}' })
+
+    fireEvent.change(editor, { target: { value: text } })
+    fireEvent.click(publishButton())
+
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+    expect(vi.mocked(publishMessage).mock.lastCall?.[0].data).toBe(text)
+  })
+
+  it('takes the type mapped to the subject the wildcards make, not only to the pattern', async () => {
+    const { publishMessage } = await import('@/api/publish')
+    vi.mocked(publishMessage).mockClear()
+    await renderPublish({ initialPattern: 'orders.*.shipped' })
+
+    fireEvent.change(screen.getByPlaceholderText('*'), { target: { value: 'eu' } })
+    fireEvent.click(publishButton())
+
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+    expect(vi.mocked(publishMessage).mock.lastCall?.[0]).toMatchObject({ subject: 'orders.eu.shipped', message_type: 'shop.Shipped', source_id: 'src-1' })
+  })
+
+  it('sends one message for a double click', async () => {
+    const { publishMessage } = await import('@/api/publish')
+    vi.mocked(publishMessage).mockClear()
+    await renderPublish({ initialJson: '{}' })
+
+    fireEvent.click(publishButton(), { detail: 1 })
+    await act(async () => undefined)
+    fireEvent.click(publishButton(), { detail: 2 })
+
+    await waitFor(() => expect(publishMessage).toHaveBeenCalledTimes(1))
   })
 })
 
@@ -237,14 +276,15 @@ describe('PublishContent JetStream options', () => {
     )
   })
 
-  it('lets a counter increment publish with an empty body', async () => {
+  it('says nothing about the payload of a counter increment, which carries no body', async () => {
     const editor = await renderPublish({ initialJson: '{}' })
 
     fireEvent.change(editor, { target: { value: '' } })
-    expect(publishButton()).toBeDisabled()
+    expect(payloadNote()).toHaveTextContent('Empty payload')
     openJetStreamOptions()
     fireEvent.change(screen.getByLabelText('Counter increment'), { target: { value: '+1' } })
 
+    expect(payloadNote()).toBeNull()
     expect(publishButton()).toBeEnabled()
   })
 
@@ -319,7 +359,6 @@ describe('PublishContent increment loaded from history', () => {
   it('does not treat a differently cased header as an increment', async () => {
     await renderPublish({ initialJson: '', initialHeaders: [{ key: 'nats-incr', value: '+5' }] })
 
-    expect(publishButton()).toBeDisabled()
-    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('Message body is empty')
+    expect(payloadNote()).toHaveTextContent('Empty payload')
   })
 })

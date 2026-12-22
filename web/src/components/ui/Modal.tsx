@@ -70,7 +70,7 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
 
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center"
+        className="fixed inset-x-0 top-0 h-[var(--visible-height)] z-50 flex items-center justify-center"
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
@@ -94,7 +94,7 @@ export const Modal = forwardRef<HTMLDivElement, ModalProps>(
           className={cn(
             'relative bg-surface-primary rounded-lg shadow-modal',
             'flex flex-col w-full mx-4',
-            'max-h-[90vh] overflow-hidden',
+            'max-h-[calc(var(--visible-height)*0.9)] overflow-hidden',
             'animate-slide-up',
             'focus:outline-none',
             sizeStyles[size],

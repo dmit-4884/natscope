@@ -5,11 +5,14 @@ import { useCorePublish } from '@/contexts/messages'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { Button, Input, Modal } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
+import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
 import { toast } from '@/utils/toast'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
 import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/publish/HeadersEditor'
 import { isValidHeaderName } from '../streams/publish/headerValidation'
+import { checkPayload } from '../streams/publish/payloadCheck'
+import { PayloadNote } from '../streams/publish/PayloadNote'
 import { publishSubjectError } from './subscribeUtils'
 
 export interface CorePublishDraft {
@@ -39,20 +42,16 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
   const trimmed = subject.trim()
   const subjectError = publishSubjectError(subject)
   const { messageType, sourceId, framing, pinnedFingerprint } = useSubjectMappingEntity(subjectError ? null : trimmed)
-  const payloadError = messageType
-    ? payload.trim()
-      ? jsonSyntaxError(payload)
-      : 'Enter the message as JSON — use {} for an empty message'
-    : null
+  const { error: payloadError, note: payloadNote } = checkPayload(payload, jsonSyntaxError(payload), messageType ?? undefined)
   const hasInvalidHeaderName = headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
   const payloadBytes = useMemo(() => new TextEncoder().encode(payload).length, [payload])
   const canSend = !subjectError && !payloadError && !hasInvalidHeaderName && !publish.isPending
 
-  const handleSend = () => {
+  const handleSend = async () => {
     if (!canSend) return
     const shared: Record<string, string> = {}
-    publish.mutate(
-      {
+    try {
+      await publish.mutateAsync({
         connection_id: connectionId,
         subject: processHelpers(trimmed, shared),
         data: processHelpers(payload, shared),
@@ -63,15 +62,14 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
         source_id: messageType ? (sourceId ?? undefined) : undefined,
         schema_fingerprint: messageType ? pinnedFingerprint : undefined,
         framing: messageType ? framing : undefined,
-      },
-      {
-        onSuccess: () => {
-          toast.success(isReply ? 'Reply sent' : `Published to ${trimmed}`)
-          onClose()
-        },
-      },
-    )
+      })
+      toast.success(isReply ? 'Reply sent' : `Published to ${trimmed}`)
+      onClose()
+    } catch {
+      /* shown in the dialog */
+    }
   }
+  const { submit: send } = useSubmit(handleSend)
 
   return (
     <Modal
@@ -84,7 +82,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!canSend} loading={publish.isPending} onClick={handleSend}>
+          <Button disabled={!canSend && !publish.isPending} loading={publish.isPending} onClick={send}>
             {isReply ? 'Send reply' : 'Send'}
           </Button>
         </>
@@ -95,7 +93,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) {
             e.preventDefault()
-            handleSend()
+            send(e)
           }
         }}
       >
@@ -128,17 +126,14 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
             placeholder={messageType ? '{"field": "value"}' : '{"field": "value"} or plain text — may be empty'}
             sizeBytes={payloadBytes}
             height="12rem"
-            onSubmit={handleSend}
+            onSubmit={send}
           />
-          <p className="mt-1 text-xs text-content-tertiary">
-            {messageType ? (
-              <>
-                Encoded as Protobuf <code>{messageType}</code> through the subject mapping.
-              </>
-            ) : (
-              'Sent as typed: JSON or plain text.'
-            )}
-          </p>
+          <PayloadNote note={payloadNote} />
+          {messageType && (
+            <p className="mt-1 text-xs text-content-tertiary">
+              Encoded as Protobuf <code>{messageType}</code> through the subject mapping.
+            </p>
+          )}
         </div>
 
         <HeadersEditor

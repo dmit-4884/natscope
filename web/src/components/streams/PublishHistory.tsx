@@ -26,14 +26,31 @@ interface PublishHistoryProps {
   connectionUrl: string | null
   /** Current stream's subject patterns — used to attribute failed publishes. */
   subjects?: string[]
+  /** Runs once an entry is in the publish form. */
+  onLoaded?: () => void
 }
 
-function parsePayloadJson(payloadJson: string): unknown {
+function parseTree(text: string): object | null {
   try {
-    return parseJson(payloadJson)
+    const data = parseJson(text)
+    return typeof data === 'object' ? data : null
   } catch {
-    return { _raw: payloadJson }
+    return null
   }
+}
+
+/** A JSON object or array as a tree, any other payload as the text it is. */
+function EntryPayload({ text }: { text: string }) {
+  const tree = parseTree(text)
+  if (tree) return <JsonTreeViewer data={tree} title="" defaultExpanded={true} searchable={false} />
+  return (
+    <pre
+      data-testid="history-payload-text"
+      className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-primary p-3 font-mono text-sm whitespace-pre-wrap break-all text-content-primary"
+    >
+      {text || <span className="text-content-tertiary">No body</span>}
+    </pre>
+  )
 }
 
 function EntryDetails({
@@ -98,17 +115,12 @@ function EntryDetails({
           </span>
         )}
       </div>
-      <JsonTreeViewer
-        data={parsePayloadJson(entry.payload_json)}
-        title=""
-        defaultExpanded={true}
-        searchable={false}
-      />
+      <EntryPayload text={entry.payload_json} />
     </div>
   )
 }
 
-export default function PublishHistory({ streamName, connectionId, connectionUrl, subjects = [] }: PublishHistoryProps) {
+export default function PublishHistory({ streamName, connectionId, connectionUrl, subjects = [], onLoaded }: PublishHistoryProps) {
   const [selectedEntry, setSelectedEntry] = useState<PublishHistoryEntry | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [showAllStreams, setShowAllStreams] = useState(!streamName)
@@ -182,8 +194,9 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
       const headers = Object.entries(entry.headers).map(([key, value]) => ({ key, value }))
       setPatternDraft(scope, entry.subject_pattern, { messageJson: body, wildcards, headers })
       toast.success('Loaded into publish form')
+      onLoaded?.()
     },
-    [streamName, connectionUrl],
+    [streamName, connectionUrl, onLoaded],
   )
 
   // Mirror the list's attribution rule (failed publishes match by subject

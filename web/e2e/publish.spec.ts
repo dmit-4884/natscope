@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, publishUrl, PATTERN, PLAIN_SUBJECT, STREAM } from './fixtures'
-import { call, publishMessage, deleteTemplatesByPrefix } from './api'
+import { call, publishMessage, deleteTemplatesByPrefix, getMessageAt, streamLastSeq } from './api'
 
 const TPL_PREFIX = 'E2E-TPL'
 
@@ -274,5 +274,37 @@ test.describe('publish tab menus', () => {
     } finally {
       await deleteTemplatesByPrefix(prefix)
     }
+  })
+
+  test('plain text goes out as typed, and an empty editor sends no body', async ({ page, env }) => {
+    await openPublish(page)
+    await selectPattern(page, PLAIN_SUBJECT)
+    const publish = page.getByRole('button', { name: 'Publish Message' })
+    for (const { text, note } of [
+      { text: 'hello, {world}', note: 'Not JSON' },
+      { text: '', note: 'Empty payload' },
+    ]) {
+      const before = await streamLastSeq(env.connectionId, STREAM)
+      await setPayload(page, text)
+      await expect(page.getByTestId('payload-note')).toContainText(note)
+      await publish.click()
+      await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(before + 1)
+      expect((await getMessageAt(env.connectionId, STREAM, before + 1)).text).toBe(text)
+      const entry = history(page).getByRole('button', { name: PLAIN_SUBJECT }).first()
+      await expect(entry).toContainText(`${text.length} B`)
+      await entry.click()
+      await expect(page.getByTestId('history-payload-text')).toHaveText(text || 'No body')
+    }
+  })
+
+  test('a double click publishes one message', async ({ page, env }) => {
+    await openPublish(page)
+    await selectPattern(page, PLAIN_SUBJECT)
+    await setPayload(page, '{"double": true}')
+    const before = await streamLastSeq(env.connectionId, STREAM)
+    await page.getByRole('button', { name: 'Publish Message' }).dblclick()
+    await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(before + 1)
+    await page.getByRole('button', { name: 'Publish Message' }).click()
+    await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(before + 2)
   })
 })

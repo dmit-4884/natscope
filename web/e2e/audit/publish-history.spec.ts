@@ -50,8 +50,11 @@ test.describe('publish: happy paths', () => {
 })
 
 test.describe('publish: validation & limits', () => {
-  test('CHK [P2] empty data rejected (buf.validate min_len=1)', async () => {
-    await expect(A.publish(cid, N.subject('empty'), N.wildcard, '')).rejects.toBeInstanceOf(A.ConnectError)
+  test('CHK a message with no body is stored as it is', async () => {
+    const r = await A.publish(cid, N.subject('empty'), N.wildcard, '')
+    const got = await A.getMessage(cid, N.stream, Number(r.sequence))
+    expect(got.message?.subject).toBe(N.subject('empty'))
+    expect(A.msgText(got.message ?? {})).toBe('')
   })
 
   test('CHK oversize payload (> max_msg_size) fails', async () => {

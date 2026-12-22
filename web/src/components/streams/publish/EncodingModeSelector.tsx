@@ -59,7 +59,7 @@ export function EncodingModeSelector({
           </span>
         )}
         {isJsonMode ? (
-          <span className="text-xs text-content-tertiary">Raw JSON bytes</span>
+          <span className="text-xs text-content-tertiary">Sent as typed: JSON or plain text</span>
         ) : messageType ? (
           <span className="text-xs text-content-tertiary font-mono break-all">{messageType}</span>
         ) : null}
