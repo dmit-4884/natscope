@@ -16,8 +16,9 @@ import {
 import { decodeBase64, type KVProtoValue } from '@/api/management'
 import { getErrorMessage } from '@/api/errors'
 import { formatBytes, formatCount, formatDateTime, formatNsDuration, formatTime } from '@/utils/formatters'
-import { decodeBase64ToBytes } from '@/utils/base64'
+import { decodeBase64ToBytes, decodeBase64ToText } from '@/utils/base64'
 import { plural } from '@/utils/plural'
+import { bucketPath } from '@/utils/bucketPath'
 import { useConfirmation } from '@/contexts/settings'
 import type { KVChange, KVEntry } from '@/types/management'
 import {
@@ -27,6 +28,7 @@ import {
   Badge,
   Alert,
   EmptyState,
+  QueryErrorState,
   Spinner,
   SearchInput,
   CloseIcon,
@@ -38,14 +40,17 @@ import {
   tabPanelProps,
 } from '@/components/ui'
 import Tooltip from '../common/Tooltip'
+import { BackToList } from '../common/BackToList'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import PayloadViewer from '../messages/PayloadViewer'
 import { WireView } from '../messages/WireView'
 import { KVProtoBar } from './KVProtoBar'
 import { useKVProtoTarget, type KVProtoTarget } from './useKVProtoTarget'
 import { keyTtlRaisedTo, parseKeyTtl } from './keyTtl'
 
-function editableValue(entry: KVEntry, asProto: boolean): string {
-  if (!asProto) return decodeBase64(entry.value)
+/** Text to edit, or null for a binary value: saving it as text would change its bytes. */
+function editableValue(entry: KVEntry, asProto: boolean): string | null {
+  if (!asProto) return decodeBase64ToText(entry.value)
   return entry.decoded?.data === undefined ? '{}' : JSON.stringify(entry.decoded.data, null, 2)
 }
 
@@ -146,7 +151,7 @@ export default function KVStorePage() {
   const watch = useKVWatch(connectionId, bucketName, keyPattern, live)
 
   // Fetch selected key value
-  const { data: keyEntry, isLoading: keyLoading } = useKVKey(
+  const { data: keyEntry, error: keyError, refetch: refetchKey } = useKVKey(
     connectionId,
     bucketName,
     selectedKey ?? undefined
@@ -181,7 +186,9 @@ export default function KVStorePage() {
   const partial = !!keyList?.truncated
 
   const valueDirty = draft !== null && draft.key === selectedKey
-  const editingValue = valueDirty ? draft.value : keyEntry && !isCreatingKey ? editableValue(keyEntry, !!target) : ''
+  const loadedValue = keyEntry && !isCreatingKey ? editableValue(keyEntry, !!target) : ''
+  const editingValue = valueDirty ? draft.value : (loadedValue ?? '')
+  const binaryValue = !valueDirty && loadedValue === null
   const setEditingValue = (value: string) =>
     setDraft((prev) => ({
       key: selectedKey,
@@ -196,6 +203,8 @@ export default function KVStorePage() {
 
   // Reset selection AND search on bucket change — a stale search filter
   // would hide all keys in the new bucket, looking like it's empty.
+  const detailOpen = !!selectedKey || isCreatingKey
+
   useEffect(() => {
     setSelectedKey(null)
     setIsCreatingKey(false)
@@ -211,7 +220,7 @@ export default function KVStorePage() {
     try {
       if (isCreatingKey) {
         if (!newKeyName.trim() || keyTtl.error) return
-        await putKey.mutateAsync({ key: newKeyName, value: storedValue(newKeyTarget, newKeyValue), ttl: keyTtl.ns })
+        await putKey.mutateAsync({ key: newKeyName, value: storedValue(newKeyTarget, newKeyValue), ttl: keyTtl.ns, createOnly: true })
         setIsCreatingKey(false)
         setNewKeyName('')
         setNewKeyValue('')
@@ -336,7 +345,7 @@ export default function KVStorePage() {
           title={`Mirror of ${mirrorOf}`}
           description="NATS serves a mirror's keys under the name of the bucket it mirrors, so they are read and written there."
           action={
-            <Link to={`/kv/${encodeURIComponent(mirrorOf)}`} className="text-accent hover:text-accent-text">
+            <Link to={bucketPath('kv', mirrorOf)} className="text-accent hover:text-accent-text">
               {mirrorOf}
             </Link>
           }
@@ -344,7 +353,7 @@ export default function KVStorePage() {
       ) : (
         <div className="flex-1 flex min-h-0">
           {/* Keys List */}
-          <div className="w-72 border-r bg-surface-primary flex flex-col">
+          <div className={`w-full border-r bg-surface-primary flex-col md:flex md:w-72 md:shrink-0 ${detailOpen ? 'hidden' : 'flex'}`}>
             <div className="p-3 border-b">
               <SearchInput
                 placeholder="Search keys, or a pattern like orders.>"
@@ -556,7 +565,14 @@ export default function KVStorePage() {
           </div>
 
           {/* Key Editor */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className={`flex-1 min-w-0 flex-col overflow-hidden md:flex ${detailOpen ? 'flex' : 'hidden'}`}>
+            <BackToList
+              label="All keys"
+              onBack={() => {
+                setSelectedKey(null)
+                setIsCreatingKey(false)
+              }}
+            />
             {isCreatingKey && !readOnly ? (
               <>
                 <div className="p-4 border-b bg-surface-secondary">
@@ -636,13 +652,13 @@ export default function KVStorePage() {
             ) : selectedKey ? (
               <>
                 <div className="p-4 border-b bg-surface-secondary">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-content-primary">{selectedKey}</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div className="min-w-0">
+                      <h3 className="break-all font-semibold text-content-primary">{selectedKey}</h3>
                       <p className="text-sm text-content-tertiary mt-1">
                         {keyEntry && (
-                          <span className="flex gap-2">
-                            <Badge variant="default" size="sm">Rev {keyEntry.revision}</Badge>
+                          <span className="flex flex-wrap items-center gap-2">
+                            <Badge variant="default" size="sm" className="whitespace-nowrap">Rev {keyEntry.revision}</Badge>
                             <span>Last updated: {formatDateTime(keyEntry.created)}</span>
                             {keyEntry.ttl && (
                               <span data-testid="kv-key-expiry">
@@ -720,12 +736,25 @@ export default function KVStorePage() {
                       {!showRaw && ` Saving encodes the JSON below as ${target.messageType}.`}
                     </Alert>
                   )}
-                  {keyLoading ? (
-                    <div className="flex items-center justify-center h-full">
-                      <Spinner size="lg" />
-                    </div>
-                  ) : target && showRaw && keyEntry ? (
+                  {!keyEntry ? (
+                    keyError ? (
+                      <QueryErrorState error={keyError} title="Failed to load the value" onRetry={() => void refetchKey()} />
+                    ) : (
+                      <div className="flex items-center justify-center h-full">
+                        <Spinner size="lg" />
+                      </div>
+                    )
+                  ) : target && showRaw ? (
                     <WireView dataBase64={keyEntry.value} totalBytes={decodeBase64ToBytes(keyEntry.value).length} />
+                  ) : binaryValue ? (
+                    <>
+                      <p className="text-xs text-content-tertiary" data-testid="kv-binary-value">
+                        This value is not UTF-8 text, so it is read-only here: saving it as text would change its bytes.
+                      </p>
+                      <div className="flex-1 min-h-0">
+                        <PayloadViewer rawData={keyEntry.value} defaultMode="hex" />
+                      </div>
+                    </>
                   ) : (
                     <textarea
                       value={editingValue}
@@ -738,7 +767,7 @@ export default function KVStorePage() {
                   )}
                 </div>
 
-                {!readOnly && (
+                {!readOnly && keyEntry && !binaryValue && (
                   <div className="flex justify-end gap-2 p-3 border-t bg-surface-secondary">
                     <Button
                       variant="secondary"

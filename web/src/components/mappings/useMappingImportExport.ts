@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { getErrorMessage } from '@/api/errors'
 import type { Framing } from '@/api/framing'
 import { downloadBlob } from '@/utils/download'
-import { useMappingItems, useBulkSaveMappings } from '@/contexts/mappings'
+import { useMappingItems, useImportMappings } from '@/contexts/mappings'
 import { exportFraming, importFraming, type ExportedFraming } from './framingExport'
 
 interface Options {
@@ -42,7 +42,7 @@ export interface ParseError {
 
 export function useMappingImportExport(opts?: Options) {
   const { data: items = [] } = useMappingItems()
-  const bulkSaveMutation = useBulkSaveMappings()
+  const importMutation = useImportMappings()
   const [importError, setImportError] = useState('')
 
   const buildExport = (sourceId?: string): MappingsExportV3 => {
@@ -107,7 +107,7 @@ export function useMappingImportExport(opts?: Options) {
       }
     }
     try {
-      await bulkSaveMutation.mutateAsync(rows)
+      await importMutation.mutateAsync(rows)
       opts?.onImportSuccess?.()
       return true
     } catch (err) {
@@ -125,7 +125,7 @@ export function useMappingImportExport(opts?: Options) {
     parseText,
     parseFile,
     commit,
-    isCommitting: bulkSaveMutation.isPending,
+    isCommitting: importMutation.isPending,
   }
 }
 

@@ -6,6 +6,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
+import { bucketPath } from '@/utils/bucketPath'
 
 const KV_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -19,7 +20,7 @@ interface KVListProps {
   connectionId: string
 }
 
-const bucketHref = (name: string) => `/kv/${encodeURIComponent(name)}`
+const bucketHref = (name: string) => bucketPath('kv', name)
 
 export default function KVList({ connectionId }: KVListProps) {
   const { readOnly } = useConnectionPolicy()

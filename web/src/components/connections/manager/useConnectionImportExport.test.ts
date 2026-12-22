@@ -18,9 +18,9 @@ const grpcMapping: MappingItem = {
 
 describe('useConnectionImportExport', () => {
   it('round-trips mapping framing', async () => {
-    const bulkSaveMappings = vi.fn().mockResolvedValue(undefined)
+    const importMappings = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
-      useConnectionImportExport({ connections: [], mappings: [grpcMapping], createConnection: vi.fn(), bulkSaveMappings }),
+      useConnectionImportExport({ connections: [], mappings: [grpcMapping], createConnection: vi.fn(), importMappings }),
     )
 
     result.current.handleExport()
@@ -32,8 +32,8 @@ describe('useConnectionImportExport', () => {
     const file = new File([JSON.stringify(config)], 'config.json')
     result.current.handleImport({ target: { files: [file] } } as unknown as React.ChangeEvent<HTMLInputElement>)
 
-    await waitFor(() => expect(bulkSaveMappings).toHaveBeenCalled())
-    expect(bulkSaveMappings.mock.lastCall?.[0]).toEqual([
+    await waitFor(() => expect(importMappings).toHaveBeenCalled())
+    expect(importMappings.mock.lastCall?.[0]).toEqual([
       { pattern: 'orders.>', messageType: 'shop.Order', sourceId: 'src-1', framing: grpcMapping.framing },
     ])
   })
@@ -41,7 +41,7 @@ describe('useConnectionImportExport', () => {
   it('keeps a connection read-only and labelled on import', async () => {
     const createConnection = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
-      useConnectionImportExport({ connections: [], mappings: [], createConnection, bulkSaveMappings: vi.fn() }),
+      useConnectionImportExport({ connections: [], mappings: [], createConnection, importMappings: vi.fn() }),
     )
     const config = {
       version: 2,
@@ -59,7 +59,7 @@ describe('useConnectionImportExport', () => {
   it('keeps the JetStream domain and inbox prefix on import and refuses a malformed one', async () => {
     const createConnection = vi.fn().mockResolvedValue(undefined)
     const { result } = renderHook(() =>
-      useConnectionImportExport({ connections: [], mappings: [], createConnection, bulkSaveMappings: vi.fn() }),
+      useConnectionImportExport({ connections: [], mappings: [], createConnection, importMappings: vi.fn() }),
     )
     const config = {
       version: 2,

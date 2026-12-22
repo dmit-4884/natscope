@@ -5,6 +5,8 @@ import { useCreateKVBucket } from '@/contexts/kv'
 import { Button, JsonEditor, Tabs, tabPanelProps } from '@/components/ui'
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
 import { isKVHistoryValid } from '@/components/management/kv/kvHistory'
+import { bucketPath } from '@/utils/bucketPath'
+import { isMirrorConfigured, namedSources } from '../streams/config/streamConfigUtils'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
 const defaultBucketConfig: KVBucketConfig = {
@@ -26,9 +28,13 @@ export default function CreateKVPage() {
 
   const handleCreate = async () => {
     try {
-      await createBucket.mutateAsync(formValue)
+      await createBucket.mutateAsync({
+        ...formValue,
+        mirror: isMirrorConfigured(formValue) ? formValue.mirror : undefined,
+        sources: namedSources(formValue.sources),
+      })
       // Navigate to the new KV store
-      navigate(`/kv/${encodeURIComponent(formValue.bucket)}`)
+      navigate(bucketPath('kv', formValue.bucket))
     } catch {
       /* toasted by useCreateKVBucket; stay on the form */
     }

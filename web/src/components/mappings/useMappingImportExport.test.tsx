@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@/test/utils'
 import { NO_FRAMING } from '@/api/framing'
 import { useMappingImportExport } from './useMappingImportExport'
 
-const hoisted = vi.hoisted(() => ({ listMappings: vi.fn(), bulkSaveMappings: vi.fn() }))
+const hoisted = vi.hoisted(() => ({ listMappings: vi.fn(), importMappings: vi.fn() }))
 
 vi.mock('@/api/mappings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/mappings')>()),

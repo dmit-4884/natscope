@@ -1,6 +1,6 @@
 export {
   useCreateMapping,
-  useBulkSaveMappings,
+  useImportMappings,
   useDeleteMapping,
   useUpdateMapping,
 } from './useMappingMutations'

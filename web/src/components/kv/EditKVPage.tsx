@@ -7,6 +7,7 @@ import { Button, EmptyState, QueryErrorState, SkeletonRows } from '@/components/
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
 import { isKVHistoryValid } from '@/components/management/kv/kvHistory'
 import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
+import { bucketPath } from '@/utils/bucketPath'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
@@ -68,7 +69,7 @@ export default function EditKVPage() {
   const value = draft ?? original
   const keyTtlLocked = !!info.limit_marker_ttl
   const valid = isKVHistoryValid(value.history) && !kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked)
-  const back = () => navigate(`/kv/${encodeURIComponent(bucketName)}`)
+  const back = () => navigate(bucketPath('kv', bucketName))
 
   const save = async () => {
     try {
