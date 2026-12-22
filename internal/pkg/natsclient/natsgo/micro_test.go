@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -103,4 +104,25 @@ func TestParseMicroInfoKeepsTheRawReply(t *testing.T) {
 	report, ok := parseMicroInfo([]byte(raw))
 	require.True(t, ok)
 	assert.Equal(t, raw, report.Raw)
+}
+
+// TestMicroInfoFailsWhenTheConnectionClosesMeanwhile checks that a lost connection is not reported as "no services".
+func TestMicroInfoFailsWhenTheConnectionClosesMeanwhile(t *testing.T) {
+	t.Parallel()
+
+	url := startTestServer(t, nil)
+	conn, err := NewDialer().Dial(t.Context(), &entities.SavedConnection{URLs: []string{url}})
+	require.NoError(t, err)
+	client, ok := conn.(*Client)
+	require.True(t, ok)
+
+	other, err := nats.Connect(url)
+	require.NoError(t, err)
+	t.Cleanup(other.Close)
+	_, err = other.Subscribe("$SRV.INFO", func(*nats.Msg) { client.conn.Close() })
+	require.NoError(t, err)
+	require.NoError(t, other.Flush())
+
+	_, err = client.MicroInfo(t.Context())
+	require.Error(t, err)
 }

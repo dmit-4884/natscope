@@ -6,8 +6,10 @@ package natsgo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/micro"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
@@ -89,11 +91,16 @@ func (c *Client) gather(ctx context.Context, subject string) ([]microReply, erro
 			}
 			msg, err := sub.NextMsgWithContext(waitCtx)
 			waitCancel()
-			if err != nil {
-				if coreerrs.IsContextCanceled(ctx.Err()) {
-					return ctx.Err()
-				}
+			switch {
+			case err == nil:
+			case coreerrs.IsContextCanceled(ctx.Err()):
+				return ctx.Err()
+			case errors.Is(err, context.DeadlineExceeded), errors.Is(err, nats.ErrNoResponders):
 				return nil
+			case errors.Is(err, nats.ErrSlowConsumer):
+				continue
+			default:
+				return err
 			}
 			if msg.Header.Get(statusHeader) == noRespondersStatus {
 				return nil

@@ -81,8 +81,9 @@ func buildInstance(info, stats entities.MicroReport, hasStats bool) entities.Mic
 		return instance
 	}
 
-	started := stats.Started
-	instance.Started = &started
+	if !stats.Started.IsZero() {
+		instance.Started = &stats.Started
+	}
 	instance.StatsJSON = stats.Raw
 	statsByEndpoint := make(map[endpointKey]*entities.MicroEndpointStats, len(stats.Endpoints))
 	for _, e := range stats.Endpoints {
