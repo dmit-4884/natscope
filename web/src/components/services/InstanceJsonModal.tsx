@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { MicroInstance } from '@/api/discovery'
 import { CopyButton, Modal, Tabs, tabPanelProps } from '@/components/ui'
+import { parseJson, stringifyJson } from '@/utils/json'
 
 type Tab = 'info' | 'stats'
 
 function pretty(json: string | undefined): string {
   if (!json) return ''
   try {
-    return JSON.stringify(JSON.parse(json), null, 2)
+    return stringifyJson(parseJson(json), 2)
   } catch {
     return json
   }
@@ -19,6 +20,7 @@ export function InstanceJsonModal({ serviceName, instance, onClose }: { serviceN
 
   return (
     <Modal isOpen onClose={onClose} title={`${serviceName} · ${instance.id}`} size="lg">
+      <Modal.Body className="px-4 py-3 sm:px-6">
       <Tabs
         idPrefix="instance-json"
         label="Reply"
@@ -42,6 +44,7 @@ export function InstanceJsonModal({ serviceName, instance, onClose }: { serviceN
           <p className="text-sm text-content-tertiary">This instance did not report statistics.</p>
         )}
       </div>
+      </Modal.Body>
     </Modal>
   )
 }

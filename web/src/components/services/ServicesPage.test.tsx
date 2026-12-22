@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { act, render, screen, fireEvent, waitFor, within } from '@/test/utils'
 import { listServices, type MicroDiscovery, type MicroEndpoint, type MicroService } from '@/api/discovery'
@@ -114,7 +114,7 @@ describe('ServicesPage', () => {
     expect(within(detail).getByRole('heading', { name: 'calc' })).toBeInTheDocument()
     expect(within(detail).getByText('calc.add')).toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'Last errors' })).getByText(/on …e-0001 \(v1\.0\.0\)/)).toBeInTheDocument()
-    expect(within(servicesNav()).getByRole('button', { name: /calc/ })).toHaveAttribute('aria-current', 'page')
+    expect(within(servicesNav()).getByRole('link', { name: /calc/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByTestId('services-summary')).toHaveTextContent('1 service · 1 instance')
   })
 
@@ -125,7 +125,7 @@ describe('ServicesPage', () => {
     expect(within(await screen.findByTestId('service-detail')).getByRole('heading', { name: 'users' })).toBeInTheDocument()
   })
 
-  it('hides the statistics columns when statistics are denied', async () => {
+  it('hides the statistics when statistics are denied', async () => {
     mockedList.mockResolvedValue(
       discovery({
         stats_access: { status: 'denied', operation: 'publish', subject: '$SRV.STATS' },
@@ -136,7 +136,7 @@ describe('ServicesPage', () => {
 
     expect(await screen.findByTestId('service-detail')).toBeInTheDocument()
     expect(screen.getByTestId('stats-denied')).toHaveTextContent('publish to $SRV.STATS')
-    expect(screen.queryByRole('columnheader', { name: 'Req/s' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Measuring…')).not.toBeInTheDocument()
     expect(screen.queryByTestId('service-stats')).not.toBeInTheDocument()
   })
 
@@ -188,21 +188,21 @@ describe('ServicesPage', () => {
       await act(() => vi.advanceTimersByTimeAsync(5_000))
 
       await waitFor(() => expect(screen.getByTestId('service-stats')).toHaveTextContent(/Requests\d+(\.\d)? req\/s/))
-      expect(screen.getByTestId('service-stats')).toHaveTextContent('Errors50%')
+      expect(screen.getByTestId('service-stats')).toHaveTextContent('Errors50%6 since start')
       expect(within(screen.getByTestId('service-detail')).getByTestId('service-health')).toHaveTextContent('Failing')
-      expect(screen.getByTestId('services-summary')).toHaveTextContent('1 failing')
+      expect(screen.getByTestId('services-summary')).toHaveTextContent('1 with errors')
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('lets the keyboard reach the totals behind the request and error rates', async () => {
+  it('shows the totals since the start next to the current rates', async () => {
     mockedList.mockResolvedValue(discovery({ services: [service()] }))
     renderAt()
 
     const stats = await screen.findByTestId('service-stats')
-    const focusable = Array.from(stats.querySelectorAll<HTMLElement>('[tabindex="0"]')).map((el) => el.textContent)
-    expect(focusable).toEqual([expect.stringMatching(/^Requests/), expect.stringMatching(/^Errors/)])
+    expect(stats).toHaveTextContent('10 since start')
+    expect(stats).toHaveTextContent('1 since start')
   })
 
   it('keeps the last answers when a refresh fails', async () => {
@@ -240,10 +240,10 @@ describe('ServicesPage', () => {
     await screen.findByTestId('service-detail')
 
     fireEvent.change(screen.getByPlaceholderText('Filter by name or subject'), { target: { value: 'users.get' } })
-    await waitFor(() => expect(within(servicesNav()).queryByRole('button', { name: /calc/ })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(servicesNav()).queryByRole('link', { name: /calc/ })).not.toBeInTheDocument())
     expect(within(screen.getByTestId('service-detail')).getByRole('heading', { name: 'calc' })).toBeInTheDocument()
 
-    fireEvent.click(within(servicesNav()).getByRole('button', { name: /users/ }))
+    fireEvent.click(within(servicesNav()).getByRole('link', { name: /users/ }))
     expect(within(screen.getByTestId('service-detail')).getByRole('heading', { name: 'users' })).toBeInTheDocument()
   })
 
@@ -258,6 +258,53 @@ describe('ServicesPage', () => {
     const draft = getRequestDraft('conn-1')
     expect(draft.subject).toBe('calc.add')
     expect(draft.requestTypes['calc.add']).toEqual({ messageType: 'calc.v1.AddRequest', sourceId: 'src' })
+  })
+
+  it('narrows the list to the services with errors', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const stats = (requests: number, errors: number) => ({ num_requests: requests, num_errors: errors, last_error: '', processing_time_ns: 0, average_processing_time_ns: 0 })
+      const at = (requests: number, errors: number) =>
+        discovery({
+          services: [
+            service({ endpoints: [endpoint({ stats: stats(requests, 0) })] }),
+            service({ name: 'pay', endpoints: [endpoint({ name: 'charge', subject: 'pay.charge', stats: stats(requests, errors) })] }),
+          ],
+        })
+      mockedList.mockResolvedValue(at(10, 0))
+      renderAt()
+      await screen.findByTestId('service-detail')
+      mockedList.mockResolvedValue(at(20, 8))
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+
+      fireEvent.click(await screen.findByRole('button', { name: 'With errors · 1' }))
+      expect(within(servicesNav()).getAllByRole('link')).toHaveLength(1)
+      expect(within(servicesNav()).getByRole('link', { name: /pay/ })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  describe('on a small screen', () => {
+    beforeEach(() => {
+      window.matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    })
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'matchMedia')
+    })
+
+    it('shows the list first and the opened service on its own, with a way back', async () => {
+      mockedList.mockResolvedValue(discovery({ services: [service()] }))
+      renderAt()
+
+      fireEvent.click(await screen.findByRole('link', { name: /calc/ }))
+      expect(screen.getByTestId('service-detail')).toBeInTheDocument()
+      expect(screen.queryByRole('navigation', { name: 'Services' })).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('link', { name: 'All services' }))
+      expect(servicesNav()).toBeInTheDocument()
+      expect(screen.queryByTestId('service-detail')).not.toBeInTheDocument()
+    })
   })
 
   it('offers no Call on a read-only connection', async () => {

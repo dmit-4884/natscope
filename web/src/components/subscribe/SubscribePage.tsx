@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useMappingItems } from '@/contexts/mappings'
 import { useDisplayPreferences } from '@/contexts/settings'
+import { useAllStreamSubjects } from '@/contexts/streams'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
 import { useSubscribeDraft } from '@/stores/subscribeDraftStore'
 import type { SelectedMessage } from '@/types/messages'
@@ -9,6 +10,7 @@ import { EmptyState, LockClosedIcon, SignalIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import { DetailsPane } from '../common/DetailsPane'
 import { ResizeHandle } from '../common/ResizeHandle'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ResendDraft } from '../messages/resend'
@@ -23,6 +25,9 @@ import { filterReceived } from './subscribeUtils'
 
 const NO_COMPARE = () => false
 const NOOP = () => {}
+const NO_HIGHLIGHT = new Set<string>()
+/** More fresh messages than this at once would flash the whole list. */
+const MAX_HIGHLIGHTED = 3
 
 interface PillProps {
   running: boolean
@@ -96,9 +101,12 @@ export default function SubscribePage() {
   const { rightPanelPct, containerRef, separatorProps } = useResizablePanel()
   const autoScrollRef = useRef(true)
 
+  const allStreamSubjects = useAllStreamSubjects(connectionId)
+  // KV and object buckets are streams on $ subjects; they stay typeable but are not worth suggesting first.
+  const streamSubjects = useMemo(() => allStreamSubjects.filter((s) => !s.startsWith('$')), [allStreamSubjects])
   const suggestions = useMemo(
-    () => [...new Set([...draft.recentSubjects, ...mappings.map((m) => m.pattern)])],
-    [draft.recentSubjects, mappings],
+    () => [...new Set([...draft.recentSubjects, ...mappings.map((m) => m.pattern), ...streamSubjects])],
+    [draft.recentSubjects, mappings, streamSubjects],
   )
 
   const visible = useMemo(
@@ -107,7 +115,8 @@ export default function SubscribePage() {
   )
 
   const counted = useMemo(() => Object.values(live.subjectCounts).reduce((sum, n) => sum + n, 0), [live.subjectCounts])
-  const received = live.messagesReceived ?? counted
+  // The server reports its count every few seconds; in between, the messages already shown are ahead of it.
+  const received = Math.max(live.messagesReceived ?? 0, counted)
   const filtering = query.trim() !== '' || subjectFilter !== null
 
   const onSubjectsChange = useCallback((subjects: string[]) => updateDraft({ subjects }), [updateDraft])
@@ -152,7 +161,7 @@ export default function SubscribePage() {
           <EmptyState
             icon={<SignalIcon className="w-full h-full" />}
             title="Waiting for messages…"
-            description={`Listening on ${draft.subjects.join(', ')}. Core NATS keeps no history, so only messages published from now on show up.`}
+            description={`Listening on ${draft.subjects.join(', ')}. Only messages published from now on show up.`}
           />
         </div>
       )
@@ -169,7 +178,7 @@ export default function SubscribePage() {
         messages={visible}
         mode="realtime"
         selectedMessageId={selected?.id}
-        newMessageIds={live.newMessageIds}
+        newMessageIds={live.newMessageIds.size > MAX_HIGHLIGHTED ? NO_HIGHLIGHT : live.newMessageIds}
         compareMode={false}
         isCompareSelected={NO_COMPARE}
         rowHeight={isCompact ? 36 : 44}
@@ -189,12 +198,12 @@ export default function SubscribePage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
-      <div className="px-6 border-b border-border pt-4 pb-3">
+      <div className="px-4 border-b border-border py-3 sm:px-6 sm:pt-4">
         <div className="flex items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-lg font-semibold text-content-primary">Subscribe</h2>
-            <p className="text-sm text-content-tertiary mt-0.5">
-              Watch any subject over core NATS. Nothing is stored: the feed starts when you subscribe.
+            <p className="hidden text-sm text-content-tertiary mt-0.5 sm:block">
+              Watch messages live as they are published. The list starts when you subscribe; earlier messages are not shown.
             </p>
           </div>
           <StatusPill
@@ -212,6 +221,7 @@ export default function SubscribePage() {
           deniedSubjects={running ? live.deniedSubjects : []}
           suggestions={suggestions}
           recentSubjects={draft.recentSubjects}
+          streamSubjects={streamSubjects}
           running={running}
           onStart={start}
           onStop={stop}
@@ -225,16 +235,16 @@ export default function SubscribePage() {
       </div>
 
       {!hasFeed ? (
-        <div className="flex-1 flex items-center justify-center">
+        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center">
           <EmptyState
             size="lg"
             icon={<SignalIcon className="w-full h-full" />}
-            title="Subscribe to any subject"
-            description="Add one or more subjects and press Start. orders.* matches one token, orders.> everything below it. Core NATS keeps no history, so you see messages from the moment you subscribe."
+            title="Nothing to show yet"
+            description="Type a subject above and press Enter, or pick one of the suggestions. Messages appear here as soon as somebody publishes them."
           />
         </div>
       ) : (
-        <div ref={containerRef} className="flex flex-1 min-h-0 overflow-hidden">
+        <div ref={containerRef} className="relative flex flex-1 min-h-0 overflow-hidden">
           <section aria-label="Received messages" className="flex-1 min-w-0 flex flex-col">
             {!allDenied && (
               <SubscribeToolbar
@@ -266,7 +276,7 @@ export default function SubscribePage() {
             )}
             {!running && (
               <div className="px-4 py-2 border-b bg-surface-secondary text-xs text-content-secondary" data-testid="subscribe-stopped">
-                Stopped. The last messages stay here; press Start to listen again.
+                Stopped. The received messages stay here; press Subscribe to listen again.
               </div>
             )}
             {live.wsError && (
@@ -279,11 +289,7 @@ export default function SubscribePage() {
           {selected && (
             <>
               <ResizeHandle {...separatorProps} />
-              <aside
-                className="bg-surface-secondary flex flex-col overflow-hidden"
-                style={{ width: `${rightPanelPct}%` }}
-                aria-label="Details panel"
-              >
+              <DetailsPane widthPct={rightPanelPct}>
                 <UnifiedMessageViewer
                   streamName={null}
                   connectionId={connectionId}
@@ -293,7 +299,7 @@ export default function SubscribePage() {
                   onReply={openReply}
                   onClose={closeDetails}
                 />
-              </aside>
+              </DetailsPane>
             </>
           )}
         </div>

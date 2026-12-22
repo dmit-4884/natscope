@@ -12,13 +12,14 @@ holds, use [Messages](/guide/messages) or the [live tail](/guide/live-tail) of t
 ## Start a subscription
 
 1. Open **Subscribe** in the sidebar, or press `Cmd+K` and pick **Go to Subscribe**.
-2. Type a subject and press `Enter` to add it. `orders.*` matches one token, `orders.>` everything
-   below `orders`. Add as many subjects as you need; each one becomes a chip.
-3. Click **Start**, or press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux).
+2. Type a subject and press `Enter`, or click **Subscribe**. The subscription starts at once.
+   `orders.*` matches one token, `orders.>` everything below `orders`.
+3. To listen to more subjects, type the next one and press `Enter` again. Each subject becomes a chip.
 
-`Backspace` in the empty field removes the last chip. Before you start, **Quick add** offers JetStream
-advisories, all JetStream events, everything (`>`), and subjects you subscribed to before. The subjects
-and recents are kept until you disconnect or switch to another connection.
+One click on a suggestion under the field also starts the subscription: subjects you subscribed to
+before, subjects of your streams, all messages (`>`), JetStream advisories, and all JetStream events.
+`Backspace` in the empty field removes the last chip. The subjects and recents are kept until you
+disconnect or switch to another connection.
 
 NATS delivers every subject to `>`, but Natscope hides subjects that start with `$` (`$JS`, `$SYS`,
 `$KV`, `$SRV`, …), `_INBOX` and the connection's own inbox prefix under a wildcard that doesn't name
@@ -27,8 +28,8 @@ them. Subscribe to them by name, for example `$JS.EVENT.>`, to see them.
 ## The feed
 
 Messages show up newest first with their subject, time and a one-line preview of the payload: the
-decoded JSON when a [subject mapping](/guide/protobuf) matches, the text otherwise. An arrow marks a
-message that waits for a reply. Click a message to open it in the same viewer as stream messages; the
+decoded JSON when a [subject mapping](/guide/protobuf) matches, the text otherwise. The **request** label
+marks a message that waits for a reply. Click a message to open it in the same viewer as stream messages; the
 details close with the × in their corner.
 
 A message that matches several of your subjects, such as `orders.created` under both `orders.>` and
@@ -45,17 +46,18 @@ messages published in that moment are missed, as core NATS keeps no copy.
 - **Pause** freezes the feed; messages keep arriving in the background, and **Resume** shows how many
   wait. A very busy subject can outrun the pause buffer, which then keeps the latest ones.
 - **Clear** empties the feed and the counters.
-- **Keep** sets how many of the latest messages the feed holds, from 25 to 1,000.
-- **Display rate** shows at most that many messages per second; the server skips the rest, does not
+- **Options → Messages to keep in the list** sets how many of the latest messages the feed holds, from 25
+  to 1,000.
+- **Options → Show at most** limits the messages shown per second; the server skips the rest, does not
   queue them, and counts them as skipped. It applies to this subscription only, and changing it restarts
-  the subscription.
+  the subscription. While a limit is on, the **Options** button names it.
 
-**Stop** ends the subscription and keeps the messages on screen; **Start** listens again and adds to
+**Stop** ends the subscription and keeps the messages on screen; **Subscribe** listens again and adds to
 them.
 
 A dot next to **Subscribe** in the sidebar shows that it is listening (amber while it reconnects). The
 subscription ends when you open another page, press **Stop**, disconnect, or switch to another
-connection; the messages stay on screen, and **Start** picks up from there.
+connection; the messages stay on screen, and **Subscribe** picks up from there.
 
 ## Resend and reply
 

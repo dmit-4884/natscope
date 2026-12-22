@@ -11,6 +11,7 @@ const MAX_RECENT_SUBJECTS = 10
 const requestDraftSchema = z.object({
   subject: z.string(),
   payload: z.string(),
+  encoding: z.enum(['auto', 'json', 'proto']),
   headers: z.array(z.object({ key: z.string(), value: z.string() })),
   timeoutMs: z.number().int().positive(),
   recentSubjects: z.array(z.string()),
@@ -23,6 +24,7 @@ export type RequestDraft = z.infer<typeof requestDraftSchema>
 const DEFAULT_DRAFT: RequestDraft = {
   subject: '',
   payload: '',
+  encoding: 'auto',
   headers: [],
   timeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
   recentSubjects: [],

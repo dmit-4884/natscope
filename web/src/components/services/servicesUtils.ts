@@ -1,5 +1,6 @@
 import type { MicroEndpoint, MicroService } from '@/api/discovery'
 import { schemaTypeId } from '@/api/proto'
+import { matchSubject } from '@/shared/domain/subjectMatch'
 import type { RequestDraft } from '@/stores/requestDraftStore'
 import { formatNanoseconds } from '@/utils/formatters'
 import type { WindowTotal } from './serviceRates'
@@ -40,13 +41,23 @@ export function callDraftPatch(
   draft: Pick<RequestDraft, 'subject' | 'replyTypes' | 'requestTypes'>,
 ): Partial<RequestDraft> {
   const method = endpoint.proto_method
-  const patch: Partial<RequestDraft> = { subject: endpoint.subject }
-  if (draft.subject !== endpoint.subject || method) patch.payload = method ? '{}' : ''
+  const patch: Partial<RequestDraft> = {}
+  if (!sameEndpoint(draft.subject, endpoint.subject)) {
+    patch.subject = endpoint.subject
+    patch.payload = method ? '{}' : ''
+    patch.encoding = 'auto'
+  }
   if (method) {
     patch.requestTypes = { ...draft.requestTypes, [endpoint.subject]: { messageType: method.input_type, sourceId: method.source_id } }
     patch.replyTypes = { ...draft.replyTypes, [endpoint.subject]: schemaTypeId(method.source_id, method.output_type) }
   }
   return patch
+}
+
+/** True when the draft already targets the endpoint, wildcard tokens filled in or not. */
+function sameEndpoint(draftSubject: string, endpointSubject: string): boolean {
+  const subject = draftSubject.trim()
+  return subject === endpointSubject || (hasWildcard(endpointSubject) && matchSubject(subject, endpointSubject))
 }
 
 export function formatRequestRate(window: WindowTotal): string {

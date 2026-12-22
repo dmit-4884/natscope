@@ -22,8 +22,13 @@ recorded in the [publish history](/guide/history).
 6. Click **Send Request**, or press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux).
 
 Dynamic values such as `{{uuid}}` (listed under **Dynamic value helpers** in the editor toolbar) work in
-the subject, payload and header values. The last subject, payload, headers and timeout are kept as a draft
-until you disconnect.
+the subject, payload and header values. The last subject, payload, encoding, headers and timeout are kept as
+a draft until you disconnect.
+
+**Cancel** stops waiting for a reply. The request has already been sent, so a service may still handle it.
+
+**Copy as nats CLI** copies the same request as a `nats request` command, with its headers and timeout. The
+button is not there for a Protobuf request, whose binary payload does not fit a command line.
 
 ## The reply
 
@@ -32,6 +37,10 @@ payload as JSON, raw text or a hex dump, and the reply headers.
 
 A reply that carries the `Nats-Service-Error` header, as services built on the NATS micro framework
 send, is flagged as a service error with its `Nats-Service-Error-Code`.
+
+From the second request on, **History** in the panel lists the last 20 requests of this browser tab with
+their outcome. Click one to see its reply again, or use the arrow next to it to put the request back into the
+form. Reloading the page, disconnecting or switching to another connection empties the history.
 
 When no reply arrives, the panel tells you why:
 
