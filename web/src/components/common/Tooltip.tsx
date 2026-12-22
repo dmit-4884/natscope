@@ -11,6 +11,8 @@ interface TooltipProps {
   position?: TooltipSide
   /** Keyboard shortcut to display alongside content */
   shortcut?: string
+  /** Stay open when the button inside is pressed, for tips that report the result of the press. */
+  keepOnClick?: boolean
 }
 
 /**
@@ -32,6 +34,7 @@ export default function Tooltip({
   delay = 300,
   position = 'top',
   shortcut,
+  keepOnClick = false,
 }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false)
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null)
@@ -40,6 +43,7 @@ export default function Tooltip({
   const tipRef = useRef<HTMLDivElement>(null)
 
   const showTooltip = () => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current)
     timeoutRef.current = window.setTimeout(() => setIsVisible(true), delay)
   }
 
@@ -97,6 +101,9 @@ export default function Tooltip({
         onMouseLeave={hideTooltip}
         onFocus={showTooltip}
         onBlur={hideTooltip}
+        onClickCapture={(e) => {
+          if (!keepOnClick && e.target instanceof Element && e.target.closest('button, a')) hideTooltip()
+        }}
         className="inline-flex"
       >
         {children}

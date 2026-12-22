@@ -1,7 +1,7 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { StreamCreateRequest, StreamUpdateRequest } from '@/types/management'
 import { stableJson } from '@/utils/stableJson'
-import { isMirrorConfigured, normalizeSubjects, validateStreamName } from './streamConfigUtils'
+import { isMirrorConfigured, namedSources, normalizeSubjects, validateStreamName } from './streamConfigUtils'
 
 // UI-only metadata for stream config fields (rendering + payload filtering);
 // backend is source of truth.
@@ -467,7 +467,21 @@ export function buildStreamUpdatePayload(values: StreamCreateRequest): StreamUpd
     const v = src[k as string]
     if (v !== undefined) out[k as string] = v
   }
+  if (out.sources) out.sources = namedSources(values.sources)
   return out as unknown as StreamUpdateRequest
+}
+
+const STREAM_UPDATE_CLEARABLE_KEYS = ['republish', 'subject_transform', 'consumer_limits'] as const
+
+/** The update to send: what the user removed goes out as null or empty, since an absent setting is left alone. */
+export function toStreamUpdateRequest(original: StreamUpdateRequest, next: StreamUpdateRequest): StreamUpdateRequest {
+  const cleared = STREAM_UPDATE_CLEARABLE_KEYS.filter((key) => original[key] && !next[key])
+  return {
+    ...next,
+    ...Object.fromEntries(cleared.map((key) => [key, null])),
+    ...(original.sources?.length && !next.sources?.length ? { sources: [] } : {}),
+    ...(Object.keys(original.metadata ?? {}).length > 0 && !next.metadata ? { metadata: {} } : {}),
+  }
 }
 
 /**
@@ -486,6 +500,9 @@ export function buildStreamCreatePayload(values: StreamCreateRequest): StreamCre
     const v = src[k as string]
     if (v !== undefined) out[k as string] = v
   }
+
+  if (out.sources) out.sources = namedSources(values.sources)
+  if (!isMirrorConfigured(values)) delete out.mirror
 
   const subjects = normalizeSubjects(values.subjects)
   if (subjects.length === 0 || isMirrorConfigured(values)) delete out.subjects

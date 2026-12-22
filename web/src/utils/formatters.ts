@@ -114,14 +114,15 @@ export function formatNanoseconds(ns: number): string {
 }
 
 /**
- * Nanosecond NATS duration (max_age, ack_wait) -> "1d 2h 30m".
+ * Nanosecond NATS duration (max_age, ack_wait) -> "1d 2h 30m", "1.5s" or "250ms".
  * Returns "Unlimited" for <= 0.
  */
 export function formatNsDuration(ns: number): string {
   if (ns <= 0) return 'Unlimited'
+  if (ns < 1_000_000_000) return `${Number((ns / 1_000_000).toPrecision(3))}ms`
 
   const seconds = Math.floor(ns / 1_000_000_000)
-  if (seconds < 60) return `${seconds}s`
+  if (seconds < 60) return `${Math.floor(ns / 1_000_000) / 1000}s`
 
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) {

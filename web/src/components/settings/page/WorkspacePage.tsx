@@ -107,11 +107,12 @@ export default function WorkspacePage() {
       warnings.forEach((w) => toast.warning(w))
       setConfirmOpen(false)
       setConfirmText('')
-      // Refresh counts and re-run the dry-run, preserving the user's selection.
-      void queryClient.invalidateQueries({ queryKey: SECTIONS_QUERY_KEY })
+      // Re-run the dry-run, preserving the user's selection.
       runValidate(vars.bytes, vars.strat, false)
     },
     onError: (e) => toast.error(`Import failed: ${getErrorMessage(e)}`),
+    // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
+    onSettled: () => void queryClient.invalidateQueries(),
   })
   const { mutate: runImportMutate } = importMut
 

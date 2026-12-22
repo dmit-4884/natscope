@@ -150,17 +150,18 @@ export async function updateStream(
     discardNewPerSubject: config.discard_new_per_subject,
     allowDirect: config.allow_direct,
     mirrorDirect: config.mirror_direct,
-    sources: (config.sources ?? []).map(toStreamSourceInit),
+    sources: config.sources && { values: config.sources.map(toStreamSourceInit) },
     compression: config.compression != null ? (COMPRESSION_INT[config.compression] ?? undefined) : undefined,
-    republish: config.republish ? toRePublishInit(config.republish) : undefined,
-    subjectTransform: config.subject_transform ? toSubjectTransformInit(config.subject_transform) : undefined,
-    consumerLimits: config.consumer_limits ? toConsumerLimitsInit(config.consumer_limits) : undefined,
+    // An empty message clears the setting; unset leaves it alone.
+    republish: config.republish === null ? {} : config.republish && toRePublishInit(config.republish),
+    subjectTransform: config.subject_transform === null ? {} : config.subject_transform && toSubjectTransformInit(config.subject_transform),
+    consumerLimits: config.consumer_limits === null ? {} : config.consumer_limits && toConsumerLimitsInit(config.consumer_limits),
     allowMsgTtl: config.allow_msg_ttl,
     allowAtomicPublish: config.allow_atomic_publish,
     allowMsgSchedules: config.allow_msg_schedules,
     subjectDeleteMarkerTtl: config.subject_delete_marker_ttl != null ? nanosToDur(config.subject_delete_marker_ttl) : undefined,
     allowBatchPublish: config.allow_batch_publish,
-    metadata: config.metadata ?? {},
+    metadata: config.metadata && { values: config.metadata },
   })
   return toStreamInfo(response.stream!)
 }
@@ -292,8 +293,8 @@ export async function updateConsumer(
     maxRequestMaxBytes: config.max_bytes != null ? BigInt(config.max_bytes) : undefined,
     maxRequestExpires: config.max_expires != null ? nanosToDur(config.max_expires) : undefined,
     inactiveThreshold: config.inactive_threshold != null ? nanosToDur(config.inactive_threshold) : undefined,
-    backOff: (config.backoff ?? []).map(nanosToDur),
-    metadata: config.metadata ?? {},
+    backOff: { values: (config.backoff ?? []).map(nanosToDur) },
+    metadata: { values: config.metadata ?? {} },
     filterSubject: config.filter_subject,
     filterSubjects: config.filter_subjects?.length ? config.filter_subjects : [],
     priorityPolicy: config.priority_policy != null ? PRIORITY_POLICY_INT[config.priority_policy] : undefined,
@@ -576,6 +577,7 @@ export async function putKVKey(
   value: string | Uint8Array | KVProtoValue,
   expectedRevision?: number,
   ttl?: number,
+  createOnly = false,
 ): Promise<RevisionResponse> {
   const payload =
     typeof value === 'string' || value instanceof Uint8Array
@@ -601,6 +603,7 @@ export async function putKVKey(
     payload,
     revision: expectedRevision != null ? BigInt(expectedRevision) : BigInt(0),
     ttl: ttl ? nanosToDur(ttl) : undefined,
+    createOnly,
   })
   return { revision: Number(response.revision) }
 }

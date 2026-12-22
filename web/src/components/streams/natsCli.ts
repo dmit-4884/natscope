@@ -100,6 +100,7 @@ const STREAM_HANDLED: ReadonlySet<string> = new Set([
 
 export interface StreamCliInput {
   name: string
+  description?: string
   subjects: string[]
   config: StreamConfig
 }
@@ -108,9 +109,10 @@ export interface StreamCliInput {
  * Build a `nats stream add` command from a config; appends a `# NOTE` line
  * listing exotic features to set by hand.
  */
-export function streamConfigToNatsCli({ name, subjects, config: c }: StreamCliInput): string {
+export function streamConfigToNatsCli({ name, description, subjects, config: c }: StreamCliInput): string {
   const flags: string[] = []
 
+  if (description) flags.push(`--description=${sq(description)}`)
   if (subjects.length > 0) flags.push(`--subjects=${sq(subjects.join(','))}`)
   if (c.retention) flags.push(`--retention=${cliRetention(c.retention)}`)
   if (c.storage) flags.push(`--storage=${c.storage}`)

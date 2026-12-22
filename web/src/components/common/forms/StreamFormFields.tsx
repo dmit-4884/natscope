@@ -96,7 +96,7 @@ export function StreamFormFields({
 
   const mirrorConfigured = isMirrorConfigured(value)
 
-  const setMirror = (next: StreamSource | undefined) => {
+  const setMirror = (next: StreamSource) => {
     const draft = { ...value, mirror: next } as StreamCreateRequest
     if (isMirrorConfigured(draft)) draft.subjects = []
     onChange(draft)

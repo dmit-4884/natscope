@@ -41,6 +41,12 @@ export function isMirrorConfigured(value: Pick<StreamCreateRequest, 'mirror'>): 
   return !!value.mirror?.name?.trim()
 }
 
+/** Sources to send: a form row still without a stream name is left out. */
+export function namedSources(sources: StreamSource[] | undefined): StreamSource[] | undefined {
+  const named = (sources ?? []).filter((source) => source.name?.trim())
+  return named.length > 0 ? named : undefined
+}
+
 export function normalizeSubjects(subjects: string[] | undefined): string[] {
   return (subjects ?? []).map((s) => s.trim()).filter((s) => s !== '')
 }
@@ -90,7 +96,9 @@ function toFormSource(source: StreamSourceRef): StreamSource {
   return {
     name: source.name,
     opt_start_seq: source.opt_start_seq,
+    opt_start_time: source.opt_start_time,
     filter_subject: source.filter_subject,
+    subject_transforms: source.subject_transforms,
     external: source.external
       ? { api: source.external.api_prefix, deliver: source.external.deliver_prefix }
       : undefined,

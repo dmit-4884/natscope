@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { updateConnection } from '@/api/connections'
+import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { shouldToastMutationError } from '@/utils/mutationErrorPolicy'
 import { connectionKeys } from '../queries/connectionKeys'
 import { useCreateConnection, useImportCliContexts, useTestConnection, useUpdateConnection } from './useConnectionMutations'
@@ -51,6 +53,23 @@ describe('connection save mutations', () => {
       await test.result.current.mutateAsync({ urls: ['nats://x'] }).catch(() => undefined)
     })
     expect(toasted).toEqual([])
+  })
+})
+
+describe('useUpdateConnection', () => {
+  it('drops what was read through the connection, which may point at another server now', async () => {
+    vi.mocked(updateConnection).mockResolvedValueOnce({ id: 'c1' } as Awaited<ReturnType<typeof updateConnection>>)
+    const { wrapper, client } = setup()
+    client.setQueryData([CONNECTION_QUERY_PREFIX, 'c1', 'messages', 'ORDERS'], ['from the old server'])
+    client.setQueryData([CONNECTION_QUERY_PREFIX, 'c2', 'messages', 'ORDERS'], ['other connection'])
+    const { result } = renderHook(() => useUpdateConnection(), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({ id: 'c1', connection: { urls: ['nats://new'] } })
+    })
+
+    expect(client.getQueryData([CONNECTION_QUERY_PREFIX, 'c1', 'messages', 'ORDERS'])).toBeUndefined()
+    expect(client.getQueryData([CONNECTION_QUERY_PREFIX, 'c2', 'messages', 'ORDERS'])).toEqual(['other connection'])
   })
 })
 

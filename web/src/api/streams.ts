@@ -1,4 +1,4 @@
-import { durToNanos, tsToMillis } from '@/utils/timestamp'
+import { durToNanos, tsToMillis, tsToRfc3339 } from '@/utils/timestamp'
 import type { StreamInfo as ProtoStreamInfo, StreamConfig as ProtoStreamConfig, StreamState as ProtoStreamState, ConsumerInfo as ProtoConsumerInfo, ConsumerConfig as ProtoConsumerConfig, ClusterInfo as ProtoClusterInfo, ConsumerLimits as ProtoConsumerLimits, ExternalStream as ProtoExternalStream, StreamSourceRef as ProtoStreamSourceRef, RePublish as ProtoRePublish, StreamRelationEdge as ProtoStreamRelationEdge, PriorityGroupState as ProtoPriorityGroupState, SequenceInfo as ProtoSequenceInfo } from '../gen/types/nats/nats_stream_pb'
 import { StreamRelationKind as ProtoStreamRelationKind, StreamNodeKind as ProtoStreamNodeKind } from '../gen/types/nats/nats_stream_pb'
 import type { StreamInfo, StreamDetail, StreamConfig, StreamConsumerLimits, StreamState, ConsumerInfo, ConsumerConfig, ClusterInfo, ExternalStreamRef, StreamSourceRef, StreamRePublish, StreamRelations, StreamRelationEdge, StreamRelationKind, StreamNodeKind, PriorityGroupState, PriorityPolicy, SequenceInfo } from '../types/nats'
@@ -158,7 +158,7 @@ function toStreamConfig(c: ProtoStreamConfig | undefined): StreamConfig {
     deny_delete: c.denyDelete || undefined,
     deny_purge: c.denyPurge || undefined,
     allow_rollup_hdrs: c.allowRollup || undefined,
-    allow_direct: c.allowDirect || undefined,
+    allow_direct: c.allowDirect,
     mirror_direct: c.mirrorDirect || undefined,
     metadata: Object.keys(c.metadata).length > 0 ? c.metadata : undefined,
     allow_msg_ttl: c.allowMsgTtl || undefined,
@@ -171,7 +171,8 @@ function toStreamConfig(c: ProtoStreamConfig | undefined): StreamConfig {
     mirror: c.mirror ? toSourceRef(c.mirror) : undefined,
     sources: c.sources?.length ? c.sources.map(toSourceRef) : undefined,
     republish: c.republish ? toRePublish(c.republish) : undefined,
-    subject_transform: c.subjectTransform ? {
+    // A cleared transform stays in the stream config as an empty one.
+    subject_transform: c.subjectTransform && (c.subjectTransform.source || c.subjectTransform.destination) ? {
       src: c.subjectTransform.source,
       dest: c.subjectTransform.destination,
     } : undefined,
@@ -188,7 +189,7 @@ function toSourceRef(s: ProtoStreamSourceRef): StreamSourceRef {
   return {
     name: s.name,
     opt_start_seq: Number(s.optStartSeq) || undefined,
-    opt_start_time: s.optStartTime ? tsToMillis(s.optStartTime) : undefined,
+    opt_start_time: s.optStartTime ? tsToRfc3339(s.optStartTime) : undefined,
     filter_subject: s.filterSubject || undefined,
     subject_transforms: s.subjectTransforms.length > 0
       ? s.subjectTransforms.map(t => ({ src: t.source, dest: t.destination }))

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import * as workspaceApi from '@/api/workspace'
 import WorkspacePage from './WorkspacePage'
@@ -98,5 +99,20 @@ describe('WorkspacePage', () => {
     await waitFor(() => expect(api.importWorkspace).toHaveBeenCalledTimes(1))
     expect(screen.queryByTestId('replace-confirm')).toBeNull()
     expect(api.importWorkspace).toHaveBeenCalledWith(expect.anything(), ['connections'], 'merge')
+  })
+
+  it('refreshes what the import may have changed on other pages', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    client.setQueryData(['connections'], [])
+    client.setQueryData(['templates'], [])
+    render(<QueryClientProvider client={client}><WorkspacePage /></QueryClientProvider>)
+    uploadFile()
+    await screen.findByTestId('import-report-connections')
+    expect(client.getQueryState(['connections'])?.isInvalidated).toBe(false)
+
+    fireEvent.click(screen.getByTestId('workspace-import-btn'))
+
+    await waitFor(() => expect(client.getQueryState(['connections'])?.isInvalidated).toBe(true))
+    expect(client.getQueryState(['templates'])?.isInvalidated).toBe(true)
   })
 })

@@ -156,6 +156,7 @@ export function useLiveSubscription({
   const queueRef = useRef<LiveMessage[]>([])
   const dripTimerRef = useRef<ReturnType<typeof setTimeout>>()
   const resumingRef = useRef(false)
+  const pausedRef = useRef(false)
   useEffect(() => {
     maxDisplayRateRef.current = maxDisplayRate
   }, [maxDisplayRate])
@@ -284,8 +285,8 @@ export function useLiveSubscription({
     if (!connectionId || !active) return
 
     setWsStatus('connecting')
-    setIsPaused(false)
     const socket = new LiveStreamClient(connectionId)
+    if (pausedRef.current) socket.pause()
 
     socket.onConnected = () => {
       setWsError(null)
@@ -340,12 +341,20 @@ export function useLiveSubscription({
       setMsgPerSecond(undefined)
       talliesRef.current = carryTallies(talliesRef.current)
       setPausedCount(0)
-      setIsPaused(false)
       stopDrip()
       clearHighlightTimers()
     }
 
   }, [connectionId, active, processBatch, globalStats, setGlobalStats, clearHighlightTimers, stopDrip])
+
+  // A pause outlives the reconnect after the page was hidden, but not the subscription itself.
+  useEffect(
+    () => () => {
+      pausedRef.current = false
+      setIsPaused(false)
+    },
+    [connectionId, enabled],
+  )
 
   // Subscribe / unsubscribe when stream changes on an open connection.
   useEffect(() => {
@@ -373,10 +382,12 @@ export function useLiveSubscription({
       resumingRef.current = true
       ws.resume()
       resumingRef.current = false
+      pausedRef.current = false
       setIsPaused(false)
     } else {
       ws.pause()
       flushQueue()
+      pausedRef.current = true
       setIsPaused(true)
     }
   }, [ws, isPaused, flushQueue])

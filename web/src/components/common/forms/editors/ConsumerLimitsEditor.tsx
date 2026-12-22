@@ -1,5 +1,4 @@
-import { Input } from '@/components/ui'
-import { parseIntOr } from '@/utils/numbers'
+import { NumberInput } from '@/components/ui'
 import type { ConsumerLimitsConfig } from '@/types/management'
 
 interface Props {
@@ -25,19 +24,19 @@ export function ConsumerLimitsEditor({ value, onChange }: Props) {
     <div className="grid grid-cols-2 gap-3">
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold (ns)</label>
-        <Input
-          type="number"
+        <NumberInput
           value={v.inactive_threshold ?? 0}
-          onChange={(e) => update({ inactive_threshold: parseIntOr(e.target.value, 0) })}
+          fallback={0}
+          onChange={(n) => update({ inactive_threshold: n })}
         />
         <p className="text-xs text-content-tertiary mt-1">Default cleanup window for ephemeral consumers.</p>
       </div>
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Max Ack Pending</label>
-        <Input
-          type="number"
+        <NumberInput
           value={v.max_ack_pending ?? 0}
-          onChange={(e) => update({ max_ack_pending: parseIntOr(e.target.value, 0) })}
+          fallback={0}
+          onChange={(n) => update({ max_ack_pending: n })}
         />
         <p className="text-xs text-content-tertiary mt-1">Default cap on outstanding acks per consumer.</p>
       </div>

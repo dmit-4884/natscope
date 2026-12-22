@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
+import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { INT32_MAX, INT32_MIN } from '@/utils/numbers'
 import { ConfigField } from './ConfigField'
 import { STREAM_FIELDS } from './streamFieldDefinitions'
@@ -32,6 +34,50 @@ describe('ConfigField — int32 fields', () => {
     fireEvent.change(screen.getByLabelText('Max Message Size'), { target: { value: '65536' } })
 
     expect(onChange).toHaveBeenCalledWith(65536)
+  })
+})
+
+describe('ConfigField — typing a number', () => {
+  const maxMsgsDef = STREAM_FIELDS.find((f) => f.key === 'max_msgs')!
+
+  function Field({ onChange }: { onChange: (v: unknown) => void }) {
+    const [value, setValue] = useState<unknown>(-1)
+    return (
+      <ConfigField
+        def={maxMsgsDef}
+        value={value}
+        onChange={(next) => {
+          setValue(next)
+          onChange(next)
+        }}
+        mode="create"
+      />
+    )
+  }
+
+  it('can be cleared with backspace and retyped', async () => {
+    const onChange = vi.fn()
+    render(<Field onChange={onChange} />)
+    const input = screen.getByLabelText('Max Messages')
+
+    await userEvent.click(input)
+    await userEvent.keyboard('{Backspace}{Backspace}{Backspace}500')
+
+    expect(input).toHaveValue(500)
+    expect(onChange).toHaveBeenLastCalledWith(500)
+  })
+
+  it('goes back to the default when it is left empty', async () => {
+    const onChange = vi.fn()
+    render(<Field onChange={onChange} />)
+    const input = screen.getByLabelText('Max Messages')
+
+    await userEvent.clear(input)
+    expect(input).toHaveValue(null)
+    await userEvent.tab()
+
+    expect(input).toHaveValue(-1)
+    expect(onChange).toHaveBeenLastCalledWith(-1)
   })
 })
 

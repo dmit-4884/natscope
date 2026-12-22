@@ -392,6 +392,7 @@ export function StreamConfigView({
                 value={() =>
                   streamConfigToNatsCli({
                     name: streamDetail.name,
+                    description: streamDetail.description,
                     subjects: streamDetail.subjects ?? [],
                     config: streamDetail.config,
                   })

@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { create } from '@bufbuild/protobuf'
-import { DurationSchema } from '@bufbuild/protobuf/wkt'
+import { DurationSchema, TimestampSchema } from '@bufbuild/protobuf/wkt'
 
+import { streamToConfig } from '@/components/streams/config/streamConfigUtils'
+import { buildStreamUpdatePayload } from '@/components/streams/config/streamFieldDefinitions'
+import type { StreamDetail } from '@/types/nats'
 import { KVBucketInfoSchema } from '../gen/types/nats/nats_kv_pb'
 import { ConsumerInfoSchema, StreamInfoSchema } from '../gen/types/nats/nats_stream_pb'
 
@@ -32,6 +35,7 @@ vi.mock('./grpc/clients', () => ({
 
 const { createConsumer, updateConsumer, putKVKey, getKVKey, createStream, updateStream, resetConsumer, createKVBucket, updateKVBucket } =
   await import('./management')
+const { toStreamInfo } = await import('./streams')
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -107,6 +111,32 @@ describe('updateStream feature flags', () => {
     expect(req.allowBatchPublish).toBe(false)
   })
 
+  it('sends the sources of an edited stream back unchanged', async () => {
+    const source = {
+      name: 'ORDERS',
+      optStartSeq: 0n,
+      optStartTime: create(TimestampSchema, { seconds: 1_785_492_000n, nanos: 123_456_789 }),
+      filterSubject: 'orders.eu.>',
+      subjectTransforms: [{ source: 'orders.>', destination: 'agg.orders.>' }],
+      external: { apiPrefix: '$JS.hub.API', deliverPrefix: 'deliver' },
+    }
+    const info = toStreamInfo(create(StreamInfoSchema, { config: { name: 'AGG', sources: [source] } }))
+    const draft = { ...streamToConfig(info as StreamDetail), description: 'edited' }
+
+    await updateStream('conn-1', 'AGG', buildStreamUpdatePayload(draft))
+
+    expect(updateStreamCall.mock.calls[0][0].sources).toEqual({ values: [{ ...source, optStartTime: '2026-07-31T10:00:00.123456789Z' }] })
+  })
+
+  it('clears a removed nested setting with an empty message and leaves an unmentioned one alone', async () => {
+    await updateStream('conn-1', 'FLAGS', { republish: null, subject_transform: null, consumer_limits: null })
+    await updateStream('conn-1', 'FLAGS', { description: 'x' })
+
+    const [cleared, untouched] = updateStreamCall.mock.calls.map(([req]) => req)
+    expect([cleared.republish, cleared.subjectTransform, cleared.consumerLimits]).toEqual([{}, {}, {}])
+    expect([untouched.republish, untouched.subjectTransform, untouched.consumerLimits]).toEqual([undefined, undefined, undefined])
+  })
+
   it('leaves unset flags undefined so the server keeps them', async () => {
     await updateStream('conn-1', 'FLAGS', { description: 'x' })
 
@@ -166,15 +196,15 @@ describe('updateConsumer', () => {
       backoff: [2_000_000_000],
     })
 
-    expect(updateConsumerCall.mock.calls[0][0].backOff).toEqual([
-      create(DurationSchema, { seconds: 2n, nanos: 0 }),
-    ])
+    expect(updateConsumerCall.mock.calls[0][0].backOff).toEqual({
+      values: [create(DurationSchema, { seconds: 2n, nanos: 0 })],
+    })
   })
 
-  it('sends an empty backoff list when the form leaves it unset', async () => {
+  it('sends an empty backoff and metadata patch when the form has none, so the server removes them', async () => {
     await updateConsumer('conn-1', 'ORDERS', 'worker', { max_deliver: 5 })
 
-    expect(updateConsumerCall.mock.calls[0][0].backOff).toEqual([])
+    expect(updateConsumerCall.mock.calls[0][0]).toMatchObject({ backOff: { values: [] }, metadata: { values: {} } })
   })
 
   it('omits filterSubject when the caller does not provide one', async () => {

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import * as api from '@/api/messages'
 import type { MessagesResponse } from '@/api/messages'
+import { streamKeys } from '@/contexts/streams'
 import { useMessages } from './useMessages'
 
 vi.mock('@/api/messages', () => ({ getMessages: vi.fn() }))
@@ -38,5 +39,39 @@ describe('useMessages', () => {
     rerender({ limit: 50, subject: 'orders.paid' })
 
     expect(result.current.data).toBeUndefined()
+  })
+
+  describe('when the page opens again', () => {
+    function setup() {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      const open = () => renderHook(() => useMessages('ORDERS', { connection_id: 'conn-1', limit: 50 }), { wrapper })
+      return { client, open }
+    }
+
+    it('shows the cached page without asking the server', async () => {
+      vi.mocked(api.getMessages).mockReset().mockResolvedValue(page)
+      const { open } = setup()
+      const first = open()
+      await waitFor(() => expect(first.result.current.data).toBe(page))
+      first.unmount()
+
+      expect(open().result.current.data).toBe(page)
+      expect(api.getMessages).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads the messages again after a purge or a mapping change invalidated them', async () => {
+      const purged: MessagesResponse = { messages: [], has_more: false, next_seq: 9 }
+      vi.mocked(api.getMessages).mockReset().mockResolvedValueOnce(page).mockResolvedValueOnce(purged)
+      const { client, open } = setup()
+      const first = open()
+      await waitFor(() => expect(first.result.current.data).toBe(page))
+      first.unmount()
+
+      await client.invalidateQueries({ queryKey: streamKeys.messages('conn-1', 'ORDERS') })
+      const second = open()
+
+      await waitFor(() => expect(second.result.current.data).toEqual(purged))
+    })
   })
 })

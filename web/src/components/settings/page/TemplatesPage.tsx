@@ -132,7 +132,8 @@ export default function TemplatesPage() {
   const handleSave = (values: TemplateValues) => {
     if (modal.kind === 'edit') {
       updateMutation.mutate(
-        { id: modal.id, patch: values },
+        // The dialog holds the whole template, so headers and wildcards missing from it were removed.
+        { id: modal.id, patch: { ...values, headers: values.headers ?? {}, wildcards: values.wildcards ?? [] } },
         {
           onSuccess: () => {
             toast.success(`Updated "${values.name}"`)

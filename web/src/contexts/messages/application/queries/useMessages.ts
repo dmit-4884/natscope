@@ -36,7 +36,8 @@ export function useMessages(
       ),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: false,
+    // Reopening a page shows the cached one, unless a purge, a deletion or a new mapping has invalidated it meanwhile.
+    refetchOnMount: (query) => query.state.isInvalidated,
     staleTime: 5 * 60_000,
     gcTime: 30 * 60_000,
     retry: false,

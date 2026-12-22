@@ -17,7 +17,7 @@ export interface UseConnectionQueryOptions<T> {
   enabled?: boolean
   staleTime?: number
   gcTime?: number
-  refetchOnMount?: boolean | 'always'
+  refetchOnMount?: boolean | 'always' | ((query: Query<T>) => boolean | 'always')
   refetchOnWindowFocus?: boolean | 'always'
   refetchOnReconnect?: boolean | 'always'
   refetchInterval?: number | false | ((data: T | undefined, error: unknown) => number | false)

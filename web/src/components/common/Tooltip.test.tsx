@@ -52,4 +52,44 @@ describe('Tooltip', () => {
     expect(parseFloat(tip.style.left) + 240).toBeLessThanOrEqual(window.innerWidth - 8)
     expect(tip.style.visibility).not.toBe('hidden')
   })
+
+  it('does not open after the pointer left, even when a click focused the button meanwhile', () => {
+    vi.useFakeTimers()
+    render(
+      <Tooltip content="Refresh">
+        <button type="button">Go</button>
+      </Tooltip>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Go' }).parentElement!
+
+    fireEvent.mouseEnter(trigger)
+    act(() => vi.advanceTimersByTime(100))
+    fireEvent.focus(screen.getByRole('button', { name: 'Go' }))
+    fireEvent.mouseLeave(trigger)
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('gets out of the way once the button is pressed, unless it reports the result', () => {
+    vi.useFakeTimers()
+    render(
+      <>
+        <Tooltip content="Opens the menu">
+          <button type="button">Menu</button>
+        </Tooltip>
+        <Tooltip content="Copied!" keepOnClick>
+          <button type="button">Copy</button>
+        </Tooltip>
+      </>,
+    )
+    for (const [name, left] of [['Menu', 0], ['Copy', 1]] as const) {
+      const button = screen.getByRole('button', { name })
+      fireEvent.mouseEnter(button.parentElement!)
+      act(() => vi.advanceTimersByTime(300))
+      expect(screen.getAllByRole('tooltip')).toHaveLength(1)
+      fireEvent.click(button)
+      expect(screen.queryAllByRole('tooltip')).toHaveLength(left)
+    }
+  })
 })
