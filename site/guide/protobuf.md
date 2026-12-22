@@ -60,7 +60,8 @@ Go to **Settings → Mappings** and click **Add mapping**. The form has five ste
 4. **Framing**: what wraps the message on the wire. See [Framing](#framing).
 5. **Schema version**: the active schema, or a pinned revision.
 
-**Import**, **Export** and **Copy** in the toolbar move mappings between workspaces in bulk.
+**Import**, **Export** and **Copy** in the toolbar move mappings between workspaces in bulk. An import adds
+mappings and updates those with the same pattern and source; the others stay.
 
 ### Framing
 
