@@ -4,6 +4,7 @@
 package protoutils_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -126,4 +127,78 @@ message Order { string id = 1; repeated Item items = 2; map<string, Item> by_sku
 		{Path: "items[0]", Number: 2, WireType: entities.WireVarint, Size: 2},
 		{Path: "by_sku[a]", Number: 2, WireType: entities.WireVarint, Size: 2},
 	}, unknown)
+}
+
+// answerSize is about what the fields take in an answer: every one repeats its bytes, and their text when printable.
+func answerSize(fields []*entities.WireField) int {
+	const fieldCost = 128
+	size := 0
+	for _, f := range fields {
+		size += fieldCost + len(f.Bytes) + len(f.Text) + answerSize(f.Message)
+	}
+	return size
+}
+
+// tinyFields is a payload of count fields that take two bytes each.
+func tinyFields(count int) []byte {
+	return bytes.Repeat([]byte{0x08, 0x01}, count)
+}
+
+func TestDecodeWire_LimitsTheAnswer(t *testing.T) {
+	t.Parallel()
+	const extra = 16 << 20
+	within := func(t *testing.T, fields []*entities.WireField, payload []byte) {
+		t.Helper()
+		assert.LessOrEqual(t, answerSize(fields), 4*len(payload)+extra)
+	}
+
+	t.Run("many tiny fields", func(t *testing.T) {
+		t.Parallel()
+		payload := tinyFields(500_000)
+
+		fields, valid, err := protoutils.DecodeWire(payload)
+
+		require.ErrorContains(t, err, "too many fields to show")
+		assert.Greater(t, len(fields), 100_000)
+		assert.Equal(t, 2*len(fields), valid)
+		within(t, fields, payload)
+	})
+
+	t.Run("a deep message with a long text", func(t *testing.T) {
+		t.Parallel()
+		payload := bytes.Repeat([]byte("text"), 256<<10)
+		const levels = 30
+		for range levels {
+			payload = protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), payload)
+		}
+
+		fields, valid, err := protoutils.DecodeWire(payload)
+
+		require.NoError(t, err)
+		assert.Equal(t, len(payload), valid)
+		within(t, fields, payload)
+		depth := 0
+		for f := fields; len(f) > 0; f = f[0].Message {
+			assert.NotEmpty(t, f[0].Bytes)
+			depth++
+		}
+		assert.Greater(t, depth, 5)
+		assert.Less(t, depth, levels, "the messages past the limit stay bytes")
+	})
+
+	t.Run("a nested message with too many fields does not hide its neighbors", func(t *testing.T) {
+		t.Parallel()
+		large := tinyFields(500_000)
+		payload := protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), large)
+		payload = protowire.AppendBytes(protowire.AppendTag(payload, 2, protowire.BytesType), tinyFields(3))
+
+		fields, _, err := protoutils.DecodeWire(payload)
+
+		require.NoError(t, err)
+		require.Len(t, fields, 2)
+		assert.Nil(t, fields[0].Message)
+		assert.Len(t, fields[0].Bytes, len(large))
+		assert.Len(t, fields[1].Message, 3)
+		within(t, fields, payload)
+	})
 }

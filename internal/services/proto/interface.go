@@ -100,6 +100,12 @@ type SourceManager interface {
 	// is taken.
 	CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error)
 
+	// CreateSources creates every source of in, or none when one of them is refused.
+	CreateSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error)
+
+	// ReplaceSources makes in the only sources, all at once; the previous ones go with their tokens, schemas and files.
+	ReplaceSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error)
+
 	// ValidateCreateSource checks in as CreateSource would, without saving it; a taken name is not checked.
 	ValidateCreateSource(in *entities.ProtoSourceCreate) error
 

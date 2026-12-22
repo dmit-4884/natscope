@@ -30,8 +30,8 @@ type Candidate struct {
 
 // DetectTypes ranks the given message types by how well the payload decodes as each, best first.
 func (s *Schema) DetectTypes(data []byte, types []string, limit int) []Candidate {
-	top, _, err := DecodeWire(data)
-	if err != nil || len(top) == 0 {
+	top, ok := topWireFields(data)
+	if !ok || len(top) == 0 {
 		return nil
 	}
 	var out []Candidate

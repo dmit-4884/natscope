@@ -75,7 +75,7 @@ message CreateSourceRequest {
   // Local directory path (required for Local type).
   optional string local_path = 5;
 
-  // Enable file watcher on create (Local type only, default: true).
+  // Enable file watcher on create (Local type only, default: false).
   optional bool watcher_enabled = 6;
 
   // Optional. Manual import roots (slash-relative). When set, automatic root
@@ -190,7 +190,7 @@ message ListRefsResponse {
 
 message SelectRefRequest {
   string source_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.uuid = true, (google.api.field_behavior) = REQUIRED];
-  // Tag, branch or commit SHA.
+  // Tag, branch or commit SHA. "refs/heads/<name>" picks a branch that shares its name with a tag.
   string ref = 2 [(buf.validate.field).required = true, (buf.validate.field).string.min_len = 1, (buf.validate.field).string.max_len = 255, (google.api.field_behavior) = REQUIRED];
 }
 

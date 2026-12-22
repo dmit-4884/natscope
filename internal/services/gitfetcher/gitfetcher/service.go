@@ -80,16 +80,16 @@ func (s *Service) ListRefs(ctx context.Context, repositoryURL string) ([]entitie
 	return collectRefs(refs), nil
 }
 
-// ResolveRef finds a tag, branch or full commit SHA; errs.ErrProtoRefNotFound when none matches.
+// ResolveRef finds a tag, branch or full commit SHA; errs.ErrProtoRefNotFound when none matches. A short name that a
+// tag and a branch share means the tag.
 func (s *Service) ResolveRef(ctx context.Context, repositoryURL, ref string) (entities.ProtoRef, error) {
 	ref = strings.TrimSpace(ref)
 	refs, err := s.ListRefs(ctx, repositoryURL)
 	if err != nil {
 		return entities.ProtoRef{}, err
 	}
-	name := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/tags/"), "refs/heads/")
 	for _, r := range refs {
-		if r.Name == name {
+		if ref == r.Name || ref == fullRefName(r) {
 			return r, nil
 		}
 	}
@@ -98,6 +98,14 @@ func (s *Service) ResolveRef(ctx context.Context, repositoryURL, ref string) (en
 		return entities.ProtoRef{Name: sha, Kind: entities.RefKindCommit, Revision: sha}, nil
 	}
 	return entities.ProtoRef{}, fmt.Errorf("%w: %q is not a tag, branch or full commit SHA", errs.ErrProtoRefNotFound, ref)
+}
+
+// fullRefName is the name git stores a tag or branch under, which tells the two apart when they share a short name.
+func fullRefName(ref entities.ProtoRef) string {
+	if ref.Kind == entities.RefKindTag {
+		return plumbing.NewTagReferenceName(ref.Name).String()
+	}
+	return plumbing.NewBranchReferenceName(ref.Name).String()
 }
 
 // Fetch checks out ref and collects its .proto files and buf configs.
@@ -114,7 +122,7 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 	case entities.RefKindCommit:
 		opts.NoCheckout = true
 	default:
-		return nil, fmt.Errorf("%w: unsupported ref kind %q", errs.ErrInvalidRequest, ref.Kind)
+		return nil, errs.InvalidRequest("unsupported ref kind %q", ref.Kind)
 	}
 
 	ctx, cancel := corecontext.ApplyTimeout(ctx, s.timeout)
@@ -129,11 +137,8 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 	repo, err := git.PlainCloneContext(ctx, tempDir, false, opts)
 	if err != nil {
 		s.logger.Error("clone failed",
-			slog.String("url", maskURL(repositoryURL)), slog.String("ref", ref.Name), slogx.Error(err))
-		if errors.Is(err, plumbing.ErrReferenceNotFound) || errors.Is(err, git.NoMatchingRefSpecError{}) {
-			return nil, fmt.Errorf("%w: %q", errs.ErrProtoRefNotFound, ref.Name)
-		}
-		return nil, fmt.Errorf("clone repository at %q: %s", ref.Name, classifyGitErr(err))
+			slog.String("url", maskURL(repositoryURL)), slog.String("ref", ref.Name), maskedError(err))
+		return nil, fmt.Errorf("clone repository at %q: %w", ref.Name, classifyGitErr(err))
 	}
 
 	revision, err := checkout(repo, ref)
@@ -181,8 +186,8 @@ func (s *Service) listRemote(ctx context.Context, repositoryURL string) ([]*plum
 	remote := git.NewRemote(nil, &gitconfig.RemoteConfig{Name: "origin", URLs: []string{repositoryURL}})
 	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: gitAuth(repositoryURL), PeelingOption: git.AppendPeeled})
 	if err != nil {
-		s.logger.Error("ls-remote failed", slog.String("url", maskURL(repositoryURL)), slogx.Error(err))
-		return nil, fmt.Errorf("list remote refs: %s", classifyGitErr(err))
+		s.logger.Error("ls-remote failed", slog.String("url", maskURL(repositoryURL)), maskedError(err))
+		return nil, classifyGitErr(err)
 	}
 	return refs, nil
 }
@@ -257,7 +262,7 @@ var allowedGitSchemes = []string{"http", "https", "ssh"}
 func (s *Service) checkRepoURL(repositoryURL string) error {
 	u := strings.TrimSpace(repositoryURL)
 	if u == "" {
-		return fmt.Errorf("%w: repository URL is empty", errs.ErrInvalidRequest)
+		return errs.InvalidRequest("the source has no repository URL: enter one in its settings")
 	}
 	if before, _, ok := strings.Cut(u, "://"); ok {
 		scheme := strings.ToLower(before)
@@ -267,14 +272,14 @@ func (s *Service) checkRepoURL(repositoryURL string) error {
 		case scheme == "file" && s.allowFileScheme:
 			return nil
 		default:
-			return fmt.Errorf("%w: unsupported repository URL scheme: %s", errs.ErrInvalidRequest, scheme)
+			return errs.InvalidRequest("a repository is read over https, http or ssh, not over %s", scheme)
 		}
 	}
 	// Scheme-less: accept SCP-style ssh ("user@host:path"), reject local paths.
 	if at := strings.IndexByte(u, '@'); at > 0 && strings.IndexByte(u[at+1:], ':') >= 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: unsupported or relative repository URL", errs.ErrInvalidRequest)
+	return errs.InvalidRequest("the repository URL is not complete: it looks like https://host/repo.git or user@host:repo.git")
 }
 
 // gitAuth returns the URL's credentials for go-git, or a nil interface without any: go-git's ssh transport refuses a nil
@@ -307,6 +312,11 @@ func extractAuth(repositoryURL string) *http.BasicAuth {
 
 // sensitiveQueryKeys are URL query parameters whose values are credentials.
 var sensitiveQueryKeys = []string{"access_token", "private_token", "x-access-token"}
+
+// maskedError is the log attribute of err without the credentials of the URLs its text repeats.
+func maskedError(err error) slog.Attr {
+	return slogx.Error(errors.New(maskURL(err.Error())))
+}
 
 // maskURL redacts credentials embedded anywhere in s: scheme://userinfo@host
 // (masking through the LAST '@' in the authority, so a token that itself
@@ -373,20 +383,20 @@ func maskQueryValue(s, key string) string {
 	return out
 }
 
-// classifyGitErr maps a git transport error to a fixed message via go-git's sentinels. It never returns
-// err.Error(), which can embed the remote server's raw response body.
-func classifyGitErr(err error) string {
+// classifyGitErr maps a git transport error to a domain error via go-git's sentinels. It never passes on the text of
+// err, which can embed the remote server's raw response body.
+func classifyGitErr(err error) error {
 	switch {
-	case errors.Is(err, transport.ErrRepositoryNotFound):
-		return "repository not found"
-	case errors.Is(err, transport.ErrEmptyRemoteRepository):
-		return "remote repository is empty"
-	case errors.Is(err, transport.ErrAuthenticationRequired), errors.Is(err, transport.ErrAuthorizationFailed):
-		return "authentication required or access denied"
 	case errors.Is(err, plumbing.ErrReferenceNotFound), errors.Is(err, git.NoMatchingRefSpecError{}):
-		return "tag or reference not found"
+		return errs.ErrProtoRefNotFound
+	case errors.Is(err, transport.ErrRepositoryNotFound):
+		return errs.ErrGitRepositoryNotFound
+	case errors.Is(err, transport.ErrEmptyRemoteRepository):
+		return errs.ErrGitRepositoryEmpty
+	case errors.Is(err, transport.ErrAuthenticationRequired), errors.Is(err, transport.ErrAuthorizationFailed):
+		return errs.ErrGitAccessDenied
 	default:
-		return "repository not accessible or not a git server"
+		return errs.ErrGitUnreachable
 	}
 }
 

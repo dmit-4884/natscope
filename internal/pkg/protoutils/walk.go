@@ -41,6 +41,9 @@ var bufConfigNames = map[string]bool{
 	"buf.lock":      true,
 }
 
+// IsBufConfig reports whether a file name is one of buf's configs, which decide how the .proto files compile.
+func IsBufConfig(name string) bool { return bufConfigNames[name] }
+
 // WalkOptions tunes WalkProtoTree.
 type WalkOptions struct {
 	// ExcludePrefixes are slash-relative path prefixes (from the walk root)
@@ -138,7 +141,7 @@ func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
 		}
 
 		isProto := strings.HasSuffix(d.Name(), ".proto")
-		isConfig := opts.CollectConfigs && bufConfigNames[d.Name()]
+		isConfig := opts.CollectConfigs && IsBufConfig(d.Name())
 		if !isProto && !isConfig {
 			return nil
 		}

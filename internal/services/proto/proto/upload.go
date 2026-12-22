@@ -97,7 +97,7 @@ func (s *Service) uploadSource(ctx context.Context, sourceID string) (*entities.
 		return nil, err
 	}
 	if src.SourceType != entities.SourceTypeUpload {
-		return nil, fmt.Errorf("%w: only upload sources take uploaded schemas", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("only a source of the upload type takes uploaded schemas")
 	}
 	return src, nil
 }
@@ -186,14 +186,14 @@ func (s *Service) compileFileSet(
 
 func (s *Service) compileUpload(ctx context.Context, src *entities.ProtoSource) (*entities.CompileOutcome, error) {
 	if src.ActiveSchema == nil {
-		return nil, fmt.Errorf("%w: upload a schema first", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("the source has no schema yet: upload one first")
 	}
 	unlock := s.compileLocks.lock(src.Id)
 	defer unlock()
 
 	fileSet, err := s.fileSetsStorage.Get(ctx, src.Id, src.ActiveSchema.Revision)
 	if errors.Is(err, errs.ErrProtoFileSetNotFound) {
-		return nil, fmt.Errorf("%w: a descriptor set upload has nothing to recompile", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("an uploaded descriptor set is compiled already, there is nothing to refresh")
 	}
 	if err != nil {
 		return nil, err

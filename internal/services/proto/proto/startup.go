@@ -76,15 +76,19 @@ func (s *Service) catchUp(ctx context.Context, sourceID string) {
 	}
 }
 
-// watchLocal starts watching a local source's directory and, for an enabled source, builds the schema of the files
-// already there in the background, so a watched source decodes without waiting for a file change, a refresh or a restart.
+// watchLocal watches the directory of an enabled local source and builds the schema of the files already there, so the
+// source decodes without waiting for a file change, a refresh or a restart.
 func (s *Service) watchLocal(ctx context.Context, src *entities.ProtoSource) {
-	if s.fileWatcher != nil {
-		_ = s.fileWatcher.Watch(src.Id, *src.LocalPath) //nolint:errcheck // best-effort: the caller can re-toggle the watcher
-	}
 	if !src.Enabled {
 		return
 	}
+	if s.fileWatcher != nil {
+		_ = s.fileWatcher.Watch(src.Id, *src.LocalPath) //nolint:errcheck // the compile puts the error on the source
+	}
+	s.warmUpInBackground(ctx, src)
+}
+
+func (s *Service) warmUpInBackground(ctx context.Context, src *entities.ProtoSource) {
 	bg := context.WithoutCancel(ctx)
 	go func() {
 		defer panics.Handle(bg)

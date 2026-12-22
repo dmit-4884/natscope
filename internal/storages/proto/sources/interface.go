@@ -12,8 +12,12 @@ import (
 
 // Storage keeps proto sources; their tokens go to the vault.
 type Storage interface {
-	// Save stores a source in place of the one with the same id; errs.ErrProtoSourceNameAlreadyInUse when the name is taken.
-	Save(ctx context.Context, in *entities.ProtoSource) error
+	// Save adds sources, all of them or none; errs.ErrProtoSourceNameAlreadyInUse when a name is taken.
+	Save(ctx context.Context, sources ...*entities.ProtoSource) error
+
+	// ReplaceAll makes sources the only ones, all at once, and returns the ids of those that went with their tokens,
+	// schemas, files and conflicts.
+	ReplaceAll(ctx context.Context, sources entities.ProtoSources) ([]string, error)
 
 	// Get returns a source; errs.ErrProtoSourceNotFound when there is none.
 	Get(ctx context.Context, id string) (*entities.ProtoSource, error)

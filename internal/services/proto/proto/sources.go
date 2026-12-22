@@ -5,7 +5,6 @@ package proto
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/altessa-s/go-atlas-core/types/ptr"
@@ -41,45 +40,108 @@ func (s *Service) RestoreWatchers(ctx context.Context) {
 	}
 }
 
-// CreateSource creates a new proto source for a user.
+// CreateSource creates a proto source.
 func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
-	if err := s.ValidateCreateSource(in); err != nil {
+	sources, err := s.CreateSources(ctx, []*entities.ProtoSourceCreate{in})
+	if err != nil {
 		return nil, err
 	}
-
-	source := convert.Convert(in, entities.ProtoSourceNew())
-
-	if err := s.sourcesStorage.Save(ctx, source); err != nil {
-		return nil, err
-	}
-
-	if source.SourceType == entities.SourceTypeLocal && source.WatcherEnabled && source.LocalPath != nil {
-		s.watchLocal(ctx, source)
-	}
-
-	s.logger.InfoContext(ctx, "created proto source",
-		slog.String("id", source.Id),
-		slog.String("name", source.Name),
-		slog.String("type", string(source.SourceType)))
-
-	return source, nil
+	return sources[0], nil
 }
 
-// ValidateCreateSource normalizes and checks in as CreateSource would, without saving it.
+// CreateSources creates every source of in, or none when one of them is refused.
+func (s *Service) CreateSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
+	sources, err := s.newSources(in)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sourcesStorage.Save(ctx, sources...); err != nil {
+		return nil, err
+	}
+	s.sourcesCreated(ctx, sources)
+	return sources, nil
+}
+
+// ReplaceSources makes in the only sources; the previous ones go with their tokens, schemas and files.
+func (s *Service) ReplaceSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
+	sources, err := s.newSources(in)
+	if err != nil {
+		return nil, err
+	}
+	gone, err := s.sourcesStorage.ReplaceAll(ctx, sources)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range gone {
+		s.forgetSource(id)
+	}
+	if len(gone) > 0 {
+		s.notifyReload(ctx)
+	}
+	s.sourcesCreated(ctx, sources)
+	return sources, nil
+}
+
+func (s *Service) newSources(in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
+	sources := make(entities.ProtoSources, len(in))
+	for i, item := range in {
+		if err := s.ValidateCreateSource(item); err != nil {
+			return nil, err
+		}
+		sources[i] = convert.Convert(item, entities.ProtoSourceNew())
+		sources[i].Enabled = !item.Disabled
+	}
+	return sources, nil
+}
+
+func (s *Service) sourcesCreated(ctx context.Context, sources entities.ProtoSources) {
+	for _, source := range sources {
+		if source.SourceType == entities.SourceTypeLocal && source.Enabled && source.WatcherEnabled {
+			s.watchLocal(ctx, source)
+		}
+		s.logger.InfoContext(ctx, "created proto source",
+			slog.String("id", source.Id),
+			slog.String("name", source.Name),
+			slog.String("type", string(source.SourceType)))
+	}
+}
+
+// forgetSource drops what the service holds in memory for a deleted source.
+func (s *Service) forgetSource(id string) {
+	if s.fileWatcher != nil {
+		s.fileWatcher.Unwatch(id)
+	}
+	s.registryCache.InvalidateSource(id)
+}
+
+// ValidateCreateSource normalizes and checks in as CreateSource would, without saving it. A password in the repository
+// URL becomes the token.
 func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
 	if in.Name == "" {
-		return fmt.Errorf("%w: a proto source needs a name", errs.ErrInvalidRequest)
+		return errs.InvalidRequest("a proto source needs a name")
 	}
 	switch in.SourceType {
-	case entities.SourceTypeGit, entities.SourceTypeLocal, entities.SourceTypeUpload:
+	case entities.SourceTypeGit:
+		repository, token, err := liftRepositoryToken(in.Repository, in.Token, false)
+		if err != nil {
+			return err
+		}
+		in.Repository, in.Token = repository, token
+		return nil
+	case entities.SourceTypeLocal:
+		if in.LocalPath == nil {
+			return errs.InvalidRequest("a local source needs the path of its directory")
+		}
+		return nil
+	case entities.SourceTypeUpload:
 		return nil
 	case entities.SourceTypeBSR:
 		_, err := bsr.ParseModule(in.Repository)
 		return err
 	default:
-		return fmt.Errorf("%w: unsupported source type %q", errs.ErrInvalidRequest, in.SourceType)
+		return errs.InvalidRequest("unsupported source type %q", in.SourceType)
 	}
 }
 
@@ -109,6 +171,20 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 	removeToken := in.Token != nil && *in.Token == ""
 	if removeToken {
 		in.Token = nil // Don't copy empty string into the entity's Token.
+	}
+
+	if in.Repository != nil {
+		stored, err := s.sourcesStorage.Get(ctx, in.Id)
+		if err != nil {
+			return nil, err
+		}
+		if stored.SourceType == entities.SourceTypeGit {
+			repository, token, err := liftRepositoryToken(*in.Repository, in.Token, stored.Token != nil && !removeToken)
+			if err != nil {
+				return nil, err
+			}
+			in.Repository, in.Token = &repository, token
+		}
 	}
 
 	moved := false
@@ -141,10 +217,7 @@ func (s *Service) DeleteSource(ctx context.Context, id string) error {
 		return err
 	}
 
-	if s.fileWatcher != nil {
-		s.fileWatcher.Unwatch(id)
-	}
-	s.registryCache.InvalidateSource(id)
+	s.forgetSource(id)
 	s.notifyReload(ctx)
 
 	s.logger.InfoContext(ctx, "deleted proto source", slog.String("id", id))
@@ -167,8 +240,7 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 		if !enabled {
 			s.fileWatcher.Unwatch(sourceID)
 		} else if source.WatcherEnabled && source.LocalPath != nil {
-			//nolint:errcheck // best-effort resume; user can toggle watcher to retry
-			_ = s.fileWatcher.Watch(sourceID, *source.LocalPath)
+			s.watchLocal(ctx, source)
 		}
 	}
 
@@ -182,7 +254,8 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 	return source, nil
 }
 
-// SetWatcher enables or disables file watcher for a local directory source.
+// SetWatcher enables or disables the file watcher of a source with a local directory. A directory that cannot be
+// watched leaves the source as it was; a disabled source is watched once it is enabled.
 func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
 	source, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
@@ -190,21 +263,31 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 	}
 
 	if source.SourceType != entities.SourceTypeLocal {
-		return nil, fmt.Errorf("%w: file watcher is only available for local directory sources", errs.ErrInvalidRequest)
+		return nil, errs.InvalidRequest("only a source with a local directory can be watched")
 	}
 
-	source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
-		src.WatcherEnabled = enabled
-		src.Touch()
-	})
+	watched := source.WatcherEnabled
+	watch := enabled && source.Enabled && source.LocalPath != nil && s.fileWatcher != nil
+	if watch {
+		err = s.fileWatcher.Watch(sourceID, *source.LocalPath)
+	}
+	if err == nil {
+		source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
+			src.WatcherEnabled = enabled
+			src.Touch()
+		})
+	}
 	if err != nil {
+		if watch && !watched {
+			s.fileWatcher.Unwatch(sourceID)
+		}
 		return nil, err
 	}
 
 	switch {
-	case enabled && source.LocalPath != nil:
-		s.watchLocal(ctx, source)
-	case s.fileWatcher != nil:
+	case watch:
+		s.warmUpInBackground(ctx, source)
+	case !enabled && s.fileWatcher != nil:
 		s.fileWatcher.Unwatch(sourceID)
 	}
 

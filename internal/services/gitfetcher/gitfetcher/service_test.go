@@ -5,6 +5,8 @@ package gitfetcher
 
 import (
 	"bufio"
+	"bytes"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -328,6 +330,33 @@ func TestFetch_TagBranchAndCommit(t *testing.T) {
 	}
 }
 
+func TestResolveRef_ABranchAndATagOfOneName(t *testing.T) {
+	t.Parallel()
+	r := newTestRepo(t)
+	tagged := r.commit(map[string]string{"schema.proto": schemaV1})
+	r.tag("release", tagged, false)
+	head := r.commit(map[string]string{"schema.proto": schemaV2})
+	r.branch("release", head)
+	svc := newFileService()
+
+	for ref, want := range map[string]entities.ProtoRef{
+		"release":            {Name: "release", Kind: entities.RefKindTag, Revision: tagged.String()},
+		"refs/tags/release":  {Name: "release", Kind: entities.RefKindTag, Revision: tagged.String()},
+		"refs/heads/release": {Name: "release", Kind: entities.RefKindBranch, Revision: head.String()},
+	} {
+		got, err := svc.ResolveRef(t.Context(), r.url(), ref)
+		require.NoError(t, err, ref)
+		assert.Equal(t, want, got, ref)
+
+		fetched, err := svc.Fetch(t.Context(), r.url(), got)
+		require.NoError(t, err, ref)
+		assert.Equal(t, want.Revision, fetched.Revision, ref)
+	}
+
+	_, err := svc.ResolveRef(t.Context(), r.url(), "refs/tags/master")
+	require.ErrorIs(t, err, errs.ErrProtoRefNotFound, "a branch does not answer to the name of a tag")
+}
+
 func TestFetch_MissingRefs(t *testing.T) {
 	t.Parallel()
 	r := newTestRepo(t)
@@ -353,6 +382,76 @@ func TestValidateRepository_Valid(t *testing.T) {
 func TestValidateRepository_NonExistent(t *testing.T) {
 	t.Parallel()
 	require.Error(t, newFileService().ValidateRepository(t.Context(), "file:///nonexistent/path/to/repo"))
+}
+
+func TestRemoteErrors_NameTheCause(t *testing.T) {
+	t.Parallel()
+
+	answering := func(status int) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+			t.Cleanup(srv.Close)
+			return srv.URL + "/shop.git"
+		}
+	}
+	tests := []struct {
+		name string
+		url  func(t *testing.T) string
+		want error
+	}{
+		{"no such repository", answering(http.StatusNotFound), errs.ErrGitRepositoryNotFound},
+		{"no such directory", func(t *testing.T) string { return "file://" + filepath.Join(t.TempDir(), "none") }, errs.ErrGitRepositoryNotFound},
+		{"credentials asked for", answering(http.StatusUnauthorized), errs.ErrGitAccessDenied},
+		{"credentials refused", answering(http.StatusForbidden), errs.ErrGitAccessDenied},
+		{"no commits", func(t *testing.T) string { return newTestRepo(t).url() }, errs.ErrGitRepositoryEmpty},
+		{"a server that fails", answering(http.StatusInternalServerError), errs.ErrGitUnreachable},
+		{"no server", closedPort, errs.ErrGitUnreachable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc, url := newFileService(), tt.url(t)
+
+			_, err := svc.ListRefs(t.Context(), url)
+			require.ErrorIs(t, err, tt.want)
+			require.ErrorIs(t, svc.ValidateRepository(t.Context(), url), tt.want)
+			_, err = svc.Fetch(t.Context(), url, entities.ProtoRef{Name: "master", Kind: entities.RefKindBranch})
+			require.ErrorIs(t, err, tt.want)
+		})
+	}
+}
+
+// closedPort returns the URL of a repository on a port where nothing listens.
+func closedPort(t *testing.T) string {
+	t.Helper()
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, lis.Close())
+	return "http://" + lis.Addr().String() + "/shop.git"
+}
+
+func TestLogs_HoldNoCredentials(t *testing.T) {
+	t.Parallel()
+	address := strings.TrimPrefix(closedPort(t), "http://")
+
+	for _, userinfo := range []string{"ann:SECRET", "SECRET"} {
+		var log bytes.Buffer
+		svc := New()
+		svc.logger = slog.New(slog.NewTextHandler(&log, nil))
+		url := "http://" + userinfo + "@" + address
+
+		_, err := svc.ListRefs(t.Context(), url)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "SECRET")
+		_, err = svc.Fetch(t.Context(), url, entities.ProtoRef{Name: "main", Kind: entities.RefKindBranch})
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "SECRET")
+
+		require.Contains(t, log.String(), "ls-remote failed")
+		require.Contains(t, log.String(), "clone failed")
+		assert.Contains(t, log.String(), "connection refused", "the log tells the cause")
+		assert.NotContains(t, log.String(), "SECRET")
+	}
 }
 
 func TestRemoteErrors_DoNotLeakResponseBody(t *testing.T) {

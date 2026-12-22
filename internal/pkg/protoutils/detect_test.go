@@ -4,11 +4,13 @@
 package protoutils_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -69,6 +71,18 @@ func TestSchema_DetectTypes(t *testing.T) {
 		got := schema.DetectTypes(userPayload(), detectTypes, 1)
 		require.Len(t, got, 1)
 		assert.Equal(t, "det.User", got[0].MessageType)
+	})
+
+	t.Run("a payload with too many fields to show", func(t *testing.T) {
+		t.Parallel()
+		payload := bytes.Repeat([]byte{0x10, 0x01}, 200_000)
+		_, _, err := protoutils.DecodeWire(payload)
+		require.Error(t, err)
+
+		got := schema.DetectTypes(payload, detectTypes, 1)
+		require.Len(t, got, 1)
+		assert.Equal(t, "det.Series", got[0].MessageType)
+		assert.Zero(t, got[0].UnknownBytes)
 	})
 
 	t.Run("packed repeated field", func(t *testing.T) {
