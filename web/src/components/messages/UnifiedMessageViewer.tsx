@@ -19,6 +19,7 @@ import { resolveMapping } from '@/shared/domain/resolveMapping'
 import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
+import type { SelectedMessage } from '@/types/messages'
 import { getErrorMessage } from '@/api/errors'
 import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
 import PayloadViewer from './PayloadViewer'
@@ -29,7 +30,6 @@ import { MessageConsumers } from './MessageConsumers'
 import { MessageDeleteDialog } from './MessageDeleteDialog'
 import { buildResendDraft, type ResendDraft } from './resend'
 import type { MessageNavigation } from './unified/useMessageNavigation'
-import type { SelectedMessage } from './UnifiedMessageList'
 
 interface UnifiedMessageViewerProps {
   streamName: string | null

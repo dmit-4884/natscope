@@ -1,5 +1,6 @@
 import { ValueObject, Result, DomainError } from '@/shared'
-import { type AuthMethod, isAuthMethod } from './AuthMethod'
+import type { AuthMethod } from '@/api/connections'
+import { isAuthMethod } from './AuthMethod'
 
 export interface AuthConfigProps {
   method: AuthMethod

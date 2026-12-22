@@ -1,12 +1,9 @@
 export * from './hooks'
 export {
   LiveStreamClient,
-  type WSMessagePayload,
-  type WSBatchPayload,
-  type WSStatsPayload,
-  type WSErrorPayload,
-  type WSSubscribedPayload,
-  type WSConnectedPayload,
-  type WSProtoReloadPayload,
+  type LiveBatchPayload,
+  type LiveStatsPayload,
+  type LiveErrorPayload,
+  type LiveProtoReloadPayload,
   type SubjectSessionLimits,
 } from './LiveStreamClient'

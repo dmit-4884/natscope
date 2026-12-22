@@ -41,7 +41,7 @@ export const PRIORITY_POLICY_INT: Record<PriorityPolicy, number> = { none: 0, pi
 const REPLAY_POLICY_STR: Record<number, string> = { 0: 'instant', 1: 'original' }
 export const REPLAY_POLICY_INT: Record<string, number> = { instant: 0, original: 1 }
 
-// Proto → legacy type converters
+// Proto → app type converters
 
 function toClusterInfo(c: ProtoClusterInfo | undefined): ClusterInfo | undefined {
   if (!c) return undefined

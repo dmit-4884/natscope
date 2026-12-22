@@ -1,10 +1,9 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { CloseIcon, SearchIcon, Toggle } from '@/components/ui'
+import type { FilterValues } from '@/types/messages'
 import { parseIntOr } from '@/utils/numbers'
 import { toDatetimeLocal, minutesAgoLocal } from './jumpToTime'
-import { EMPTY_FILTERS, type FilterValues } from './searchQuery'
-
-export type { FilterValues } from './searchQuery'
+import { EMPTY_FILTERS } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
 const ANCHOR_GAP_PX = 4

@@ -89,5 +89,4 @@ export function livePayloadPreview(msg: Pick<LiveMessage, 'decoded' | 'data_base
   return getPayloadPreview(msg.data_base64, maxLength).replace(/\s+/g, ' ')
 }
 
-export type WsStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
-export type ViewMode = 'realtime' | 'history'
+export type LiveStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'

@@ -1,10 +1,11 @@
+import type { ViewMode } from '@/contexts/settings'
 import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { plural } from '@/utils/plural'
-import type { FilterValues } from '../AdvancedFilters'
+import type { FilterValues } from '@/types/messages'
 import FilterChips from '../FilterChips'
 import AdvancedFilters from '../AdvancedFilters'
-import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit, type ViewMode, type WsStatus } from './messageListUtils'
+import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit, type LiveStatus } from './messageListUtils'
 
 interface Props {
   mode: ViewMode
@@ -27,7 +28,7 @@ interface Props {
   // Realtime-only
   liveLimit: LiveMessageLimit
   onLiveLimitChange: (limit: LiveMessageLimit) => void
-  wsStatus: WsStatus
+  liveStatus: LiveStatus
   isPaused: boolean
   onTogglePause: () => void
   onClearLive: () => void
@@ -59,7 +60,7 @@ export function MessageToolbar(props: Props) {
     isFetching,
     liveLimit,
     onLiveLimitChange,
-    wsStatus,
+    liveStatus,
     isPaused,
     onTogglePause,
     onClearLive,
@@ -164,7 +165,7 @@ export function MessageToolbar(props: Props) {
               />
               <button
                 onClick={onTogglePause}
-                disabled={wsStatus !== 'connected'}
+                disabled={liveStatus !== 'connected'}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center gap-1 disabled:opacity-50 ${
                   isPaused
                     ? 'bg-status-success-light text-green-700 hover:bg-green-200'
@@ -239,7 +240,7 @@ export function MessageToolbar(props: Props) {
                 mode === 'realtime' ? 'bg-accent text-content-inverse' : 'bg-surface-primary text-gray-700 hover:bg-surface-secondary'
               }`}
             >
-              {mode === 'realtime' && wsStatus === 'connected' && (
+              {mode === 'realtime' && liveStatus === 'connected' && (
                 <>
                   <span aria-hidden="true" className="w-2 h-2 rounded-full bg-surface-primary animate-pulse" />
                   <span className="sr-only">Connected</span>

@@ -83,7 +83,7 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const allDenied =
     running && draft.subjects.length > 0 && draft.subjects.every((s) => live.deniedSubjects.includes(s))
 
-  const status = sessionStatus(running, allDenied, live.wsStatus === 'connected', live.wsStatus === 'disconnected' && !!live.wsError)
+  const status = sessionStatus(running, allDenied, live.liveStatus === 'connected', live.liveStatus === 'disconnected' && !!live.liveError)
 
   const session = useMemo<SubscribeSession>(
     () => ({

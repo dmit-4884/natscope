@@ -729,5 +729,3 @@ export async function deleteObject(
 ): Promise<void> {
   await managementClient.deleteObject({ connectionId, bucket, name })
 }
-
-export { decodeBase64ToUtf8 as decodeBase64 } from '@/utils/base64'

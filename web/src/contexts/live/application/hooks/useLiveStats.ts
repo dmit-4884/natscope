@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** Legacy stats shape (backwards compat). */
-interface LegacyStats {
+/** Totals and rate of the open live stream. */
+interface LiveStats {
   messagesReceived: number
   messagesDropped: number
   msgPerSecond: number
@@ -9,11 +9,10 @@ interface LegacyStats {
 }
 
 interface LiveStatsStore {
-  stats: LegacyStats | null
-  setStats: (stats: LegacyStats | null) => void
+  stats: LiveStats | null
+  setStats: (stats: LiveStats | null) => void
 }
 
-/** Live statistics store; keeps the legacy interface. */
 export const useLiveStatsStore = create<LiveStatsStore>((set) => ({
   stats: null,
 

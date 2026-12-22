@@ -92,8 +92,6 @@ export const router = createBrowserRouter([
                   { path: 'consumers', element: <LazyRoute><StreamConsumersTab /></LazyRoute> },
                   { path: 'relations', element: <LazyRoute><StreamRelationsTab /></LazyRoute> },
                   { path: 'publish', element: <ReadOnlyGate><PublishTab /></ReadOnlyGate> },
-                  // Redirect old 'info' route to 'config'
-                  { path: 'info', element: <Navigate to="../config" replace /> },
                 ]
               }
             ]
@@ -134,7 +132,7 @@ export const router = createBrowserRouter([
           { path: 'subscribe', element: <LazyRoute><SubscribePage /></LazyRoute> },
           { path: 'services/:name?', element: <LazyRoute><ServicesPage /></LazyRoute> },
 
-          // Settings (full-page version of the modal)
+          // Settings
           {
             path: 'settings',
             element: <LazyRoute><SettingsLayout /></LazyRoute>,
@@ -152,25 +150,8 @@ export const router = createBrowserRouter([
               { path: 'workspace', element: <LazyRoute><WorkspacePage /></LazyRoute> },
             ],
           },
-
-          // Legacy routes - redirect to new paths
-          { path: 'storage', element: <Navigate to="/objects" replace /> },
-          { path: 'storage/kv', element: <Navigate to="/kv" replace /> },
-          { path: 'storage/objects', element: <Navigate to="/objects" replace /> },
-          { path: 'management', element: <Navigate to="/objects" replace /> },
-          { path: 'management/streams', element: <Navigate to="/streams" replace /> },
-          { path: 'management/consumers', element: <Navigate to="/consumers" replace /> },
-          { path: 'management/kv', element: <Navigate to="/kv" replace /> },
-          { path: 'management/objects', element: <Navigate to="/objects" replace /> },
-          { path: 'buckets', element: <Navigate to="/objects" replace /> },
         ]
       },
-
-      // Legacy /c/:connectionId routes - redirect to new flat paths
-      { path: 'c/:connectionId/streams/*', element: <Navigate to="/streams" replace /> },
-      { path: 'c/:connectionId/kv/*', element: <Navigate to="/kv" replace /> },
-      { path: 'c/:connectionId/objects/*', element: <Navigate to="/objects" replace /> },
-      { path: 'c/:connectionId', element: <Navigate to="/streams" replace /> },
 
       // 404 for unknown routes at root level
       { path: '*', element: <NotFoundPage fullScreen /> },

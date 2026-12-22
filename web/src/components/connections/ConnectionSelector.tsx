@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '@/utils/toast'
 import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import { useRowKeys } from '@/hooks/useRowKeys'
-import type { SavedConnection } from '@/api/connections'
+import type { AuthMethod, SavedConnection } from '@/api/connections'
 import {
   storeActiveConnectionInfo,
   AuthConfig,
@@ -15,13 +15,10 @@ import {
   useConnections,
   useCreateConnection,
   useTestConnection,
-  type AuthMethod,
 } from '@/contexts/connection'
 import { Alert, CloseIcon, EyeIcon, EyeOffIcon, Input, LogoIcon, PlusIcon, QueryErrorState, Spinner } from '@/components/ui'
 import { ConnectionBadges } from './ConnectionBadges'
 import { AUTH_LABELS } from './manager/connectionFormData'
-
-type AuthMethodTab = AuthMethod
 
 export default function ConnectionSelector() {
   const navigate = useNavigate()
@@ -47,7 +44,7 @@ export default function ConnectionSelector() {
   const [newUrls, setNewUrls] = useState([''])
   const [urlErrors, setUrlErrors] = useState<(string | undefined)[]>([])
   const urlKeys = useRowKeys(newUrls.length)
-  const [authMethod, setAuthMethod] = useState<AuthMethodTab>('none')
+  const [authMethod, setAuthMethod] = useState<AuthMethod>('none')
   const [newUsername, setNewUsername] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [newToken, setNewToken] = useState('')
@@ -410,7 +407,7 @@ export default function ConnectionSelector() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Authentication</label>
                 <div className="flex gap-1 mb-3">
-                  {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethodTab[]).map((m) => (
+                  {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethod[]).map((m) => (
                     <button
                       key={m}
                       onClick={() => setAuthMethod(m)}

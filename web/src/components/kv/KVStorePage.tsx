@@ -13,10 +13,10 @@ import {
   usePurgeKVBucket,
   useKVWatch,
 } from '@/contexts/kv'
-import { decodeBase64, type KVProtoValue } from '@/api/management'
+import type { KVProtoValue } from '@/api/management'
 import { getErrorMessage } from '@/api/errors'
 import { formatBytes, formatCount, formatDateTime, formatNsDuration, formatTime } from '@/utils/formatters'
-import { decodeBase64ToBytes, decodeBase64ToText } from '@/utils/base64'
+import { decodeBase64ToBytes, decodeBase64ToText, decodeBase64ToUtf8 } from '@/utils/base64'
 import { plural } from '@/utils/plural'
 import { bucketPath } from '@/utils/bucketPath'
 import { useConfirmation } from '@/contexts/settings'
@@ -856,7 +856,7 @@ export default function KVStorePage() {
                       <pre className="text-xs font-mono bg-surface-secondary rounded p-2 max-h-32 overflow-auto whitespace-pre-wrap break-all">
                         {entry.decoded?.data !== undefined && !entry.decoded.error
                           ? JSON.stringify(entry.decoded.data, null, 2)
-                          : decodeBase64(entry.value)}
+                          : decodeBase64ToUtf8(entry.value)}
                       </pre>
                     ) : (
                       <p className="text-xs text-content-muted italic">

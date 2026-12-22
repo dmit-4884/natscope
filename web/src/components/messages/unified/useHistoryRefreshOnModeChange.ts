@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { ViewMode } from '@/contexts/settings'
 import { streamKeys } from '@/contexts/streams'
-import type { ViewMode } from './messageListUtils'
 
 /**
  * History is cached with a long staleTime and refetchOnMount: false, so

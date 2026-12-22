@@ -15,7 +15,7 @@ import { ResizeHandle } from '../common/ResizeHandle'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ResendDraft } from '../messages/resend'
 import { MessageVirtualTable } from '../messages/unified/MessageVirtualTable'
-import type { LiveMessage, WsStatus } from '../messages/unified/messageListUtils'
+import type { LiveMessage, LiveStatus } from '../messages/unified/messageListUtils'
 import { buildSubject } from '../streams/publish/subjectPatternUtils'
 import { CorePublishDialog, type CorePublishDraft } from './CorePublishDialog'
 import { SubjectBar } from './SubjectBar'
@@ -32,7 +32,7 @@ const MAX_HIGHLIGHTED = 3
 interface PillProps {
   running: boolean
   hasFeed: boolean
-  status: WsStatus
+  status: LiveStatus
   paused: boolean
   denied: boolean
   failed: boolean
@@ -209,10 +209,10 @@ export default function SubscribePage() {
           <StatusPill
             running={running}
             hasFeed={hasFeed}
-            status={live.wsStatus}
+            status={live.liveStatus}
             paused={live.isPaused}
             denied={allDenied}
-            failed={live.wsStatus === 'disconnected' && !!live.wsError}
+            failed={live.liveStatus === 'disconnected' && !!live.liveError}
           />
         </div>
         <SubjectBar
@@ -279,9 +279,9 @@ export default function SubscribePage() {
                 Stopped. The received messages stay here; press Subscribe to listen again.
               </div>
             )}
-            {live.wsError && (
+            {live.liveError && (
               <div className="px-4 py-2">
-                <ErrorAlert message={live.wsError} />
+                <ErrorAlert message={live.liveError} />
               </div>
             )}
             {feed()}

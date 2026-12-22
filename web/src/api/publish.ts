@@ -5,7 +5,6 @@ import { toAccessCheck } from './access'
 import { framingToProto, type Framing } from './framing'
 import { publishClient } from './grpc/clients'
 
-// Legacy interface types kept for existing consumers
 export interface PublishRequest {
   connection_id: string
   subject: string

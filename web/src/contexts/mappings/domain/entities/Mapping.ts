@@ -1,15 +1,7 @@
 import { Entity } from '@/shared'
 import { NO_FRAMING, type Framing } from '@/api/framing'
+import type { MappingHealth } from '@/api/mappings'
 import { SubjectPattern } from '../value-objects/SubjectPattern'
-
-export type MappingHealth =
-  | 'ok'
-  | 'source_missing'
-  | 'source_disabled'
-  | 'selection_missing'
-  | 'descriptor_missing'
-  | 'type_missing'
-  | 'mapping_missing'
 
 interface MappingProps {
   id: string

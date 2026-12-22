@@ -6,7 +6,6 @@ export {
   useDeleteTemplate,
   useBulkCreateTemplates,
   useDeleteAllTemplates,
-  useMigrateLegacyTemplates,
   type MessageTemplate,
   type TemplateInput,
   type TemplateSearchResult,

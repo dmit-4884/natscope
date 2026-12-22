@@ -1,10 +1,4 @@
-/** Auth method for NATS connections; string union avoids the proto enum. */
-export type AuthMethod =
-  | 'none'
-  | 'userpass'
-  | 'token'
-  | 'nkey'
-  | 'credentials'
+import type { AuthMethod } from '@/api/connections'
 
 const AUTH_METHODS: readonly AuthMethod[] = [
   'none',

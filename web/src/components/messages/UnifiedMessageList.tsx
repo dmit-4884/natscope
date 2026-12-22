@@ -5,7 +5,7 @@ import { type StreamScope, isScopeReady } from '@/stores/streamTabState'
 import { setNavQuery, useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
 import { useStreamDetail, streamKeys } from '@/contexts/streams'
 import type { Message } from '@/types/nats'
-import type { SelectedMessage } from '@/types/messages'
+import type { FilterValues, SelectedMessage } from '@/types/messages'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
@@ -15,13 +15,13 @@ import {
   useMessagesPolicy,
   useLivePolicy,
   useUpdateSettings,
+  type ViewMode,
 } from '@/contexts/settings'
 import { formatCount } from '@/utils/formatters'
 import MessageDiffViewer from './MessageDiffViewer'
 import ExportDialog from './ExportDialog'
 import { parseStartDate } from './jumpToTime'
 import StreamStatsHeader from './StreamStatsHeader'
-import type { FilterValues } from './AdvancedFilters'
 import { EMPTY_FILTERS, isSearchFilter, toSearchQuery } from './searchQuery'
 import { MessageToolbar } from './unified/MessageToolbar'
 import { CompareModeBar } from './unified/CompareModeBar'
@@ -46,7 +46,6 @@ import {
   isExportableMessage,
   type LiveMessage,
   type LiveMessageLimit,
-  type ViewMode,
 } from './unified/messageListUtils'
 
 interface UnifiedMessageListProps {
@@ -56,10 +55,6 @@ interface UnifiedMessageListProps {
   selectedMessageId?: string | null
   scope: StreamScope
 }
-
-// Re-export: SelectedMessage lives in @/types/messages (so stores avoid the
-// stores->ui boundary); keeps existing imports working.
-export type { SelectedMessage } from '@/types/messages'
 
 function searchEmptyText(search: MessageSearch): string {
   switch (search.status) {
@@ -186,8 +181,8 @@ export default function UnifiedMessageList({
     liveMessages,
     liveLimit,
     setLiveLimit,
-    wsStatus,
-    wsError,
+    liveStatus,
+    liveError,
     isPaused,
     togglePause,
     newMessageIds,
@@ -363,7 +358,7 @@ export default function UnifiedMessageList({
         isFetching={isFetching}
         liveLimit={liveLimit}
         onLiveLimitChange={(v) => setLiveLimit(v as LiveMessageLimit)}
-        wsStatus={wsStatus}
+        liveStatus={liveStatus}
         isPaused={isPaused}
         onTogglePause={togglePause}
         onClearLive={handleClearLive}
@@ -391,9 +386,9 @@ export default function UnifiedMessageList({
           <ErrorAlert message={getErrorMessage(error)} />
         </div>
       )}
-      {mode === 'realtime' && wsError && (
+      {mode === 'realtime' && liveError && (
         <div className="px-4 py-2">
-          <ErrorAlert message={wsError} />
+          <ErrorAlert message={liveError} />
         </div>
       )}
 
@@ -433,8 +428,8 @@ export default function UnifiedMessageList({
         </div>
       )}
 
-      {mode === 'realtime' && wsStatus !== 'connected' && (
-        <RealtimeStatusBar status={wsStatus} />
+      {mode === 'realtime' && liveStatus !== 'connected' && (
+        <RealtimeStatusBar status={liveStatus} />
       )}
 
       {!historyLoading &&

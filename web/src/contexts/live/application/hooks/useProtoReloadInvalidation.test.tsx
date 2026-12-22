@@ -18,8 +18,8 @@ describe('useProtoReloadInvalidation', () => {
     renderHook(() => useProtoReloadInvalidation(subscribe), { wrapper })
     renderHook(() => useProtoReloadInvalidation(stream), { wrapper })
 
-    subscribe.onProtoReload?.({ path: '', messages_count: 3 })
-    stream.onProtoReload?.({ path: '', messages_count: 3 })
+    subscribe.onProtoReload?.({ messages_count: 3 })
+    stream.onProtoReload?.({ messages_count: 3 })
 
     expect(info).toHaveBeenCalledTimes(2)
     const [first, second] = info.mock.calls

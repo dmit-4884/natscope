@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { FilterValues } from './AdvancedFilters'
+import type { FilterValues } from '@/types/messages'
 import { EMPTY_FILTERS, isSearchFilter, toSearchQuery } from './searchQuery'
 
 const filters = (over: Partial<FilterValues>): FilterValues => ({ ...EMPTY_FILTERS, ...over })

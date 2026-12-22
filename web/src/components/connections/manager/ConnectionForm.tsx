@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { CloseIcon, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
-import type { LabelColor } from '@/api/connections'
+import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
 import {
   AUTH_LABELS,
   emptyTls,
   type ConnectionFormData,
-  type AuthMethodTab,
 } from './connectionFormData'
 
 interface Props {
@@ -235,7 +234,7 @@ export function ConnectionForm({
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">Authentication</label>
           <div className="flex flex-wrap gap-1 mb-3">
-            {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethodTab[]).map((m) => (
+            {(['none', 'userpass', 'token', 'nkey', 'credentials'] as AuthMethod[]).map((m) => (
               <button
                 key={m}
                 onClick={() => update({ authMethod: m })}

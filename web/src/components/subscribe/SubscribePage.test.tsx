@@ -58,8 +58,8 @@ function liveState(over: Partial<ReturnType<typeof useLiveSubscription>> = {}): 
     liveMessages: [],
     liveLimit: 100,
     setLiveLimit: vi.fn(),
-    wsStatus: 'connected',
-    wsError: null,
+    liveStatus: 'connected',
+    liveError: null,
     isPaused: false,
     togglePause: vi.fn(),
     newMessageIds: new Set(),
@@ -205,7 +205,7 @@ describe('SubscribePage', () => {
   })
 
   it('says the subscription is down once the client stopped trying', () => {
-    mockedLive.mockReturnValue(liveState({ wsStatus: 'disconnected', wsError: 'Connection failed after max retries' }))
+    mockedLive.mockReturnValue(liveState({ liveStatus: 'disconnected', liveError: 'Connection failed after max retries' }))
     renderPage()
     addSubject('orders.>')
 
@@ -213,7 +213,7 @@ describe('SubscribePage', () => {
   })
 
   it('says the subscription is reconnecting while NATS is down', () => {
-    mockedLive.mockReturnValue(liveState({ wsStatus: 'reconnecting' }))
+    mockedLive.mockReturnValue(liveState({ liveStatus: 'reconnecting' }))
     renderPage()
     addSubject('orders.>')
 

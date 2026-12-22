@@ -3,7 +3,7 @@ import { render, screen } from '@/test/utils'
 import { EMPTY_FILTERS } from '../searchQuery'
 import { MessageToolbar } from './MessageToolbar'
 
-function renderToolbar(wsStatus: 'connecting' | 'connected') {
+function renderToolbar(liveStatus: 'connecting' | 'connected') {
   render(
     <MessageToolbar
       mode="realtime"
@@ -22,7 +22,7 @@ function renderToolbar(wsStatus: 'connecting' | 'connected') {
       isFetching={false}
       liveLimit={100}
       onLiveLimitChange={vi.fn()}
-      wsStatus={wsStatus}
+      liveStatus={liveStatus}
       isPaused={false}
       onTogglePause={vi.fn()}
       onClearLive={vi.fn()}

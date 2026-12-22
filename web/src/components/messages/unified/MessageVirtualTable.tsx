@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
+import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
 import { formatBytes, formatTimeWithMs, formatTimestamp } from '@/utils/formatters'
@@ -7,7 +8,7 @@ import { getSubjectColor } from '@/utils/subjectColors'
 import { CheckIcon, ReplyIcon } from '@/components/ui'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
 import { BookmarkButton } from '../Bookmarks'
-import { getPayloadPreview, livePayloadPreview, type LiveMessage, type ViewMode } from './messageListUtils'
+import { getPayloadPreview, livePayloadPreview, type LiveMessage } from './messageListUtils'
 
 type AnyMessage = Message | LiveMessage
 

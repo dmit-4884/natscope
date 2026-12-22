@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import AdvancedFilters, { type FilterValues } from './AdvancedFilters'
+import type { FilterValues } from '@/types/messages'
+import AdvancedFilters from './AdvancedFilters'
 import { EMPTY_FILTERS } from './searchQuery'
 
 const baseFilters: FilterValues = { ...EMPTY_FILTERS }

@@ -9,20 +9,18 @@ import {
   type LiveMessagePayload,
 } from '../adapters/toLiveMessagePayload'
 
-export type WSMessagePayload = LiveMessagePayload
-
-export interface WSBatchPayload {
-  messages: WSMessagePayload[]
+export interface LiveBatchPayload {
+  messages: LiveMessagePayload[]
   count: number
 }
 
-export interface WSStatsPayload {
+export interface LiveStatsPayload {
   messages_received: number
   messages_dropped: number
   msg_per_second: number
 }
 
-export interface WSErrorPayload {
+export interface LiveErrorPayload {
   message: string
   code?: string
   access?: AccessCheck
@@ -48,18 +46,7 @@ function targetSubscriptions(target: LiveTarget): Pick<LiveSubscription, 'subjec
     : target.subjects.map((subject) => ({ subject }))
 }
 
-export interface WSSubscribedPayload {
-  stream: string
-  status: string
-}
-
-export interface WSConnectedPayload {
-  status: string
-  stream_id: string
-}
-
-export interface WSProtoReloadPayload {
-  path: string
+export interface LiveProtoReloadPayload {
   messages_count: number
 }
 
@@ -80,16 +67,13 @@ const MAX_PAUSED_MESSAGES = 5000
 const MAX_PAUSED_CHARS = 32 << 20
 const PAUSED_REPORT_MS = 1000
 
-function batchChars(batch: WSBatchPayload): number {
+function batchChars(batch: LiveBatchPayload): number {
   let chars = 0
   for (const m of batch.messages) chars += m.data_base64.length + (m.decoded !== undefined ? m.data_size : 0)
   return chars
 }
 
-/**
- * gRPC server-streaming wrapper for live NATS subscriptions.
- * Keeps the legacy LiveWebSocket alias for unchanged call-sites.
- */
+/** gRPC server-streaming wrapper for live NATS subscriptions. */
 export class LiveStreamClient {
   private abortController: AbortController | null = null
   private connectionId: string
@@ -99,25 +83,25 @@ export class LiveStreamClient {
   private intentionalClose = false
   private connected = false
   private paused = false
-  private pausedBatches: WSBatchPayload[] = []
+  private pausedBatches: LiveBatchPayload[] = []
   private pausedArrivals = 0
   private arrivalsReportedAt = 0
   private arrivalsTimer: ReturnType<typeof setTimeout> | null = null
 
   private currentSubscription: string | null = null
 
-  public onConnected?: (payload: WSConnectedPayload) => void
-  public onSubscribed?: (payload: WSSubscribedPayload) => void
-  public onBatch?: (payload: WSBatchPayload) => void
-  public onStats?: (payload: WSStatsPayload) => void
-  public onError?: (payload: WSErrorPayload) => void
+  public onConnected?: () => void
+  public onSubscribed?: () => void
+  public onBatch?: (payload: LiveBatchPayload) => void
+  public onStats?: (payload: LiveStatsPayload) => void
+  public onError?: (payload: LiveErrorPayload) => void
   public onDisconnect?: () => void
   public onReconnecting?: (attempt: number, maxRetries: number) => void
-  public onProtoReload?: (payload: WSProtoReloadPayload) => void
+  public onProtoReload?: (payload: LiveProtoReloadPayload) => void
   public onBuffered?: (count: number) => void
   public onLink?: (connected: boolean) => void
 
-  constructor(connectionId: string, _token?: string, config?: Partial<ReconnectConfig>) {
+  constructor(connectionId: string, config?: Partial<ReconnectConfig>) {
     this.connectionId = connectionId
     this.reconnectConfig = { ...DEFAULT_RECONNECT, ...config }
   }
@@ -126,10 +110,7 @@ export class LiveStreamClient {
     if (this.connected) return
     this.intentionalClose = false
     this.connected = true
-    this.onConnected?.({
-      status: 'connected',
-      stream_id: this.connectionId,
-    })
+    this.onConnected?.()
   }
 
   disconnect(): void {
@@ -210,7 +191,7 @@ export class LiveStreamClient {
         if (!established) {
           established = true
           this.reconnectAttempts = 0
-          this.onSubscribed?.({ stream: streamName, status: 'subscribed' })
+          this.onSubscribed?.()
         }
         this.handleEvent(event, streamName)
       }
@@ -258,7 +239,7 @@ export class LiveStreamClient {
         const messages = event.event.value.messages.map((m) =>
           toLiveMessagePayload(m, streamName),
         )
-        const payload: WSBatchPayload = { messages, count: messages.length }
+        const payload: LiveBatchPayload = { messages, count: messages.length }
         if (this.paused) {
           this.pausedBatches.push(payload)
           this.trimPausedBatches()
@@ -284,11 +265,7 @@ export class LiveStreamClient {
         break
       }
       case 'protoReload': {
-        const reload = event.event.value
-        this.onProtoReload?.({
-          path: '',
-          messages_count: reload.messagesCount,
-        })
+        this.onProtoReload?.({ messages_count: event.event.value.messagesCount })
         break
       }
       case 'connection':
