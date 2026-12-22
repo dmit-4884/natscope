@@ -4,7 +4,6 @@
 package natsgo
 
 import (
-	"sync/atomic"
 	"testing"
 
 	"github.com/nats-io/nats.go"
@@ -27,10 +26,9 @@ func TestGetConsumersOverview_ListsConsumersOnlyOfStreamsThatHaveThem(t *testing
 	}
 	_, err = js.CreateConsumer(t.Context(), "B", jetstream.ConsumerConfig{Durable: "worker"})
 	require.NoError(t, err)
-	var lists atomic.Int32
-	sub, err := nc.Subscribe("$JS.API.CONSUMER.LIST.>", func(*nats.Msg) { lists.Add(1) })
+	lists, err := nc.SubscribeSync("$JS.API.CONSUMER.LIST.>")
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = sub.Unsubscribe() })
+	t.Cleanup(func() { _ = lists.Unsubscribe() })
 	require.NoError(t, nc.Flush())
 
 	overview, err := dialClient(t, url).GetConsumersOverview(t.Context())
@@ -40,5 +38,7 @@ func TestGetConsumersOverview_ListsConsumersOnlyOfStreamsThatHaveThem(t *testing
 	assert.Equal(t, "worker", overview.Consumers[0].Name)
 	assert.Len(t, overview.Streams, 3)
 	require.NoError(t, nc.Flush())
-	assert.Equal(t, int32(1), lists.Load())
+	requests, _, err := lists.Pending()
+	require.NoError(t, err)
+	assert.Equal(t, 1, requests)
 }
