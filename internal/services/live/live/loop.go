@@ -102,6 +102,9 @@ func (s *Service) runLoop(
 	defer statsTicker.Stop()
 
 	batch := make([]*entities.LiveMessage, 0, maxBatchSize)
+	// WebKit hands a page the first piece of a large event and keeps the rest until more data arrives, so an event without
+	// content follows the last batch of a burst.
+	trailing := false
 
 	var lastMsgCount int64
 	linkDown := false
@@ -124,6 +127,7 @@ func (s *Service) runLoop(
 		if len(batch) == 0 {
 			return nil
 		}
+		trailing = true
 		ev := &entities.LiveEvent{Batch: &entities.LiveBatch{Messages: batch}}
 		batch = make([]*entities.LiveMessage, 0, maxBatchSize)
 		return emit(ev)
@@ -190,6 +194,12 @@ func (s *Service) runLoop(
 			}
 
 		case <-batchTicker.C:
+			if trailing && len(batch) == 0 {
+				trailing = false
+				if err := emit(&entities.LiveEvent{}); err != nil {
+					return err
+				}
+			}
 			if err := flush(); err != nil {
 				return err
 			}

@@ -629,6 +629,29 @@ func TestSubscribe_MutedSubjectsStayOutOfTheRate(t *testing.T) {
 	assert.Zero(t, stats.TotalMessages)
 }
 
+// TestSubscribe_FollowsABurstWithOneEmptyEvent covers what makes WebKit show the last batch of a burst.
+func TestSubscribe_FollowsABurstWithOneEmptyEvent(t *testing.T) {
+	t.Parallel()
+	sub, events, stop := startFakeSession(t, "orders.>")
+	defer stop()
+	sub.deliver(t, "orders.>", &entities.NatsMessage{Subject: "orders.created", Data: []byte("{}")})
+	nextEvent(t, events, func(ev *entities.LiveEvent) bool { return ev.Batch != nil })
+
+	empty := 0
+	for quiet := time.After(5 * batchInterval); ; {
+		select {
+		case ev := <-events:
+			if *ev == (entities.LiveEvent{}) {
+				empty++
+			}
+			continue
+		case <-quiet:
+		}
+		break
+	}
+	assert.Equal(t, 1, empty)
+}
+
 func TestSubscribe_SaysAtOnceThatTheSubscriptionsStarted(t *testing.T) {
 	t.Parallel()
 
