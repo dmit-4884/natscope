@@ -4,9 +4,14 @@
 package sqlitedb_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -60,6 +65,60 @@ func TestErrors_Translate(t *testing.T) {
 			require.Equal(t, err, sqlitedb.Errors{}.Translate(err), "a storage without names keeps the database error")
 		})
 	}
+}
+
+// TestFileErrors checks the names of what happens to the database file itself.
+func TestFileErrors(t *testing.T) {
+	t.Parallel()
+	const count = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100000000) SELECT count(*) FROM n"
+
+	t.Run("full", func(t *testing.T) {
+		t.Parallel()
+		db := openItems(t)
+		_, err := db.Queryer(t.Context()).ExecContext(t.Context(), "PRAGMA max_page_count = 1")
+		require.NoError(t, err)
+		_, err = db.Queryer(t.Context()).ExecContext(t.Context(),
+			"INSERT INTO items VALUES ('big', 'big', NULL, 0, '[]', json_quote(hex(zeroblob(100000))))")
+		require.ErrorIs(t, err, sqlitedb.ErrFull)
+	})
+
+	t.Run("interrupted", func(t *testing.T) {
+		t.Parallel()
+		db := openItems(t)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		var rows int64
+		err := db.Queryer(ctx).QueryRowContext(ctx, count).Scan(&rows)
+		require.ErrorIs(t, err, sqlitedb.ErrInterrupted)
+	})
+
+	t.Run("damaged", func(t *testing.T) {
+		t.Parallel()
+		path := filepath.Join(t.TempDir(), "test.db")
+		db := openAt(t, path, script(createItems))
+		for i := range 500 {
+			insertItem(t, db, strconv.Itoa(i), int64(i))
+		}
+		require.NoError(t, db.Close())
+		damagePages(t, path)
+
+		db = openAt(t, path, script(createItems))
+		t.Cleanup(func() { _ = db.Close() })
+		var size int64
+		err := db.Queryer(t.Context()).QueryRowContext(t.Context(), "SELECT sum(length(name)) FROM items").Scan(&size)
+		require.ErrorIs(t, err, sqlitedb.ErrDamaged)
+	})
+}
+
+// damagePages overwrites the second half of a file, which leaves the schema readable.
+func damagePages(t *testing.T, path string) {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	for i := len(content) / 2; i < len(content); i++ {
+		content[i] = 0xff
+	}
+	require.NoError(t, os.WriteFile(path, content, 0o600))
 }
 
 func TestErrors_RequireRow(t *testing.T) {

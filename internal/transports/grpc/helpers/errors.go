@@ -11,9 +11,11 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"syscall"
 
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -30,6 +32,8 @@ type errorMapping struct {
 	reason string
 }
 
+const diskFullMessage = "no space left on the disk with the data directory, the change was not saved"
+
 // commonDomainErrors maps shared domain sentinels (2+ handlers) to gRPC status;
 // the cross-cutting fallback for per-handler converters.
 var commonDomainErrors = []struct {
@@ -41,6 +45,10 @@ var commonDomainErrors = []struct {
 	{errs.ErrNotFound, errorMapping{codes.NotFound, "not found", "NOT_FOUND"}},
 	{errs.ErrDuplicateEntity, errorMapping{codes.AlreadyExists, "entity already exists", "DUPLICATE_ENTITY"}},
 	{errs.ErrInvalidListCursor, errorMapping{codes.InvalidArgument, "invalid list cursor", "INVALID_LIST_CURSOR"}},
+	{sqlitedb.ErrInterrupted, errorMapping{codes.Canceled, "canceled", "CANCELED"}},
+	{sqlitedb.ErrFull, errorMapping{codes.ResourceExhausted, diskFullMessage, "DISK_FULL"}},
+	{syscall.ENOSPC, errorMapping{codes.ResourceExhausted, diskFullMessage, "DISK_FULL"}},
+	{sqlitedb.ErrDamaged, errorMapping{codes.DataLoss, "the database file is damaged, restore natscope.db from a backup", "DATABASE_DAMAGED"}},
 	{errs.ErrUnauthorized, errorMapping{codes.Unauthenticated, "unauthorized", "UNAUTHORIZED"}},
 	{errs.ErrPermissionDenied, errorMapping{codes.PermissionDenied, "permission denied", "PERMISSION_DENIED"}},
 	{secrets.ErrUnavailable, errorMapping{codes.FailedPrecondition, "the OS keychain is not accessible, unlock it and try again", "KEYCHAIN_UNAVAILABLE"}},
@@ -81,6 +89,12 @@ var commonDomainErrors = []struct {
 	}},
 	{errs.ErrLiveNoSubscriptions, errorMapping{codes.FailedPrecondition, "no live subscriptions could be created", "LIVE_NO_SUBSCRIPTIONS"}},
 
+	// Git repositories of proto sources.
+	{errs.ErrGitRepositoryNotFound, errorMapping{codes.NotFound, errs.ErrGitRepositoryNotFound.Error(), "GIT_REPOSITORY_NOT_FOUND"}},
+	{errs.ErrGitAccessDenied, errorMapping{codes.FailedPrecondition, errs.ErrGitAccessDenied.Error(), "GIT_ACCESS_DENIED"}},
+	{errs.ErrGitRepositoryEmpty, errorMapping{codes.FailedPrecondition, errs.ErrGitRepositoryEmpty.Error(), "GIT_REPOSITORY_EMPTY"}},
+	{errs.ErrGitUnreachable, errorMapping{codes.Unavailable, errs.ErrGitUnreachable.Error(), "GIT_UNREACHABLE"}},
+
 	// Proto codec/registry — shared by codec, registry, publish, live.
 	{errs.ErrNoProtoSources, errorMapping{codes.FailedPrecondition, "no proto sources configured", "NO_PROTO_SOURCES"}},
 	{errs.ErrProtoMessageNotFound, errorMapping{codes.NotFound, "proto message not found", "PROTO_MESSAGE_NOT_FOUND"}},
@@ -99,6 +113,11 @@ var commonDomainErrors = []struct {
 	{errs.ErrObjectBucketCapacityExceeded, errorMapping{
 		codes.ResourceExhausted, "object write would exceed bucket max_bytes", "NATS_OBJECT_BUCKET_CAPACITY_EXCEEDED",
 	}},
+	{errs.ErrObjectUploadRunning, errorMapping{
+		codes.FailedPrecondition,
+		"another upload of this object is still running: wait until it ends or cancel it, then try again",
+		"NATS_OBJECT_UPLOAD_RUNNING",
+	}},
 	{errs.ErrObjectTooLargeToRetrieve, errorMapping{
 		codes.ResourceExhausted, "object exceeds maximum retrievable size", "NATS_OBJECT_TOO_LARGE",
 	}},
@@ -111,7 +130,6 @@ var commonDomainErrors = []struct {
 	{errs.ErrMappingDescriptorMissing, errorMapping{codes.FailedPrecondition, "no compiled schema for source", "MAPPING_DESCRIPTOR_MISSING"}},
 
 	// Live.
-	{errs.ErrLiveConsumerStalled, errorMapping{codes.Aborted, "live consumer stopped reading", "LIVE_CONSUMER_STALLED"}},
 	{errs.ErrLiveConnectionLost, errorMapping{codes.Unavailable, "live connection was closed or replaced", "LIVE_CONNECTION_LOST"}},
 }
 
@@ -122,6 +140,9 @@ func StatusErrorConvert(_ context.Context, err error) error {
 		return nil
 	}
 
+	if reqErr, ok := errors.AsType[*errs.InvalidRequestError](err); ok && reqErr != nil {
+		return NewStatus(codes.InvalidArgument, reqErr.Reason, "INVALID_REQUEST")
+	}
 	if valErr, ok := errors.AsType[*errs.NATSValidationError](err); ok && valErr != nil {
 		return NewStatus(codes.InvalidArgument, valErr.Error(), "NATS_INVALID_ARGUMENT")
 	}

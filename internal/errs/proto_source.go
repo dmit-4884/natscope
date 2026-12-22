@@ -15,6 +15,18 @@ var (
 	// ErrProtoRefNotFound is returned when a tag, branch, label or commit does not exist.
 	ErrProtoRefNotFound = errors.New("proto ref: not found")
 
+	// ErrGitRepositoryNotFound is returned when the git server knows no repository at the URL.
+	ErrGitRepositoryNotFound = errors.New("the git repository does not exist or is private: check the URL, and set a token if it is private")
+
+	// ErrGitAccessDenied is returned when the git server refuses the credentials, or asks for some.
+	ErrGitAccessDenied = errors.New("the git server refused access: set a token that may read the repository")
+
+	// ErrGitRepositoryEmpty is returned when the git repository has no commits.
+	ErrGitRepositoryEmpty = errors.New("the git repository is empty: push a commit first")
+
+	// ErrGitUnreachable is returned when no git server answers at the URL.
+	ErrGitUnreachable = errors.New("no git server answers at the repository URL: check the URL and the network")
+
 	// ErrProtoFileSetNotFound is returned when no raw files are stored for a revision.
 	ErrProtoFileSetNotFound = errors.New("proto file set: not found")
 

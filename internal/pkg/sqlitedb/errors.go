@@ -10,6 +10,16 @@ import (
 	"github.com/ncruces/go-sqlite3"
 )
 
+// What can happen to the database file under any statement.
+var (
+	// ErrFull means the disk has no space for a change.
+	ErrFull error = sqlite3.FULL
+	// ErrDamaged means the file does not hold what SQLite wrote.
+	ErrDamaged error = sqlite3.CORRUPT
+	// ErrInterrupted means the request ended while its statement ran.
+	ErrInterrupted error = sqlite3.INTERRUPT
+)
+
 // Errors names the domain errors one storage reports for what the database finds. A nil field leaves the database
 // error as it is.
 type Errors struct {

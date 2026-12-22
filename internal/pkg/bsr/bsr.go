@@ -52,7 +52,7 @@ func ParseModule(ref string) (Module, error) {
 	}
 	parts := strings.Split(ref, "/")
 	if len(parts) != 3 || slices.Contains(parts, "") {
-		return Module{}, fmt.Errorf("%w: BSR module must look like buf.build/owner/module", errs.ErrInvalidRequest)
+		return Module{}, errs.InvalidRequest("a BSR module looks like buf.build/owner/module")
 	}
 	return Module{BaseURL: scheme + parts[0], Owner: parts[1], Name: parts[2]}, nil
 }
