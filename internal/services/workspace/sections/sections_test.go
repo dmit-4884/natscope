@@ -96,6 +96,7 @@ type fakeSources struct {
 	protosvc.SourceManager
 	items    entities.ProtoSources
 	created  []*entities.ProtoSourceCreate
+	deleted  []string
 	selected map[string]string
 	failRef  string
 	stored   map[string]*entities.SchemaUpload
@@ -122,6 +123,18 @@ func (f *fakeSources) UploadSchema(
 func (f *fakeSources) CreateSource(_ context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
 	f.created = append(f.created, in)
 	return entities.ProtoSourceNew(func(s *entities.ProtoSource) { s.Name = in.Name }), nil
+}
+
+func (f *fakeSources) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
+	if in.SourceType == "" {
+		return errs.ErrInvalidRequest
+	}
+	return nil
+}
+
+func (f *fakeSources) DeleteSource(_ context.Context, id string) error {
+	f.deleted = append(f.deleted, id)
+	return nil
 }
 
 func (f *fakeSources) SelectRef(_ context.Context, sourceID, ref string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
@@ -273,6 +286,176 @@ func TestMappingsSection_ImportReplace(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, all, 1)
 	assert.Equal(t, "x.*", all[0].Pattern)
+}
+
+func mappingKeys(t *testing.T, svc mappingssvc.Service) []string {
+	t.Helper()
+	all, err := svc.GetAll(t.Context())
+	require.NoError(t, err)
+	out := make([]string, 0, len(all))
+	for _, m := range all {
+		out = append(out, m.Pattern+" "+m.MessageType+" "+m.SourceID)
+	}
+	return out
+}
+
+func namedSource(id, name string) *entities.ProtoSource {
+	return entities.ProtoSourceNew(func(s *entities.ProtoSource) { s.Id, s.Name = id, name })
+}
+
+// TestMappingsSection_MergeTellsMappingsOfOnePatternApart merges into a workspace that knows the sources "orders" (o) and "refunds" (r).
+func TestMappingsSection_MergeTellsMappingsOfOnePatternApart(t *testing.T) {
+	t.Parallel()
+	sources := &fakeSources{items: entities.ProtoSources{namedSource("o", "orders"), namedSource("r", "refunds")}}
+
+	tests := []struct {
+		name             string
+		local            []*entities.SubjectMappingCreate
+		items            []mappingItem
+		want             []string
+		created, updated int32
+	}{
+		{
+			name: "both are here",
+			local: []*entities.SubjectMappingCreate{
+				{Pattern: "x.>", MessageType: "old", SourceID: "o"}, {Pattern: "x.>", MessageType: "old", SourceID: "r"},
+			},
+			items: []mappingItem{
+				{Pattern: "x.>", MessageType: "A", SourceName: "orders"}, {Pattern: "x.>", MessageType: "B", SourceName: "refunds"},
+			},
+			want:    []string{"x.> A o", "x.> B r"},
+			updated: 2,
+		},
+		{
+			name:  "one is here",
+			local: []*entities.SubjectMappingCreate{{Pattern: "x.>", MessageType: "old", SourceID: "o"}},
+			items: []mappingItem{
+				{Pattern: "x.>", MessageType: "B", SourceName: "refunds"}, {Pattern: "x.>", MessageType: "A", SourceName: "orders"},
+			},
+			want:    []string{"x.> A o", "x.> B r"},
+			created: 1, updated: 1,
+		},
+		{
+			name:    "an unknown source falls back to the only mapping of the pattern",
+			local:   []*entities.SubjectMappingCreate{{Pattern: "x.>", MessageType: "old", SourceID: "o"}},
+			items:   []mappingItem{{Pattern: "x.>", MessageType: "A", SourceName: "elsewhere", SourceID: "e", PinnedFingerprint: new("fp")}},
+			want:    []string{"x.> A o"},
+			updated: 1,
+		},
+		{
+			name: "an unknown source does not choose between two mappings",
+			local: []*entities.SubjectMappingCreate{
+				{Pattern: "x.>", MessageType: "old", SourceID: "o"}, {Pattern: "x.>", MessageType: "old", SourceID: "r"},
+			},
+			items:   []mappingItem{{Pattern: "x.>", MessageType: "A", SourceName: "elsewhere", SourceID: "e"}},
+			want:    []string{"x.> old o", "x.> old r", "x.> A e"},
+			created: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			svc := newMappingsSvc(t)
+			for _, in := range tt.local {
+				_, err := svc.Create(t.Context(), in)
+				require.NoError(t, err)
+			}
+			section := NewMappingsSection(svc, sources)
+			raw, err := json.Marshal(newItemsPayload(tt.items))
+			require.NoError(t, err)
+
+			rep, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
+			require.NoError(t, err)
+			assert.Equal(t, [2]int32{tt.created, tt.updated}, [2]int32{rep.Created, rep.Updated})
+			res, err := section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
+			require.NoError(t, err)
+			assert.Equal(t, [2]int32{tt.created, tt.updated}, [2]int32{res.Created, res.Updated})
+			assert.ElementsMatch(t, tt.want, mappingKeys(t, svc))
+
+			all, err := svc.GetAll(t.Context())
+			require.NoError(t, err)
+			for _, m := range all {
+				assert.Nil(t, m.PinnedFingerprint, "a pin of another source is not taken over")
+			}
+		})
+	}
+}
+
+func TestMappingsSection_RefusesABadFileBeforeChangingAnything(t *testing.T) {
+	t.Parallel()
+	ok := mappingItem{Pattern: "ok", MessageType: "T", SourceID: "s"}
+	tests := map[string]struct {
+		items []mappingItem
+		want  error
+	}{
+		"a malformed pattern":     {items: []mappingItem{ok, {Pattern: "a..b", MessageType: "T", SourceID: "s"}}, want: errs.ErrNATSInvalidArgument},
+		"no message type":         {items: []mappingItem{ok, {Pattern: "a.b", SourceID: "s"}}, want: errs.ErrMappingMessageTypeRequired},
+		"no source":               {items: []mappingItem{ok, {Pattern: "a.b", MessageType: "T"}}, want: errs.ErrMappingSourceIDRequired},
+		"a mapping listed twice":  {items: []mappingItem{ok, ok}, want: errs.ErrMappingDuplicateInBatch},
+		"twice but for the space": {items: []mappingItem{ok, {Pattern: " ok ", MessageType: "T", SourceID: "s"}}, want: errs.ErrMappingDuplicateInBatch},
+	}
+	for name, tt := range tests {
+		for _, strategy := range []entities.WorkspaceStrategy{entities.WorkspaceStrategyReplace, entities.WorkspaceStrategyMerge} {
+			t.Run(name+" "+string(strategy), func(t *testing.T) {
+				t.Parallel()
+				svc := newMappingsSvc(t)
+				_, err := svc.Create(t.Context(), &entities.SubjectMappingCreate{Pattern: "old", MessageType: "T", SourceID: "s"})
+				require.NoError(t, err)
+				section := NewMappingsSection(svc, nil)
+				raw, err := json.Marshal(newItemsPayload(tt.items))
+				require.NoError(t, err)
+
+				_, err = section.Validate(t.Context(), raw, strategy)
+				require.ErrorIs(t, err, tt.want)
+				_, err = section.Import(t.Context(), raw, strategy)
+				require.ErrorIs(t, err, tt.want)
+				assert.Equal(t, []string{"old T s"}, mappingKeys(t, svc))
+			})
+		}
+	}
+}
+
+// TestMappingsSection_ValidateLeavesAMissingSourceToTheImport covers a file that brings the source along with its mappings.
+func TestMappingsSection_ValidateLeavesAMissingSourceToTheImport(t *testing.T) {
+	t.Parallel()
+	section := NewMappingsSection(newMappingsSvc(t), &fakeSources{})
+	raw, err := json.Marshal(newItemsPayload([]mappingItem{{Pattern: "a.b", MessageType: "T", SourceName: "imported first"}}))
+	require.NoError(t, err)
+
+	rep, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyReplace)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), rep.Created)
+
+	_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
+	require.ErrorIs(t, err, errs.ErrMappingSourceIDRequired)
+}
+
+func TestProtoSourcesSection_RefusesABadFileBeforeChangingAnything(t *testing.T) {
+	t.Parallel()
+	ok := protoSourceItem{Name: "ok", SourceType: "local"}
+	tests := map[string]struct {
+		items []protoSourceItem
+		want  error
+	}{
+		"a malformed source": {items: []protoSourceItem{ok, {Name: "bad"}}, want: errs.ErrInvalidRequest},
+		"a name used twice":  {items: []protoSourceItem{ok, ok}, want: errs.ErrProtoSourceNameAlreadyInUse},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			svc := &fakeSources{items: entities.ProtoSources{namedSource("1", "old")}}
+			section := NewProtoSourcesSection(svc)
+			raw, err := json.Marshal(newItemsPayload(tt.items))
+			require.NoError(t, err)
+
+			_, err = section.Validate(t.Context(), raw, entities.WorkspaceStrategyReplace)
+			require.ErrorIs(t, err, tt.want)
+			_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
+			require.ErrorIs(t, err, tt.want)
+			assert.Empty(t, svc.deleted)
+			assert.Empty(t, svc.created)
+		})
+	}
 }
 
 // --- templates section roundtrip ---

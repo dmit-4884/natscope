@@ -48,6 +48,8 @@ type mockMappingsService struct {
 	bulkSaveCount  int
 }
 
+func (m *mockMappingsService) ValidateCreate(*entities.SubjectMappingCreate) error { return nil }
+
 func (m *mockMappingsService) Create(_ context.Context, in *entities.SubjectMappingCreate) (*entities.SubjectMapping, error) {
 	m.createCalled = true
 	m.gotCreate = in

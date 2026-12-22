@@ -6,7 +6,6 @@ package sections
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/altessa-s/go-atlas-core/collections/maps"
 	"github.com/altessa-s/go-atlas-core/collections/slices"
@@ -175,11 +174,11 @@ func (s *ConnectionsSection) checkCreates(items []connectionItem, keep map[strin
 			continue
 		}
 		if _, twice := seen[it.Name]; twice {
-			return fmt.Errorf("%w: %q", errs.ErrConnectionNameAlreadyInUse, it.Name)
+			return &errs.WorkspaceItemError{Item: it.Name, Cause: errs.ErrConnectionNameAlreadyInUse}
 		}
 		seen[it.Name] = struct{}{}
 		if err := s.svc.ValidateCreate(convert.Convert(it, &entities.SavedConnectionCreate{})); err != nil {
-			return fmt.Errorf("%w: %q", err, it.Name)
+			return &errs.WorkspaceItemError{Item: it.Name, Cause: err}
 		}
 	}
 	return nil

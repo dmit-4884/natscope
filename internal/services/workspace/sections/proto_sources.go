@@ -13,6 +13,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -101,6 +102,9 @@ func (s *ProtoSourcesSection) Validate(
 	if err != nil {
 		return entities.WorkspaceSectionReport{}, err
 	}
+	if err := s.checkCreates(items, kept(existing, strategy)); err != nil {
+		return entities.WorkspaceSectionReport{}, err
+	}
 	created, deleted, conflicts := createOnlyPlan(
 		existing,
 		atlasslices.To(items, func(i protoSourceItem) string { return i.Name }),
@@ -130,6 +134,12 @@ func (s *ProtoSourcesSection) Import(
 	if err != nil {
 		return entities.WorkspaceSectionResult{}, err
 	}
+	existing := maps.FromSliceWith(all, func(src *entities.ProtoSource) (string, struct{}) {
+		return src.Name, struct{}{}
+	})
+	if err := s.checkCreates(items, kept(existing, strategy)); err != nil {
+		return entities.WorkspaceSectionResult{}, err
+	}
 
 	var res entities.WorkspaceSectionResult
 	if strategy == entities.WorkspaceStrategyReplace {
@@ -152,9 +162,6 @@ func (s *ProtoSourcesSection) Import(
 		return res, nil
 	}
 
-	existing := maps.FromSliceWith(all, func(src *entities.ProtoSource) (string, struct{}) {
-		return src.Name, struct{}{}
-	})
 	for _, it := range items {
 		if _, ok := existing[it.Name]; ok {
 			continue
@@ -167,6 +174,26 @@ func (s *ProtoSourcesSection) Import(
 		res.Warnings = append(res.Warnings, "Git and BSR sources imported without tokens — set them before fetching")
 	}
 	return res, nil
+}
+
+// checkCreates refuses a file whose sources to create include a malformed one or a name used twice, before anything
+// changes; the sources named in keep are not created.
+func (s *ProtoSourcesSection) checkCreates(items []protoSourceItem, keep map[string]struct{}) error {
+	seen := make(map[string]struct{}, len(items))
+	for _, it := range items {
+		if _, ok := keep[it.Name]; ok {
+			continue
+		}
+		in := convert.Convert(&it, &entities.ProtoSourceCreate{})
+		if err := s.svc.ValidateCreateSource(in); err != nil {
+			return &errs.WorkspaceItemError{Item: it.Name, Cause: err}
+		}
+		if _, twice := seen[in.Name]; twice {
+			return &errs.WorkspaceItemError{Item: it.Name, Cause: errs.ErrProtoSourceNameAlreadyInUse}
+		}
+		seen[in.Name] = struct{}{}
+	}
+	return nil
 }
 
 func (s *ProtoSourcesSection) create(ctx context.Context, it protoSourceItem, res *entities.WorkspaceSectionResult) error {

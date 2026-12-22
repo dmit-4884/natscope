@@ -5,6 +5,8 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -203,4 +205,48 @@ func TestWorkspaceValidate_RejectsInvalidVersion(t *testing.T) {
 	}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+}
+
+// TestWorkspaceReplace_ABadItemKeepsWhatIsSaved checks that the dry run names the item and the import deletes nothing.
+func TestWorkspaceReplace_ABadItemKeepsWhatIsSaved(t *testing.T) {
+	env := setupE2E(t)
+	ctx := t.Context()
+	createTestConnection(t, env, "kept", env.natsURL, nil)
+	createLocalSource(t, env, "kept", map[string]string{"flow.proto": testProtoContent})
+	_, err := env.mappings.CreateMapping(ctx, connect.NewRequest(&mappingspb.CreateMappingRequest{Pattern: "kept.>", MessageType: "x.Y", SourceId: "s"}))
+	require.NoError(t, err)
+
+	tests := map[string]struct{ items, item string }{
+		"connections":   {items: `[{"name":"ok","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]}]`, item: "twice"},
+		"proto_sources": {items: `[{"name":"ok","sourceType":"git"},{"name":"broken","sourceType":"bsr","repository":"buf.build/acme"}]`, item: "broken"},
+		"mappings":      {items: `[{"pattern":"ok","messageType":"x.Y","sourceId":"s"},{"pattern":"a..b","messageType":"x.Y","sourceId":"s"}]`, item: "a..b"},
+	}
+	for section, tt := range tests {
+		t.Run(section, func(t *testing.T) {
+			payload := fmt.Appendf(nil, `{"version":1,"sections":{%q:{"version":1,"items":%s}}}`, section, tt.items)
+
+			_, err := env.workspace.ValidateWorkspace(ctx, connect.NewRequest(&workspacepb.ValidateWorkspaceRequest{
+				Payload: payload, Strategy: workspacepb.Strategy_STRATEGY_REPLACE,
+			}))
+			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+			assert.ErrorContains(t, err, strconv.Quote(tt.item))
+
+			resp, err := env.workspace.ImportWorkspace(ctx, connect.NewRequest(&workspacepb.ImportWorkspaceRequest{
+				Payload: payload, Strategy: workspacepb.Strategy_STRATEGY_REPLACE,
+			}))
+			require.NoError(t, err)
+			require.Len(t, resp.Msg.GetResults(), 1)
+			assert.Zero(t, resp.Msg.GetResults()[0].GetDeleted())
+			require.Len(t, resp.Msg.GetResults()[0].GetWarnings(), 1)
+			assert.Contains(t, resp.Msg.GetResults()[0].GetWarnings()[0], strconv.Quote(tt.item))
+		})
+	}
+
+	sections, err := env.workspace.ListSections(ctx, connect.NewRequest(&workspacepb.ListSectionsRequest{}))
+	require.NoError(t, err)
+	for _, s := range sections.Msg.GetSections() {
+		if _, ok := tests[s.GetKey()]; ok {
+			assert.Equal(t, int32(1), s.GetCount(), s.GetKey())
+		}
+	}
 }
