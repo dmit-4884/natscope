@@ -185,6 +185,18 @@ func TestListServices_UnreadableStatsKeepTheServices(t *testing.T) {
 	require.Len(t, got.Services, 1)
 }
 
+func TestListServices_UnknownStartTimeStaysUnset(t *testing.T) {
+	t.Parallel()
+
+	nats := &fakeDiscoverer{
+		infos: []entities.MicroReport{{Name: "orders", ID: "a"}},
+		stats: []entities.MicroReport{{Name: "orders", ID: "a", Raw: `{}`}},
+	}
+	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	require.NoError(t, err)
+	assert.Nil(t, got.Services[0].Instances[0].Started)
+}
+
 func TestListServices_SortsVersionsBySemver(t *testing.T) {
 	t.Parallel()
 
