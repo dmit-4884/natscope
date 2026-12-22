@@ -121,6 +121,9 @@ var commonDomainErrors = []struct {
 	{errs.ErrObjectTooLargeToRetrieve, errorMapping{
 		codes.ResourceExhausted, "object exceeds maximum retrievable size", "NATS_OBJECT_TOO_LARGE",
 	}},
+	{errs.ErrObjectDamaged, errorMapping{
+		codes.DataLoss, "the object is damaged: its content does not match its size or digest", "NATS_OBJECT_DAMAGED",
+	}},
 	{errs.ErrObjectLinkToBucket, errorMapping{codes.FailedPrecondition, "object is a link to a bucket", "NATS_OBJECT_LINK_TO_BUCKET"}},
 
 	// Proto snapshot resolution.

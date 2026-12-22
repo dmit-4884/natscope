@@ -208,7 +208,7 @@ func TestConfigChanges_OfOneStreamOrConsumerWaitForEachOther(t *testing.T) {
 		{"SealObjectBucket", "OBJ_B", func(ctx context.Context) error { return c.SealObjectBucket(ctx, "B") }},
 	}
 	for _, tt := range calls {
-		unlock, err := c.configLocks.lock(t.Context(), tt.key)
+		unlock, err := c.configLocks.Lock(t.Context(), tt.key)
 		require.NoError(t, err)
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		require.ErrorIs(t, tt.call(ctx), errs.ErrNATSTimeout, "%s goes on while another change runs", tt.name)

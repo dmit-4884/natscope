@@ -94,12 +94,13 @@ func (s *Service) SubscribeJetStream(
 	ctx context.Context,
 	connectionID, streamName, subject, deliverPolicy string,
 	handler entities.MessageHandler,
+	onDenied func(error),
 ) (entities.Subscription, error) {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
 		return nil, err
 	}
-	return c.SubscribeJetStream(ctx, streamName, subject, deliverPolicy, handler)
+	return c.SubscribeJetStream(ctx, streamName, subject, deliverPolicy, handler, onDenied)
 }
 
 // LinkDown reports whether the pooled connection for connectionID has lost its server.
@@ -108,9 +109,10 @@ func (s *Service) LinkDown(connectionID string) bool {
 	return ok && !c.IsConnected()
 }
 
-// OnDisconnect registers fn to run whenever the pool drops a connection.
-func (s *Service) OnDisconnect(fn func(connectionID string)) {
-	s.pool.OnDisconnect(fn)
+// ConnectionGone returns a channel that closes once the live connection for connectionID, made if there is none, has
+// left the pool.
+func (s *Service) ConnectionGone(ctx context.Context, connectionID string) (<-chan struct{}, error) {
+	return s.pool.Gone(ctx, connectionID)
 }
 
 // TestConnection tests a NATS connection without saving it, dialing ad hoc

@@ -4,6 +4,7 @@
 package natsgo
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -228,4 +229,76 @@ func TestUpdateKVBucket_RefusesWhatIsNotABucket(t *testing.T) {
 
 	_, err = c.UpdateKVBucket(t.Context(), "missing", entities.KVBucketSettings{History: 1})
 	require.ErrorIs(t, err, errs.ErrBucketNotFound)
+}
+
+// TestKVBuckets_AStreamWithTheNameOfOneIsNone has a stream that nats.go takes for a bucket: KV_orders, with a limit of
+// messages per subject.
+func TestKVBuckets_AStreamWithTheNameOfOneIsNone(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		config jetstream.StreamConfig
+	}{
+		{"other subjects", jetstream.StreamConfig{Subjects: []string{"orders.>"}}},
+		{"subjects besides the keys", jetstream.StreamConfig{Subjects: []string{"$KV.orders.>", "orders.>"}}},
+		{"the keys of another bucket", jetstream.StreamConfig{Subjects: []string{"$KV.orders2.>"}}},
+		{"a mirror of a stream", jetstream.StreamConfig{Mirror: &jetstream.StreamSource{Name: "ORDERS"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, url := jetStreamServer(t)
+			c := dialClient(t, url)
+			js := rawJetStream(t, url)
+			cfg := tt.config
+			cfg.Name, cfg.MaxMsgsPerSubject = "KV_orders", 1
+			if cfg.Mirror != nil {
+				_, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: cfg.Mirror.Name, Subjects: []string{"orders.>"}})
+				require.NoError(t, err)
+			}
+			stream, err := js.CreateStream(t.Context(), cfg)
+			require.NoError(t, err)
+			if cfg.Mirror == nil {
+				_, err = js.Publish(t.Context(), strings.TrimSuffix(cfg.Subjects[len(cfg.Subjects)-1], ">")+"1", []byte("x"))
+				require.NoError(t, err)
+			}
+			before := storedMessages(t, stream)
+
+			buckets, err := c.ListKVBuckets(t.Context())
+			require.NoError(t, err)
+			assert.Empty(t, buckets)
+			_, err = c.GetKVBucket(t.Context(), "orders")
+			require.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
+			_, err = c.UpdateKVBucket(t.Context(), "orders", entities.KVBucketSettings{History: 5})
+			require.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
+			require.ErrorIs(t, c.PurgeKVBucket(t.Context(), "orders"), errs.ErrNotAKVOrObjectBucket)
+			require.ErrorIs(t, c.DeleteKVBucket(t.Context(), "orders"), errs.ErrNotAKVOrObjectBucket)
+
+			assert.Equal(t, before, storedMessages(t, stream))
+			assert.EqualValues(t, 1, kvStreamConfig(t, js, "orders").MaxMsgsPerSubject)
+		})
+	}
+}
+
+func TestKVBuckets_MirrorsAndSourcedBucketsAreBuckets(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	origin := &entities.StreamSource{Name: "CONFIG"}
+	for _, config := range []entities.KVBucketConfig{
+		{Bucket: "CONFIG"}, {Bucket: "MIRROR", Mirror: origin}, {Bucket: "SOURCED", Sources: []*entities.StreamSource{origin}},
+	} {
+		_, err := c.CreateKVBucket(t.Context(), config)
+		require.NoError(t, err)
+	}
+	buckets, err := c.ListKVBuckets(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, buckets, 3)
+
+	for _, bucket := range []string{"MIRROR", "SOURCED"} {
+		_, err := c.UpdateKVBucket(t.Context(), bucket, entities.KVBucketSettings{History: 1, Description: "edited"})
+		require.NoError(t, err, bucket)
+		require.NoError(t, c.PurgeKVBucket(t.Context(), bucket), bucket)
+		require.NoError(t, c.DeleteKVBucket(t.Context(), bucket), bucket)
+	}
 }

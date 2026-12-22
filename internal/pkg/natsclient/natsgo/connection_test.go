@@ -93,7 +93,7 @@ func TestSubscribeJetStream_KeepsDeliveringAfterTheServerDropsItsConsumer(t *tes
 
 	c := dialClient(t, url)
 	got := make(chan string, 16)
-	sub, err := c.SubscribeJetStream(t.Context(), "LIVE", ">", "new", func(m *entities.NatsMessage) { got <- string(m.Data) })
+	sub, err := c.SubscribeJetStream(t.Context(), "LIVE", ">", "new", func(m *entities.NatsMessage) { got <- string(m.Data) }, func(error) {})
 	require.NoError(t, err)
 	defer func() { _ = sub.Unsubscribe() }()
 

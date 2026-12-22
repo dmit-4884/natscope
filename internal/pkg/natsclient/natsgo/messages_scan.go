@@ -134,12 +134,6 @@ func (c *Client) scanViaConsumer(ctx context.Context, stream jetstream.Stream, o
 	}
 }
 
-// lostDeliveries reports whether the server delivered more than the client received.
-func lostDeliveries(ctx context.Context, consumer jetstream.Consumer, received uint64) bool {
-	info, err := consumer.Info(ctx)
-	return err == nil && info.Delivered.Consumer > received
-}
-
 // scanConsumerFrom reads from seq through one consumer, waiting up to wait for each pull; ok with the next sequence
 // to read means the consumer lost a delivery and the scan should go on with a new one.
 func (c *Client) scanConsumerFrom(
@@ -179,7 +173,7 @@ func (c *Client) scanConsumerFrom(
 	var bytesRead, msgsRead int
 	batchSize, empty := scanFetchFirst, 0
 	for {
-		batch, err := fetchPull(ctx, consumer, batchSize, wait)
+		batch, err := c.fetchPull(ctx, consumer, batchSize, wait)
 		if err != nil {
 			yield(nil, wrapErr(err))
 			return 0, false
@@ -223,12 +217,15 @@ func (c *Client) scanConsumerFrom(
 			}
 			continue
 		}
-		if lostDeliveries(ctx, consumer, lastConsumerSeq) {
+		lost, done := drained(ctx, consumer, lastConsumerSeq)
+		if lost {
 			return resume(), true
 		}
+		if done {
+			return 0, false
+		}
 		if empty++; empty >= scanEmptyFetches {
-			err := fmt.Errorf("%w: the consumer has messages left but the server sent none", errs.ErrNATSTimeout)
-			yield(nil, c.permWatch.explainTimeout(err, wait*scanEmptyFetches))
+			yield(nil, c.silentConsumer(wait))
 			return 0, false
 		}
 	}

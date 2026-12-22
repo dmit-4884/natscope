@@ -250,15 +250,17 @@ type Subscriber interface {
 	) (entities.Subscription, error)
 
 	// SubscribeJetStream creates a JetStream ordered-consumer subscription for
-	// live messages.
+	// live messages; onDenied is told when the server refuses to deliver them.
 	SubscribeJetStream(
 		ctx context.Context,
 		connectionID, streamName, subject, deliverPolicy string,
 		handler entities.MessageHandler,
+		onDenied func(error),
 	) (entities.Subscription, error)
 
-	// OnDisconnect registers fn to run whenever a pooled connection is closed or replaced.
-	OnDisconnect(fn func(connectionID string))
+	// ConnectionGone returns a channel that closes once the live connection for connectionID, made if there is none, is
+	// closed or replaced, and the subscriptions over it with it.
+	ConnectionGone(ctx context.Context, connectionID string) (<-chan struct{}, error)
 
 	// LinkDown reports whether the pooled connection for connectionID has lost its server.
 	LinkDown(connectionID string) bool
@@ -413,10 +415,12 @@ type ObjectStore interface {
 		data []byte,
 	) (*entities.ObjectInfo, error)
 
-	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader.
+	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader. A read at the end of
+	// content that does not match its digest is errs.ErrObjectDamaged.
 	OpenObject(ctx context.Context, connectionID string, bucket string, name string) (io.ReadCloser, *entities.ObjectInfo, error)
 
-	// PutObjectStream stores an object read from r; size, when not negative, is its length.
+	// PutObjectStream stores an object read from r; size, when not negative, is its length. A failed upload leaves the
+	// object of that name as it was. With meta.Create an existing one is errs.ErrObjectAlreadyExists.
 	PutObjectStream(
 		ctx context.Context,
 		connectionID string,

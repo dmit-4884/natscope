@@ -10,8 +10,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -120,4 +123,107 @@ func TestHandler_ReportsFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandler_CreatesOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[string]bool{"": false, "&create=false": false, "&create=true": true} {
+		objects := &fakeObjects{}
+		rec := serve(t, objects, http.MethodPut, objectQuery("o")+value, "x")
+		require.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Equal(t, want, objects.putMeta.Create, value)
+	}
+
+	rec := serve(t, &fakeObjects{}, http.MethodPut, objectQuery("o")+"&create=maybe", "x")
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	rec = serve(t, &fakeObjects{putErr: errs.ErrObjectAlreadyExists}, http.MethodPut, objectQuery("o")+"&create=true", "x")
+	assert.Equal(t, http.StatusConflict, rec.Code)
+}
+
+// damagedObject is an object whose content ends with an error instead of an EOF.
+type damagedObject struct {
+	fakeObjects
+	size uint64
+	err  error
+}
+
+func (d *damagedObject) OpenObject(context.Context, string, string, string) (io.ReadCloser, *entities.ObjectInfo, error) {
+	return io.NopCloser(io.MultiReader(strings.NewReader(d.content), iotest.ErrReader(d.err))), &entities.ObjectInfo{Name: "o", Size: d.size}, nil
+}
+
+func TestHandler_ADamagedObjectIsNoSuccess(t *testing.T) {
+	t.Parallel()
+	large := strings.Repeat("x", 3*contentPartBytes)
+	tests := []struct {
+		name    string
+		content string
+		size    int
+		err     error
+		sent    bool
+	}{
+		{"small, wrong digest", "payload", 7, errs.ErrObjectDamaged, false},
+		{"small, too short", "payload", 8, io.EOF, false},
+		{"small, too long", "payload", 6, io.EOF, false},
+		{"large, wrong digest", large, len(large), errs.ErrObjectDamaged, true},
+		{"large, too short", large, len(large) + 1, io.EOF, true},
+		{"large, too long", large, len(large) - 1, io.EOF, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			handler := New(&damagedObject{fakeObjects: fakeObjects{content: tt.content}, size: uint64(tt.size), err: tt.err})
+			for _, http2 := range []bool{false, true} {
+				srv := httptest.NewUnstartedServer(handler)
+				srv.EnableHTTP2 = http2
+				srv.StartTLS()
+				t.Cleanup(srv.Close)
+
+				resp, err := srv.Client().Get(srv.URL + Path + "?" + objectQuery("o"))
+				require.NoError(t, err)
+				defer resp.Body.Close()
+				body, err := io.ReadAll(resp.Body)
+
+				if tt.sent {
+					require.Error(t, err, "%s: the client got %d bytes", resp.Proto, len(body))
+					continue
+				}
+				require.NoError(t, err)
+				assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+				assert.Contains(t, string(body), "damaged")
+				assert.Empty(t, resp.Header.Get("Content-Disposition"))
+			}
+		})
+	}
+}
+
+func TestHandler_DownloadsContentOfAnySize(t *testing.T) {
+	t.Parallel()
+	for _, size := range []int{0, 1, contentPartBytes - 1, contentPartBytes, contentPartBytes + 1, 3 * contentPartBytes} {
+		content := strings.Repeat("abcdefgh", size/8+1)[:size]
+		rec := serve(t, &fakeObjects{content: content}, http.MethodGet, objectQuery("o"), "")
+		require.Equal(t, http.StatusOK, rec.Code, size)
+		assert.Equal(t, strconv.Itoa(size), rec.Header().Get("Content-Length"))
+		assert.True(t, rec.Body.String() == content, size)
+	}
+}
+
+func TestHandler_AStalledUploadEnds(t *testing.T) {
+	t.Parallel()
+	const timeout = 200 * time.Millisecond
+	srv := httptest.NewServer(newHandler(&fakeObjects{}, timeout))
+	t.Cleanup(srv.Close)
+	body, feed := io.Pipe()
+	t.Cleanup(func() { _ = feed.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), 20*timeout)
+	defer cancel()
+	context.AfterFunc(ctx, func() { _ = feed.CloseWithError(ctx.Err()) })
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, srv.URL+Path+"?"+objectQuery("o"), body)
+	require.NoError(t, err)
+	go func() { _, _ = feed.Write([]byte("part")) }()
+
+	resp, err := http.DefaultClient.Do(req)
+
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, http.StatusRequestTimeout, resp.StatusCode)
 }

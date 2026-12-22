@@ -170,11 +170,12 @@ type Subscriber interface {
 	Subscribe(ctx context.Context, subject string, handler entities.MessageHandler, onDenied func(error)) (entities.Subscription, error)
 
 	// SubscribeJetStream creates a JetStream ordered-consumer subscription for
-	// live messages.
+	// live messages; onDenied is told when the server refuses to deliver them.
 	SubscribeJetStream(
 		ctx context.Context,
 		streamName, subject, deliverPolicy string,
 		handler entities.MessageHandler,
+		onDenied func(error),
 	) (entities.Subscription, error)
 }
 
@@ -275,10 +276,12 @@ type ObjectStore interface {
 	// PutObject stores an object.
 	PutObject(ctx context.Context, bucket string, meta entities.ObjectMeta, data []byte) (*entities.ObjectInfo, error)
 
-	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader.
+	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader. A read at the end of
+	// content that does not match its digest is errs.ErrObjectDamaged.
 	OpenObject(ctx context.Context, bucket string, name string) (io.ReadCloser, *entities.ObjectInfo, error)
 
-	// PutObjectStream stores an object read from r; size, when not negative, is its length.
+	// PutObjectStream stores an object read from r; size, when not negative, is its length. A failed upload leaves the
+	// object of that name as it was. With meta.Create an existing one is errs.ErrObjectAlreadyExists.
 	PutObjectStream(ctx context.Context, bucket string, meta entities.ObjectMeta, r io.Reader, size int64) (*entities.ObjectInfo, error)
 
 	// DeleteObject deletes an object.

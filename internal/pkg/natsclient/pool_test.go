@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // fakeClient embeds a nil Client, so unexercised methods panic.
@@ -40,68 +41,121 @@ func (d *fakeDialer) TestConnection(
 	return nil, nil //nolint:nilnil // unused by this test
 }
 
-// TestPool_OnDisconnect_NotifiesOnExplicitDisconnect checks that a listener fires on Disconnect.
-func TestPool_OnDisconnect_NotifiesOnExplicitDisconnect(t *testing.T) {
-	t.Parallel()
-
-	fc := &fakeClient{connected: true}
-	pool := NewPool(&fakeDialer{client: fc}, func(context.Context, string) (*entities.SavedConnection, error) {
+func newTestPool(dialer Dialer) *Pool {
+	return NewPool(dialer, func(context.Context, string) (*entities.SavedConnection, error) {
 		return &entities.SavedConnection{}, nil
 	})
+}
 
-	var mu sync.Mutex
-	var notified []string
-	pool.OnDisconnect(func(connectionID string) {
-		mu.Lock()
-		defer mu.Unlock()
-		notified = append(notified, connectionID)
-	})
+// add puts c into the pool as a dial does.
+func (p *Pool) add(connectionID string, c Client) {
+	p.clients[connectionID] = &poolEntry{Client: c, gone: make(chan struct{})}
+}
 
-	if _, err := pool.Client(t.Context(), "conn-1"); err != nil {
-		t.Fatalf("Client() error = %v", err)
-	}
-
-	pool.Disconnect("conn-1")
-
-	mu.Lock()
-	defer mu.Unlock()
-	if len(notified) != 1 || notified[0] != "conn-1" {
-		t.Fatalf("expected one notification for conn-1, got %v", notified)
-	}
-	if fc.connected {
-		t.Fatalf("expected the client to be closed")
+func closed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
 	}
 }
 
-func TestPool_OnDisconnect_NoListenersIsANoop(t *testing.T) {
+// TestPool_GoneFollowsOneClient checks that the channel closes with the client it was given for, and with no other.
+func TestPool_GoneFollowsOneClient(t *testing.T) {
 	t.Parallel()
+	pool := newTestPool(&countingDialer{})
+	dead := &fakeClient{}
+	pool.add("c1", dead)
+	old := pool.clients["c1"].gone
 
-	fc := &fakeClient{connected: true}
-	pool := NewPool(&fakeDialer{client: fc}, func(context.Context, string) (*entities.SavedConnection, error) {
-		return &entities.SavedConnection{}, nil
-	})
-
-	if _, err := pool.Client(t.Context(), "conn-1"); err != nil {
+	replaced, err := pool.Gone(t.Context(), "c1")
+	if err != nil {
+		t.Fatalf("Gone() error = %v", err)
+	}
+	if !closed(old) || closed(replaced) {
+		t.Fatalf("the dead client is gone: %v, the one that replaced it: %v; want true, false", closed(old), closed(replaced))
+	}
+	c, err := pool.Client(t.Context(), "c1")
+	if err != nil {
 		t.Fatalf("Client() error = %v", err)
 	}
-	pool.Disconnect("conn-1") // must not panic with zero listeners
+
+	pool.Disconnect("other")
+	if closed(replaced) {
+		t.Fatal("the disconnect of another connection counts")
+	}
+	pool.Disconnect("c1")
+	if !closed(replaced) || c.IsConnected() {
+		t.Fatal("a disconnected client is closed and gone")
+	}
+
+	last, err := pool.Gone(t.Context(), "c1")
+	if err != nil {
+		t.Fatalf("Gone() error = %v", err)
+	}
+	pool.Close()
+	if !closed(last) {
+		t.Fatal("a closed pool keeps no client")
+	}
 }
 
-// TestPool_OnDisconnect_UnknownConnectionDoesNotNotify checks that Disconnect on an unknown id is a no-op.
-func TestPool_OnDisconnect_UnknownConnectionDoesNotNotify(t *testing.T) {
+// heldDialer dials once release is closed; with stop, a dial lasts until it is canceled.
+type heldDialer struct {
+	countingDialer
+	dialing chan struct{}
+	release chan struct{}
+	stop    bool
+}
+
+func (d *heldDialer) Dial(ctx context.Context, saved *entities.SavedConnection) (Client, error) {
+	close(d.dialing)
+	if d.stop {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	<-d.release
+	return d.countingDialer.Dial(ctx, saved)
+}
+
+// TestPool_CloseLeavesNoClientBehind closes the pool during a dial that succeeds after that, and one that waits.
+func TestPool_CloseLeavesNoClientBehind(t *testing.T) {
 	t.Parallel()
+	for name, waits := range map[string]bool{"a dial that succeeds late": false, "a dial that would wait on": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dialer := &heldDialer{dialing: make(chan struct{}), release: make(chan struct{}), stop: waits}
+			pool := newTestPool(dialer)
+			result := make(chan error, 1)
+			go func() {
+				_, err := pool.Client(t.Context(), "c1")
+				result <- err
+			}()
+			<-dialer.dialing
 
-	pool := NewPool(&fakeDialer{}, func(context.Context, string) (*entities.SavedConnection, error) {
-		return &entities.SavedConnection{}, nil
-	})
+			pool.Close()
+			close(dialer.release)
 
-	called := false
-	pool.OnDisconnect(func(string) { called = true })
-
-	pool.Disconnect("never-dialed")
-
-	if called {
-		t.Fatalf("expected no notification for a connection that was never dialed")
+			select {
+			case err := <-result:
+				if err == nil {
+					t.Error("the closed pool handed out a client")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the dial goes on")
+			}
+			for _, c := range dialer.dials {
+				if c.connected {
+					t.Error("a client nobody closes")
+				}
+			}
+			if _, ok := pool.Pooled("c1"); ok {
+				t.Error("the closed pool holds a client")
+			}
+			if _, err := pool.Client(t.Context(), "c2"); !errors.Is(err, errs.ErrNATSConnectionClosed) {
+				t.Errorf("Client() after Close = %v, want ErrNATSConnectionClosed", err)
+			}
+		})
 	}
 }
 
@@ -146,7 +200,7 @@ func TestPool_ALateCallerDoesNotDropTheFreshClient(t *testing.T) {
 		return &entities.SavedConnection{}, nil
 	})
 	dead := &blockingDeadClient{entered: make(chan struct{}), release: make(chan struct{})}
-	pool.clients["c1"] = dead
+	pool.add("c1", dead)
 
 	late := make(chan Client, 1)
 	go func() {
@@ -197,8 +251,8 @@ func TestPool_ASlowCloseDoesNotHoldOtherConnections(t *testing.T) {
 	})
 	slow := &blockingCloseClient{connected: true, closing: make(chan struct{}), release: make(chan struct{})}
 	other := &fakeClient{connected: true}
-	pool.clients["a"] = slow
-	pool.clients["b"] = other
+	pool.add("a", slow)
+	pool.add("b", other)
 
 	go pool.Disconnect("a")
 	<-slow.closing

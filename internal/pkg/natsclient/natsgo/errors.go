@@ -37,7 +37,7 @@ func isAPIErrorCode(err error, code jetstream.ErrorCode) bool {
 
 // noAnswer reports a JetStream request on an existing stream that found no responder as a timeout.
 func noAnswer(err error) error {
-	if !errors.Is(err, nats.ErrNoResponders) {
+	if !errors.Is(err, nats.ErrNoResponders) && !errors.Is(err, jetstream.ErrNoStreamResponse) {
 		return err
 	}
 	return fmt.Errorf("%w: JetStream did not answer, try again: %w", errs.ErrNATSTimeout, err)
@@ -78,6 +78,7 @@ var natsSentinelMap = []struct {
 	{jetstream.ErrNoKeysFound, errs.ErrNoKeysFound},
 	{jetstream.ErrObjectNotFound, errs.ErrObjectNotFound},
 	{jetstream.ErrNoObjectsFound, errs.ErrNoObjectsFound},
+	{jetstream.ErrDigestMismatch, errs.ErrObjectDamaged},
 	{jetstream.ErrObjectAlreadyExists, errs.ErrObjectAlreadyExists},
 	{jetstream.ErrMsgNotFound, errs.ErrMsgNotFound},
 }

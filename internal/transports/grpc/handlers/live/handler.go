@@ -17,6 +17,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
+	"github.com/dmit-4884/natscope/internal/transports/deadline"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -26,6 +27,9 @@ import (
 	liveconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live/grpc_nats_liveconnect"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
+
+// writeTimeout bounds one write to a client that stopped reading.
+const writeTimeout = 10 * time.Second
 
 // liveMessageOpts converts entities.NatsMessage to natspb.NatsMessage.
 // IgnoreZeroValues keeps empty Stream nil: codecs bypass the primitive registry.
@@ -56,7 +60,7 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 		grpchelpers.NewHandlerErrorInterceptor(nil),
 	))
 	path, handler := liveconnect.NewLiveServiceHandler(h, opts...)
-	return path, limitWrites(handler, writeTimeout)
+	return path, deadline.Writes(handler, writeTimeout)
 }
 
 // Subscribe is the server-streaming endpoint: hands the session to the live

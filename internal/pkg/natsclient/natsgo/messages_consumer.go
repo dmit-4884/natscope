@@ -236,7 +236,7 @@ var errLostDelivery = fmt.Errorf("%w: a message was lost on a slow link, try aga
 
 // fetchBrowseWindow pulls up to limit messages until the consumer has none left, waiting up to wait for each pull;
 // skip drops messages past the window. A delivery lost on the way fails the read with errLostDelivery instead of
-// leaving a hole.
+// leaving a hole, and so does a consumer that keeps its messages back.
 func (c *Client) fetchBrowseWindow(
 	ctx context.Context,
 	consumer jetstream.Consumer,
@@ -246,8 +246,8 @@ func (c *Client) fetchBrowseWindow(
 ) ([]*entities.Message, error) {
 	messages := make([]*entities.Message, 0, min(limit, scanFetchMax))
 	var lastConsumerSeq uint64
-	for read := 0; read < limit; {
-		batch, err := fetchPull(ctx, consumer, min(limit-read, scanFetchMax), wait)
+	for read, empty := 0, 0; read < limit; {
+		batch, err := c.fetchPull(ctx, consumer, min(limit-read, scanFetchMax), wait)
 		if err != nil {
 			return nil, wrapErr(coreerrs.Wrap(err, "fetch messages"))
 		}
@@ -278,11 +278,19 @@ func (c *Client) fetchBrowseWindow(
 			!errors.Is(batchErr, nats.ErrTimeout) {
 			return nil, batchErr
 		}
-		if got == 0 {
-			if lostDeliveries(ctx, consumer, lastConsumerSeq) {
-				return nil, errLostDelivery
-			}
+		if got > 0 {
+			empty = 0
+			continue
+		}
+		lost, consumed := drained(ctx, consumer, lastConsumerSeq)
+		if lost {
+			return nil, errLostDelivery
+		}
+		if consumed {
 			break
+		}
+		if empty++; empty >= scanEmptyFetches {
+			return nil, c.silentConsumer(wait)
 		}
 	}
 	return messages, nil

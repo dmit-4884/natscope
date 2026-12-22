@@ -51,8 +51,10 @@ func (c *Client) ListKVBuckets(ctx context.Context) ([]entities.KVBucketInfo, er
 	listed := map[string]bool{}
 	lister := c.jetStream.KeyValueStores(ctx)
 	for status := range lister.Status() {
-		buckets = append(buckets, toKVBucketInfo(status))
 		listed[status.Bucket()] = true
+		if isKVBucket(status) {
+			buckets = append(buckets, toKVBucketInfo(status))
+		}
 	}
 
 	if err := lister.Error(); err != nil {
@@ -87,12 +89,45 @@ func (c *Client) unlistedKVStatuses(ctx context.Context, listed map[string]bool)
 		if err != nil {
 			return nil, wrapErr(err)
 		}
-		statuses = append(statuses, status)
+		if isKVBucket(status) {
+			statuses = append(statuses, status)
+		}
 	}
 	if err := names.Err(); err != nil {
 		return nil, wrapErr(err)
 	}
 	return statuses, nil
+}
+
+// openKVBucket returns a bucket with its state, or errs.ErrNotAKVOrObjectBucket when the stream of its name is none.
+func (c *Client) openKVBucket(ctx context.Context, bucket string) (jetstream.KeyValue, jetstream.KeyValueStatus, error) {
+	kv, err := c.jetStream.KeyValue(ctx, bucket)
+	if err != nil {
+		return nil, nil, wrapErr(err)
+	}
+	status, err := kv.Status(ctx)
+	if err != nil {
+		return nil, nil, wrapErr(err)
+	}
+	if !isKVBucket(status) {
+		return nil, nil, wrapErr(jetstream.ErrBadBucket)
+	}
+	return kv, status, nil
+}
+
+// isKVBucket reports whether the stream behind status keeps the keys of the bucket and nothing else, or mirrors a
+// bucket. nats.go takes any stream with the name of a bucket and a limit of messages per subject for one.
+func isKVBucket(status jetstream.KeyValueStatus) bool {
+	provider, ok := status.(streamInfoProvider)
+	if !ok || provider.StreamInfo() == nil {
+		return false
+	}
+	cfg := provider.StreamInfo().Config
+	if len(cfg.Subjects) == 0 {
+		return cfg.Mirror != nil && strings.HasPrefix(cfg.Mirror.Name, kvStreamPrefix)
+	}
+	keys := fmt.Sprintf(subjKVKey, status.Bucket())
+	return slices.All(cfg.Subjects, func(subject string) bool { return strings.HasPrefix(subject, keys) })
 }
 
 // CreateKVBucket creates a new KeyValue bucket.
@@ -138,8 +173,8 @@ func (c *Client) DeleteKVBucket(ctx context.Context, bucket string) error {
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	if _, err := c.jetStream.KeyValue(ctx, bucket); err != nil {
-		return wrapErr(err)
+	if _, _, err := c.openKVBucket(ctx, bucket); err != nil {
+		return err
 	}
 
 	if err := c.jetStream.DeleteKeyValue(ctx, bucket); err != nil {
@@ -155,8 +190,8 @@ func (c *Client) PurgeKVBucket(ctx context.Context, bucket string) error {
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	if _, err := c.jetStream.KeyValue(ctx, bucket); err != nil {
-		return wrapErr(err)
+	if _, _, err := c.openKVBucket(ctx, bucket); err != nil {
+		return err
 	}
 	stream, err := c.jetStream.Stream(ctx, kvStreamPrefix+bucket)
 	if err != nil {
@@ -173,14 +208,9 @@ func (c *Client) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBu
 	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	kv, err := c.jetStream.KeyValue(ctx, bucket)
+	_, status, err := c.openKVBucket(ctx, bucket)
 	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	status, err := kv.Status(ctx)
-	if err != nil {
-		return nil, wrapErr(err)
+		return nil, err
 	}
 
 	result := toKVBucketInfo(status)
@@ -631,15 +661,15 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, settings ent
 
 	_ = normalize.Normalize(&settings) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	unlock, err := c.configLocks.lock(ctx, kvStreamPrefix+bucket)
+	unlock, err := c.configLocks.Lock(ctx, kvStreamPrefix+bucket)
 	if err != nil {
 		return nil, wrapErr(err)
 	}
 	defer unlock()
 
-	kv, err := c.jetStream.KeyValue(ctx, bucket)
+	kv, _, err := c.openKVBucket(ctx, bucket)
 	if err != nil {
-		return nil, wrapErr(err)
+		return nil, err
 	}
 	stream, err := c.jetStream.Stream(ctx, kvStreamPrefix+bucket)
 	if err != nil {

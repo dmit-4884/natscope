@@ -103,12 +103,12 @@ func NewPermissionWatcher() *PermissionWatcher {
 }
 
 type permissionObserver struct {
-	match PermissionViolation
+	match func(PermissionViolation) bool
 	fn    func(error)
 }
 
-// Observe calls fn with *errs.NATSPermissionError for every violation equal to match until stop is called.
-func (pw *PermissionWatcher) Observe(match PermissionViolation, fn func(error)) (stop func()) {
+// Observe calls fn with *errs.NATSPermissionError for every violation match accepts until stop is called.
+func (pw *PermissionWatcher) Observe(match func(PermissionViolation) bool, fn func(error)) (stop func()) {
 	observer := &permissionObserver{match: match, fn: fn}
 	pw.mu.Lock()
 	pw.observers[observer] = struct{}{}
@@ -192,7 +192,7 @@ func (pw *PermissionWatcher) HandleAsyncError(err error) {
 			}
 		}
 		for observer := range pw.observers {
-			if observer.match == v {
+			if observer.match(v) {
 				notify = append(notify, observer.fn)
 			}
 		}

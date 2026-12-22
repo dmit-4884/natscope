@@ -139,7 +139,7 @@ func TestMessageHandler_BoundsBufferedBytes(t *testing.T) {
 	t.Parallel()
 
 	svc := &Service{}
-	sess := newSessionState("conn")
+	sess := newSessionState("conn", nil)
 	ch := make(chan *entities.NatsMessage, 10)
 	handle := svc.buildMessageHandler(">", ch, sess)
 

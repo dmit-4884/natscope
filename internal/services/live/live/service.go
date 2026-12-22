@@ -81,9 +81,9 @@ type sessionState struct {
 
 	connectionID string
 	// exclude are the muted subject patterns, dropped as they arrive.
-	exclude  []string
-	lost     chan struct{}
-	lostOnce sync.Once
+	exclude []string
+	// lost closes when the connection the session subscribes through is gone.
+	lost <-chan struct{}
 
 	denials        chan *entities.LiveError
 	silentMu       sync.RWMutex
@@ -96,10 +96,10 @@ type sessionState struct {
 	ended     bool
 }
 
-func newSessionState(connectionID string) *sessionState {
+func newSessionState(connectionID string, lost <-chan struct{}) *sessionState {
 	return &sessionState{
 		connectionID:   connectionID,
-		lost:           make(chan struct{}),
+		lost:           lost,
 		denials:        make(chan *entities.LiveError, maxSubscriptionTargets),
 		silentSubjects: make(map[string]struct{}),
 		liveSubjects:   make(map[string]struct{}),
@@ -149,10 +149,6 @@ func (sess *sessionState) excludes(subject string) bool {
 	return slices.ContainsFunc(sess.exclude, func(pattern string) bool { return natsutil.MatchSubject(pattern, subject) })
 }
 
-func (sess *sessionState) markLost() {
-	sess.lostOnce.Do(func() { close(sess.lost) })
-}
-
 // New creates a live Service.
 func New(
 	streamReader natssvc.StreamReader,
@@ -161,26 +157,12 @@ func New(
 	protoService protosvc.Codec,
 	settingsService settingssvc.Service,
 ) *Service {
-	s := &Service{
+	return &Service{
 		natsService:     natsDeps{streamReader, subscriber, kvStore},
 		protoService:    protoService,
 		settingsService: settingsService,
 		logger:          slog.Default().With(slogx.Module("service:live")),
 		sessions:        make(map[*sessionState]struct{}),
-	}
-	subscriber.OnDisconnect(s.endSessionsFor)
-	return s
-}
-
-// endSessionsFor ends every session subscribed through connectionID.
-func (s *Service) endSessionsFor(connectionID string) {
-	s.sessionsMu.RLock()
-	defer s.sessionsMu.RUnlock()
-
-	for sess := range s.sessions {
-		if sess.connectionID == connectionID {
-			sess.markLost()
-		}
 	}
 }
 
