@@ -49,12 +49,7 @@ func (s *Service) Create(
 	ctx context.Context,
 	in *entities.SubjectMappingCreate,
 ) (*entities.SubjectMapping, error) {
-	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
-
-	if in.SourceID == "" {
-		return nil, errs.ErrMappingSourceIDRequired
-	}
-	if err := validateMapping(in.Pattern, in.MessageType, in.Framing); err != nil {
+	if err := s.ValidateCreate(in); err != nil {
 		return nil, err
 	}
 
@@ -76,6 +71,16 @@ func (s *Service) Create(
 
 	s.afterMutation(ctx)
 	return mapping, nil
+}
+
+// ValidateCreate normalizes and checks in as Create would, without saving it.
+func (s *Service) ValidateCreate(in *entities.SubjectMappingCreate) error {
+	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+
+	if in.SourceID == "" {
+		return errs.ErrMappingSourceIDRequired
+	}
+	return validateMapping(in.Pattern, in.MessageType, in.Framing)
 }
 
 // Get retrieves a mapping by Id.

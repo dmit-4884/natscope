@@ -7,6 +7,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -14,7 +15,10 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+
+	"google.golang.org/grpc/codes"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
@@ -40,9 +44,12 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)
 }
 
-// StatusErrorConvert maps workspace errors to Connect codes via the shared
+// StatusErrorConvert names a refused workspace item and maps the other errors to Connect codes via the shared
 // converter.
 func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
+	if itemErr, ok := errors.AsType[*errs.WorkspaceItemError](err); ok {
+		return grpchelpers.NewStatus(codes.InvalidArgument, itemErr.Error(), "WORKSPACE_ITEM_INVALID")
+	}
 	return grpchelpers.StatusErrorConvert(ctx, err)
 }
 

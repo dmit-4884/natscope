@@ -18,6 +18,9 @@ type Service interface {
 	// Returns errs.ErrMappingPatternAlreadyInUse if (pattern, source_id) exists.
 	Create(ctx context.Context, in *entities.SubjectMappingCreate) (*entities.SubjectMapping, error)
 
+	// ValidateCreate checks in as Create would, without saving it; a taken (pattern, source_id) is not checked.
+	ValidateCreate(in *entities.SubjectMappingCreate) error
+
 	// Get retrieves a mapping by Id.
 	// Returns errs.ErrMappingNotFound if not found.
 	Get(ctx context.Context, id string) (*entities.SubjectMapping, error)

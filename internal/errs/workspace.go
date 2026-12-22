@@ -3,7 +3,10 @@
 
 package errs
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // Workspace export/import domain errors.
 var (
@@ -19,3 +22,20 @@ var (
 	// key, surfaced instead of silently omitting it.
 	ErrWorkspaceUnknownSection = errors.New("workspace: unknown section key")
 )
+
+// WorkspaceItemError is an item an import would refuse to create, found before the import changes anything.
+type WorkspaceItemError struct {
+	// Item is the name or pattern of the item.
+	Item  string
+	Cause error
+}
+
+// Error implements the error interface.
+func (e *WorkspaceItemError) Error() string {
+	return fmt.Sprintf("%v: %q", e.Cause, e.Item)
+}
+
+// Unwrap returns why the item is refused.
+func (e *WorkspaceItemError) Unwrap() error {
+	return e.Cause
+}
