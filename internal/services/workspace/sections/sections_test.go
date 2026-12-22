@@ -875,7 +875,7 @@ func TestSections_RefuseNothing(t *testing.T) {
 		"settings":      NewSettingsSection(settingsService.New(settingssqlite.New(storagetest.Open(t))), rules),
 	}
 	for name, section := range sections {
-		for _, raw := range []string{`null`, `{}`, `[]`, `{"items":[]}`, `{"version":1}`, `{"version":1,"items":null}`, `{"version":0}`, `{"version":2,"items":[]}`} {
+		for _, raw := range []string{`null`, `{}`, `[]`, `{"items":[]}`, `{"version":1}`, `{"version":1,"items":{}}`, `{"version":0}`, `{"version":2,"items":[]}`} {
 			if name == "settings" && strings.HasPrefix(raw, `{"version":1`) {
 				continue // settings are one object, and a file may leave it out
 			}
@@ -884,6 +884,25 @@ func TestSections_RefuseNothing(t *testing.T) {
 			_, err = section.Import(t.Context(), json.RawMessage(raw), entities.WorkspaceStrategyReplace)
 			require.ErrorIs(t, err, errs.ErrWorkspaceSectionInvalid, "%s %s", name, raw)
 		}
+	}
+}
+
+// TestSections_ReadANullListAsEmpty reads the files of natscope 0.12, which writes "items": null for a section without
+// entries.
+func TestSections_ReadANullListAsEmpty(t *testing.T) {
+	t.Parallel()
+	for name, section := range map[string]workspacesvc.Section{
+		"connections":   NewConnectionsSection(&fakeConnections{}, rules),
+		"proto_sources": NewProtoSourcesSection(&fakeSources{}, rules),
+		"mappings":      NewMappingsSection(newMappingsSvc(t), nil, rules),
+		"templates":     NewTemplatesSection(templatesService.New(templatessqlite.New(storagetest.Open(t))), rules),
+	} {
+		raw := json.RawMessage(`{"version":1,"items":null}`)
+		report, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
+		require.NoError(t, err, name)
+		assert.Zero(t, report.Created+report.Updated+report.Deleted, name)
+		_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
+		require.NoError(t, err, name)
 	}
 }
 
