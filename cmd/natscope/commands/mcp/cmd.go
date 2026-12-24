@@ -6,6 +6,7 @@
 package mcpcmd
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"os/signal"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/MakeNowJust/heredoc"
@@ -96,10 +98,13 @@ func (c *Command) run(cmd *cobra.Command, _ []string) error {
 
 // Bridge serves the tools of the MCP endpoint at endpoint over downstream until ctx ends or the client disconnects.
 func Bridge(ctx context.Context, endpoint string, client *http.Client, downstream mcp.Transport) error {
+	answer := &answerRecorder{next: cmp.Or(client.Transport, http.DefaultTransport)}
+	recorded := *client
+	recorded.Transport = answer
 	upstream, err := mcp.NewClient(&mcp.Implementation{Name: "natscope-mcp-bridge", Version: appinfo.Version}, nil).
-		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: client, DisableStandaloneSSE: true}, nil)
+		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &recorded, DisableStandaloneSSE: true}, nil)
 	if err != nil {
-		return errors.Wrapf(err, "natscope is not reachable at %s; start it first (natscope, or brew services start natscope)", endpoint)
+		return connectError(endpoint, answer.status.Load(), err)
 	}
 	defer upstream.Close() //nolint:errcheck
 
@@ -118,6 +123,42 @@ func Bridge(ctx context.Context, endpoint string, client *http.Client, downstrea
 		srv.AddTool(tool, relay(upstream, tool.Name))
 	}
 	return srv.Run(ctx, downstream)
+}
+
+// answerRecorder keeps the status of the latest answer, which the errors of the MCP client name in words only.
+type answerRecorder struct {
+	next   http.RoundTripper
+	status atomic.Int64
+}
+
+func (a *answerRecorder) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := a.next.RoundTrip(r)
+	if err == nil {
+		a.status.Store(int64(resp.StatusCode))
+	}
+	return resp, err
+}
+
+// connectError says what to do about a failed connection. status is what the server answered, 0 when it did not. The
+// advice goes first, because MCP clients show the beginning of an error.
+func connectError(endpoint string, status int64, err error) error {
+	switch status {
+	case 0:
+		return errors.Wrapf(err, "natscope is not reachable at %s; start it first (natscope, or brew services start natscope)", endpoint)
+	case http.StatusUnauthorized:
+		return errors.Wrapf(err, "natscope at %s refuses the user name and password: set webAuth (WEB_AUTH__USERNAME, "+
+			"WEB_AUTH__PASSWORD) for this command to what the server has", endpoint)
+	case http.StatusNotFound, http.StatusMethodNotAllowed:
+		return errors.Wrapf(err, "%s does not serve MCP: set mcp.enabled: true (MCP__ENABLED=true) in the config of natscope "+
+			"and restart it, or correct the address", endpoint)
+	case http.StatusMisdirectedRequest:
+		return errors.Wrapf(err, "natscope at %s does not answer to this host name: add it to allowedHosts (ALLOWED_HOSTS) in "+
+			"the config of natscope and restart it", endpoint)
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return errors.Wrapf(err, "the redirect of %s was not followed", endpoint)
+	default:
+		return errors.Wrapf(err, "%s answered with status %d", endpoint, status)
+	}
 }
 
 func relay(upstream *mcp.ClientSession, name string) mcp.ToolHandler {

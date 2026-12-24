@@ -142,3 +142,41 @@ func TestWithExactNumbers(t *testing.T) {
 		})
 	}
 }
+
+func TestBridge_SaysWhyItCannotConnect(t *testing.T) {
+	t.Parallel()
+
+	answering := func(status int) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { http.Error(w, http.StatusText(status), status) }
+	}
+	for name, tc := range map[string]struct {
+		handler http.HandlerFunc
+		want    string
+	}{
+		"a password is needed":  {answering(http.StatusUnauthorized), "set webAuth"},
+		"MCP is off":            {answering(http.StatusMethodNotAllowed), "set mcp.enabled: true"},
+		"another path":          {answering(http.StatusNotFound), "correct the address"},
+		"an unknown host name":  {answering(http.StatusMisdirectedRequest), "add it to allowedHosts"},
+		"a failing server":      {answering(http.StatusBadGateway), "answered with status 502"},
+		"a redirect to another": {http.RedirectHandler("http://192.0.2.1/mcp", http.StatusTemporaryRedirect).ServeHTTP, "redirects to another server, http://192.0.2.1:80"},
+		"nothing listens":       {nil, "start it first"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(tc.handler)
+			t.Cleanup(server.Close)
+			if tc.handler == nil {
+				server.Close()
+			}
+			client, err := newHTTPClient(server.URL+"/mcp", nil)
+			require.NoError(t, err)
+
+			downstream, _ := mcp.NewInMemoryTransports()
+			err = Bridge(t.Context(), server.URL+"/mcp", client, downstream)
+			require.ErrorContains(t, err, tc.want)
+			if tc.handler != nil {
+				assert.NotContains(t, err.Error(), "start it first")
+			}
+		})
+	}
+}
