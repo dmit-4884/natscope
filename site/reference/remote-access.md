@@ -41,7 +41,8 @@ The optional internal HTTP server (health, metrics, pprof) needs both `ALLOW_REM
 
 Every request's `Host` header is checked against DNS rebinding. `localhost` and IP addresses always work.
 To reach Natscope through a host name, such as a reverse proxy's public name, list it in `allowedHosts`
-(`ALLOWED_HOSTS=natscope.example.com`). With basic auth on and the list empty, any host name is accepted.
+(`ALLOWED_HOSTS=natscope.example.com`). With basic auth on and the list empty, Natscope accepts any host name, on
+loopback as well. It answers a name it does not know with 421 and the setting to change.
 The internal HTTP server checks the header the same way while it listens on loopback.
 
 Browsers refuse to show Natscope inside a frame of another site, and its pages load scripts from Natscope
@@ -49,11 +50,11 @@ alone.
 
 ## There is no TLS
 
-The listener speaks cleartext h2c. Basic-auth credentials and API responses, including stored connection
-secrets, travel unencrypted.
+The listener speaks cleartext h2c. Basic-auth credentials and API responses, message payloads included, travel
+unencrypted.
 
 Put any remote exposure behind a TLS-terminating reverse proxy: nginx, Caddy or Traefik. Terminate TLS
-there and forward to Natscope on loopback.
+there and forward to Natscope on loopback, with `WEB_AUTH__USERNAME` and `WEB_AUTH__PASSWORD` set.
 
 ## A safer shape
 

@@ -51,9 +51,10 @@ func TestTransport_ChecksHost(t *testing.T) {
 		want         int
 	}{
 		{name: "local", loopback: true, want: http.StatusMisdirectedRequest},
-		{name: "local with a password", loopback: true, user: "admin", want: http.StatusMisdirectedRequest},
+		{name: "local with a password, as behind a proxy", loopback: true, user: "admin", want: http.StatusUnauthorized},
 		{name: "on the network without a password", want: http.StatusMisdirectedRequest},
 		{name: "on the network with a password", user: "admin", want: http.StatusUnauthorized},
+		{name: "name missing from the list", loopback: true, user: "admin", allowedHosts: []string{"other.example"}, want: http.StatusMisdirectedRequest},
 		{name: "listed name", loopback: true, allowedHosts: []string{"natscope.example.com"}, want: http.StatusOK},
 	}
 	for _, tt := range tests {

@@ -20,7 +20,7 @@ Nested YAML keys map to environment variables with double underscores. `logger.l
 
 The config file must end in `.yaml` or `.yml`, and an unknown or misspelled key fails the load. An
 environment variable set to an empty string counts as unset. Boolean values accept `true`/`false`,
-`yes`/`no`, `on`/`off` and `y`/`n` in both sources.
+`yes`/`no`, `on`/`off` and `y`/`n` in both sources. `grpcWebAddress` must be `host:port`.
 
 A `$NAME` inside the file is replaced with that environment variable, and a reference to an undefined
 variable fails the load. Write a literal `$` (for example in a password) as `$$`.
@@ -99,7 +99,7 @@ environment and the config file for those two keys.
 | Env | Default | What it does |
 |-----|---------|--------------|
 | `VAR_DIR` | `/var` | Base directory for variable runtime data |
-| `LIB_DIR` | `<VAR_DIR>/lib/natscope`, so `/var/lib/natscope` | Service instance id file and the TLS certificate cache (`<LIB_DIR>/certs`) |
+| `LIB_DIR` | `<VAR_DIR>/lib/natscope`, so `/var/lib/natscope` | Service instance id file |
 
 When neither variable is set and the system paths are not writable, Natscope falls back to
 `~/.natscope/var` and `~/.natscope/lib` on its own. Set either variable and that fallback stops: if

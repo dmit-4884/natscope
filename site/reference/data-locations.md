@@ -31,7 +31,7 @@ Separate from the data directory:
 
 | Path | Env | What it holds |
 |------|-----|---------------|
-| `/var/lib/natscope` | `LIB_DIR` | The service instance id file and a TLS certificate cache under `certs/` |
+| `/var/lib/natscope` | `LIB_DIR` | The service instance id file |
 | `/var` | `VAR_DIR` | Base for the above |
 
 When the system paths are not writable and neither variable is set, Natscope falls back to

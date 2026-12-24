@@ -70,8 +70,8 @@ var devTrustedOrigins = []string{
 }
 
 // New creates a Connect transport; frontendFS may be nil when built without an
-// embedded UI. Host must be localhost, an IP literal or in allowedHosts, unless basic auth
-// guards a non-loopback bind with no allowedHosts.
+// embedded UI. Host must be localhost, an IP literal or in allowedHosts; behind basic auth
+// any name passes while allowedHosts is empty.
 func New(
 	address string,
 	frontendFS fs.FS,
@@ -208,8 +208,9 @@ func (t *Transport) Listen(ctx context.Context) error {
 	if t.authUser != "" {
 		handler = t.basicAuth(handler)
 	}
-	// Behind basic auth on the network, a page that rebinds a name to this server has no credentials to send.
-	handler = hostcheck.New(t.allowedHosts, !t.loopback && t.authUser != "", t.logger)(handler)
+	// Behind basic auth, a page that rebinds a name to this server has no credentials to send. That holds on loopback too,
+	// where the requests of a reverse proxy arrive under its public name.
+	handler = hostcheck.New(t.allowedHosts, t.authUser != "", t.logger)(handler)
 	handler = secured(handler)
 
 	// baseCtx parents every request context and is canceled by GracefulStop, not by Listen's caller.

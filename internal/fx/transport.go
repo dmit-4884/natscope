@@ -96,9 +96,7 @@ func TransportsModule() fx.Option {
 
 		// Wire grouped handlers into the transport before Start runs.
 		fx.Invoke(fx.Annotate(func(handlers []grpctransport.Handler, t *grpctransport.Transport) {
-			if t != nil {
-				t.RegisterHandlers(handlers)
-			}
+			t.RegisterHandlers(handlers)
 		}, fx.ParamTags(`group:"connect-handlers"`))),
 
 		// MCP endpoint at /mcp — toolsets collected via the mcp-toolsets group.
@@ -111,7 +109,7 @@ func TransportsModule() fx.Option {
 		fx.Provide(AsMCPToolset(publishTools.New)),
 		fx.Provide(fx.Annotate(mcptransport.New, fx.ParamTags(``, `group:"mcp-toolsets"`))),
 		fx.Invoke(func(t *grpctransport.Transport, e *mcptransport.Endpoint) {
-			if t != nil && e != nil {
+			if e != nil {
 				t.Mount(mcptransport.Path, e)
 			}
 		}),
@@ -119,9 +117,7 @@ func TransportsModule() fx.Option {
 		// Object Store downloads and uploads stream over plain HTTP at /api/objects.
 		fx.Provide(objectstransport.New),
 		fx.Invoke(func(t *grpctransport.Transport, h *objectstransport.Handler) {
-			if t != nil {
-				t.Mount(objectstransport.Path, h)
-			}
+			t.Mount(objectstransport.Path, h)
 		}),
 
 		// Proto reload flips each live session's dirty bit so it re-initializes
@@ -157,40 +153,32 @@ func AsMCPToolset(f any) any {
 	return fx.Annotate(f, fx.As(new(mcptransport.Toolset)), fx.ResultTags(`group:"mcp-toolsets"`))
 }
 
-// newConnectTransport builds the unified Connect transport and wires
-// lifecycle hooks; nil return means GRPCWebAddress is empty (disabled).
+// remoteRisk is what an open listener lets anyone do; the API never returns stored credentials.
+const remoteRisk = "anyone who can reach it can act through your saved connections: read and publish messages, " +
+	"delete streams, purge buckets"
+
+// newConnectTransport builds the unified Connect transport and wires lifecycle hooks.
 func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport.Transport, error) {
 	lgr := slog.Default().With(slogx.Module("transport:connect"))
-
-	if cfg.GRPCWebAddress == "" {
-		lgr.Warn("connect transport is not configured (empty GRPCWebAddress), skipping")
-		return nil, nil //nolint:nilnil // intentional: transport is optional
-	}
 
 	// Fail-closed: a non-loopback bind without auth aborts startup unless the
 	// risk is explicitly accepted (allowInsecure).
 	if !cfg.BindsLoopback() {
 		if !cfg.AllowRemote {
 			return nil, fmt.Errorf(
-				"refusing to bind %s: the API has no authentication "+
-					"and returns connection secrets. Set allowRemote: true (env ALLOW_REMOTE=true) "+
-					"to expose it beyond loopback — ideally together with webAuth credentials",
-				cfg.GRPCWebAddress)
+				"refusing to bind %s, an address beyond this machine: %s. To allow it, set allowRemote: true "+
+					"(env ALLOW_REMOTE=true) and webAuth (WEB_AUTH__USERNAME, WEB_AUTH__PASSWORD)",
+				cfg.GRPCWebAddress, remoteRisk)
 		}
 		if !cfg.WebAuth.Enabled() && !cfg.AllowInsecure {
 			return nil, fmt.Errorf(
-				"refusing to bind %s without authentication: the API returns NATS "+
-					"connection secrets, git tokens and TLS keys to any caller. Configure "+
-					"webAuth (WEB_AUTH__USERNAME / WEB_AUTH__PASSWORD), or set "+
-					"allowInsecure: true (env ALLOW_INSECURE=true) to accept the risk explicitly. "+
-					"The listener speaks cleartext h2c — terminate TLS in a reverse proxy "+
-					"in front of it for any remote access",
-				cfg.GRPCWebAddress)
+				"refusing to bind %s without authentication: %s. Set webAuth (WEB_AUTH__USERNAME, WEB_AUTH__PASSWORD), "+
+					"or allowInsecure: true (env ALLOW_INSECURE=true) to accept the risk. The listener has no TLS: "+
+					"put a reverse proxy that terminates it in front",
+				cfg.GRPCWebAddress, remoteRisk)
 		}
 		if !cfg.WebAuth.Enabled() {
-			lgr.Warn("listener is exposed beyond loopback WITHOUT authentication "+
-				"(allowInsecure=true) — anyone who can reach it can read your NATS "+
-				"connection secrets, git tokens and TLS keys",
+			lgr.Warn("listener is exposed beyond loopback WITHOUT authentication (allowInsecure=true): "+remoteRisk,
 				slog.String("address", cfg.GRPCWebAddress))
 		}
 	}

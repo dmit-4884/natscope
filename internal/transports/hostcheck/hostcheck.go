@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -32,11 +33,12 @@ func New(allowedHosts []string, anyName bool, logger *slog.Logger) func(http.Han
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !allowed(r.Host) {
-				logger.WarnContext(r.Context(), "rejected request with untrusted Host header",
+				logger.WarnContext(r.Context(), "rejected a request for a host name that is not in allowedHosts (ALLOWED_HOSTS)",
 					slog.String("host", r.Host),
 					slog.String("remote", r.RemoteAddr),
 					slog.String("path", r.URL.Path))
-				http.Error(w, "invalid host", http.StatusMisdirectedRequest)
+				http.Error(w, "This natscope does not answer to the host name "+strconv.Quote(hostName(r.Host))+
+					". Add the name to allowedHosts in its config (env ALLOWED_HOSTS) and restart it.", http.StatusMisdirectedRequest)
 				return
 			}
 			next.ServeHTTP(w, r)
