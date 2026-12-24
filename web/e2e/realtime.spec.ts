@@ -76,7 +76,7 @@ test.describe('realtime', () => {
 
   test('a subject the stream gets later is watched too', async ({ page, env }) => {
     await startRealtime(page, env)
-    await call(MANAGEMENT, 'UpdateStream', { connectionId: env.connectionId, streamName: STREAM, subjects: ['tail.>', 'tail2.>'] })
+    await call(MANAGEMENT, 'UpdateStream', { connectionId: env.connectionId, streamName: STREAM, subjects: { values: ['tail.>', 'tail2.>'] } })
     await publishRaw(env.connectionId, 'tail2.a', 'tail2.>', 'x')
     await expect(rows(page)).toHaveCount(1)
     await expect(rows(page)).toContainText('tail2.a')
