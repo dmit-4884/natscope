@@ -58,6 +58,33 @@ test.describe('Publish editor', () => {
     await expect(editor).toHaveText('{"a":1}')
   })
 
+  test('a file in base64 opens at once and keeps its line', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()
+    await page.getByRole('option', { name: `${subject}.>`, exact: true }).click()
+    const editor = page.locator('#main-content .cm-content')
+    await expect(editor).toHaveClass(/cm-lineWrapping/)
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await editor.evaluate((element, text) => {
+      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+      element.dispatchEvent(event)
+    }, `{\n  "file": "${'QUJD'.repeat(125_000)}"\n}`)
+    await expect(page.getByText('488.3 KB').first()).toBeVisible()
+    await page.waitForTimeout(500)
+
+    await page.reload()
+    await expect(editor).toContainText('"file"', { timeout: 5_000 })
+    await expect(editor).not.toHaveClass(/cm-lineWrapping/)
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('{}', { delay: 20 })
+    await expect(editor).toHaveClass(/cm-lineWrapping/)
+  })
+
   test('a header with two values comes back from a template with both', async ({ page, env }) => {
     const name = `e2e-two-values-${Date.now()}`
     await page.goto(env.at(`/streams/${STREAM}/publish`))

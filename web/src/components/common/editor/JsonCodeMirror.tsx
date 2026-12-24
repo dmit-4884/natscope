@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { ExternalChange } from '@uiw/react-codemirror'
 import { json } from '@codemirror/lang-json'
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
-import { Prec } from '@codemirror/state'
+import { Prec, type Text } from '@codemirror/state'
 import { autocompletion } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
@@ -66,8 +66,6 @@ const darkTheme = EditorView.theme(
       backgroundColor: 'rgba(59,130,246,0.30) !important',
     },
     '.cm-cursor': { borderLeftColor: '#e5e7eb' },
-    // It wraps the same as `break-word`, for which Safari takes 20 seconds when a line is one word of a megabyte.
-    '.cm-lineWrapping': { wordBreak: 'normal' },
     '.cm-placeholder': { color: '#9ca3af' },
     '.cm-tooltip': {
       backgroundColor: '#1f2937',
@@ -95,6 +93,17 @@ const jsonHighlight = HighlightStyle.define([
   { tag: tags.punctuation, color: '#9ca3af' },
   { tag: tags.invalid, color: '#fca5a5' },
 ])
+
+const LONG_WORD_CHARS = 5_000
+const LONG_WORD = new RegExp(`\\S{${LONG_WORD_CHARS}}`)
+
+function hasLongWord(doc: Text): boolean {
+  for (const line of doc.iterLines()) if (line.length >= LONG_WORD_CHARS && LONG_WORD.test(line)) return true
+  return false
+}
+
+/** Wraps the lines. Not around a word like a file in base64: Safari would look for its breaks for minutes. */
+const wrapping = EditorView.contentAttributes.compute(['doc'], (state) => ({ class: hasLongWord(state.doc) ? '' : 'cm-lineWrapping' }))
 
 export default function JsonCodeMirror({
   value,
@@ -143,7 +152,7 @@ export default function JsonCodeMirror({
       json(),
       syntaxHighlighting(jsonHighlight),
       darkTheme,
-      EditorView.lineWrapping,
+      wrapping,
       Prec.highest(
         keymap.of([
           {
