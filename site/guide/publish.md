@@ -13,7 +13,8 @@ type.
 
 1. Open a stream and go to the **Publish** tab.
 2. Enter a **Subject Pattern**. When a mapping matches, the editor resolves the message type on its own.
-3. Pick the encoding: automatic, JSON, or Protobuf.
+3. Check the encoding. **AUTO** means that the mapping decides between JSON and Protobuf. Click **JSON** or **Protobuf**
+   to choose yourself, and **Use the mapping** to go back.
 4. Write the payload, or leave it empty for a message without a body. With a resolved Protobuf type you get
    field autocompletion and live validation.
 5. Add NATS headers if you need them.
@@ -87,7 +88,7 @@ string; without quotes `{{unix}}`, `{{unix_ms}}` and `{{random_int}}` stand for 
 
 ## Send a stored message again
 
-**Edit & resend** in the [message browser](/guide/messages) loads a message into this form with its subject, payload and
+**Resend message** in the [message browser](/guide/messages) loads a message into this form with its subject, payload and
 headers. As long as you leave the payload alone, Natscope sends the stored bytes, binary ones included. A notice above the
 form tells you what an edit would lose, such as fields your schema does not declare, and **Restore the stored payload** takes
 the edit back.

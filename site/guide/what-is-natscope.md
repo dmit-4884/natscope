@@ -24,15 +24,18 @@ message browser, in live tail, and in the publish preview.
 - **Consumers** created, edited, paused and resumed, push and pull.
 - **Publishing** of JSON or Protobuf messages with schema validation and custom headers.
 - **Request / Reply** to call NATS services and read their replies, decoded from Protobuf.
-- **Protobuf sources** from Git repositories, local directories or uploaded files, with versioning and
-  live reload.
+- **Subscribe** to any NATS subject over core NATS, with counters per subject, resend and reply.
+- **Services** built on the NATS micro framework, with their endpoints, request rates and errors.
+- **Protobuf sources** from Git repositories, a Buf Schema Registry, local directories or uploaded files, with
+  versioning and live reload.
 - **Key/Value and Object Store** buckets browsed and managed from the same UI.
+- **AI agents** read your NATS server through a built-in [MCP endpoint](/guide/mcp).
 
 ## What it is not
 
 Natscope has no server component beyond the binary you run and no external dependencies. It does not
 proxy or store your message data: every read hits your NATS server live. The only thing it persists is
-your own configuration (connections, proto sources, mappings, templates, publish history, preferences).
+your own configuration (connections, proto sources, mappings, templates, publish history, bookmarks, preferences).
 
 The listener speaks cleartext h2c with no TLS. Keep it on loopback, or read
 [Remote access](/reference/remote-access) before exposing it.

@@ -77,7 +77,7 @@ See [Secrets](/reference/secrets).
 | Key | Env | Default | What it does |
 |-----|-----|---------|--------------|
 | `mcp.enabled` | `MCP__ENABLED` | `true` | Serve the MCP endpoint at `/mcp` |
-| `mcp.allowWrites` | `MCP__ALLOW_WRITES` | `false` | Register `publish_message`, the only tool that writes to NATS |
+| `mcp.allowWrites` | `MCP__ALLOW_WRITES` | `false` | Register `publish_message` and `request_message`, the tools that send to NATS |
 
 See [AI agents (MCP)](/guide/mcp).
 

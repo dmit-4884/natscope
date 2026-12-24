@@ -73,7 +73,12 @@ every prompt back. Operations that cannot be undone keep type-to-confirm whateve
 | Shortcut | Action |
 |----------|--------|
 | `Cmd+K` / `Ctrl+K` | Open the command palette |
-| `Cmd+Enter` / `Ctrl+Enter` | Publish from the Publish tab |
+| `Cmd+Enter` / `Ctrl+Enter` | Publish the message, or send the request |
+| `Cmd+S` / `Ctrl+S` | Format the JSON in an editor |
+| `↑` / `↓` | Go to the message above or below in the list and in its details |
+| `Enter` or `Space` | Open the message the focus is on |
+| `B` | Bookmark the message the focus is on, or remove its bookmark |
+| `Esc` | Close a dialog, a menu or the details of a link |
 
-The command palette searches streams, KV buckets and object buckets by name, and carries commands for
-**Go to Streams**, **Go to KV Stores**, **Go to Object Stores**, **Toggle Density** and **Disconnect**.
+The command palette searches streams, KV buckets and object buckets by name. It leads to every page of the sidebar, such
+as **Go to Consumers** or **Go to Services**, and to every settings page, and carries **Toggle Density** and **Disconnect**.

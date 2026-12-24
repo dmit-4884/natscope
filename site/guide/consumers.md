@@ -86,7 +86,7 @@ instead.
 ## Create a consumer
 
 1. Open a stream, go to the **Consumers** tab.
-2. Click **Create New Consumer**.
+2. Click **New** above the list, or **Create New Consumer** next to it.
 3. Fill in the config and save.
 
 An **Ephemeral** consumer may go without a name; NATS chooses one, and removes the consumer once nobody has used it for the

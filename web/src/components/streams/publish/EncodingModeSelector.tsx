@@ -63,6 +63,11 @@ export function EncodingModeSelector({
             </button>
           </Tooltip>
         </div>
+        {encodingMode !== 'auto' && mappingLookup === 'ready' && (
+          <button type="button" onClick={() => onModeChange('auto')} className="text-xs text-accent hover:text-accent-hover underline">
+            Use the mapping
+          </button>
+        )}
         {encodingMode === 'auto' && (
           <span
             className="px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-content-tertiary bg-surface-tertiary rounded"

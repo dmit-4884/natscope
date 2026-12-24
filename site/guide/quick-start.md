@@ -25,8 +25,9 @@ Credentials go to your OS keychain or an encrypted file vault, never into the da
 
 ## 2. Pick a stream
 
-The sidebar lists **Streams**, **KV Stores** and **Object Store** for the connected server. Click a
-stream to open it. Each stream has four tabs: **Messages**, **Config**, **Consumers** and **Publish**.
+The sidebar lists **Streams**, **KV Stores** and **Object Store** for the connected server, and leads to
+**Consumers**, **Bookmarks**, **Request / Reply**, **Subscribe** and **Services** below them. Click a stream to
+open it. Each stream has five tabs: **Messages**, **Config**, **Consumers**, **Relations** and **Publish**.
 
 Press `Cmd+K` (`Ctrl+K` on Windows and Linux) to open the command palette and jump to any stream or
 bucket by name.

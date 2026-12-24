@@ -705,3 +705,19 @@ describe('PublishContent sends what it shows', () => {
     expect(onOpenMappings).toHaveBeenCalledWith('orders.created', expect.objectContaining({ messageType: 'shop.Order' }))
   })
 })
+
+describe('PublishContent encoding', () => {
+  it('goes back to what the mapping says after a choice by hand', async () => {
+    await renderPublish({ initialPattern: 'orders.*.shipped', initialJson: '{}' })
+    fireEvent.change(screen.getByPlaceholderText('*'), { target: { value: 'eu' } })
+    expect(screen.getByTestId('encoding-auto-chip')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'JSON' }))
+    expect(screen.queryByTestId('encoding-auto-chip')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('encoded-as')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use the mapping' }))
+    expect(screen.getByTestId('encoding-auto-chip')).toBeInTheDocument()
+    expect(screen.getByTestId('encoded-as')).toHaveTextContent('shop.Shipped')
+  })
+})

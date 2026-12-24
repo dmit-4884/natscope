@@ -5,7 +5,9 @@ description: Every publish is logged with its subject, encoding, payload and res
 
 # Publish history
 
-Natscope logs every message you publish. There is nothing to set up and nothing to turn on. Each entry
+Natscope logs every message you publish to a stream, sent again or not, and every attempt that failed. There is
+nothing to set up and nothing to turn on. Messages sent over core NATS stay out of it: those from
+[Subscribe](/guide/subscribe) and the requests of [Request / Reply](/guide/request-reply). Each entry
 records the subject, the encoding, the payload and the result. Natscope keeps the last 1,000 entries, for all
 connections and streams together, and drops older ones.
 
@@ -22,7 +24,7 @@ the same slot the message viewer uses on the other tabs.
 
 ## Reuse an entry
 
-Each entry has two actions:
+An entry keeps the first 4 KB of a payload. A message up to that size has two actions:
 
 - **Load into form**: put its subject, payload and headers back into the publish form, ready to send
   again or edit first. The toast offers **Undo** for what was in the form before.

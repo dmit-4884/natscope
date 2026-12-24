@@ -58,8 +58,12 @@ starts. Restore the vault from a backup to get them all back.
 - Connection passwords and tokens
 - NKey seeds
 - Credentials files (JWT plus seed)
-- TLS client keys and CA material
+- TLS client keys
 - Git tokens for proto sources
+
+CA certificates and client certificates are public by design. They lie in `natscope.db` with the rest of the connection,
+and the API returns them. A workspace export carries the CA certificate and leaves the client certificate out, which is of
+no use without its key.
 
 ## What Natscope never does
 

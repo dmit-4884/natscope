@@ -77,7 +77,7 @@ NATS headers sit alongside the payload, sorted by name. A header sent several ti
 ## Paging and direction
 
 The toolbar page-size dropdown offers 25, 50, 100, 250 and 500 messages per page. Paging works forward
-and backward from any sequence. Set the defaults for both under **Settings → Preferences → Messages**.
+and backward from any sequence. **Settings → Preferences → Messages** sets the defaults for both.
 
 ## Compare two messages
 
@@ -102,7 +102,7 @@ If the stream drops messages while the export reads it, natscope names the seque
 
 ## Act on a message
 
-- **Edit & resend** loads a message back into the [publish form](/guide/publish#send-a-stored-message-again) with its
+- **Resend message** loads a message back into the [publish form](/guide/publish#send-a-stored-message-again) with its
   subject, payload and headers.
 - **Delete** removes a message by sequence, with an optional secure erase.
 - **Bookmark** marks a message so you can find it again. Press the star, or **B** on its row, and add a note in the side
