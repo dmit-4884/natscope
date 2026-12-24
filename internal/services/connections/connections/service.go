@@ -245,7 +245,9 @@ func (s *Service) TestConnection(
 			return nil, getErr
 		}
 		tried, borrows := saved.Tried(in)
-		if saved.SecretsMissing && tried.TakesSecrets() && !tried.HasSecrets() {
+		// What is left of lost credentials is no login. The ones typed anew are, and so is a login without any.
+		typed := entities.SavedConnection{Auth: in.Auth, TLS: in.TLS}
+		if saved.SecretsMissing && tried.TakesSecrets() && !typed.HasSecrets() {
 			return nil, errs.ErrConnectionSecretsMissing
 		}
 		if borrows {

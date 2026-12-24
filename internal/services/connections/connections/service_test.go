@@ -525,6 +525,8 @@ func TestService_TestConnection(t *testing.T) {
 		require.ErrorIs(t, err, errs.ErrConnectionSecretsMissing)
 		_, err = svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", Auth: typed("ann", new("typed"))})
 		require.NoError(t, err)
+		_, err = svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", Auth: &entities.AuthConfig{}})
+		require.NoError(t, err, "a login without credentials needs none")
 	})
 
 	t.Run("ConnectionID_KeepsTheEditedConnectionSettings", func(t *testing.T) {
@@ -810,7 +812,12 @@ func TestService_RejectsALabelTheFormWouldNot(t *testing.T) {
 
 func TestLostSecrets_StopEveryUse(t *testing.T) {
 	t.Parallel()
-	lost := &entities.SavedConnection{Name: "prod", URLs: []string{"nats://h"}, SecretsMissing: true}
+	lost := &entities.SavedConnection{
+		Name: "prod", URLs: []string{"nats://h"}, SecretsMissing: true,
+		// The password is still there, the client key is not.
+		Auth: &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: new("ann"), Password: new("stored")},
+		TLS:  &entities.TlsConfig{ClientCert: new("cert")},
+	}
 	svc := New(&mockStorage{getResult: lost}, &mockLayouts{}, &mockNATSService{}, false)
 
 	_, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c"})
