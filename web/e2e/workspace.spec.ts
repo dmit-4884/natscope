@@ -1,6 +1,6 @@
+import type { Page } from '@playwright/test'
 import { test, expect, downloadedText } from './fixtures'
 import { call, createMapping, deleteConnectionsByPrefix, deleteMappingsByPrefix, findConnectionByName, mappingExists } from './api'
-import type { Page } from '@playwright/test'
 
 const WORKSPACE_URL = '/settings/workspace'
 const TEST_PREFIX = 'e2e.ws.'

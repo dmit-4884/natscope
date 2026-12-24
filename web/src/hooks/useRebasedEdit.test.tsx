@@ -39,7 +39,7 @@ describe('useRebasedEdit', () => {
     expect(result.current.draft.formDraft).toEqual({ description: 'mine', max_msgs: 100 })
     expect(result.current.state).toEqual({ resumedAt: 1000, changed: ['max_msgs'], contested: [], isWaiting: false })
 
-    rerender({ current: { description: 'theirs', max_msgs: 100 } })
+    rerender({ current: { description: 'theirs', max_msgs: 100 }, isTextBroken: false })
     expect(result.current.draft.formDraft?.description).toBe('mine')
     expect(result.current.state).toMatchObject({ changed: ['max_msgs', 'description'], contested: ['description'] })
   })

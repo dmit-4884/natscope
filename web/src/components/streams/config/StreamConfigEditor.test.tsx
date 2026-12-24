@@ -20,6 +20,7 @@ describe('StreamConfigEditor', () => {
         onModeChange={vi.fn()}
         value={value}
         onChange={vi.fn()}
+        onTextBroken={vi.fn()}
         originalValue={value}
         isSaving={false}
         hasChanges

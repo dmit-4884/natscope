@@ -25,7 +25,9 @@ const sources = {
 }
 
 describe('useConnectionImportExport', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
 
   it('round-trips the framing and the pin of a mapping', async () => {
     const importMappings = vi.fn().mockResolvedValue({ created: 1, updated: 0 })
