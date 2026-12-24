@@ -332,6 +332,7 @@ export default function UnifiedMessageList({
   const canLoadMore = mode === 'history' && !searchActive && hasMore
   const loadMoreButton = (
     <button
+      data-repeatable
       onClick={loadMore}
       disabled={isLoadingMore}
       data-testid="load-more"
