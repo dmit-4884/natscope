@@ -66,12 +66,15 @@ var serverPath = regexp.MustCompile(`^urls\[(\d+)\]$`)
 
 // fieldName is the name of a field for the reader of a workspace file, such as "server 1" for urls[0].
 func fieldName(path string) string {
+	if path == "urls" {
+		return "server address"
+	}
 	if m := serverPath.FindStringSubmatch(path); m != nil {
 		if index, err := strconv.Atoi(m[1]); err == nil {
 			return fmt.Sprintf("server %d", index+1)
 		}
 	}
-	return strings.ReplaceAll(path, "_", " ")
+	return strings.NewReplacer("_", " ", ".", " ").Replace(path)
 }
 
 // check names the first rule that req breaks.
@@ -79,7 +82,12 @@ func check(req proto.Message) error {
 	err := protovalidate.Validate(req)
 	if broken, ok := errors.AsType[*protovalidate.ValidationError](err); ok && len(broken.Violations) > 0 {
 		violation := broken.Violations[0].Proto
-		return errs.InvalidRequest("%s: %s", fieldName(protovalidate.FieldPathString(violation.GetField())), violation.GetMessage())
+		field := fieldName(protovalidate.FieldPathString(violation.GetField()))
+		switch violation.GetRuleId() {
+		case "required", "repeated.min_items":
+			return errs.InvalidRequest("the %s is missing", field)
+		}
+		return errs.InvalidRequest("%s: %s", field, violation.GetMessage())
 	}
 	if err != nil {
 		return fmt.Errorf("check request rules: %w", err)
