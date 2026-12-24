@@ -112,3 +112,25 @@ func TestTemplate_RootWellKnownType(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "1970-01-01T00:00:00Z", protoutils.Template(md))
 }
+
+func TestTemplate_EndsATypeThatContainsItself(t *testing.T) {
+	t.Parallel()
+	schema := prototest.Schema(t, map[string]string{"legacy.proto": `
+syntax = "proto2";
+package legacy;
+message Node {
+  required string name = 1;
+  optional Node parent = 2;
+  repeated Node children = 3;
+  map<string, Node> named = 4;
+}
+`})
+	md, ok := schema.Message("legacy.Node")
+	require.True(t, ok)
+
+	example := protoutils.Template(md)
+	assert.Equal(t, map[string]any{"name": "", "children": []any{}, "named": map[string]any{}}, example)
+	data, err := json.Marshal(example)
+	require.NoError(t, err)
+	require.NoError(t, schema.ParseJSON(data, dynamicpb.NewMessage(md)))
+}

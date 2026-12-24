@@ -41,9 +41,6 @@ func messageTemplate(md protoreflect.MessageDescriptor, visited map[protoreflect
 	if wk, ok := wellKnownExamples[md.FullName()]; ok {
 		return wk()
 	}
-	if visited[md.FullName()] {
-		return map[string]any{}
-	}
 	visited[md.FullName()] = true
 	defer delete(visited, md.FullName())
 
@@ -54,6 +51,16 @@ func messageTemplate(md protoreflect.MessageDescriptor, visited map[protoreflect
 		if oneof := fd.ContainingOneof(); oneof != nil && !oneof.IsSynthetic() && oneof.Fields().Get(0) != fd {
 			continue
 		}
+		if item := itemMessage(fd); item != nil && visited[item.FullName()] {
+			// The type contains itself. An empty message in here could lack a required field, so the example ends without one.
+			switch {
+			case fd.IsMap():
+				result[string(fd.Name())] = map[string]any{}
+			case fd.IsList():
+				result[string(fd.Name())] = []any{}
+			}
+			continue
+		}
 		value := fieldTemplate(fd, visited)
 		if fd.IsList() {
 			value = []any{value}
@@ -61,6 +68,14 @@ func messageTemplate(md protoreflect.MessageDescriptor, visited map[protoreflect
 		result[string(fd.Name())] = value
 	}
 	return result
+}
+
+// itemMessage is the message type a field, its items or its map values have; nil for any other kind.
+func itemMessage(fd protoreflect.FieldDescriptor) protoreflect.MessageDescriptor {
+	if fd.IsMap() {
+		return fd.MapValue().Message()
+	}
+	return fd.Message()
 }
 
 func fieldTemplate(fd protoreflect.FieldDescriptor, visited map[protoreflect.FullName]bool) any {
