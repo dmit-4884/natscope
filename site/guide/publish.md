@@ -19,6 +19,16 @@ type.
 5. Add NATS headers if you need them.
 6. Click **Publish Message**, or press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux).
 
+## Drafts
+
+The form keeps your message while you look at other pages or connections: the subject, payload, headers,
+encoding and JetStream options, per connection, stream and subject pattern. A reload brings it back. Each
+browser tab has its own draft, and a new tab starts with the one saved last.
+
+A message too large for the browser to store, a few megabytes, stays on screen with a warning that a reload
+loses it. When the stream stops taking your subject or is deleted, the form says so and keeps your text for
+you to copy.
+
 ## Schema validation
 
 With a Protobuf type resolved, the editor validates as you type and shows **Schema valid**, **Schema

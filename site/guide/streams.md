@@ -22,12 +22,14 @@ sections.
 - **Drag** a name to reorder it, or focus it and press `Alt+↑` / `Alt+↓`. Reordering is off while a
   filter is active. **Reset to A–Z order** in the list menu drops the manual order and keeps your pins.
 
-Pins and order are saved per connection in Natscope's own database, so they survive reloads and restarts.
-Deleting the connection removes them.
+Pins and order are saved per connection in Natscope's own database, so they survive reloads and restarts
+and show up in all your tabs. Deleting the connection removes them.
+
+The list is read again when you come back to the browser tab. **Refresh** next to the filter reads it at once.
 
 ## Create a stream
 
-Click the **+** next to **Streams** in the sidebar, or open `/streams/new`. The **Create New Stream**
+Click the **+** next to **Streams** in the sidebar. The **Create New Stream**
 page offers two editing modes:
 
 - **Form View**: every config field as a form control
@@ -58,6 +60,9 @@ header lists what the connected server supports.
 The **Config** tab shows the current stream configuration and lets you edit it in place. Saving opens a
 diff first: **Confirm Stream Configuration Changes** lists exactly which fields change before anything
 reaches the server.
+
+An edit you leave unfinished waits for you, and the form says so when you return. If somebody changed the
+stream in the meantime, the form names the fields. Those you did not touch show the new values.
 
 ## Relations
 

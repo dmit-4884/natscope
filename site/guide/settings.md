@@ -17,7 +17,9 @@ description: Connections, proto files, mappings, templates, preferences and work
 | **Workspace** | Export and import. See [Workspace](/guide/workspace). |
 
 Preferences save to the backend per user, so they follow you across browsers on the same Natscope
-instance.
+instance. Your other tabs take a change over at once, and saving sends only the fields you changed.
+
+Close the settings with the **×**, or pick your connection in the header, to return to the page you came from.
 
 ## Preferences
 

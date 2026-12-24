@@ -18,8 +18,8 @@ holds, use [Messages](/guide/messages) or the [live tail](/guide/live-tail) of t
 
 One click on a suggestion under the field also starts the subscription: subjects you subscribed to
 before, subjects of your streams, all messages (`>`), JetStream advisories, and all JetStream events.
-`Backspace` in the empty field removes the last chip. The subjects and recents are kept until you
-disconnect or switch to another connection.
+`Backspace` in the empty field removes the last chip. Natscope keeps the subjects and recents per
+connection.
 
 NATS delivers every subject to `>`, but Natscope hides subjects that start with `$` (`$JS`, `$SYS`,
 `$KV`, `$SRV`, …), `_INBOX` and the connection's own inbox prefix under a wildcard that doesn't name
@@ -56,8 +56,8 @@ messages published in that moment are missed, as core NATS keeps no copy.
 them.
 
 A dot next to **Subscribe** in the sidebar shows that it is listening (amber while it reconnects). The
-subscription ends when you open another page, press **Stop**, disconnect, or switch to another
-connection; the messages stay on screen, and **Subscribe** picks up from there.
+subscription ends when you open another page or press **Stop**; the messages stay on screen, and
+**Subscribe** picks up from there. Switching to another connection drops them.
 
 ## Resend and reply
 

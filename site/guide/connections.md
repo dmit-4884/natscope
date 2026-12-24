@@ -18,8 +18,9 @@ Go to **Settings → Connections** (or click **New Connection** on the start scr
 1. **Name** the connection, add an optional **Description**.
    Under **Environment**, give it a **Label** such as `PROD` in one of five colors and switch on
    **Read-only** if Natscope must never change anything there (see below).
-2. Add URLs under **Servers**. Use **Add server** for each extra node; multiple URLs give cluster
-   failover. Supported schemes: `nats://`, `tls://`, `ws://`, `wss://`.
+2. Add URLs under **Servers**. Use **Add server** for each extra node of the same cluster: Natscope
+   connects to one of them and goes over to another when it stops. Give separate systems, such as dev and
+   prod, a connection each. Supported schemes: `nats://`, `tls://`, `ws://`, `wss://`.
 3. Choose an auth method:
    - **None**
    - **User/Pass**: username and password
@@ -50,8 +51,9 @@ Go to **Settings → Connections** (or click **New Connection** on the start scr
    A failed step says what to do next, such as adding the CA certificate or turning on **TLS
    handshake first**. When Natscope runs in Docker and the server is on your machine, it suggests
    `host.docker.internal` instead of `localhost`. The later steps show as skipped. With several
-   server URLs, Natscope tries them in order: the test passes when one of them connects, and
-   otherwise shows the server that got furthest. A test that runs out of time marks the steps it
+   server URLs, Natscope tests each of them and lists the outcome per server. The test passes when one of
+   them connects; otherwise the steps show the server that got furthest. Servers that answer but do not
+   form one cluster get a warning. A test that runs out of time marks the steps it
    could not finish as skipped, not failed. A step that is only slow, such as a greeting that takes
    longer than three seconds through a tunnel, does not stop the test: when the connection itself goes
    through within the connect timeout, the slow step shows as a warning and the test passes.
@@ -81,11 +83,28 @@ Windows certificate store. A context with both a JetStream domain and an API pre
 the CLI does. A context whose name, JetStream domain, API prefix or inbox prefix the connection form
 would refuse is listed with the reason but cannot be imported.
 
+## The connection in the address
+
+Every page of a connection carries it in its address, such as `/c/<connection id>/streams/ORDERS/messages`.
+A reload, a link opened in a new tab and a bookmark stay on that connection, whatever your other tabs show.
+You can work with dev in one tab and prod in the next. The title of the browser tab names the connection and
+its label, and so do the dialogs that delete or change something.
+
+`/` opens the connection you used last. **Disconnect** in the command palette (`Cmd+K`) takes you to the list
+of connections instead.
+
+A link from a colleague names a connection of their Natscope. Yours says that it does not have it; pick
+one of your connections and the same page opens there. The same happens after somebody deletes a connection
+you have open.
+
+The header shows the server you are connected to at the moment. When Natscope goes over to another node, it
+says so and reads the page again.
+
 ## Manage saved connections
 
 Each connection row carries its own actions:
 
-- **Connect**: make it the active connection
+- **Connect**: open it in this tab
 - **Ping**: test it without switching
 - **Duplicate**: copy it as a starting point for a similar endpoint
 - **Edit**: a password, token or key you leave blank stays as it is

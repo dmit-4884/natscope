@@ -31,7 +31,7 @@ subject. **With errors** leaves only the degraded and failing services.
 On a narrow screen the list and the service take turns: pick a service to open it, and **All services**
 leads back.
 
-Each service has its own address, such as `/services/orders`, so Back and bookmarks work.
+Each service has its own address, so Back and bookmarks work.
 
 ## A service
 
