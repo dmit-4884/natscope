@@ -133,6 +133,12 @@ type StreamManager interface {
 		req entities.StreamPurgeRequest,
 	) (uint64, error)
 
+	// CountPurge counts the messages PurgeStream would remove with the same options.
+	CountPurge(ctx context.Context, connectionID string, name string, req entities.StreamPurgeRequest) (uint64, error)
+
+	// CountOverLimits counts the stored messages the server removes as soon as limits are saved.
+	CountOverLimits(ctx context.Context, connectionID string, name string, limits entities.StreamLimits) (*entities.OverLimits, error)
+
 	// SealStream makes a stream read-only (irreversible); returns updated info.
 	SealStream(ctx context.Context, connectionID string, name string) (*entities.StreamInfo, error)
 

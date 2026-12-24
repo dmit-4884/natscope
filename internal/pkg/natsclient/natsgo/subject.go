@@ -58,14 +58,25 @@ func validateConsumerRequestLengths(streamName, consumerName, filterSubject stri
 	return nil
 }
 
-// invalidConsumerNameChars mirrors the jetstream SDK's consumer-name denylist.
-const invalidConsumerNameChars = ">*. /\\\t\r\n"
+// invalidNameChars mirrors the jetstream SDK's denylist for the names of streams and consumers.
+const invalidNameChars = ">*. /\\\t\r\n"
 
 // validateConsumerNameChars rejects characters JetStream disallows in a consumer name. The error wraps
 // jetstream.ErrInvalidConsumerName so wrapErr classifies it like the SDK's own check.
 func validateConsumerNameChars(name string) error {
-	if strings.ContainsAny(name, invalidConsumerNameChars) {
+	if strings.ContainsAny(name, invalidNameChars) {
 		return fmt.Errorf("%w: %q", jetstream.ErrInvalidConsumerName, name)
+	}
+	return nil
+}
+
+// validateStreamNameChars does the same for the name of a stream.
+func validateStreamNameChars(name string) error {
+	if name == "" {
+		return jetstream.ErrStreamNameRequired
+	}
+	if strings.ContainsAny(name, invalidNameChars) {
+		return fmt.Errorf("%w: %q", jetstream.ErrInvalidStreamName, name)
 	}
 	return nil
 }

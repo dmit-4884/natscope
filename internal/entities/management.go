@@ -125,8 +125,8 @@ type StreamCreateRequest struct {
 // StreamUpdateRequest holds mutable stream fields; pointers distinguish "not
 // sent" (nil) from "set to zero value".
 type StreamUpdateRequest struct {
-	// Subjects is the list of subject patterns (mutable).
-	Subjects []string
+	// Subjects replace the stored ones; nil leaves them, an empty list removes them all.
+	Subjects *[]string
 
 	// Description is the stream description; a non-nil empty value clears it.
 	Description *string `normalize:"trim"`
@@ -197,6 +197,27 @@ type StreamUpdateRequest struct {
 	// AllowBatchPublish updates fast batch publish allowance (mutable).
 	AllowBatchPublish *bool
 
+	// Retention is the message retention policy (mutable between limits and interest).
+	Retention *RetentionPolicy
+
+	// Replicas is the number of stream replicas (mutable in a cluster).
+	Replicas *int
+
+	// DenyDelete prevents message deletion (can be enabled, never disabled).
+	DenyDelete *bool
+
+	// DenyPurge prevents stream purging (can be enabled, never disabled).
+	DenyPurge *bool
+
+	// AllowRollup allows rollup headers (mutable).
+	AllowRollup *bool
+
+	// NoAck publishes without acknowledgements (mutable).
+	NoAck *bool
+
+	// Placement moves the stream within the cluster; an empty struct clears it.
+	Placement *Placement
+
 	// ExpectedInfo is the raw info of the stream the edit started from; empty skips the check for changes since.
 	ExpectedInfo string
 }
@@ -206,11 +227,30 @@ type StreamPurgeRequest struct {
 	// Filter is an optional subject filter to purge only matching messages.
 	Filter string
 
-	// Sequence purges all messages up to and including this sequence.
+	// Sequence purges the messages before this sequence; it cannot go along with Keep.
 	Sequence uint64
 
 	// Keep preserves this many messages (from the end).
 	Keep uint64
+}
+
+// StreamLimits are the settings of a stream that remove stored messages; nil keeps the current one.
+type StreamLimits struct {
+	MaxMsgs           *int64
+	MaxBytes          *int64
+	MaxAge            *time.Duration
+	MaxMsgsPerSubject *int64
+	Discard           *DiscardPolicy
+	Retention         *RetentionPolicy
+}
+
+// OverLimits is how many stored messages new limits remove.
+type OverLimits struct {
+	// Messages is the number of messages removed as soon as the limits are saved.
+	Messages uint64
+
+	// Approximate marks an estimate, as for a limit on the size.
+	Approximate bool
 }
 
 // Placement specifies cluster placement preferences.

@@ -55,14 +55,6 @@ func toStreamInfo(info *jetstream.StreamInfo) *entities.StreamInfo {
 	return result
 }
 
-// toStreamDetail is toStreamInfo plus the server's JSON in Raw, for reads of a single stream.
-func toStreamDetail(info *jetstream.StreamInfo) *entities.StreamInfo {
-	result := toStreamInfo(info)
-	rawJSON, _ := json.Marshal(info) //nolint:errcheck // jetstream.StreamInfo marshals deterministically
-	result.Raw = string(rawJSON)
-	return result
-}
-
 func toJetStreamStreamConfig(config entities.StreamCreateRequest) *jetstream.StreamConfig {
 	jsConfig := convert.Convert(config, &jetstream.StreamConfig{}, srcDestToJetStream, convert.WithIgnoreFields("Mirror", "Sources"))
 	if config.Mirror != nil {

@@ -349,3 +349,32 @@ func TestStreamStatsSubjectsPopulated(t *testing.T) {
 	assert.Len(t, stats.Msg.GetStream().GetSubjects(), 3, "per-subject message counts must be populated")
 	assert.EqualValues(t, 1, stats.Msg.GetStream().GetSubjects()["sf.a"])
 }
+
+// TestStreamLimits_RefuseOtherNegativeNumbers checks that only -1 stands for no limit: NATS turns any other negative number
+// into it silently.
+func TestStreamLimits_RefuseOtherNegativeNumbers(t *testing.T) {
+	env := setupE2E(t)
+	connID := createTestConnection(t, env, "negative-limits", env.natsURL, nil)
+	const stream = "NEGATIVE"
+	create := func(req *managementpb.CreateStreamRequest) error {
+		req.ConnectionId, req.Name, req.Subjects = connID, stream, []string{"negative"}
+		_, err := env.management.CreateStream(t.Context(), connect.NewRequest(req))
+		return err
+	}
+	for _, req := range []*managementpb.CreateStreamRequest{
+		{MaxMsgs: -2}, {MaxBytes: -5}, {MaxMsgsPerSubject: -5}, {MaxMsgSize: -7}, {MaxConsumers: -5},
+	} {
+		require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(create(req)), "%v", req)
+	}
+	require.NoError(t, create(&managementpb.CreateStreamRequest{MaxMsgs: -1, MaxBytes: -1, MaxMsgsPerSubject: -1, MaxMsgSize: -1, MaxConsumers: -1}))
+	_, err := env.management.UpdateStream(t.Context(), connect.NewRequest(&managementpb.UpdateStreamRequest{
+		ConnectionId: connID, StreamName: stream, MaxConsumers: new(int32(-5)),
+	}))
+	require.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+
+	over, err := env.management.CountOverLimits(t.Context(), connect.NewRequest(&managementpb.CountOverLimitsRequest{
+		ConnectionId: connID, StreamName: stream, MaxMsgs: new(int64(1)), Retention: new(int32(1)),
+	}))
+	require.NoError(t, err)
+	require.Zero(t, over.Msg.GetMessages())
+}

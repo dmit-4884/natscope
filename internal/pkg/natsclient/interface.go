@@ -98,6 +98,12 @@ type StreamReader interface {
 	// the stream. It ends with ctx or with an error.
 	FollowStream(ctx context.Context, streamName string, opts entities.FollowOptions) iter.Seq2[entities.FollowEvent, error]
 
+	// CountPurge counts the messages PurgeStream would remove with the same options.
+	CountPurge(ctx context.Context, name string, req entities.StreamPurgeRequest) (uint64, error)
+
+	// CountOverLimits counts the stored messages the server removes as soon as limits are saved.
+	CountOverLimits(ctx context.Context, name string, limits entities.StreamLimits) (*entities.OverLimits, error)
+
 	// SeqAtTime returns the first sequence stored at or after t, or the last sequence plus one when none is.
 	SeqAtTime(ctx context.Context, streamName, fetchMethod string, t time.Time) (uint64, error)
 }

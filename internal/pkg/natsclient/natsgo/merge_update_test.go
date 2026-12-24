@@ -403,7 +403,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 		t.Run("update subjects", func(t *testing.T) {
 			current := jetstream.StreamConfig{Subjects: []string{"foo.>"}}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Subjects: []string{"bar.>", "baz.>"},
+				Subjects: &[]string{"bar.>", "baz.>"},
 			})
 			assert.Equal(t, []string{"bar.>", "baz.>"}, result.Subjects)
 		})
@@ -538,7 +538,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 		}
 
 		result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-			Subjects:             []string{"new.>"},
+			Subjects:             &[]string{"new.>"},
 			Description:          new("new"),
 			MaxMsgs:              new(int64(500)),
 			MaxBytes:             new(int64(5000)),
@@ -687,7 +687,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 		t.Run("update Subjects only", func(t *testing.T) {
 			base := fullStreamConfig()
 			result := svc.mergeStreamUpdate(base, entities.StreamUpdateRequest{
-				Subjects: []string{"new.>"},
+				Subjects: &[]string{"new.>"},
 			})
 			assert.Equal(t, []string{"new.>"}, result.Subjects)
 			assertStreamUnchangedExcept(t, base, result, map[string]bool{"Subjects": true})
@@ -720,7 +720,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 			MirrorDirect:         new(false),
 			Discard:              new(entities.DiscardOld),
 			DiscardNewPerSubject: new(false),
-			Subjects:             []string{"x"},
+			Subjects:             &[]string{"x"},
 			Metadata:             map[string]string{"x": "y"},
 			Sources:              &[]*entities.StreamSource{{Name: "new-src"}},
 		})
@@ -906,7 +906,7 @@ func TestApplyStreamUpdate(t *testing.T) {
 				Subjects: []string{"foo.>", "bar.>", "baz.>"},
 			}
 			result := svc.mergeStreamUpdate(current, entities.StreamUpdateRequest{
-				Subjects: []string{"only.>"},
+				Subjects: &[]string{"only.>"},
 			})
 			assert.Equal(t, []string{"only.>"}, result.Subjects)
 		})

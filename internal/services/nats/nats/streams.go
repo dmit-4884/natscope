@@ -132,6 +132,29 @@ func (s *Service) PurgeStream(
 	return c.PurgeStream(ctx, name, req)
 }
 
+// CountPurge counts the messages PurgeStream would remove with the same options.
+func (s *Service) CountPurge(ctx context.Context, connectionID string, name string, req entities.StreamPurgeRequest) (uint64, error) {
+	c, err := s.client(ctx, connectionID)
+	if err != nil {
+		return 0, err
+	}
+	return c.CountPurge(ctx, name, req)
+}
+
+// CountOverLimits counts the stored messages the server removes as soon as limits are saved.
+func (s *Service) CountOverLimits(
+	ctx context.Context,
+	connectionID string,
+	name string,
+	limits entities.StreamLimits,
+) (*entities.OverLimits, error) {
+	c, err := s.client(ctx, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	return c.CountOverLimits(ctx, name, limits)
+}
+
 // DeleteMessage deletes one message by sequence; secure=true overwrites data
 // first (irreversible erase).
 func (s *Service) DeleteMessage(

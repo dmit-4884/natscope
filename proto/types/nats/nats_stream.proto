@@ -169,6 +169,18 @@ message StreamConfig {
 
   // Required. Whether fast-ingest batch publishing is enabled (NATS 2.14+).
   bool allow_batch_publish = 37;
+
+  // Optional. Where in the cluster the stream is placed.
+  optional StreamPlacement placement = 38;
+}
+
+// Placement of a stream within a NATS cluster.
+message StreamPlacement {
+  // Optional. Name of the cluster.
+  string cluster = 1;
+
+  // Optional. Tags the servers must have.
+  repeated string tags = 2;
 }
 
 // Default consumer limits applied to all consumers created on a stream.

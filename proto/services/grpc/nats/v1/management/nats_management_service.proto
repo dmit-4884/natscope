@@ -27,6 +27,12 @@ service ManagementService {
   // Purges messages from a JetStream stream, optionally filtered by subject or sequence.
   rpc PurgeStream(PurgeStreamRequest) returns (PurgeStreamResponse) {}
 
+  // Counts the messages a purge with the same options would remove, without removing them.
+  rpc CountPurge(CountPurgeRequest) returns (CountPurgeResponse) {}
+
+  // Counts the stored messages that new limits would remove as soon as they are saved.
+  rpc CountOverLimits(CountOverLimitsRequest) returns (CountOverLimitsResponse) {}
+
   // Seals a JetStream stream, making it read-only and preventing any further modifications.
   rpc SealStream(SealStreamRequest) returns (SealStreamResponse) {}
 
@@ -161,22 +167,22 @@ message CreateStreamRequest {
   int32 discard = 7 [(buf.validate.field).int32 = {in: [0, 1]}];
 
   // Optional. Maximum number of messages allowed in the stream. -1 for unlimited.
-  int64 max_msgs = 8;
+  int64 max_msgs = 8 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Maximum total size of all messages in bytes. -1 for unlimited.
-  int64 max_bytes = 9;
+  int64 max_bytes = 9 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Maximum age of messages. Unset for unlimited.
   google.protobuf.Duration max_age = 10;
 
   // Optional. Maximum number of messages per subject. -1 for unlimited.
-  int64 max_msgs_per_subject = 11;
+  int64 max_msgs_per_subject = 11 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Maximum size of a single message in bytes. -1 for unlimited.
-  int32 max_msg_size = 12;
+  int32 max_msg_size = 12 [(buf.validate.field).int32.gte = -1];
 
   // Optional. Maximum number of consumers allowed on the stream. -1 for unlimited.
-  int32 max_consumers = 13;
+  int32 max_consumers = 13 [(buf.validate.field).int32.gte = -1];
 
   // Optional. Number of replicas for the stream in a clustered environment.
   int32 replicas = 14;
@@ -270,29 +276,29 @@ message UpdateStreamRequest {
   // Required. Name of the stream to update.
   string stream_name = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
 
-  // Optional. Updated list of NATS subjects this stream will capture messages from.
-  repeated string subjects = 3;
+  // Optional. Replaces the NATS subjects this stream captures messages from; an empty patch removes them all.
+  optional SubjectsPatch subjects = 3;
 
   // Optional. Updated human-readable description of the stream.
   optional string description = 4;
 
   // Optional. Updated maximum number of messages allowed. -1 for unlimited.
-  optional int64 max_msgs = 5;
+  optional int64 max_msgs = 5 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Updated maximum total size of all messages in bytes. -1 for unlimited.
-  optional int64 max_bytes = 6;
+  optional int64 max_bytes = 6 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Updated maximum age of messages. Unset for unlimited.
   google.protobuf.Duration max_age = 7;
 
   // Optional. Updated maximum number of messages per subject. -1 for unlimited.
-  optional int64 max_msgs_per_subject = 8;
+  optional int64 max_msgs_per_subject = 8 [(buf.validate.field).int64.gte = -1];
 
   // Optional. Updated maximum size of a single message in bytes. -1 for unlimited.
-  optional int32 max_msg_size = 9;
+  optional int32 max_msg_size = 9 [(buf.validate.field).int32.gte = -1];
 
   // Optional. Updated maximum number of consumers allowed. -1 for unlimited.
-  optional int32 max_consumers = 10;
+  optional int32 max_consumers = 10 [(buf.validate.field).int32.gte = -1];
 
   // Optional. Updated duplicate detection window.
   google.protobuf.Duration duplicates = 11;
@@ -347,6 +353,33 @@ message UpdateStreamRequest {
   // Optional. The raw info of the stream the edit started from. The update is refused with CONFIG_CHANGED when the
   // configuration is another one by now.
   string expected_info = 27;
+
+  // Optional. Updated retention policy; a work queue stays one and no other stream becomes one.
+  // Values: 0 = LimitsPolicy, 1 = InterestPolicy, 2 = WorkQueuePolicy.
+  optional int32 retention = 28 [(buf.validate.field).int32 = {in: [0, 1, 2]}];
+
+  // Optional. Updated number of replicas in a clustered environment.
+  optional int32 replicas = 29;
+
+  // Optional. Prevents message deletion via the API; the server never takes it back.
+  optional bool deny_delete = 30;
+
+  // Optional. Prevents stream purge operations via the API; the server never takes it back.
+  optional bool deny_purge = 31;
+
+  // Optional. Updated setting to allow message rollup headers.
+  optional bool allow_rollup = 32;
+
+  // Optional. Updated setting to publish without acknowledgements.
+  optional bool no_ack = 33;
+
+  // Optional. Updated placement within the cluster. Send empty message to clear.
+  optional PlacementConfig placement = 34;
+}
+
+// Subjects that replace the stored ones.
+message SubjectsPatch {
+  repeated string values = 1;
 }
 
 // Source streams that replace the stored ones.
@@ -399,6 +432,68 @@ message PurgeStreamRequest {
 message PurgeStreamResponse {
   // Required. Number of messages that were purged from the stream.
   uint64 purged = 1;
+}
+
+// Defines the request message for counting what a purge would remove; the options are those of PurgeStreamRequest.
+message CountPurgeRequest {
+  // Required. Identifier of the NATS connection the stream belongs to.
+  string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+
+  // Required. Name of the stream.
+  string stream_name = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Optional. Subject filter of the purge.
+  optional string filter = 3;
+
+  // Optional. The purge stops before this sequence number.
+  optional uint64 sequence = 4;
+
+  // Optional. Number of most recent messages the purge keeps.
+  optional uint64 keep = 5;
+}
+
+// Defines the response message for counting what a purge would remove.
+message CountPurgeResponse {
+  // Required. Number of messages the purge would remove now.
+  uint64 messages = 1;
+}
+
+// Defines the request message for counting what new limits would remove; an absent setting stays as it is.
+message CountOverLimitsRequest {
+  // Required. Identifier of the NATS connection the stream belongs to.
+  string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+
+  // Required. Name of the stream.
+  string stream_name = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Optional. New maximum number of messages. -1 for unlimited.
+  optional int64 max_msgs = 3 [(buf.validate.field).int64.gte = -1];
+
+  // Optional. New maximum total size of all messages in bytes. -1 for unlimited.
+  optional int64 max_bytes = 4 [(buf.validate.field).int64.gte = -1];
+
+  // Optional. New maximum age of messages. A zero duration means unlimited.
+  google.protobuf.Duration max_age = 5;
+
+  // Optional. New maximum number of messages per subject. -1 for unlimited.
+  optional int64 max_msgs_per_subject = 6 [(buf.validate.field).int64.gte = -1];
+
+  // Optional. New discard policy.
+  // Values: 0 = DiscardOld, 1 = DiscardNew.
+  optional int32 discard = 7 [(buf.validate.field).int32 = {in: [0, 1]}];
+
+  // Optional. New retention policy.
+  // Values: 0 = LimitsPolicy, 1 = InterestPolicy, 2 = WorkQueuePolicy.
+  optional int32 retention = 8 [(buf.validate.field).int32 = {in: [0, 1, 2]}];
+}
+
+// Defines the response message for counting what new limits would remove.
+message CountOverLimitsResponse {
+  // Required. Number of stored messages the limits would remove now.
+  uint64 messages = 1;
+
+  // Required. Whether the number is an estimate, as for a limit on the size.
+  bool approximate = 2;
 }
 
 // Defines the request message for sealing a JetStream stream.

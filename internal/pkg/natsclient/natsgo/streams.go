@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 
@@ -153,16 +154,11 @@ func toSourceInfo(link *streamLinkInfo) *entities.StreamSourceInfo {
 
 // GetStreamInfo returns detailed information about a specific stream.
 func (c *Client) GetStreamInfo(ctx context.Context, streamName string) (*entities.StreamInfo, error) {
-	if err := validateNATSNameLength("stream name", streamName); err != nil {
-		return nil, wrapErr(err)
-	}
-
-	stream, err := c.jetStream.Stream(ctx, streamName)
+	doc, err := c.readStream(ctx, streamName)
 	if err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "get stream"))
+		return nil, err
 	}
-
-	return c.withoutFollowers(toStreamDetail(stream.CachedInfo())), nil
+	return c.withoutFollowers(doc.detail()), nil
 }
 
 // GetStreamConsumers returns detailed consumer information for a stream.
@@ -295,12 +291,18 @@ func (c *Client) CreateStream(ctx context.Context, config entities.StreamCreateR
 		return nil, err
 	}
 
-	stream, err := c.jetStream.CreateStream(ctx, *jsConfig)
-	if err != nil {
+	if err := validateStreamNameChars(config.Name); err != nil {
 		return nil, wrapErr(err)
 	}
-
-	return toStreamDetail(stream.CachedInfo()), nil
+	body, err := json.Marshal(jsConfig)
+	if err != nil {
+		return nil, wrapErr(coreerrs.WrapOperation(err, "encode the configuration"))
+	}
+	doc, err := c.streamRequest(ctx, "STREAM.CREATE."+config.Name, body)
+	if err != nil {
+		return nil, c.nameOverlaps(ctx, err, config.Name, config.Subjects)
+	}
+	return doc.detail(), nil
 }
 
 // UpdateStream updates an existing JetStream stream configuration.
@@ -311,36 +313,12 @@ func (c *Client) UpdateStream(
 ) (*entities.StreamInfo, error) {
 	_ = normalize.Normalize(&config) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	if err := validateNATSNameLength("stream name", name); err != nil {
-		return nil, wrapErr(err)
-	}
-
-	unlock, err := c.configLocks.Lock(ctx, name)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-	defer unlock()
-
-	stream, err := c.jetStream.Stream(ctx, name)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	currentInfo := stream.CachedInfo()
-	if err = checkConfigBase(config.ExpectedInfo, currentInfo.Config); err != nil {
-		return nil, err
-	}
-	updatedConfig := c.mergeStreamUpdate(currentInfo.Config, config)
-	if err = c.requireFeatures(ctx, streamConfigFeatures(updatedConfig)...); err != nil {
-		return nil, err
-	}
-
-	stream, err = c.jetStream.UpdateStream(ctx, updatedConfig)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	return toStreamDetail(stream.CachedInfo()), nil
+	return c.changeStream(ctx, name, func(doc *streamDocument) (jetstream.StreamConfig, error) {
+		if err := checkConfigBase(config.ExpectedInfo, doc.raw["config"]); err != nil {
+			return jetstream.StreamConfig{}, err
+		}
+		return c.mergeStreamUpdate(doc.info.Config, config), nil
+	})
 }
 
 // DeleteStream deletes a JetStream stream and all its data.
@@ -362,8 +340,8 @@ func (c *Client) PurgeStream(ctx context.Context, name string, req entities.Stre
 	if err := validateNATSNameLength("stream name", name); err != nil {
 		return 0, wrapErr(err)
 	}
-	if req.Sequence > 0 && req.Keep > 0 {
-		return 0, &errs.NATSValidationError{Description: "a purge takes either a sequence or a number of messages to keep, not both"}
+	if err := checkPurge(req); err != nil {
+		return 0, err
 	}
 
 	stream, err := c.jetStream.Stream(ctx, name)
@@ -454,46 +432,47 @@ func (c *Client) DeleteMessage(ctx context.Context, streamName string, sequence 
 
 // SealStream seals a stream, making it read-only, and returns its updated info.
 func (c *Client) SealStream(ctx context.Context, name string) (*entities.StreamInfo, error) {
-	if err := validateNATSNameLength("stream name", name); err != nil {
-		return nil, wrapErr(err)
-	}
-
-	unlock, err := c.configLocks.Lock(ctx, name)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-	defer unlock()
-
-	stream, err := c.jetStream.Stream(ctx, name)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	currentInfo := stream.CachedInfo()
-	sealedConfig := currentInfo.Config
-	sealedConfig.Sealed = true
-
-	stream, err = c.jetStream.UpdateStream(ctx, sealedConfig)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
-
-	return toStreamDetail(stream.CachedInfo()), nil
+	return c.changeStream(ctx, name, func(doc *streamDocument) (jetstream.StreamConfig, error) {
+		config := doc.info.Config
+		config.Sealed = true
+		return config, nil
+	})
 }
 
 func (c *Client) mergeStreamUpdate(
 	current jetstream.StreamConfig,
 	update entities.StreamUpdateRequest,
 ) jetstream.StreamConfig {
-	// Republish/Sources need custom handling below; the rest maps directly.
+	// These need custom handling below; the rest maps directly.
 	convert.Convert(update, &current,
 		convert.WithValueMode(convert.IgnoreNilValues),
-		convert.WithIgnoreFields("Sources", "Republish"),
+		convert.WithIgnoreFields("Subjects", "Sources", "Republish", "Placement"),
 		srcDestToJetStream,
 	)
 
+	if update.Subjects != nil {
+		current.Subjects = *update.Subjects
+	}
+
 	if update.Sources != nil {
-		current.Sources = slices.To(*update.Sources, toStreamSource)
+		stored := current.Sources
+		current.Sources = slices.To(*update.Sources, func(src *entities.StreamSource) *jetstream.StreamSource {
+			result := toStreamSource(src)
+			// Natscope does not show the durable consumer a source may read through, so an edit keeps it.
+			for _, old := range stored {
+				if old.Name == result.Name && reflect.DeepEqual(old.External, result.External) {
+					result.Consumer = old.Consumer
+				}
+			}
+			return result
+		})
+	}
+
+	if update.Placement != nil {
+		current.Placement = nil
+		if update.Placement.Cluster != "" || len(update.Placement.Tags) > 0 {
+			current.Placement = convert.Convert(update.Placement, &jetstream.Placement{})
+		}
 	}
 
 	// The server keeps an empty transform in the configuration, where it reads as one that is set.

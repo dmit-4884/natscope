@@ -151,7 +151,7 @@ func TestE2E(t *testing.T) {
 		updResp, err := env.management.UpdateStream(ctx, connect.NewRequest(&managementpb.UpdateStreamRequest{
 			ConnectionId: connectionID,
 			StreamName:   streamName,
-			Subjects:     []string{"e2e.>"},
+			Subjects:     &managementpb.SubjectsPatch{Values: []string{"e2e.>"}},
 			MaxMsgs:      &newMax,
 		}))
 		require.NoError(t, err)

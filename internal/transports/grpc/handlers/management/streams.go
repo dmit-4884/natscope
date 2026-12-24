@@ -59,8 +59,11 @@ func (h *Handler) UpdateStream(
 	// registry (matching numeric layout); no manual unwrapping.
 	ur := convert.Convert(in, &entities.StreamUpdateRequest{},
 		protoCodecs,
-		convert.WithIgnoreFields("Sources", "Metadata"),
+		convert.WithIgnoreFields("Subjects", "Sources", "Metadata"),
 	)
+	if in.Subjects != nil {
+		ur.Subjects = new(in.GetSubjects().GetValues())
+	}
 
 	if in.Sources != nil {
 		sources, err := protoStreamSourcesToEntity(in.GetSources().GetValues())
@@ -104,6 +107,33 @@ func (h *Handler) PurgeStream(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.PurgeStreamResponse{Purged: purged}), nil
+}
+
+// CountPurge counts what a purge would remove.
+func (h *Handler) CountPurge(
+	ctx context.Context,
+	req *connect.Request[managementpb.CountPurgeRequest],
+) (*connect.Response[managementpb.CountPurgeResponse], error) {
+	in := req.Msg
+	messages, err := h.natsService.CountPurge(ctx, in.GetConnectionId(), in.GetStreamName(), *convert.Convert(in, &entities.StreamPurgeRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&managementpb.CountPurgeResponse{Messages: messages}), nil
+}
+
+// CountOverLimits counts the stored messages new limits would remove.
+func (h *Handler) CountOverLimits(
+	ctx context.Context,
+	req *connect.Request[managementpb.CountOverLimitsRequest],
+) (*connect.Response[managementpb.CountOverLimitsResponse], error) {
+	in := req.Msg
+	limits := convert.Convert(in, &entities.StreamLimits{}, protoCodecs)
+	over, err := h.natsService.CountOverLimits(ctx, in.GetConnectionId(), in.GetStreamName(), *limits)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(convert.Convert(over, &managementpb.CountOverLimitsResponse{})), nil
 }
 
 // SealStream seals a JetStream stream (makes it read-only).

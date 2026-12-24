@@ -117,6 +117,9 @@ type StreamConfig struct {
 
 	// SubjectTransform is the subject transformation applied to messages on storage.
 	SubjectTransform *SubjectTransformConfig
+
+	// Placement is where in the cluster the stream is placed.
+	Placement *Placement
 }
 
 // StreamConsumerLimits is the default limit set inherited by stream consumers.

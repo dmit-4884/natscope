@@ -144,7 +144,7 @@ export async function updateStream(
   const response = await managementClient.updateStream({
     connectionId,
     streamName: name,
-    subjects: config.subjects ?? [],
+    subjects: config.subjects && { values: config.subjects },
     description: config.description,
     maxMsgs: config.max_msgs != null ? BigInt(config.max_msgs) : undefined,
     maxBytes: config.max_bytes != null ? BigInt(config.max_bytes) : undefined,

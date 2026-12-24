@@ -782,12 +782,12 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, update entit
 	if err != nil {
 		return nil, err
 	}
-	stream, err := c.jetStream.Stream(ctx, kvStreamPrefix+bucket)
+	doc, err := c.readStream(ctx, kvStreamPrefix+bucket)
 	if err != nil {
-		return nil, wrapErr(err)
+		return nil, err
 	}
 
-	current := stream.CachedInfo().Config
+	current := doc.info.Config
 	if err = checkConfigBase(update.ExpectedInfo, current); err != nil {
 		return nil, err
 	}
@@ -795,11 +795,8 @@ func (c *Client) UpdateKVBucket(ctx context.Context, bucket string, update entit
 	if err != nil {
 		return nil, err
 	}
-	if err = c.requireFeatures(ctx, streamConfigFeatures(cfg)...); err != nil {
+	if _, err = c.updateStreamConfig(ctx, doc, cfg); err != nil {
 		return nil, err
-	}
-	if _, err = c.jetStream.UpdateStream(ctx, cfg); err != nil {
-		return nil, wrapErr(err)
 	}
 
 	status, err := kv.Status(ctx)
