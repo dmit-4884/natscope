@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -44,6 +45,8 @@ type connTLSItem struct {
 	CaCert     *string `json:"caCert,omitempty"`
 	SkipVerify bool    `json:"skipVerify,omitempty"`
 	TlsFirst   bool    `json:"tlsFirst,omitempty"`
+	// Mutual tells that the connection shows a client certificate, which stays out of the file along with its key.
+	Mutual bool `json:"mutual,omitempty"`
 }
 
 // ConnectionsSection exports/imports saved connections WITHOUT credentials; those of a connection the file names too stay.
@@ -123,6 +126,9 @@ func (s *ConnectionsSection) merge(
 		if out.entity.TakesSecrets() && !out.entity.HasSecrets() {
 			out.warnings = append(out.warnings, "comes without its credentials: enter them before you connect")
 		}
+		if it.TLS != nil && it.TLS.Mutual {
+			out.warnings = append(out.warnings, "comes without its client certificate: add it with its key before you connect")
+		}
 		return out, nil
 	}
 	next, dropped := stored.Replaced(in)
@@ -141,5 +147,8 @@ func (s *ConnectionsSection) merge(
 func redactConnection(c *entities.SavedConnection) connectionItem {
 	item := convert.Convert(c, &connectionItem{})
 	item.URLs = natsutil.StripCredentials(c.URLs)
+	if item.TLS != nil {
+		item.TLS.Mutual = ptr.Unwrap(c.TLS.ClientCert) != ""
+	}
 	return *item
 }

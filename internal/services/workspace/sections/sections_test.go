@@ -277,6 +277,7 @@ func TestAnotherMachine_DecodesTheSame(t *testing.T) {
 	reports := to.load(from.export(), merge)
 	assert.Equal(t, []string{"password", "certificate"}, reports["connections"].Added)
 	assert.Contains(t, item("password", reports["connections"].Warnings), "without its credentials")
+	assert.Contains(t, item("certificate", reports["connections"].Warnings), "without its client certificate")
 	assert.Equal(t, []string{"shop", "git"}, reports["proto_sources"].Added)
 	assert.Contains(t, item("git", reports["proto_sources"].Warnings), "without a token")
 	assert.Equal(t, []string{"pinned.>", "orders.>"}, reports["mappings"].Added)
