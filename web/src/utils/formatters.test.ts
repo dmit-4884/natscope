@@ -10,6 +10,8 @@ import {
   formatDateTime,
   formatMonthDay,
   formatTime,
+  formatDayTime,
+  formatDayTimeWithMs,
   formatTimeWithMs,
   formatDuration,
   formatNanoseconds,
@@ -161,6 +163,13 @@ describe('formatters', () => {
 
     it('formats a time with milliseconds', () => {
       expect(formatTimeWithMs(new Date(2024, 0, 15, 23, 30, 45, 7))).toBe('23:30:45.007')
+    })
+
+    it('puts the day before a time from before today', () => {
+      const today = new Date(2024, 0, 16).getTime()
+      expect(formatDayTimeWithMs(new Date(2024, 0, 15, 23, 59, 59, 631), today)).toBe('Jan 15 23:59:59.631')
+      expect(formatDayTime(new Date(2024, 0, 15, 23, 59, 59), today)).toBe('Jan 15 23:59:59')
+      expect(formatDayTime(new Date(2024, 0, 16, 0, 0, 0), today)).toBe('00:00:00')
     })
 
     it('formats a compact month/day', () => {

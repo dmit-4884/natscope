@@ -79,6 +79,21 @@ export function formatTimeWithMs(timestamp: DateInput): string {
   return format(toDate(timestamp), 'HH:mm:ss.SSS')
 }
 
+/** The day of a time from before `today`, the start of the day; nothing for a time of today. */
+const dayBefore = (time: Date, today: number) => (time.getTime() < today ? `${format(time, 'MMM d')} ` : '')
+
+/** Timestamp -> time with ms, after its day when that is not today; for lists that outlast midnight. */
+export function formatDayTimeWithMs(timestamp: DateInput, today: number): string {
+  const time = toDate(timestamp)
+  return dayBefore(time, today) + formatTimeWithMs(time)
+}
+
+/** Timestamp -> 24-hour time, after its day when that is not today; for lists that outlast midnight. */
+export function formatDayTime(timestamp: DateInput, today: number): string {
+  const time = toDate(timestamp)
+  return dayBefore(time, today) + formatTime(time)
+}
+
 /** Timestamp -> 24-hour time (HH:mm:ss). */
 export function formatTime(timestamp: DateInput): string {
   return format(toDate(timestamp), 'HH:mm:ss')

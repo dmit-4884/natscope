@@ -1,7 +1,8 @@
 import type { RequestEntry } from '@/contexts/messages'
 import { RefreshIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { formatTime } from '@/utils/formatters'
+import { useToday } from '@/hooks/useToday'
+import { formatDateTime, formatDayTime } from '@/utils/formatters'
 import { describeOutcome, type OutcomeTone } from './requestOutcome'
 
 const DOT: Record<OutcomeTone, string> = {
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function RequestHistory({ entries, shownId, onShow, onReuse }: Props) {
+  const today = useToday()
   return (
     <ul aria-label="Sent requests" className="max-h-60 shrink-0 divide-y divide-gray-100 overflow-auto border-b border-border bg-surface-secondary">
       {entries.map((entry) => {
@@ -38,8 +40,8 @@ export function RequestHistory({ entries, shownId, onShow, onReuse }: Props) {
                 <span className="block truncate font-mono text-xs text-content-primary" title={subject}>
                   {subject}
                 </span>
-                <span className="block truncate text-xs text-content-tertiary">
-                  {formatTime(entry.state.submittedAt)} · {outcome.text}
+                <span className="block truncate text-xs text-content-tertiary" title={formatDateTime(entry.state.submittedAt)}>
+                  {formatDayTime(entry.state.submittedAt, today)} · {outcome.text}
                 </span>
               </span>
             </button>
