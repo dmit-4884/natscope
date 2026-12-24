@@ -17,6 +17,22 @@ test.describe('Mapping framing', () => {
   test.beforeEach(deleteFramedMapping)
   test.afterAll(deleteFramedMapping)
 
+  test('names the framing that a mapping lacks', async ({ page, env }) => {
+    await call(MAPPINGS, 'CreateMapping', { pattern: SUBJECT, messageType: PROTO_MESSAGE_TYPE, sourceId: env.protoSourceId })
+    for (const [payload, framing] of [
+      [GRPC_FRAMED, 'gRPC'],
+      [`${String.fromCharCode(MESSAGE.length)}${MESSAGE}`, 'varint-delimited'],
+    ]) {
+      await publishRaw(env.connectionId, SUBJECT, SUBJECT, payload)
+      const seq = await streamLastSeq(env.connectionId, STREAM)
+      await page.goto(`/streams/${STREAM}/messages`)
+      await page.locator('[role="row"]').filter({ hasText: SUBJECT }).first().click()
+      const viewer = page.getByRole('complementary')
+      await expect(viewer.getByText(`Message #${seq}`)).toBeVisible()
+      await expect(viewer.getByText(`in ${framing} framing: set that framing on the mapping`)).toBeVisible()
+    }
+  })
+
   test('strips a gRPC frame before decoding and is editable in the mapping form', async ({ page, env }) => {
     await call(MAPPINGS, 'CreateMapping', {
       pattern: SUBJECT,

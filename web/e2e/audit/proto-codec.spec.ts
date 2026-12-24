@@ -84,7 +84,7 @@ test.describe('proto: published message decodes on list via mapping', () => {
 
     const { messages } = await A.listMessages(cid, N.stream, { limit: '10', direction: 'DIRECTION_FORWARD' })
     const m = messages.find((x) => Number(x.sequence) === Number(pub.sequence))!
-    expect(m.decodedType).toBe(MESSAGE_TYPE)
-    expect(m.decodeError ?? '').toBe('')
+    expect(m.decoding?.messageType).toBe(MESSAGE_TYPE)
+    expect(m.decoding?.status).toBe('DECODE_STATUS_COMPLETE')
   })
 })

@@ -14,8 +14,9 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
-
-	"golang.org/x/time/rate"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
+	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
 	"google.golang.org/protobuf/encoding/protowire"
 
@@ -80,16 +81,22 @@ func TestDetectTypes_Service(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAutoDecode(t *testing.T) {
+func detectWith(t *testing.T, env *testEnv, subject string, data []byte) *entities.DecodeResult {
+	t.Helper()
+	return env.svc.NewDecoder(t.Context(), true).Decode(t.Context(), subject, data)
+}
+
+func TestDetect(t *testing.T) {
 	t.Parallel()
 
 	t.Run("learns the subject", func(t *testing.T) {
 		t.Parallel()
 		env, sourceID := newDetectEnv(t, nil)
 
-		r := env.svc.autoDecode(t.Context(), "users.1001.created", userWire("ann"))
+		r := detectWith(t, env, "users.1001.created", userWire("ann"))
 		require.NotNil(t, r)
 		assert.True(t, r.Auto)
+		assert.Equal(t, entities.DecodeComplete, r.Status)
 		assert.Equal(t, "det.User", r.MessageType)
 		assert.Equal(t, sourceID, r.SourceID)
 
@@ -97,21 +104,19 @@ func TestAutoDecode(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, "det.User", learned.messageType)
 
-		next := env.svc.autoDecode(t.Context(), "users.2002.created", userWire("bob"))
+		next := detectWith(t, env, "users.2002.created", userWire("bob"))
 		require.NotNil(t, next)
 		assert.JSONEq(t, `{"name":"bob","id":"7","email":"a@b"}`, string(next.Decoded))
 	})
 
-	t.Run("gives up after repeated misses", func(t *testing.T) {
+	t.Run("foreign payloads do not spoil their subject", func(t *testing.T) {
 		t.Parallel()
 		env, _ := newDetectEnv(t, nil)
 
-		for range maxDetectMisses {
-			assert.Nil(t, env.svc.autoDecode(t.Context(), "noise", unknownWire()))
+		for range 10 {
+			assert.Nil(t, detectWith(t, env, "noise", unknownWire()))
 		}
-		learned, _ := env.svc.learned.Get("noise")
-		assert.Equal(t, maxDetectMisses, learned.misses)
-		assert.Nil(t, env.svc.autoDecode(t.Context(), "noise", userWire("ann")))
+		assert.NotNil(t, detectWith(t, env, "noise", userWire("ann")))
 	})
 
 	t.Run("redetects when the learned type stops fitting", func(t *testing.T) {
@@ -119,25 +124,38 @@ func TestAutoDecode(t *testing.T) {
 		env, _ := newDetectEnv(t, nil)
 		env.svc.learned.Put("notes", learnedType{sourceID: "gone", messageType: "det.Gone"})
 
-		r := env.svc.autoDecode(t.Context(), "notes", userWire("ann"))
+		r := detectWith(t, env, "notes", userWire("ann"))
 		require.NotNil(t, r)
 		assert.Equal(t, "det.User", r.MessageType)
 	})
 
-	t.Run("an exhausted scan budget skips detection without counting a miss", func(t *testing.T) {
+	t.Run("finds the framing with the type", func(t *testing.T) {
 		t.Parallel()
 		env, _ := newDetectEnv(t, nil)
-		env.svc.detectBudget = rate.NewLimiter(0, 0)
+		user := userWire("ann")
+		for kind, payload := range map[entities.FramingKind][]byte{
+			entities.FramingGRPC:      append([]byte{0, 0, 0, 0, byte(len(user))}, user...),
+			entities.FramingConfluent: append([]byte{0, 0, 0, 1, 2, 0}, user...),
+			entities.FramingDelimited: append([]byte{byte(len(user))}, user...),
+		} {
+			r := detectWith(t, env, "framed."+string(kind), payload)
+			require.NotNil(t, r, kind)
+			assert.Equal(t, "det.User", r.MessageType)
+			assert.Equal(t, kind, r.Framing.Kind)
+			assert.JSONEq(t, `{"name":"ann","id":"7","email":"a@b"}`, string(r.Decoded))
 
-		assert.Nil(t, env.svc.autoDecode(t.Context(), "busy", userWire("ann")))
-		_, seen := env.svc.learned.Get("busy")
-		assert.False(t, seen)
+			got, err := env.svc.DetectTypes(t.Context(), payload, "", 5)
+			require.NoError(t, err)
+			require.NotEmpty(t, got)
+			assert.Equal(t, kind, got[0].Framing.Kind)
+			assert.JSONEq(t, `{"name":"ann","id":"7","email":"a@b"}`, string(got[0].Decoded))
+		}
 	})
 
 	t.Run("schema reload forgets", func(t *testing.T) {
 		t.Parallel()
 		env, _ := newDetectEnv(t, nil)
-		require.NotNil(t, env.svc.autoDecode(t.Context(), "users", userWire("ann")))
+		require.NotNil(t, detectWith(t, env, "users", userWire("ann")))
 
 		env.svc.notifyReload(t.Context())
 		_, ok := env.svc.learned.Get("users")
@@ -145,7 +163,38 @@ func TestAutoDecode(t *testing.T) {
 	})
 }
 
-func TestAutoDecode_TieBehindDuplicateSources(t *testing.T) {
+// A page of one type looks the same on every line, however many subjects it spans and wherever the odd ones stand.
+func TestDecodeMessages_DetectsTheWholePage(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
+	src, _ := env.createLocal(t, map[string]string{"page.proto": `syntax = "proto3";
+package page;
+message User { string name = 1; int64 id = 2; }
+message Note { string text = 1; string author = 2; }
+`})
+	_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	name := protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), "ann")
+	user := append(append([]byte{}, name...), 0x10, 7)
+	message := func(subject string, data []byte) *entities.Message {
+		return &entities.Message{Subject: subject, DataBase64: base64.StdEncoding.EncodeToString(data), ContentType: entities.ContentTypeBinary}
+	}
+	// The name alone fits both types, so only another message of the subject tells which one it is.
+	page := []*entities.Message{message("users.first", name)}
+	for i := range 250 {
+		page = append(page, message(fmt.Sprintf("users.w%d", i), user))
+	}
+	page = append(page, message("users.first", user))
+
+	env.svc.DecodeMessages(t.Context(), page, true)
+	for _, msg := range page {
+		require.NotNil(t, msg.Decoding, msg.Subject)
+		assert.Equal(t, "page.User", msg.Decoding.MessageType, msg.Subject)
+	}
+}
+
+func TestDetect_TieBehindDuplicateSources(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
 	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
@@ -166,7 +215,7 @@ func TestAutoDecode_TieBehindDuplicateSources(t *testing.T) {
 	}
 	payload := protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), "x")
 
-	assert.Nil(t, env.svc.autoDecode(t.Context(), "dup.one", payload))
+	assert.Nil(t, detectWith(t, env, "dup.one", payload))
 }
 
 func TestDecodeMessages_Detect(t *testing.T) {
@@ -182,19 +231,19 @@ func TestDecodeMessages_Detect(t *testing.T) {
 	text := newMsg("logs", []byte("plain text"))
 	env.svc.DecodeMessages(t.Context(), []*entities.Message{auto, text}, true)
 
-	assert.True(t, auto.DecodedAuto)
-	assert.Equal(t, "det.User", auto.DecodedType)
-	assert.Equal(t, sourceID, auto.DecodedSourceID)
-	assert.JSONEq(t, `{"name":"ann","id":"7","email":"a@b"}`, string(auto.Decoded))
-	assert.Nil(t, text.Decoded)
+	require.NotNil(t, auto.Decoding)
+	assert.True(t, auto.Decoding.Auto)
+	assert.Equal(t, "det.User", auto.Decoding.MessageType)
+	assert.Equal(t, sourceID, auto.Decoding.SourceID)
+	assert.JSONEq(t, `{"name":"ann","id":"7","email":"a@b"}`, string(auto.Decoding.Decoded))
+	assert.Nil(t, text.Decoding)
 
 	off := newMsg("users.created", userWire("ann"))
 	env.svc.DecodeMessages(t.Context(), []*entities.Message{off}, false)
-	assert.Nil(t, off.Decoded)
-	assert.False(t, off.DecodedAuto)
+	assert.Nil(t, off.Decoding)
 }
 
-func TestDecodeSubject(t *testing.T) {
+func TestDecoder(t *testing.T) {
 	t.Parallel()
 	env, sourceID := newDetectEnv(t, nil)
 	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
@@ -202,48 +251,31 @@ func TestDecodeSubject(t *testing.T) {
 	})}
 	ctx := t.Context()
 
-	mapped := env.svc.DecodeSubject(ctx, "$KV.notes.a", userWire("ann"), false)
+	mapped := env.svc.NewDecoder(ctx, false).Decode(ctx, "$KV.notes.a", userWire("ann"))
 	require.NotNil(t, mapped)
 	assert.Equal(t, "det.Note", mapped.MessageType)
 	assert.Equal(t, sourceID, mapped.SourceID)
 	assert.False(t, mapped.Auto)
-	assert.True(t, mapped.Success)
-	assert.NotEmpty(t, mapped.UnknownFields)
+	assert.Equal(t, entities.DecodePartial, mapped.Status)
+	assert.Equal(t, 2, mapped.IssueCount)
 
-	auto := env.svc.DecodeSubject(ctx, "$KV.users.a", userWire("ann"), true)
+	auto := env.svc.NewDecoder(ctx, true).Decode(ctx, "$KV.users.a", userWire("ann"))
 	require.NotNil(t, auto)
 	assert.True(t, auto.Auto)
 	assert.Equal(t, "det.User", auto.MessageType)
 
-	assert.Nil(t, env.svc.DecodeSubject(ctx, "$KV.users.b", userWire("ann"), false))
-	assert.Nil(t, env.svc.DecodeSubject(ctx, "$KV.users.c", []byte("plain text"), true))
+	assert.Nil(t, env.svc.NewDecoder(ctx, false).Decode(ctx, "$KV.users.b", userWire("ann")))
+	assert.Nil(t, env.svc.NewDecoder(ctx, true).Decode(ctx, "$KV.users.c", []byte("plain text")))
 
 	missing := &fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
 		{Id: "m2", Pattern: "$KV.gone.>", MessageType: "det.Note", SourceID: "missing"},
 	})}
 	env.svc.mappingsService = missing
-	broken := env.svc.DecodeSubject(ctx, "$KV.gone.a", userWire("ann"), true)
+	broken := env.svc.NewDecoder(ctx, true).Decode(ctx, "$KV.gone.a", userWire("ann"))
 	require.NotNil(t, broken)
-	assert.False(t, broken.Success)
+	assert.Equal(t, entities.DecodeFailed, broken.Status)
 	assert.NotEmpty(t, broken.Error)
 	assert.Equal(t, "det.Note", broken.MessageType)
-}
-
-func TestLiveDecoder_Detect(t *testing.T) {
-	t.Parallel()
-	env, sourceID := newDetectEnv(t, entities.SubjectMappings{})
-
-	on := env.svc.NewLiveDecoder(true)
-	on.Init(t.Context())
-	r := on.Decode(t.Context(), userWire("ann"), "users.created")
-	require.NotNil(t, r)
-	assert.True(t, r.Auto)
-	assert.Equal(t, sourceID, r.SourceID)
-	assert.Nil(t, on.Decode(t.Context(), []byte(`{"name":"ann"}`), "users.json"))
-
-	off := env.svc.NewLiveDecoder(false)
-	off.Init(t.Context())
-	assert.Nil(t, off.Decode(t.Context(), userWire("ann"), "users.created"))
 }
 
 func TestGeneralizeSubject(t *testing.T) {
@@ -270,25 +302,29 @@ func TestGeneralizeSubject(t *testing.T) {
 
 func TestConfident(t *testing.T) {
 	t.Parallel()
-	user := entities.TypeCandidate{SourceID: "a", MessageType: "det.User", Score: 93}
+	schema := prototest.Schema(t, map[string]string{"c.proto": "syntax = \"proto3\"; package det; message User {} message Twin {}"})
+	fit := func(source, name string, score, unknownBytes int, framing entities.FramingKind) candidate {
+		md, ok := schema.Message(name)
+		require.True(t, ok)
+		return candidate{
+			Candidate: protoutils.Candidate{Message: md, Score: score, UnknownBytes: unknownBytes},
+			snap:      &registry.Snapshot{SourceID: source}, framing: entities.Framing{Kind: framing},
+		}
+	}
+	user := fit("a", "det.User", 93, 0, "")
 	tests := []struct {
 		name       string
-		candidates []entities.TypeCandidate
+		candidates []candidate
 		want       bool
 	}{
-		{name: "none", want: false},
-		{name: "clear winner", candidates: []entities.TypeCandidate{user, {MessageType: "det.Note", Score: 44}}, want: true},
-		{name: "unknown bytes", candidates: []entities.TypeCandidate{{MessageType: "det.User", Score: 93, UnknownBytes: 1}}, want: false},
-		{name: "low score", candidates: []entities.TypeCandidate{{MessageType: "det.User", Score: autoDetectMinScore - 1}}, want: false},
-		{name: "tie with another type", candidates: []entities.TypeCandidate{user, {MessageType: "det.Twin", Score: 93}}, want: false},
-		{name: "same type in two sources", candidates: []entities.TypeCandidate{user, {SourceID: "b", MessageType: "det.User", Score: 93}}, want: true},
-		{
-			name: "tie behind a duplicate",
-			candidates: []entities.TypeCandidate{
-				user, {SourceID: "b", MessageType: "det.User", Score: 93}, {SourceID: "c", MessageType: "det.Twin", Score: 93},
-			},
-			want: false,
-		},
+		{name: "none"},
+		{name: "clear winner", candidates: []candidate{user, fit("a", "det.Twin", 44, 0, "")}, want: true},
+		{name: "unknown bytes", candidates: []candidate{fit("a", "det.User", 93, 1, "")}},
+		{name: "low score", candidates: []candidate{fit("a", "det.User", autoDetectMinScore-1, 0, "")}},
+		{name: "tie with another type", candidates: []candidate{user, fit("a", "det.Twin", 93, 0, "")}},
+		{name: "same type in two sources", candidates: []candidate{user, fit("b", "det.User", 93, 0, "")}, want: true},
+		{name: "tie behind a duplicate", candidates: []candidate{user, fit("b", "det.User", 93, 0, ""), fit("c", "det.Twin", 93, 0, "")}},
+		{name: "tie with the same type in a framing", candidates: []candidate{user, fit("a", "det.User", 93, 0, entities.FramingDelimited)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

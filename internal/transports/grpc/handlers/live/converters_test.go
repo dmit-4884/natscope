@@ -43,8 +43,9 @@ func TestToProtoLiveMessage_AllFields(t *testing.T) {
 	assert.Equal(t, "ORDERS", *pb.Stream, "primitive ptr-init string → *string")
 
 	require.Len(t, pb.Headers, 2)
-	assert.Equal(t, "abc-123", pb.Headers["X-Trace"])
-	assert.Equal(t, "api, secondary", pb.Headers["X-Source"], "every value of a repeated header is kept")
+	assert.Equal(t, "X-Source", pb.Headers[0].GetName(), "sorted by name")
+	assert.Equal(t, []string{"api", "secondary"}, pb.Headers[0].GetValues(), "every value of a repeated header is kept")
+	assert.Equal(t, []string{"abc-123"}, pb.Headers[1].GetValues())
 }
 
 func TestToProtoLiveMessage_TimestampFallback(t *testing.T) {
@@ -120,14 +121,15 @@ func TestToProtoLiveEvent_Connection(t *testing.T) {
 
 func TestToProtoLiveBatchMessage_AutoDetected(t *testing.T) {
 	t.Parallel()
-	decoded, messageType, sourceID := `{"id":"1"}`, "shop.Order", "src-1"
 	pb := toProtoLiveBatchMessage(&entities.LiveMessage{
 		NatsMessage: entities.NatsMessage{Subject: "orders.1", Data: []byte{0x0a, 0x01, '1'}},
-		Decoded:     &decoded, DecodedType: &messageType, DecodedAuto: true, DecodedSourceID: &sourceID,
+		Decoding: &entities.DecodeResult{
+			Status: entities.DecodeComplete, Decoded: []byte(`{"id":"1"}`), MessageType: "shop.Order", SourceID: "src-1", Auto: true,
+		},
 	})
 
-	assert.True(t, pb.GetDecodedAuto())
-	assert.Equal(t, "src-1", pb.GetDecodedSourceId())
-	assert.Equal(t, "shop.Order", pb.GetDecodedType())
-	assert.JSONEq(t, decoded, pb.GetDecoded())
+	assert.True(t, pb.GetDecoding().GetAuto())
+	assert.Equal(t, "src-1", pb.GetDecoding().GetSourceId())
+	assert.Equal(t, "shop.Order", pb.GetDecoding().GetMessageType())
+	assert.JSONEq(t, `{"id":"1"}`, pb.GetDecoding().GetData())
 }

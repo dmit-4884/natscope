@@ -1,14 +1,8 @@
 import { FramingKind } from '../gen/types/proto/proto_codec_pb'
 import type { Framing as PbFraming } from '../gen/types/proto/proto_codec_pb'
+import type { Framing, FramingKindName } from '../types/decode'
 
-export type FramingKindName = 'none' | 'grpc' | 'confluent' | 'varint_delimited' | 'custom'
-
-export interface Framing {
-  kind: FramingKindName
-  schemaId: number
-  prefix: Uint8Array
-  suffix: Uint8Array
-}
+export type { Framing, FramingKindName }
 
 export const NO_FRAMING: Framing = { kind: 'none', schemaId: 0, prefix: new Uint8Array(), suffix: new Uint8Array() }
 

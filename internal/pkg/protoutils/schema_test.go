@@ -12,9 +12,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
 
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/dynamicpb"
-	"google.golang.org/protobuf/types/known/anypb"
 )
 
 const envelopeProto = `
@@ -79,30 +77,10 @@ func TestSchema_AnyRoundTripsThroughJSONAndBinary(t *testing.T) {
 	wire, err := protoutils.EncodeBinary(in)
 	require.NoError(t, err)
 
-	out := dynamicpb.NewMessage(md)
-	require.NoError(t, schema.ParseBinary(wire, out))
-	rendered, err := schema.RenderJSON(out)
-	require.NoError(t, err)
+	rendered := schema.Decode(md, wire).JSON
 	assert.JSONEq(t,
 		`{"payload":{"@type":"type.googleapis.com/demo.Inner","x":42},"items":[{"@type":"type.googleapis.com/demo.Inner","x":7}]}`,
 		string(rendered))
-}
-
-func TestSchema_AnyWithTypeOutsideSchemaKeepsTypeURL(t *testing.T) {
-	t.Parallel()
-	schema := prototest.Schema(t, map[string]string{"envelope.proto": envelopeProto})
-	md, ok := schema.Message("demo.Envelope")
-	require.True(t, ok)
-
-	payload, err := proto.Marshal(&anypb.Any{TypeUrl: "type.googleapis.com/elsewhere.Missing", Value: []byte{0x08, 0x01}})
-	require.NoError(t, err)
-	wire := append([]byte{0x0a, byte(len(payload))}, payload...)
-
-	msg := dynamicpb.NewMessage(md)
-	require.NoError(t, schema.ParseBinary(wire, msg))
-	rendered, err := schema.RenderJSON(msg)
-	require.NoError(t, err, "an Any of an unknown type must not fail the whole message")
-	assert.JSONEq(t, `{"payload":{"@type":"type.googleapis.com/elsewhere.Missing"},"items":[]}`, string(rendered))
 }
 
 func TestSchema_UnmarshalJSONIsStrict(t *testing.T) {

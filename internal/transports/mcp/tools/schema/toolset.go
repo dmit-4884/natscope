@@ -61,15 +61,15 @@ func (t *Toolset) Register(s *mcp.Server) {
 	mcptransport.AddTool(s, &mcp.Tool{
 		Name: "decode_payload",
 		Description: "Decode a base64 Protobuf payload to JSON, either as an explicit message type or through the mapping of a subject; " +
-			"with neither, dump its wire fields without a schema. Reports fields the schema does not declare and, " +
-			"for a broken payload, how many leading bytes still decoded.",
+			"with neither, dump its wire fields without a schema. decodeStatus tells whether decoded holds everything, " +
+			"decodeIssues names the values it does not.",
 		Annotations: mcptransport.ReadOnly("Decode payload"),
 	}, t.decode)
 
 	mcptransport.AddTool(s, &mcp.Tool{
 		Name: "detect_message_type",
 		Description: "Guess which Protobuf message type a base64 payload is: every loaded type is tried and ranked by how well " +
-			"the bytes decode. Use it for payloads on subjects without a mapping, then save the winner with a subject mapping.",
+			"the bytes decode. Use it for payloads on subjects without a mapping, then save the winner, with its framing, as a subject mapping.",
 		Annotations: mcptransport.ReadOnly("Detect message type"),
 	}, t.detect)
 

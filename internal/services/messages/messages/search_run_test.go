@@ -84,7 +84,7 @@ func (f *fakeStream) ScanMessages(ctx context.Context, _, _ string, opts entitie
 
 type noCodec struct{ protosvc.Codec }
 
-func (noCodec) DecodeMessages(context.Context, []*entities.Message, bool) {}
+func (noCodec) NewDecoder(context.Context, bool) protosvc.Decoder { return fixedDecoder("") }
 
 type noSettings struct{ settingssvc.Service }
 
@@ -308,30 +308,65 @@ func TestSearchBackwardDoesNotHoldWholePayloadsOfAWindow(t *testing.T) {
 	assert.Empty(t, oversized, "a match waiting for its window keeps only the trimmed payload")
 }
 
-type countingCodec struct {
-	protosvc.Codec
-	calls map[string]int
-}
+// The count is what the next run does not read again: the runs of one search add up to the messages of the stream.
+func TestSearchCountsEveryMessageOnce(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		step time.Duration
+	}{
+		{name: "stopped by the count", step: time.Microsecond},
+		{name: "stopped by the time", step: 700 * time.Microsecond},
+	} {
+		for _, dir := range []string{"backward", "forward"} {
+			t.Run(tt.name+" "+dir, func(t *testing.T) {
+				f := &fakeStream{first: 1, last: 120_000, match: 200_000, clock: &fakeClock{now: time.Unix(0, 0), step: tt.step}}
+				s := newFakeSearch(t, f)
+				req := entities.MessageSearchRequest{Direction: dir, Text: "needle"}
 
-func (c *countingCodec) DecodeMessages(_ context.Context, msgs []*entities.Message, _ bool) {
-	for _, m := range msgs {
-		c.calls[m.Subject]++
-		if m.Subject == "mapped" {
-			m.Decoded = []byte(`{"field":"value"}`)
+				var total uint64
+				at := uint64(0) // the messages before the next one, in reading order
+				for {
+					res := runSearch(t, s, req, 0)
+					total += res.done.Scanned
+					if res.done.NextSeq == 0 {
+						break
+					}
+					passed := res.done.NextSeq - 1
+					if dir == "backward" {
+						passed = f.last - res.done.NextSeq
+					}
+					assert.Equal(t, passed-at, res.done.Scanned)
+					at, req.CursorSeq = passed, new(res.done.NextSeq)
+				}
+				assert.Equal(t, f.last, total)
+			})
 		}
 	}
 }
 
-func TestSearchTriesAnUnmappedSubjectOnce(t *testing.T) {
+type detectingCodec struct {
+	protosvc.Codec
+	made   int
+	detect bool
+}
+
+func (c *detectingCodec) NewDecoder(_ context.Context, detect bool) protosvc.Decoder {
+	c.made++
+	c.detect = detect
+	return fixedDecoder(`{"status":"ORDER_STATUS_NEW"}`)
+}
+
+func TestSearchDecodesAsThePageDoes(t *testing.T) {
 	f := &fakeStream{first: 1, last: 50, match: 1000, clock: &fakeClock{now: time.Unix(0, 0), step: time.Millisecond}}
-	codec := &countingCodec{calls: map[string]int{}}
+	codec := &detectingCodec{}
 	previous := searchClock
 	searchClock = f.clock.Now
 	t.Cleanup(func() { searchClock = previous })
 	s := New(f, codec, noSettings{})
 
-	res := runSearch(t, s, entities.MessageSearchRequest{Direction: "forward", Text: "absent"}, 0)
+	res := runSearch(t, s, entities.MessageSearchRequest{Direction: "forward", Text: "ORDER_STATUS_NEW"}, 0)
 
-	assert.Empty(t, res.matches)
-	assert.Equal(t, 1, codec.calls["s"], "a subject that decodes to nothing is not tried again")
+	assert.Len(t, res.matches, 50)
+	assert.True(t, codec.detect, "a detected type is searched too")
+	assert.Equal(t, 1, codec.made, "a run resolves its schemas once")
 }

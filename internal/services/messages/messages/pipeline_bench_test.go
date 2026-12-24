@@ -6,7 +6,6 @@ package messages
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"testing"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -93,33 +92,6 @@ func BenchmarkDecodeableFilter_Mixed(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		_ = decodeableMessages(msgs, maxBytes)
-	}
-}
-
-// BenchmarkDecodedPreview_1MB measures the JSON preview-building cost (pretty
-// print + line cut) hit once per truncated message with decoded JSON.
-func BenchmarkDecodedPreview_1MB(b *testing.B) {
-	// Build a 1 MB JSON document: array of objects.
-	type item struct {
-		ID   int    `json:"id"`
-		Name string `json:"name"`
-		Body string `json:"body"`
-	}
-	const itemSize = 1024
-	body := make([]byte, itemSize)
-	for i := range body {
-		body[i] = 'x'
-	}
-	items := make([]item, 1024)
-	for i := range items {
-		items[i] = item{ID: i, Name: "item", Body: string(body)}
-	}
-	raw, _ := json.Marshal(items)
-
-	b.ResetTimer()
-	b.SetBytes(int64(len(raw)))
-	for b.Loop() {
-		_ = decodedPreview(json.RawMessage(raw))
 	}
 }
 

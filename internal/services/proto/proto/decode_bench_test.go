@@ -66,7 +66,7 @@ func benchmarkDecode(b *testing.B, bodySize int) {
 
 	b.SetBytes(int64(len(data)))
 	for b.Loop() {
-		_ = decodeWithDescriptor(schema, md, data, "bench.Payload", true)
+		_ = schema.Decode(md, data)
 	}
 }
 
@@ -83,19 +83,5 @@ func BenchmarkProtoUnmarshalOnly_1_6MB(b *testing.B) {
 	b.SetBytes(int64(len(data)))
 	for b.Loop() {
 		_ = schema.ParseBinary(data, dynamicpb.NewMessage(md))
-	}
-}
-
-func BenchmarkProtoJSONMarshalOnly_1_6MB(b *testing.B) {
-	schema, md := loadBenchSchema(b)
-	data := buildPayloadBytes(b, md, 1600*1024)
-	msg := dynamicpb.NewMessage(md)
-	if err := schema.ParseBinary(data, msg); err != nil {
-		b.Fatal(err)
-	}
-
-	b.SetBytes(int64(len(data)))
-	for b.Loop() {
-		_, _ = schema.RenderJSON(msg)
 	}
 }

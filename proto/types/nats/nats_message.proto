@@ -4,6 +4,7 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/types/nats;natspb";
 
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "types/proto/proto_codec.proto";
 
 // Defines the NATS JetStream message with optional server-side protobuf decoding.
 message NatsMessage {
@@ -28,38 +29,26 @@ message NatsMessage {
   // Required. Detected content type of the payload (e.g., "json", "binary", "text").
   string content_type = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Optional. NATS message headers as key-value pairs.
-  map<string, string> headers = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // NATS message headers, sorted by name.
+  repeated MessageHeader headers = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Optional. Server-side decoded protobuf content as JSON string.
-  optional string decoded = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. Fully-qualified protobuf message type used for decoding.
-  optional string decoded_type = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. Error message if server-side protobuf decoding failed.
-  optional string decode_error = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The payload read as a protobuf message; unset when no mapping or detected type applies.
+  .natscope.types.proto.DecodeResult decoding = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Optional. JetStream stream name (only present for JetStream subscriptions).
   optional string stream = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Optional. Set when the server truncated data_base64 / decoded for preview.
+  // Optional. Set when the server truncated data_base64 / decoding.data for preview.
   // data_size remains the original byte count. The full payload can be
   // retrieved via MessagesService.Get(sequence).
   bool truncated = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Fields the payload carries but the decoding schema does not declare.
-  int32 decoded_unknown_fields = 14 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Set when decoding failed but the first decoded_valid_bytes decoded into decoded.
-  int32 decoded_valid_bytes = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // The decoding type was auto-detected rather than mapped.
-  bool decoded_auto = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Source of an auto-detected type.
-  optional string decoded_source_id = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
-
   // Optional. Reply subject of a core NATS message, e.g. the inbox of a waiting request; unset for JetStream messages.
   optional string reply = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A message header with every value it was sent with.
+message MessageHeader {
+  string name = 1;
+  repeated string values = 2;
 }

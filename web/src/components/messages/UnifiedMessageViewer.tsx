@@ -10,6 +10,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { Badge, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { decodeMessage, type TypeCandidate } from '@/api/decode'
+import type { DecodeNotes } from '@/types/decode'
 import type { Framing } from '@/api/framing'
 import { getMessage } from '@/api/messages'
 import { deleteMessage } from '@/api/management'
@@ -18,6 +19,7 @@ import {
   getSubjectPattern as getPatternFromSubject,
   matchesPattern as subjectMatchesPattern,
 } from '@/contexts/messages'
+import { readableHeaders } from '@/utils/messageHeaders'
 import { resolveMapping } from '@/shared/domain/resolveMapping'
 import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
@@ -27,13 +29,17 @@ import type { DeletedMessage, SelectedMessage } from '@/types/messages'
 import { getErrorMessage } from '@/api/errors'
 import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
 import PayloadViewer from './PayloadViewer'
-import { DecodeNotices, type DecodeNotes } from './DecodeNotices'
+import { DecodeNotices } from './DecodeNotices'
+import { decodeLoss } from './decodeLoss'
 import { DetectTypeDialog } from './DetectTypeDialog'
 import { BookmarkButton } from './Bookmarks'
 import { MessageConsumers } from './MessageConsumers'
 import { MessageDeleteDialog } from './MessageDeleteDialog'
 import { buildResendDraft, type ResendDraft } from './resend'
+import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import type { MessageNavigation } from './unified/useMessageNavigation'
+
+type DetectedType = Pick<TypeCandidate, 'messageType' | 'sourceId' | 'framing'>
 
 interface UnifiedMessageViewerProps {
   streamName: string | null
@@ -113,18 +119,18 @@ function UnifiedMessageViewer({
   if (viewedId !== selectedMessage?.id) {
     setViewedId(selectedMessage?.id)
     setDeleteOpen(false)
-    const server = selectedMessage?.decoded && selectedMessage.decodedType ? selectedMessage : null
+    const server = selectedMessage?.decodedType ? selectedMessage : null
     const mapped = selectedMessage && !selectedMessage.isLive && !selectedMessage.decodedType
       ? resolveMapping(selectedMessage.subject, mappings)
       : null
-    setDecodedData(server ? server.decoded : null)
+    setDecodedData(server?.decoded ?? null)
     setSelectedProtoType(server?.decodedType ?? mapped?.messageType ?? '')
     setHasDecodedForType(server?.decodedType ?? null)
-    setDecodeNotes(server ? { unknownCount: server.decodedUnknownFields ?? 0, validBytes: server.decodedValidBytes } : null)
+    setDecodeNotes(server?.decodeNotes ?? null)
     setSelectedSourceId(mapped?.sourceId ?? '')
     setSelectedFraming(mapped?.framing)
     setSelectedFingerprint(mapped?.pinnedFingerprint)
-    setDecodeError(null)
+    setDecodeError(server?.decodeError ?? null)
     setDecoding(false)
     setFullMessage(null)
     setLoadFullError(null)
@@ -159,17 +165,7 @@ function UnifiedMessageViewer({
     try {
       const full = await getMessage(connectionId, streamName, sequence)
       if (selectionIdRef.current !== idAtCall) return
-      // Normalize snake_case API fields to camelCase; else merged message
-      // exposes undefined decodedType and decode silently nulls.
-      setFullMessage({
-        ...full,
-        decodedType: full.decoded_type,
-        decodeError: full.decode_error,
-        decodedUnknownFields: full.decoded_unknown_fields,
-        decodedValidBytes: full.decoded_valid_bytes,
-        decodedAuto: full.decoded_auto,
-        decodedSourceId: full.decoded_source_id,
-      } as SelectedMessage)
+      setFullMessage(toSelectedHistoryMessage(full))
       toast.success('Full payload loaded')
     } catch (err: unknown) {
       if (selectionIdRef.current !== idAtCall) return
@@ -234,17 +230,7 @@ function UnifiedMessageViewer({
       try {
         const full = await getMessage(connectionId, streamName, selectedMessage.sequence)
         if (selectionIdRef.current !== requestedId) return
-        // Normalize snake_case→camelCase (as handleLoadFull) so cached
-        // selection updates and merged decoded view stays consistent.
-        const normalized = {
-          ...full,
-          decodedType: full.decoded_type,
-          decodeError: full.decode_error,
-          decodedUnknownFields: full.decoded_unknown_fields,
-          decodedValidBytes: full.decoded_valid_bytes,
-          decodedAuto: full.decoded_auto,
-          decodedSourceId: full.decoded_source_id,
-        } as SelectedMessage
+        const normalized = toSelectedHistoryMessage(full)
         setFullMessage(normalized)
         resendMessage = normalized
         resendDecoded =
@@ -259,8 +245,9 @@ function UnifiedMessageViewer({
       toast.error('Save the detected type as a mapping first, so the publish form encodes your edit as Protobuf')
       return
     }
-    if (decodeNotes?.validBytes || resendMessage.decodedValidBytes) {
-      toast.error('Only part of this payload decoded, so resending it would drop the rest')
+    const loss = decodeLoss(picked ? (decodeNotes ?? undefined) : resendMessage.decodeNotes)
+    if (loss && !loss.onlyUnknown) {
+      toast.error(`Resending would lose a part of this payload: ${loss.what}`)
       return
     }
 
@@ -289,7 +276,8 @@ function UnifiedMessageViewer({
       return
     }
     onResend(draft)
-    toast.success('Loaded into publish form')
+    if (loss) toast.warning(`Loaded into publish form without a part of the payload: ${loss.what}`)
+    else toast.success('Loaded into publish form')
   }, [
     message,
     decodedData,
@@ -302,7 +290,7 @@ function UnifiedMessageViewer({
     selectedMessage?.sequence,
     picked,
     savedMapping,
-    decodeNotes?.validBytes,
+    decodeNotes,
   ])
 
   // Subject pattern from stream config, else inferred.
@@ -323,11 +311,11 @@ function UnifiedMessageViewer({
   // Reset decode state on message change, applying server-decoded data if
   // present.
   useEffect(() => {
-    if (message?.decoded && message?.decodedType) {
-      setDecodedData(message.decoded)
+    if (message?.decodedType) {
+      setDecodedData(message.decoded ?? null)
       setSelectedProtoType(message.decodedType)
       setHasDecodedForType(message.decodedType)
-      setDecodeNotes({ unknownCount: message.decodedUnknownFields ?? 0, validBytes: message.decodedValidBytes })
+      setDecodeNotes(message.decodeNotes ?? null)
     } else {
       setDecodedData(null)
       setSelectedProtoType('')
@@ -337,9 +325,9 @@ function UnifiedMessageViewer({
       setHasDecodedForType(null)
       setDecodeNotes(null)
     }
-    setDecodeError(null)
+    setDecodeError(message?.decodeError ?? null)
     setDecoding(false)
-  }, [selectedMessage?.id, message?.decoded, message?.decodedType, message?.decodedUnknownFields, message?.decodedValidBytes])
+  }, [selectedMessage?.id, message?.decoded, message?.decodedType, message?.decodeNotes, message?.decodeError])
 
   // Auto-load saved proto type + source for this subject by pattern matching;
   // skip if server already decoded.
@@ -358,8 +346,8 @@ function UnifiedMessageViewer({
 
   // Auto-decode via gRPC Codec only when server did NOT decode.
   useEffect(() => {
-    // Hard guard: skip if server already decoded.
-    if (message?.decoded && message?.decodedType) return
+    // The server has said what it makes of the payload.
+    if (message?.decodedType) return
 
     if (
       selectedProtoType &&
@@ -391,19 +379,10 @@ function UnifiedMessageViewer({
       })
       if (selectionIdRef.current !== idAtCall) return
 
-      if (result.success && result.decoded) {
-        setDecodedData(result.decoded)
-        setHasDecodedForType(messageType)
-        setDecodeNotes({ unknownCount: result.unknown_fields?.length ?? 0, unknownFields: result.unknown_fields })
-      } else if (result.decoded && result.valid_bytes) {
-        setDecodedData(result.decoded)
-        setHasDecodedForType(messageType)
-        setDecodeError(result.error || null)
-        setDecodeNotes({ unknownCount: 0, validBytes: result.valid_bytes })
-      } else {
-        setDecodeError(result.error || 'Failed to decode message')
-        setHasDecodedForType(null)
-      }
+      setDecodedData(result.decoded ?? null)
+      setHasDecodedForType(messageType)
+      setDecodeNotes(result.decode_notes ?? null)
+      setDecodeError(result.decode_error ?? null)
     } catch (err) {
       if (selectionIdRef.current !== idAtCall) return
       setDecodeError(`Decode failed: ${(err as Error).message}`)
@@ -419,15 +398,15 @@ function UnifiedMessageViewer({
     setSavedMapping(false)
     setSelectedProtoType(candidate.messageType)
     setSelectedSourceId(candidate.sourceId)
-    setSelectedFraming(undefined)
+    setSelectedFraming(candidate.framing)
     setSelectedFingerprint(undefined)
     setHasDecodedForType(candidate.messageType)
-    void runDecode(candidate.messageType, candidate.sourceId)
+    void runDecode(candidate.messageType, candidate.sourceId, candidate.framing)
   }
 
-  const saveMapping = (messageType: string, sourceId: string, pattern: string) => {
+  const saveMapping = ({ messageType, sourceId, framing }: DetectedType, pattern: string) => {
     createMapping(
-      { pattern, messageType, sourceId },
+      { pattern, messageType, sourceId, framing },
       {
         onSuccess: () => {
           setDetectOpen(false)
@@ -438,22 +417,6 @@ function UnifiedMessageViewer({
       },
     )
   }
-
-  const willAutoDecode = useMemo(() => {
-    if (message?.decoded && message?.decodedType) return false
-    if (!message?.data_base64) return false
-    if (selectedProtoType && selectedSourceId) return true
-    return !selectedMessage?.isLive && !!message?.subject && resolveMapping(message.subject, mappings) != null
-  }, [
-    message?.decoded,
-    message?.decodedType,
-    message?.data_base64,
-    message?.subject,
-    selectedProtoType,
-    selectedSourceId,
-    mappings,
-    selectedMessage?.isLive,
-  ])
 
   if (!selectedMessage) {
     return (
@@ -470,7 +433,7 @@ function UnifiedMessageViewer({
   const shownType = selectedProtoType || selectedMessage?.decodedType
   const serverGuess =
     message?.decodedAuto && message.decodedType && message.decodedSourceId && !picked
-      ? { messageType: message.decodedType, sourceId: message.decodedSourceId }
+      ? { messageType: message.decodedType, sourceId: message.decodedSourceId, framing: message.decodeNotes?.framing }
       : null
   const guess = savedMapping ? null : (picked ?? serverGuess)
   const canDetect = message?.content_type === 'binary' && !savedMapping && (!shownType || !!guess)
@@ -725,7 +688,7 @@ function UnifiedMessageViewer({
                   size="sm"
                   variant="secondary"
                   loading={savingMapping && !detectOpen}
-                  onClick={() => saveMapping(guess.messageType, guess.sourceId, getPatternFromSubject(message!.subject))}
+                  onClick={() => saveMapping(guess, getPatternFromSubject(message!.subject))}
                   data-testid="save-detected-mapping"
                 >
                   Save as mapping
@@ -747,17 +710,15 @@ function UnifiedMessageViewer({
             </div>
           </div>
 
-          {!decodeNotes?.validBytes &&
-            (decodeError ||
-              (selectedMessage?.decodeError && !decodedData && !message?.decoded && !willAutoDecode && !decoding)) && (
-              <ErrorAlert message={decodeError || selectedMessage?.decodeError || ''} className="mt-2" />
-            )}
+          {decodeError && decodedData == null && !decoding && (
+            <ErrorAlert message={decodeError} className="mt-2" />
+          )}
           {decodedData != null && !decoding && (
             <DecodeNotices
               notes={decodeNotes}
               messageType={selectedProtoType || selectedMessage?.decodedType || ''}
               totalBytes={displayMessage?.data_size ?? 0}
-              error={decodeError || message?.decodeError}
+              error={decodeError}
             />
           )}
         </div>
@@ -770,7 +731,7 @@ function UnifiedMessageViewer({
             rawData={message.data_base64}
             decodedData={decodedData}
             jsonData={jsonData}
-            headers={message.headers}
+            headers={readableHeaders(message.headers)}
             defaultMode={decodedData ? 'decoded' : decoding ? 'decoded' : message.content_type === 'json' ? 'json' : 'raw'}
             isDecoding={decoding}
             jsonIndentSize={display.jsonIndentSize}
@@ -792,7 +753,7 @@ function UnifiedMessageViewer({
           onUse={decodeAs}
           onSave={(c, pattern) => {
             decodeAs(c)
-            saveMapping(c.messageType, c.sourceId, pattern)
+            saveMapping(c, pattern)
           }}
         />
       )}

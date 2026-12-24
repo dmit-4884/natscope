@@ -4,7 +4,6 @@
 package schema
 
 import (
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -97,42 +96,30 @@ func (t *Toolset) decode(ctx context.Context, _ *mcp.CallToolRequest, in decodeI
 		return nil, decodeOutput{}, mcptransport.Errorf("base64 is not valid standard base64: %v", err)
 	}
 
-	var (
-		res         *entities.DecodeResult
-		messageType string
-	)
+	var res *entities.DecodeResult
 	switch {
 	case in.Type != "":
 		info, lookupErr := mcptransport.LookupType(ctx, t.registry, in.Type, in.SourceID)
 		if lookupErr != nil {
 			return nil, decodeOutput{}, lookupErr
 		}
-		messageType = info.FullName
 		res, err = t.codec.Decode(ctx, entities.CodecRequest{Data: data, SourceID: info.SourceID, MessageType: info.FullName})
 	case in.Subject != "":
-		m := t.mappings.Resolver(ctx).Resolve(in.Subject)
-		if m == nil {
+		if res = t.codec.NewDecoder(ctx, false).Decode(ctx, in.Subject, data); res == nil {
 			return nil, decodeOutput{}, mcptransport.Errorf("subject %q has no mapping; pass type instead", in.Subject)
 		}
-		messageType = m.MessageType
-		res, err = t.codec.DecodeForMapping(ctx, data, m)
 	default:
 		dump := t.codec.DecodeWire(data)
-		return nil, decodeOutput{Wire: wireViews(dump.Fields), ValidBytes: dump.ValidBytes, Error: dump.Error}, nil
+		return nil, decodeOutput{
+			Decoding: mcptransport.Decoding{DecodeError: dump.Error}, Wire: wireViews(dump.Fields), ValidBytes: dump.ValidBytes,
+		}, nil
 	}
 	if err != nil {
 		return nil, decodeOutput{}, err
 	}
-	out := decodeOutput{
-		MessageType: cmp.Or(res.MessageType, messageType),
-		Decoded:     res.Decoded,
-		Error:       res.Error,
-		ValidBytes:  res.ValidBytes,
-		UnknownFields: slices.To(res.UnknownFields, func(f entities.UnknownField) unknownFieldView {
-			return *convert.Convert(&f, &unknownFieldView{})
-		}),
-	}
-	return nil, out, nil
+	return nil, decodeOutput{
+		Decoding: mcptransport.NewDecoding(res), ValidBytes: res.ValidBytes, FramingKind: string(res.Framing.Kind),
+	}, nil
 }
 
 func (t *Toolset) detect(ctx context.Context, _ *mcp.CallToolRequest, in detectInput) (*mcp.CallToolResult, detectOutput, error) {
@@ -152,7 +139,9 @@ func (t *Toolset) detect(ctx context.Context, _ *mcp.CallToolRequest, in detectI
 		return nil, detectOutput{}, err
 	}
 	return nil, detectOutput{Candidates: mcptransport.Items(slices.To(candidates, func(c entities.TypeCandidate) candidateView {
-		return *convert.Convert(&c, &candidateView{})
+		v := convert.Convert(&c, &candidateView{})
+		v.FramingKind = string(c.Framing.Kind)
+		return *v
 	}))}, nil
 }
 

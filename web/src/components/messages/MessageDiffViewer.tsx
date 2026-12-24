@@ -3,6 +3,7 @@ import { diffJson, type Change } from 'diff'
 import { type Message } from '@/types/nats'
 import { useStreamMessage } from '@/contexts/messages'
 import { QueryErrorState, Spinner } from '@/components/ui'
+import { readableHeaders } from '@/utils/messageHeaders'
 import { sequenceLabel } from '@/shared/domain/sequence'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { decodeBase64ToBytes } from '@/utils/base64'
@@ -299,7 +300,7 @@ export default function MessageDiffViewer({
   const hasHeaders = Object.keys(messageA?.headers ?? {}).length + Object.keys(messageB?.headers ?? {}).length > 0
   const headerChanges = useMemo(() => {
     if (!messageA || !messageB) return null
-    return diffJson(messageA.headers ?? {}, messageB.headers ?? {})
+    return diffJson(readableHeaders(messageA.headers), readableHeaders(messageB.headers))
   }, [messageA, messageB])
 
   const payloadDiff = useMemo((): LineDiff | null => {

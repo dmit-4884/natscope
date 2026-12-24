@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, fireEvent, act, waitFor } from '@/test/utils'
 import { streamKeys } from '@/contexts/streams'
 import { encodeBytesToBase64 } from '@/utils/base64'
+import type { DecodeIssue, DecodeNotes } from '@/types/decode'
+import type { StreamPage } from '@/api/messages'
 import type { Message } from '@/types/nats'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import PublishContent from './PublishContent'
@@ -465,7 +467,7 @@ describe('PublishContent subject mappings', () => {
 describe('PublishContent prefill from the last message', () => {
   beforeEach(() => void vi.clearAllMocks())
 
-  const last = (patch: Partial<Message>): { messages: Message[]; has_more: boolean; next_seq: number } => ({
+  const last = (patch: Partial<Message>): StreamPage => ({
     messages: [
       {
         sequence: 7,
@@ -479,7 +481,11 @@ describe('PublishContent prefill from the last message', () => {
     ],
     has_more: false,
     next_seq: 0,
+    stream_first_seq: 1,
+    stream_deleted: 0,
   })
+  const partial = (issues: DecodeIssue[]): DecodeNotes => ({ status: 'partial', validBytes: 3, issues, issueCount: issues.length })
+  const unknown: DecodeIssue = { kind: 'unknown_field', path: '', number: 9, wireType: 'varint', size: 2, detail: '' }
 
   async function prefill(response: ReturnType<typeof last>) {
     const { getMessages } = await import('@/api/messages')
@@ -491,7 +497,7 @@ describe('PublishContent prefill from the last message', () => {
 
   it.each([
     ['binary bytes', { data_base64: btoa('\xff\xfe'), content_type: 'binary' as const }, /is binary and has no text form/],
-    ['a partly decoded message', { decoded: { id: 1 }, decoded_valid_bytes: 3 }, /Only a part of message #7 decoded/],
+    ['a partly decoded message', { decoded: { id: 1 }, decode_notes: partial([]) }, /Message #7 did not decode in full.*only its first 3 B/],
     ['a detected type', { decoded: { id: 1 }, decoded_auto: true }, /save it as a mapping first/],
   ])('refuses %s, which the form would change', async (_name, patch, reason) => {
     const { toast } = await import('@/utils/toast')
@@ -504,8 +510,8 @@ describe('PublishContent prefill from the last message', () => {
   it('says how many fields the schema does not know', async () => {
     const { toast } = await import('@/utils/toast')
     const editor = await renderPublish()
-    await prefill(last({ decoded: { id: 1 }, decoded_unknown_fields: 2 }))
-    expect(toast.warning).toHaveBeenCalledWith('Loaded message #7 without 2 fields the schema does not know')
+    await prefill(last({ decoded: { id: 1 }, decode_notes: partial([unknown, unknown]) }))
+    expect(toast.warning).toHaveBeenCalledWith('Loaded message #7 without a part of it: it holds 2 fields the schema does not know')
     expect(editor).toHaveValue('{\n  "id": 1\n}')
   })
 

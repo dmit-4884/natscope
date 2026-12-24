@@ -179,11 +179,9 @@ export interface NatsMessage {
   dataSize?: number
   truncated?: boolean
   timestamp?: string
-  // headers come back as a flat string map in the messages responses.
-  headers?: Record<string, string>
+  headers?: { name: string; values: string[] }[]
   contentType?: string
-  decodedType?: string
-  decodeError?: string
+  decoding?: { status?: string; messageType?: string; data?: string; error?: string }
   [k: string]: unknown
 }
 /** Decode a NatsMessage payload (base64) to a UTF-8 string. */

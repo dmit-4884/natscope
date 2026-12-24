@@ -6,8 +6,7 @@ package messages
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
-	"regexp"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +14,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+
+	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
 
 // One search run stops at whichever of these budgets it reaches first; the caller continues with the next run.
@@ -28,7 +29,6 @@ const (
 	searchMatchBatch   = 50
 	searchFastWindow   = time.Second
 	searchWindowGrowth = 2
-	searchSubjectCache = 10_000
 )
 
 // searchClock is the clock budgets and progress are measured with.
@@ -36,8 +36,7 @@ var searchClock = time.Now
 
 // searchMatcher holds the conditions a message must meet.
 type searchMatcher struct {
-	text        string
-	re          *regexp.Regexp
+	text        *textQuery // nil without a text condition
 	headerName  string
 	headerValue string
 	fromTime    *time.Time
@@ -53,35 +52,17 @@ func newSearchMatcher(in *entities.MessageSearchRequest) (*searchMatcher, error)
 			return nil, err
 		}
 	}
-	m := &searchMatcher{
+	text, err := newTextQuery(in.Text, in.Regex)
+	if err != nil {
+		return nil, err
+	}
+	return &searchMatcher{
+		text:        text,
 		headerName:  strings.TrimSpace(in.HeaderName),
 		headerValue: in.HeaderValue,
 		fromTime:    in.FromTime,
 		toTime:      in.ToTime,
-	}
-	switch {
-	case in.Text == "":
-	case in.Regex:
-		re, err := regexp.Compile(in.Text)
-		if err != nil {
-			return nil, &errs.NATSValidationError{Description: fmt.Sprintf("invalid regular expression: %v", err), Cause: err}
-		}
-		m.re = re
-	default:
-		m.text = strings.ToLower(in.Text)
-	}
-	return m, nil
-}
-
-func (m *searchMatcher) needsPayload() bool {
-	return m.text != "" || m.re != nil
-}
-
-func (m *searchMatcher) matchText(s string) bool {
-	if m.re != nil {
-		return m.re.MatchString(s)
-	}
-	return strings.Contains(strings.ToLower(s), m.text)
+	}, nil
 }
 
 // matchHeaders checks the header and time conditions, which need no payload.
@@ -95,28 +76,15 @@ func (m *searchMatcher) matchHeaders(msg *entities.Message) bool {
 	if m.headerName == "" {
 		return true
 	}
-	for name, value := range msg.Headers {
+	for name, values := range msg.Headers {
 		if !strings.EqualFold(name, m.headerName) {
 			continue
 		}
-		if m.headerValue == "" || value == m.headerValue || slices.Contains(msg.HeaderValues[name], m.headerValue) {
+		if m.headerValue == "" || slices.Contains(values, m.headerValue) || strings.Join(values, ", ") == m.headerValue {
 			return true
 		}
 	}
 	return false
-}
-
-// matchPayload checks the text condition against the stored payload, and against the decoded one when the stored
-// payload does not match.
-func (m *searchMatcher) matchPayload(msg *entities.Message, decoded func() string) bool {
-	if !m.needsPayload() {
-		return true
-	}
-	if raw, err := base64.StdEncoding.DecodeString(msg.DataBase64); err == nil && m.matchText(string(raw)) {
-		return true
-	}
-	text := decoded()
-	return text != "" && m.matchText(text)
 }
 
 // searchPlan is the resolved range and settings of one run.
@@ -126,7 +94,6 @@ type searchPlan struct {
 	backward              bool
 	fetchMethod           string
 	maxPayload            int32
-	detect                bool
 }
 
 func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequest) (*searchPlan, error) {
@@ -135,7 +102,6 @@ func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequ
 		backward:    opts.Direction != "forward",
 		fetchMethod: opts.FetchMethod,
 		maxPayload:  opts.MaxPayloadBytes,
-		detect:      s.detectsTypes(ctx),
 	}
 
 	info, err := s.natsService.GetStreamInfo(ctx, in.ConnectionID, in.StreamName)
@@ -196,6 +162,7 @@ type searchRun struct {
 	in      *entities.MessageSearchRequest
 	plan    *searchPlan
 	matcher *searchMatcher
+	decoder protosvc.Decoder
 	emit    func(*entities.MessageSearchEvent) error
 
 	started      time.Time
@@ -205,7 +172,6 @@ type searchRun struct {
 	current      uint64
 	resume       uint64
 	pending      []*entities.Message
-	unmapped     map[string]bool
 }
 
 // Search reads the stream in budgeted runs and streams progress, batches of matches and a summary through emit.
@@ -219,7 +185,10 @@ func (s *Service) Search(ctx context.Context, in *entities.MessageSearchRequest,
 		return err
 	}
 
-	run := &searchRun{s: s, ctx: ctx, in: in, plan: plan, matcher: matcher, emit: emit, started: searchClock(), unmapped: map[string]bool{}}
+	run := &searchRun{
+		s: s, ctx: ctx, in: in, plan: plan, matcher: matcher, emit: emit, started: searchClock(),
+		decoder: s.protoService.NewDecoder(ctx, s.detectsTypes(ctx)),
+	}
 	run.resume = plan.from
 	if plan.backward {
 		run.resume = plan.to
@@ -256,22 +225,24 @@ func (r *searchRun) accept(msg *entities.Message) bool {
 	if !r.matcher.matchHeaders(msg) {
 		return false
 	}
-	return r.matcher.matchPayload(msg, func() string {
-		if r.unmapped[msg.Subject] {
-			return ""
+	if r.matcher.text == nil {
+		return true
+	}
+	data, err := base64.StdEncoding.DecodeString(msg.DataBase64)
+	return err == nil && r.matcher.text.match(data, msg.ContentType, func() json.RawMessage {
+		if msg.Decoding = r.decoder.Decode(r.ctx, msg.Subject, data); msg.Decoding == nil {
+			return nil
 		}
-		r.s.protoService.DecodeMessages(r.ctx, []*entities.Message{msg}, false)
-		if msg.Decoded == nil && msg.DecodeError == "" && len(r.unmapped) < searchSubjectCache {
-			r.unmapped[msg.Subject] = true
-		}
-		return string(msg.Decoded)
+		return msg.Decoding.Decoded
 	})
 }
 
 // prepare decodes and trims a match for display.
 func (r *searchRun) prepare(msg *entities.Message) *entities.Message {
-	if msg.Decoded == nil && (r.plan.maxPayload <= 0 || int64(msg.DataSize) <= int64(r.plan.maxPayload)*skipDecodeMultiplier) {
-		r.s.protoService.DecodeMessages(r.ctx, []*entities.Message{msg}, r.plan.detect)
+	if msg.Decoding == nil && (r.plan.maxPayload <= 0 || int64(msg.DataSize) <= int64(r.plan.maxPayload)*skipDecodeMultiplier) {
+		if data, err := base64.StdEncoding.DecodeString(msg.DataBase64); err == nil {
+			msg.Decoding = r.decoder.Decode(r.ctx, msg.Subject, data)
+		}
 	}
 	if r.plan.maxPayload > 0 {
 		truncateMessages([]*entities.Message{msg}, int(r.plan.maxPayload))
@@ -290,11 +261,15 @@ func (r *searchRun) overBudget() entities.SearchStopReason {
 	switch {
 	case r.scanned >= searchMaxScanned:
 		return entities.SearchStopScanLimit
-	case searchClock().Sub(r.started) >= searchMaxDuration:
+	case r.outOfTime():
 		return entities.SearchStopTimeLimit
 	default:
 		return entities.SearchStopUnspecified
 	}
+}
+
+func (r *searchRun) outOfTime() bool {
+	return searchClock().Sub(r.started) >= searchMaxDuration
 }
 
 func (r *searchRun) forward() error {
@@ -335,8 +310,9 @@ func (r *searchRun) forward() error {
 }
 
 // backward reads descending windows, each oldest first, and sends a window's matches newest first once it is read.
-// A budget reached inside a window drops that window, which the next run reads again; the first window of a run
-// always completes, shrunk to what the time left allows when it reads too slowly, so every run makes progress.
+// Time that runs out inside a window drops it, uncounted, and the next run reads it again; the count of messages cannot
+// run out there, as no window is larger than what is left of it. The first window of a run always completes, shrunk to
+// what the time left allows when it reads too slowly, so every run makes progress.
 func (r *searchRun) backward() error {
 	window := uint64(searchFirstWindow)
 	for winHi, first, shrunk := r.plan.to, true, false; ; {
@@ -364,11 +340,10 @@ func (r *searchRun) backward() error {
 				}
 			}
 			switch {
-			case !first:
-				if stop = r.overBudget(); stop != entities.SearchStopUnspecified {
-					return false
-				}
-			case !shrunk && r.tooSlow(pace, winHi, msg.Sequence):
+			case !first && r.outOfTime():
+				stop = entities.SearchStopTimeLimit
+				return false
+			case first && !shrunk && r.tooSlow(pace, winHi, msg.Sequence):
 				slowAt = msg.Sequence
 				return false
 			}
@@ -382,6 +357,7 @@ func (r *searchRun) backward() error {
 			return err
 		}
 		if stop != entities.SearchStopUnspecified {
+			r.scanned = scannedBefore
 			return r.done(stop, winHi)
 		}
 		if slowAt != 0 {

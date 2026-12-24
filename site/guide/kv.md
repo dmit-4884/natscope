@@ -83,7 +83,7 @@ A value decodes when a [subject mapping](/guide/protobuf) matches `$KV.<bucket>.
 `$KV.config.>` for a whole bucket, or when [type detection](/guide/protobuf#type-detection) recognizes it.
 A bar above the editor names the type, and the editor holds the value as JSON.
 **Save Value** encodes the JSON back to Protobuf, with the mapping's framing. **Raw bytes** shows the
-stored bytes field by field instead.
+stored bytes field by field instead. A value that decodes in part is read-only, because saving would lose the rest of it.
 
 A detected type carries an **Auto-detected** badge. **Save as mapping** maps the whole bucket to it.
 When you create a key that a mapping covers, the form says which type the JSON becomes.

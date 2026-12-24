@@ -95,6 +95,11 @@ message ListMessagesResponse {
 
   // Required. Sequence number to use as startSeq for fetching the next page.
   uint64 next_seq = 3;
+
+  // First sequence of the stream the page was read from, and count of the messages deleted after it. A forward page asked
+  // from a start_seq below stream_first_seq lacks the messages between the two because they left the stream.
+  uint64 stream_first_seq = 4;
+  uint64 stream_num_deleted = 5;
 }
 
 // Defines the request message for getting a single JetStream message.

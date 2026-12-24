@@ -1,11 +1,14 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import { decodeBase64ToBytes } from '@/utils/base64'
-import { WireType as PbWireType } from '../gen/types/proto/proto_codec_pb'
-import type { WireField as PbWireField } from '../gen/types/proto/proto_codec_pb'
-import { framingToProto, type Framing } from './framing'
+import {
+  DecodeIssueKind as PbIssueKind,
+  DecodeStatus as PbDecodeStatus,
+  WireType as PbWireType,
+} from '../gen/types/proto/proto_codec_pb'
+import type { DecodeResult as PbDecodeResult, WireField as PbWireField } from '../gen/types/proto/proto_codec_pb'
+import type { DecodedPayload, DecodeIssueKind, DecodeStatus, Framing, WireTypeName } from '../types/decode'
+import { framingFromProto, framingToProto } from './framing'
 import { codecClient } from './grpc/clients'
-
-type WireTypeName = 'varint' | 'fixed64' | 'bytes' | 'group' | 'fixed32'
 
 const WIRE_TYPES: Record<PbWireType, WireTypeName> = {
   [PbWireType.UNSPECIFIED]: 'bytes',
@@ -16,11 +19,45 @@ const WIRE_TYPES: Record<PbWireType, WireTypeName> = {
   [PbWireType.FIXED32]: 'fixed32',
 }
 
-export interface UnknownField {
-  path: string
-  number: number
-  wireType: WireTypeName
-  size: number
+const DECODE_STATUS: Record<PbDecodeStatus, DecodeStatus> = {
+  [PbDecodeStatus.UNSPECIFIED]: 'failed',
+  [PbDecodeStatus.COMPLETE]: 'complete',
+  [PbDecodeStatus.PARTIAL]: 'partial',
+  [PbDecodeStatus.MISMATCH]: 'mismatch',
+  [PbDecodeStatus.FAILED]: 'failed',
+}
+
+const ISSUE_KINDS: Record<PbIssueKind, DecodeIssueKind> = {
+  [PbIssueKind.UNSPECIFIED]: 'invalid_value',
+  [PbIssueKind.UNKNOWN_FIELD]: 'unknown_field',
+  [PbIssueKind.WRONG_TYPE]: 'wrong_type',
+  [PbIssueKind.INVALID_VALUE]: 'invalid_value',
+  [PbIssueKind.UNRESOLVED_ANY]: 'unresolved_any',
+}
+
+export function toDecodedPayload(result: PbDecodeResult | undefined): DecodedPayload {
+  if (!result) return {}
+  return {
+    decoded: result.data ? (JSON.parse(result.data) as DecodedPayload['decoded']) : undefined,
+    decoded_type: result.messageType,
+    decoded_source_id: result.sourceId,
+    decoded_auto: result.auto || undefined,
+    decode_error: result.error,
+    decode_notes: {
+      status: DECODE_STATUS[result.status],
+      validBytes: result.validBytes,
+      issues: result.issues.map((i) => ({
+        kind: ISSUE_KINDS[i.kind],
+        path: i.path,
+        number: i.number,
+        wireType: WIRE_TYPES[i.wireType],
+        size: i.size,
+        detail: i.detail,
+      })),
+      issueCount: result.issueCount,
+      framing: result.framing && framingFromProto(result.framing),
+    },
+  }
 }
 
 export interface WireField {
@@ -51,50 +88,20 @@ export interface DecodeRequest {
   framing?: Framing
 }
 
-export interface DecodeResponse {
-  success: boolean
-  decoded?: unknown
-  formatted_json?: string
-  error?: string
-  unknown_fields?: UnknownField[]
-  valid_bytes?: number
-}
-
-export async function decodeMessage(request: DecodeRequest): Promise<DecodeResponse> {
-  if (!request.source_id) {
-    return { success: false, error: 'source_id is required' }
-  }
+export async function decodeMessage(request: DecodeRequest): Promise<DecodedPayload> {
+  if (!request.source_id) return { decode_error: 'The message type has no proto source' }
   try {
-    const bytes = decodeBase64ToBytes(request.data_base64)
     const response = await codecClient.decodeMessage({
-      data: bytes,
+      data: decodeBase64ToBytes(request.data_base64),
       messageType: request.message_type,
       sourceId: request.source_id,
       fingerprint: request.schema_fingerprint || undefined,
       framing: framingToProto(request.framing),
     })
-
-    const result = response.result
-    const decoded = result?.data ? JSON.parse(result.data) : undefined
-    if (result?.error) {
-      return result.validBytes > 0
-        ? { success: false, error: result.error, decoded, valid_bytes: result.validBytes }
-        : { success: false, error: result.error }
-    }
-    return {
-      success: true,
-      decoded,
-      formatted_json: result?.data,
-      unknown_fields: (result?.unknownFields ?? []).map((f) => ({
-        path: f.path,
-        number: f.number,
-        wireType: WIRE_TYPES[f.wireType],
-        size: f.size,
-      })),
-    }
+    return toDecodedPayload(response.result)
   } catch (error: unknown) {
     if (error instanceof ConnectError && error.code === Code.ResourceExhausted) {
-      return { success: false, error: 'Rate limited - too many requests' }
+      return { decode_error: 'Rate limited - too many requests' }
     }
     throw error
   }
@@ -126,6 +133,8 @@ export interface TypeCandidate {
   /** 0 to 100: mostly the share of bytes that decode as declared fields, plus how many of the fields are set. */
   score: number
   unknownBytes: number
+  /** Wrapper found around the message; unset for a bare one. */
+  framing?: Framing
   decoded: unknown
 }
 
@@ -138,6 +147,7 @@ export async function detectMessageType(dataBase64: string, limit = 5): Promise<
     messageType: c.messageType,
     score: c.score,
     unknownBytes: c.unknownBytes,
+    framing: c.framing && framingFromProto(c.framing),
     decoded: JSON.parse(c.decoded) as unknown,
   }))
 }

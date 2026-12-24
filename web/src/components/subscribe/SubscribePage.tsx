@@ -82,6 +82,7 @@ function toSelected(msg: LiveMessage): SelectedMessage {
     decodedAuto: msg.decodedAuto,
     decodedSourceId: msg.decodedSourceId,
     decodeError: msg.decodeError,
+    decodeNotes: msg.decodeNotes,
     truncated: msg.truncated,
     reply: msg.reply,
     isLive: true,

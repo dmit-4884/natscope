@@ -42,7 +42,7 @@ func (c *Client) getMessagesWithSubjectFilter(
 	}
 
 	if !containsWildcard(subjectFilter) {
-		if direction == "forward" {
+		if direction == directionForward {
 			return c.getMessagesForExactSubjectForward(ctx, stream, info, subjectFilter, startSeq, limit)
 		}
 		return c.getMessagesForExactSubjectBackward(ctx, stream, info, subjectFilter, startSeq, limit)

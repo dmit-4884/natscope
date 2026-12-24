@@ -4,7 +4,6 @@
 package messages
 
 import (
-	"bytes"
 	"context"
 	"strings"
 	"time"
@@ -20,17 +19,26 @@ import (
 )
 
 func newMessageView(m *entities.Message, limit int) messageView {
-	v := convert.Convert(m, &messageView{})
-	switch {
-	case len(v.Decoded) == 0:
-		v.Body, v.Truncated = mcptransport.NewBodyFromBase64(m.DataBase64, limit, m.Truncated)
-	case len(v.Decoded) > limit:
-		v.Body, v.Truncated = mcptransport.NewBody(v.Decoded, limit, true)
-		v.Decoded = nil
-	default:
-		v.Truncated = !bytes.HasPrefix(bytes.TrimSpace(v.Decoded), []byte("{"))
-	}
+	v := convert.Convert(m, &messageView{}, convert.WithIgnoreFields("Decoding", "Truncated"))
+	v.Decoding = mcptransport.NewDecoding(m.Decoding)
+	fitDecoded(&v.Decoding, &v.Body, &v.Truncated, limit, func() (*mcptransport.Body, bool) {
+		return mcptransport.NewBodyFromBase64(m.DataBase64, limit, m.Truncated)
+	})
 	return *v
+}
+
+// fitDecoded puts the decoded form into body as clipped text when it is over limit bytes, and the raw payload when the
+// decoded form is missing or incomplete. A decoded form that is a string is a preview the server clipped before.
+func fitDecoded(d *mcptransport.Decoding, body **mcptransport.Body, truncated *bool, limit int, raw func() (*mcptransport.Body, bool)) {
+	switch {
+	case len(d.Decoded) > limit:
+		*body, *truncated = mcptransport.NewBody(d.Decoded, limit, true)
+		d.Decoded = nil
+	case d.Complete():
+		*truncated = d.Decoded[0] == '"'
+	default:
+		*body, *truncated = raw()
+	}
 }
 
 func (t *Toolset) findMessages(ctx context.Context, _ *mcp.CallToolRequest, in findMessagesInput) (*mcp.CallToolResult, findMessagesOutput, error) {

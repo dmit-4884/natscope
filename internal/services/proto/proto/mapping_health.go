@@ -10,8 +10,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
 
 // MappingHealth computes resolvability state for the given mapping ids.
@@ -92,9 +90,4 @@ func mappingVersionLabel(m *entities.SubjectMapping) string {
 	default:
 		return "the active version"
 	}
-}
-
-// NewLiveDecoder creates a stateful decoder for live streams; detect adds auto-detected types to unmapped payloads.
-func (s *Service) NewLiveDecoder(detect bool) protosvc.LiveDecoder {
-	return &liveDecoder{service: s, detect: detect}
 }

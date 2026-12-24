@@ -3,13 +3,13 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import * as api from '@/api/messages'
-import type { MessagesResponse } from '@/api/messages'
+import type { StreamPage } from '@/api/messages'
 import { streamKeys } from '@/contexts/streams'
 import { useMessages } from './useMessages'
 
 vi.mock('@/api/messages', () => ({ getMessages: vi.fn() }))
 
-const page: MessagesResponse = { messages: [], has_more: false, next_seq: 0 }
+const page: StreamPage = { messages: [], has_more: false, next_seq: 0, stream_first_seq: 1, stream_deleted: 0 }
 
 function renderMessages() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -61,7 +61,7 @@ describe('useMessages', () => {
     })
 
     it('reads the messages again after a purge or a mapping change invalidated them', async () => {
-      const purged: MessagesResponse = { messages: [], has_more: false, next_seq: 9 }
+      const purged: StreamPage = { messages: [], has_more: false, next_seq: 9, stream_first_seq: 1, stream_deleted: 0 }
       vi.mocked(api.getMessages).mockReset().mockResolvedValueOnce(page).mockResolvedValueOnce(purged)
       const { client, open } = setup()
       const first = open()

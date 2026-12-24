@@ -1,5 +1,6 @@
 import { matchSubject } from '@/shared/domain/subjectMatch'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { payloadTextMatcher } from '@/utils/payloadText'
 import type { LiveMessage } from '../messages/unified/messageListUtils'
 
 export const SUBJECT_PRESETS = [
@@ -41,13 +42,13 @@ function payloadText(message: LiveMessage): string {
   let text = payloadTexts.get(message)
   if (text === undefined) {
     try {
-      text = decodeBase64ToUtf8(message.data_base64).toLowerCase()
+      text = decodeBase64ToUtf8(message.data_base64)
     } catch {
       text = ''
     }
     if (message.decoded !== undefined && message.decoded !== null) {
       const decoded = typeof message.decoded === 'string' ? message.decoded : JSON.stringify(message.decoded)
-      text = `${text}\n${decoded.toLowerCase()}`
+      text = `${text}\n${decoded}`
     }
     payloadTexts.set(message, text)
   }
@@ -61,11 +62,12 @@ export function filterReceived(
   muted: string[] = [],
 ): LiveMessage[] {
   const q = query.trim().toLowerCase()
+  const inPayload = payloadTextMatcher(q)
   if (!q && !subject && muted.length === 0) return messages
   return messages.filter((m) => {
     if (subject && m.subject !== subject) return false
     if (muted.some((pattern) => matchSubject(m.subject, pattern))) return false
     if (!q) return true
-    return m.subject.toLowerCase().includes(q) || payloadText(m).includes(q)
+    return m.subject.toLowerCase().includes(q) || inPayload(payloadText(m))
   })
 }

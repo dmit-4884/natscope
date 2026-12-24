@@ -14,6 +14,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
+	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 
@@ -48,28 +49,27 @@ func (t *Toolset) listKeys(ctx context.Context, _ *mcp.CallToolRequest, in listK
 
 func newEntryView(e *entities.KVEntry, limit int, r *entities.DecodeResult) entryView {
 	v := convert.Convert(e, &entryView{}, mcptransport.ViewCodecs, convert.WithIgnoreFields("Value"))
-	if r != nil {
-		v.DecodedType, v.DecodedAuto, v.DecodeError = r.MessageType, r.Auto, r.Error
-		if r.Success && len(r.Decoded) <= limit {
-			v.Decoded = r.Decoded
-			return *v
-		}
+	v.Decoding = mcptransport.NewDecoding(r)
+	if len(v.Decoded) > limit {
+		v.Decoded = nil
+	} else if v.Complete() {
+		return *v
 	}
 	v.Value, v.Truncated = mcptransport.NewBodyFromBase64(e.Value, limit, false)
 	return *v
 }
 
-func (t *Toolset) decode(ctx context.Context, e *entities.KVEntry, detect bool) *entities.DecodeResult {
+func decodeEntry(ctx context.Context, e *entities.KVEntry, decoder protosvc.Decoder) *entities.DecodeResult {
 	data, err := base64.StdEncoding.DecodeString(e.Value)
 	if err != nil || len(data) == 0 {
 		return nil
 	}
-	return t.codec.DecodeSubject(ctx, e.Subject(), data, detect)
+	return decoder.Decode(ctx, e.Subject(), data)
 }
 
-func (t *Toolset) detectsTypes(ctx context.Context) bool {
+func (t *Toolset) newDecoder(ctx context.Context) protosvc.Decoder {
 	cfg, err := t.settings.Get(ctx)
-	return err != nil || cfg.DetectsTypes()
+	return t.codec.NewDecoder(ctx, err != nil || cfg.DetectsTypes())
 }
 
 func (t *Toolset) getEntry(ctx context.Context, _ *mcp.CallToolRequest, in keyInput) (*mcp.CallToolResult, entryView, error) {
@@ -82,7 +82,7 @@ func (t *Toolset) getEntry(ctx context.Context, _ *mcp.CallToolRequest, in keyIn
 		return nil, entryView{}, err
 	}
 	limit := mcptransport.Limit(in.MaxValueBytes, defaultValueBytes, maxValueBytes)
-	return nil, newEntryView(entry, limit, t.decode(ctx, entry, t.detectsTypes(ctx))), nil
+	return nil, newEntryView(entry, limit, decodeEntry(ctx, entry, t.newDecoder(ctx))), nil
 }
 
 func (t *Toolset) getHistory(ctx context.Context, _ *mcp.CallToolRequest, in historyInput) (*mcp.CallToolResult, historyOutput, error) {
@@ -97,9 +97,9 @@ func (t *Toolset) getHistory(ctx context.Context, _ *mcp.CallToolRequest, in his
 	limit := mcptransport.Limit(in.MaxValueBytes, defaultValueBytes, maxValueBytes)
 	count := min(len(entries), mcptransport.Limit(in.Limit, defaultHistoryLimit, maxHistoryLimit))
 	out := historyOutput{Entries: make([]entryView, 0, count), Total: len(entries)}
-	detect := t.detectsTypes(ctx)
+	decoder := t.newDecoder(ctx)
 	for i := len(entries) - 1; i >= len(entries)-count; i-- {
-		out.Entries = append(out.Entries, newEntryView(&entries[i], limit, t.decode(ctx, &entries[i], detect)))
+		out.Entries = append(out.Entries, newEntryView(&entries[i], limit, decodeEntry(ctx, &entries[i], decoder)))
 	}
 	return nil, out, nil
 }

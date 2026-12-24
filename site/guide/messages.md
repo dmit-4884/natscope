@@ -15,9 +15,11 @@ The same tab flips to **Realtime** for live tailing. See [Live tail](/guide/live
 Click **Filters** in the toolbar to open the filter panel:
 
 - **Subject**: a NATS pattern. `*` matches one token, a trailing `>` matches one or more.
-- **Payload Search**: text the decoded or raw payload must contain, ignoring case. Turn on **Regular expression** to
-  match an RE2 expression as written; start it with `(?i)` to ignore case. A payload counts as decoded when a
-  [Protobuf mapping](/guide/protobuf) matches its subject; one natscope only guesses the type of is searched as stored.
+- **Payload Search**: text the decoded or raw payload must contain, ignoring case. Paste what you copied from the
+  page: whitespace around `:`, `,` and brackets does not count, and `id : ord-1` finds `"id":"ord-1"`. A payload is
+  decoded for the search as it is in the list, through a [Protobuf mapping](/guide/protobuf) or a detected type.
+  Turn on **Regular expression** to match an RE2 expression as written, against the stored payload and against the text
+  **Copy JSON** gives; start it with `(?i)` to ignore case.
 - **Header**: a header the message must carry, as `X-Trace` or `X-Trace=abc`. The name ignores case, a value must
   match exactly; for a header sent several times, any one of its values does, as do all of them as shown, joined by `, `.
 - **Start Sequence**: begin the listing at a stream sequence.
@@ -36,7 +38,7 @@ It applies the subject filter itself and decodes Protobuf only when a payload do
 A line above the list shows how many messages the search read and how many matched, with a **Stop** button. One search
 reads at most 100,000 messages, runs at most 20 seconds and returns at most 500 matches, so a busy cluster never gets an
 unbounded scan. When it reaches one of these limits, or you stop it, **Search further** continues from where it stopped
-without skipping or repeating a match. The arrow keys
+without skipping or repeating a match, and it counts no message twice. The arrow keys
 in the message details step through the matches.
 
 Searching a work queue stream reads the messages one by one instead of through a consumer, which would remove them.
@@ -52,7 +54,7 @@ The payload viewer has several views of the same bytes:
 - **Hex**
 - **Wire**, the Protobuf fields read without a schema
 
-NATS headers sit alongside the payload.
+NATS headers sit alongside the payload, sorted by name. A header sent several times lists each of its values.
 
 ## Paging and direction
 
@@ -68,7 +70,13 @@ payloads, so you can see what changed between two events on the same subject.
 
 **Export** writes messages to **JSON**, **NDJSON** or **CSV**. The **full-range** scope walks the whole
 stream server-side with complete payloads (no preview truncation), showing a progress bar you can
-cancel.
+cancel. Leaving the page stops the export too, and natscope saves what it has read by then.
+
+Each message names its `encoding`: `json`, `protobuf`, `text` or `base64`. When a Protobuf payload
+[decodes in part](/guide/protobuf#read-a-payload), the file holds the decoded fields, the reasons in `decode_problems`
+and the stored bytes in `raw_base64`. A payload that is no such message goes in as it is stored, with the reason.
+
+If the stream drops messages while the export reads it, natscope names the sequences that are not in the file.
 
 ## Act on a message
 

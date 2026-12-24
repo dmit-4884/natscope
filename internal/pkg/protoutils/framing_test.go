@@ -151,11 +151,28 @@ func TestUnframe_Rejects(t *testing.T) {
 	}
 }
 
-func TestFramingHint(t *testing.T) {
+func TestFindFramings(t *testing.T) {
 	t.Parallel()
-	assert.Contains(t, protoutils.FramingHint(withMsg(0, 0, 0, 0, 4)), "gRPC")
-	assert.Contains(t, protoutils.FramingHint(withMsg(0, 0, 0, 1, 2, 0)), "Confluent")
-	assert.Contains(t, protoutils.FramingHint(withMsg(4)), "varint-delimited")
-	assert.Contains(t, protoutils.FramingHint([]byte{0xff, 0x01}), "custom framing")
-	assert.Empty(t, protoutils.FramingHint(framedMsg))
+	tests := []struct {
+		name string
+		data []byte
+		want []entities.Framing
+	}{
+		{name: "grpc", data: withMsg(0, 0, 0, 0, 4), want: []entities.Framing{{Kind: entities.FramingGRPC}}},
+		{name: "confluent", data: withMsg(0, 0, 0, 1, 2, 0), want: []entities.Framing{{Kind: entities.FramingConfluent, SchemaID: 258}}},
+		{name: "length prefix", data: withMsg(4), want: []entities.Framing{{Kind: entities.FramingDelimited}}},
+		{name: "bare message", data: framedMsg},
+		{name: "empty message inside", data: []byte{0}},
+		{name: "nothing", data: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var got []entities.Framing
+			for _, w := range protoutils.FindFramings(tt.data) {
+				got = append(got, w.Framing)
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }

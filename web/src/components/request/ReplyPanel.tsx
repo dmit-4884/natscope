@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { decodeMessage } from '@/api/decode'
+import type { DecodeNotes } from '@/types/decode'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import type { RequestMessageRequest, RequestReply } from '@/contexts/messages'
 import { useMessageTypes } from '@/contexts/proto'
 import { Alert, Badge, EmptyState, SearchableSelect, Spinner, SwitchHorizontalIcon } from '@/components/ui'
-import { decodeBase64ToUtf8 } from '@/utils/base64'
+import { decodeBase64ToBytes, decodeBase64ToUtf8 } from '@/utils/base64'
 import { ExactNumber, parseJson } from '@/utils/json'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
+import { DecodeNotices } from '../messages/DecodeNotices'
 import PayloadViewer from '../messages/PayloadViewer'
 import { replyMeta, serviceErrorOf } from './requestOutcome'
 import { formatTimeout, requestFailureKind } from './requestUtils'
@@ -31,6 +33,7 @@ interface DecodedReply {
   typeId: string
   data?: unknown
   error?: string
+  notes?: DecodeNotes
 }
 
 function jsonBody(reply: RequestReply): unknown {
@@ -101,11 +104,7 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
     decodeMessage({ data_base64: reply.data_base64, message_type: decodeType.fullName, source_id: decodeType.sourceId })
       .then((result) => {
         if (cancelled) return
-        setDecoded(
-          result.success
-            ? { reply, typeId, data: result.decoded }
-            : { reply, typeId, error: result.error || 'Failed to decode the reply' },
-        )
+        setDecoded({ reply, typeId, data: result.decoded, error: result.decode_error, notes: result.decode_notes })
       })
       .catch((err: unknown) => {
         if (!cancelled) setDecoded({ reply, typeId, error: getErrorMessage(err) })
@@ -118,7 +117,8 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
   const jsonData = useMemo(() => (reply ? jsonBody(reply) : undefined), [reply])
   const current = decoded && decoded.reply === reply && decoded.typeId === decodeType?.id ? decoded : null
   const isDecoding = !!reply && !!decodeType && !current
-  const showDecoded = !!decodeType && !current?.error
+  const undecodable = !!current?.error && current.data === undefined
+  const showDecoded = !!decodeType && !undecodable
   const serviceError = serviceErrorOf(reply?.headers)
 
   return (
@@ -188,10 +188,18 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
                   {serviceError.message}
                 </Alert>
               )}
-              {current?.error && (
+              {undecodable && (
                 <Alert variant="warning" title="Could not decode the reply">
                   {current.error}
                 </Alert>
+              )}
+              {current && !undecodable && (
+                <DecodeNotices
+                  notes={current.notes ?? null}
+                  messageType={decodeType?.fullName ?? ''}
+                  totalBytes={decodeBase64ToBytes(reply.data_base64).length}
+                  error={current.error}
+                />
               )}
             </div>
             <div className="flex-1 min-h-0">

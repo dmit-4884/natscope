@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import * as messagesApi from '@/api/messages'
-import type { MessagesResponse } from '@/api/messages'
+import type { StreamPage } from '@/api/messages'
 import type { Message } from '@/types/nats'
 import { useLoadMoreMessages } from './useLoadMoreMessages'
 
@@ -26,8 +26,8 @@ function msg(sequence: number): Message {
   }
 }
 
-function page(seqs: number[], hasMore: boolean, nextSeq: number): MessagesResponse {
-  return { messages: seqs.map(msg), has_more: hasMore, next_seq: nextSeq }
+function page(seqs: number[], hasMore: boolean, nextSeq: number): StreamPage {
+  return { messages: seqs.map(msg), has_more: hasMore, next_seq: nextSeq, stream_first_seq: 1, stream_deleted: 0 }
 }
 
 const baseOpts = {
@@ -83,7 +83,7 @@ describe('useLoadMoreMessages', () => {
     api.getMessages.mockResolvedValueOnce(page([8, 7], true, 6))
     const initial = page([10, 9], true, 8)
     const { result, rerender } = renderHook(
-      ({ baseData, baseKey }: { baseData: MessagesResponse; baseKey: string }) =>
+      ({ baseData, baseKey }: { baseData: StreamPage; baseKey: string }) =>
         useLoadMoreMessages({ ...baseOpts, baseData, baseKey }),
       { initialProps: { baseData: initial, baseKey: 'read-1' } },
     )
@@ -98,12 +98,12 @@ describe('useLoadMoreMessages', () => {
   })
 
   it('discards a late page that resolves after the base changed', async () => {
-    let resolve!: (value: MessagesResponse) => void
+    let resolve!: (value: StreamPage) => void
     api.getMessages.mockImplementationOnce(
-      () => new Promise<MessagesResponse>((r) => (resolve = r)),
+      () => new Promise<StreamPage>((r) => (resolve = r)),
     )
     const { result, rerender } = renderHook(
-      ({ baseData, baseKey }: { baseData: MessagesResponse; baseKey: string }) =>
+      ({ baseData, baseKey }: { baseData: StreamPage; baseKey: string }) =>
         useLoadMoreMessages({ ...baseOpts, baseData, baseKey }),
       { initialProps: { baseData: page([10, 9], true, 8), baseKey: 'read-1' } },
     )
@@ -144,7 +144,7 @@ describe('useLoadMoreMessages', () => {
   it('takes a deleted message out of a later page and keeps the rest', async () => {
     api.getMessages.mockResolvedValueOnce(page([8, 7], true, 6))
     const { result, rerender } = renderHook(
-      ({ baseData }: { baseData: MessagesResponse }) => useLoadMoreMessages({ ...baseOpts, baseData }),
+      ({ baseData }: { baseData: StreamPage }) => useLoadMoreMessages({ ...baseOpts, baseData }),
       { initialProps: { baseData: page([10, 9], true, 8) } },
     )
     await act(() => result.current.loadMore())

@@ -325,7 +325,7 @@ func TestRefreshSource_FollowsMovedBranch(t *testing.T) {
 		SourceID: src.Id, Fingerprint: oldFingerprint, MessageType: "shop.Refund", Data: []byte{0x0a, 0x01, 'x'},
 	})
 	require.NoError(t, err)
-	assert.False(t, pinned.Success, "the pinned old schema has no Refund")
+	assert.Equal(t, entities.DecodeFailed, pinned.Status, "the pinned old schema has no Refund")
 	assert.Contains(t, pinned.Error, "not found")
 
 	_, err = env.svc.DescribeType(t.Context(), src.Id, oldFingerprint, "shop.Refund", false)

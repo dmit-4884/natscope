@@ -18,7 +18,7 @@ export function useKVProtoTarget(bucket: string, key: string, decoded?: KVDecode
   const auto = decoded?.auto ? decoded : undefined
   const target = useMemo((): KVProtoTarget | null => {
     if (mapping) return mapping
-    return auto && lookup === 'ready' ? { messageType: auto.messageType, sourceId: auto.sourceId } : null
+    return auto && lookup === 'ready' ? { messageType: auto.messageType, sourceId: auto.sourceId, framing: auto.notes.framing } : null
   }, [mapping, auto, lookup])
   return { target, lookup, lookupError, retryLookup }
 }

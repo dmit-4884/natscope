@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@/test/utils'
 import type { WireField } from '@/api/decode'
+import type { DecodeIssue, DecodeNotes } from '@/types/decode'
 import { WireView } from './WireView'
 import { DecodeNotices } from './DecodeNotices'
 
@@ -63,31 +64,50 @@ describe('WireView', () => {
 })
 
 describe('DecodeNotices', () => {
-  it('explains a partial decode and fields missing from the schema', () => {
+  const issue = (over: Partial<DecodeIssue>): DecodeIssue => ({ kind: 'unknown_field', path: '', number: 15, wireType: 'varint', size: 2, detail: '', ...over })
+  const show = (notes: Partial<DecodeNotes>, props: { totalBytes?: number; error?: string } = {}) =>
     render(
-      <>
-        <DecodeNotices notes={{ unknownCount: 0, validBytes: 7 }} messageType="shop.Order" totalBytes={10} error="unexpected EOF" />
-        <DecodeNotices
-          notes={{
-            unknownCount: 2,
-            unknownFields: [
-              { path: '', number: 15, wireType: 'varint', size: 2 },
-              { path: 'items[0]', number: 4, wireType: 'bytes', size: 6 },
-            ],
-          }}
-          messageType="shop.Order"
-          totalBytes={10}
-        />
-      </>,
+      <DecodeNotices
+        notes={{ status: 'partial', validBytes: 10, issues: [], issueCount: notes.issues?.length ?? 0, ...notes }}
+        messageType="shop.Order"
+        totalBytes={10}
+        {...props}
+      />,
     )
+
+  it('says where a payload stops decoding', () => {
+    show({ validBytes: 7 }, { error: 'unexpected EOF' })
     expect(screen.getByTestId('decode-partial')).toHaveTextContent('Decoded the first 7 B of 10 B')
     expect(screen.getByTestId('decode-partial')).toHaveTextContent('unexpected EOF')
+  })
+
+  it('names each value that did not decode, by what is wrong with it', () => {
+    show({
+      issues: [
+        issue({}),
+        issue({ path: 'items[0]', number: 4, wireType: 'bytes' }),
+        issue({ kind: 'wrong_type', path: 'id', detail: 'field 1 is written as bytes, which does not fit int64 of the schema' }),
+        issue({ kind: 'invalid_value', path: 'due', detail: 'seconds out of range 1790000000000' }),
+        issue({ kind: 'unresolved_any', path: 'body', detail: 'the type "other.v1.Gone" is not in the schemas' }),
+      ],
+      issueCount: 57,
+    })
     expect(screen.getByTestId('decode-unknown')).toHaveTextContent('2 fields not in the schema')
-    expect(screen.getByTestId('decode-unknown')).toHaveTextContent('#15 (varint), #4 (bytes) in items[0]')
+    expect(screen.getByTestId('decode-unknown')).toHaveTextContent('#4 (bytes) in items[0]')
+    expect(screen.getByTestId('decode-wrong-type')).toHaveTextContent('id: field 1 is written as bytes')
+    expect(screen.getByTestId('decode-invalid')).toHaveTextContent('due: seconds out of range')
+    expect(screen.getByTestId('decode-unresolved')).toHaveTextContent('body: the type "other.v1.Gone"')
+    expect(screen.getByText('52 more values did not decode either.')).toBeInTheDocument()
+    expect(screen.queryByTestId('decode-partial')).toBeNull()
+  })
+
+  it('tells an empty payload from a message of defaults', () => {
+    show({ status: 'complete', validBytes: 0 }, { totalBytes: 0 })
+    expect(screen.getByTestId('decode-empty')).toHaveTextContent('The payload is empty')
   })
 
   it('stays quiet for a clean decode', () => {
-    const { container } = render(<DecodeNotices notes={{ unknownCount: 0 }} messageType="shop.Order" totalBytes={10} />)
+    const { container } = show({ status: 'complete' })
     expect(container.querySelector('[data-testid]')).toBeNull()
   })
 })

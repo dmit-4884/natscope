@@ -91,8 +91,8 @@ func (h *Handler) DetectMessageType(
 	}
 	return connect.NewResponse(&codecpb.DetectMessageTypeResponse{
 		Candidates: slices.To(candidates, func(c entities.TypeCandidate) *protopb.TypeCandidate {
-			pb := convert.Convert(c, &protopb.TypeCandidate{}, convert.WithIgnoreFields("Decoded"))
-			pb.Decoded = string(c.Decoded)
+			pb := convert.Convert(c, &protopb.TypeCandidate{}, convert.WithIgnoreFields("Decoded", "Framing"))
+			pb.Decoded, pb.Framing = string(c.Decoded), grpchelpers.FramingToProto(c.Framing)
 			return pb
 		}),
 	}), nil

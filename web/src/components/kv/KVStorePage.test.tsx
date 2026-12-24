@@ -36,7 +36,13 @@ const entries: Record<
     revision: 6,
     created: 0,
     operation: 'PUT',
-    decoded: { messageType: 'shop.Order', sourceId: 'src-1', auto: false, data: { id: 1 }, validBytes: 0, unknownFields: 1 },
+    decoded: {
+      messageType: 'shop.Order', sourceId: 'src-1', auto: false, data: { id: 1 },
+      notes: {
+        status: 'partial', validBytes: 2, issueCount: 1,
+        issues: [{ kind: 'unknown_field', path: '', number: 1, wireType: 'varint', size: 2, detail: '' }],
+      },
+    },
   },
   alpha: { key: 'alpha', value: btoa('first value'), revision: 1, created: 0, operation: 'PUT' },
   beta: { key: 'beta', value: btoa('second value'), revision: 2, created: 0, operation: 'PUT' },

@@ -12,10 +12,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
 
 	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 func wirePayload() []byte {
@@ -96,37 +94,6 @@ func TestDecodeWire_Group(t *testing.T) {
 	assert.Equal(t, entities.WireGroup, fields[0].WireType)
 	require.Len(t, fields[0].Message, 1)
 	assert.Equal(t, uint64(9), fields[0].Message[0].Varint)
-}
-
-func TestUnknownFields(t *testing.T) {
-	t.Parallel()
-	newer := prototest.Schema(t, map[string]string{"shop.proto": `syntax = "proto3";
-package shop;
-message Item { string sku = 1; int64 price = 2; }
-message Order { string id = 1; repeated Item items = 2; map<string, Item> by_sku = 3; string note = 4; }
-`})
-	older := prototest.Schema(t, map[string]string{"shop.proto": `syntax = "proto3";
-package shop;
-message Item { string sku = 1; }
-message Order { string id = 1; repeated Item items = 2; map<string, Item> by_sku = 3; }
-`})
-
-	newMD, _ := newer.Message("shop.Order")
-	payload := dynamicpb.NewMessage(newMD)
-	require.NoError(t, newer.ParseJSON([]byte(`{"id":"o1","items":[{"sku":"a","price":"5"}],"bySku":{"a":{"sku":"a","price":"5"}},"note":"rush"}`), payload))
-	data, err := protoutils.EncodeBinary(payload)
-	require.NoError(t, err)
-
-	oldMD, _ := older.Message("shop.Order")
-	decoded := dynamicpb.NewMessage(oldMD)
-	require.NoError(t, older.ParseBinary(data, decoded))
-
-	unknown := protoutils.UnknownFields(decoded)
-	assert.ElementsMatch(t, []entities.UnknownField{
-		{Path: "", Number: 4, WireType: entities.WireBytes, Size: 6},
-		{Path: "items[0]", Number: 2, WireType: entities.WireVarint, Size: 2},
-		{Path: "by_sku[a]", Number: 2, WireType: entities.WireVarint, Size: 2},
-	}, unknown)
 }
 
 // answerSize is about what the fields take in an answer: every one repeats its bytes, and their text when printable.

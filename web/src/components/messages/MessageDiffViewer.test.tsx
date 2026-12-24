@@ -165,8 +165,8 @@ describe('MessageDiffViewer', () => {
   describe('headers', () => {
     it('diffs headers as well as payload', () => {
       full.bySeq = {}
-      const a = createMessage({ sequence: 1, headers: { 'X-Trace': 'one' } })
-      const b = createMessage({ sequence: 2, headers: { 'X-Trace': 'two', 'X-New': 'y' } })
+      const a = createMessage({ sequence: 1, headers: { 'X-Trace': ['one'] } })
+      const b = createMessage({ sequence: 2, headers: { 'X-Trace': ['two'], 'X-New': ['y'] } })
       render(<MessageDiffViewer messageA={a} messageB={b} onClose={vi.fn()} />)
 
       expect(screen.getByRole('heading', { name: /headers/i })).toBeDefined()
@@ -175,7 +175,7 @@ describe('MessageDiffViewer', () => {
 
     it('says the headers are the same when they are', () => {
       full.bySeq = {}
-      const headers = { 'X-Trace': 'one' }
+      const headers = { 'X-Trace': ['one'] }
       render(<MessageDiffViewer messageA={createMessage({ sequence: 1, headers })} messageB={createMessage({ sequence: 2, headers })} onClose={vi.fn()} />)
 
       expect(screen.getByText('No header differences')).toBeDefined()

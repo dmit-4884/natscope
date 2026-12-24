@@ -28,11 +28,10 @@ func TestTruncateMessages_HappyPath(t *testing.T) {
 	const cap = 1024 // 1 KB
 	originalDecoded := strings.Repeat("x", 4096)
 	msg := &entities.Message{
-		Sequence:    42,
-		DataBase64:  encoded,
-		DataSize:    rawSize,
-		Decoded:     json.RawMessage(originalDecoded),
-		DecodedType: "blitz.bus.EmailMessage",
+		Sequence:   42,
+		DataBase64: encoded,
+		DataSize:   rawSize,
+		Decoding:   &entities.DecodeResult{Decoded: json.RawMessage(originalDecoded), MessageType: "blitz.bus.EmailMessage"},
 	}
 	truncateMessages([]*entities.Message{msg}, cap)
 
@@ -52,23 +51,23 @@ func TestTruncateMessages_HappyPath(t *testing.T) {
 	}
 	// Decoded becomes a small JSON-string preview ending in "…" — must stay
 	// valid JSON for the frontend's parse, and much smaller than the original.
-	if msg.Decoded == nil {
+	if msg.Decoding.Decoded == nil {
 		t.Fatal("Decoded must be a small preview after truncate, got nil")
 	}
-	if len(msg.Decoded) >= len(originalDecoded) {
-		t.Fatalf("Decoded preview must be smaller than original; got %d vs %d", len(msg.Decoded), len(originalDecoded))
+	if len(msg.Decoding.Decoded) >= len(originalDecoded) {
+		t.Fatalf("Decoded preview must be smaller than original; got %d vs %d", len(msg.Decoding.Decoded), len(originalDecoded))
 	}
 	var previewStr string
-	if err := json.Unmarshal(msg.Decoded, &previewStr); err != nil {
-		t.Fatalf("Decoded preview must be a JSON string: %v (raw=%q)", err, string(msg.Decoded))
+	if err := json.Unmarshal(msg.Decoding.Decoded, &previewStr); err != nil {
+		t.Fatalf("Decoded preview must be a JSON string: %v (raw=%q)", err, string(msg.Decoding.Decoded))
 	}
 	if !strings.HasSuffix(previewStr, "…") {
 		t.Fatalf("Decoded preview must end with ellipsis marker, got %q", previewStr)
 	}
 	// DecodedType is preserved on the entity so the UI can still tell the
 	// user "this would decode as blitz.bus.EmailMessage if loaded".
-	if msg.DecodedType != "blitz.bus.EmailMessage" {
-		t.Fatalf("DecodedType lost: got %q", msg.DecodedType)
+	if msg.Decoding.MessageType != "blitz.bus.EmailMessage" {
+		t.Fatalf("DecodedType lost: got %q", msg.Decoding.MessageType)
 	}
 }
 
@@ -82,7 +81,7 @@ func TestTruncateMessages_NoOpUnderCap(t *testing.T) {
 	msg := &entities.Message{
 		DataBase64: encoded,
 		DataSize:   len(raw),
-		Decoded:    json.RawMessage(`{"ok":true}`),
+		Decoding:   &entities.DecodeResult{Decoded: json.RawMessage(`{"ok":true}`)},
 	}
 	truncateMessages([]*entities.Message{msg}, 1024)
 
@@ -92,8 +91,8 @@ func TestTruncateMessages_NoOpUnderCap(t *testing.T) {
 	if msg.DataBase64 != encoded {
 		t.Fatal("DataBase64 must be unchanged when payload < cap")
 	}
-	if string(msg.Decoded) != `{"ok":true}` {
-		t.Fatalf("Decoded must be unchanged when payload < cap; got %q", string(msg.Decoded))
+	if string(msg.Decoding.Decoded) != `{"ok":true}` {
+		t.Fatalf("Decoded must be unchanged when payload < cap; got %q", string(msg.Decoding.Decoded))
 	}
 }
 
@@ -166,15 +165,15 @@ func TestTruncateMessages_CutsThePreviewBetweenCharacters(t *testing.T) {
 			"broken JSON": text,
 			"long JSON":   `"` + strings.Repeat(text, 10) + `"`,
 		} {
-			msg := &entities.Message{Decoded: json.RawMessage(decoded)}
+			msg := &entities.Message{Decoding: &entities.DecodeResult{Decoded: json.RawMessage(decoded)}}
 
 			truncateMessages([]*entities.Message{msg}, 1024)
 
 			var preview string
-			if err := json.Unmarshal(msg.Decoded, &preview); err != nil {
+			if err := json.Unmarshal(msg.Decoding.Decoded, &preview); err != nil {
 				t.Fatalf("%s, shift %d: %v", name, shift, err)
 			}
-			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < decodedPreviewBytes-utf8.UTFMax {
+			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < 2048-utf8.UTFMax {
 				t.Errorf("%s, shift %d: the preview of %d bytes ends in %q", name, shift, len(preview), preview[len(preview)-8:])
 			}
 		}

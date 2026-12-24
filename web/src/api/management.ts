@@ -22,6 +22,7 @@ import type {
   KVBucketInfo,
   KVBucketSettings,
   KVChange,
+  KVDecodedValue,
   KVEntry,
   KVKeyList,
   KVWatchFrame,
@@ -34,6 +35,7 @@ import type {
   RevisionResponse,
 } from '../types/management'
 import type { KVBucketInfo as PbKVBucketInfo, KVEntry as PbKVEntry } from '../gen/types/nats/nats_kv_pb'
+import { toDecodedPayload } from './decode'
 import { framingToProto, type Framing } from './framing'
 import { liveClient, managementClient } from './grpc/clients'
 import { toStreamInfo, toConsumerInfo, RETENTION_INT, STORAGE_INT, STORAGE_STR, DISCARD_INT, COMPRESSION_INT, PERSIST_MODE_INT, DELIVER_POLICY_INT, ACK_POLICY_INT, REPLAY_POLICY_INT, PRIORITY_POLICY_INT } from './streams'
@@ -525,25 +527,21 @@ function toKVEntry(entry: PbKVEntry, bucket: string): KVEntry {
     revision: Number(entry.revision),
     created: tsToMillis(entry.created),
     operation: entry.operation as 'put' | 'delete' | 'purge',
-    decoded: entry.decoded && {
-      data: parseJson(entry.decoded.data),
-      messageType: entry.decoded.messageType,
-      sourceId: entry.decoded.sourceId,
-      auto: entry.decoded.auto,
-      error: entry.decoded.error,
-      validBytes: entry.decoded.validBytes,
-      unknownFields: entry.decoded.unknownFields.length,
-    },
+    decoded: toKVDecodedValue(entry.decoded),
     ttl: durToNanos(entry.ttl) || undefined,
   }
 }
 
-function parseJson(raw: string): unknown {
-  if (!raw) return undefined
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return raw
+function toKVDecodedValue(result: PbKVEntry['decoded']): KVDecodedValue | undefined {
+  const { decoded, decoded_auto, decode_error, decode_notes } = toDecodedPayload(result)
+  if (!result || !decode_notes) return undefined
+  return {
+    data: decoded,
+    messageType: result.messageType,
+    sourceId: result.sourceId,
+    auto: !!decoded_auto,
+    error: decode_error,
+    notes: decode_notes,
   }
 }
 

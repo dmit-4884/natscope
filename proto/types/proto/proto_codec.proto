@@ -5,22 +5,65 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/types/proto;protopb
 import "buf/validate/validate.proto";
 import "google/api/field_behavior.proto";
 
+// How much of a payload its decoded form tells.
+enum DecodeStatus {
+  DECODE_STATUS_UNSPECIFIED = 0;
+  // data tells everything the payload holds.
+  DECODE_STATUS_COMPLETE = 1;
+  // data lacks something: valid_bytes and issues say what.
+  DECODE_STATUS_PARTIAL = 2;
+  // The payload is not of message_type; there is no data.
+  DECODE_STATUS_MISMATCH = 3;
+  // There was nothing to decode with: no schema, no such type or another framing. There is no data.
+  DECODE_STATUS_FAILED = 4;
+}
+
 // Defines result of protobuf message decoding.
 message DecodeResult {
-  // Required. Decoded message content as JSON string.
-  string data = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  DecodeStatus status = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Decoded message content as JSON, a JSON string with its beginning when truncated for preview.
+  string data = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Required. Fully-qualified protobuf message type that was used for decoding.
-  string message_type = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Optional. Error message if decoding failed.
-  optional string error = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Fields the payload carries but the schema does not declare.
-  repeated UnknownField unknown_fields = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Set when decoding failed but the first valid_bytes decoded into data.
-  int32 valid_bytes = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // No mapping matched; Natscope detected message_type.
-  bool auto = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string message_type = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Proto source of message_type.
-  string source_id = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string source_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // No mapping matched; Natscope detected message_type.
+  bool auto = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Why there is no data, or why the bytes from valid_bytes on are not in it.
+  optional string error = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where in the payload reading stopped; the payload size when it did not.
+  int32 valid_bytes = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The first of the issue_count values that data does not tell the way the producer meant them.
+  repeated DecodeIssue issues = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  int32 issue_count = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Wrapper of the payload: the detected one when auto is set, else the one the mapping should name.
+  Framing framing = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A way a value of a payload can be missing from its decoded form.
+enum DecodeIssueKind {
+  DECODE_ISSUE_KIND_UNSPECIFIED = 0;
+  // The schema does not declare the field.
+  DECODE_ISSUE_KIND_UNKNOWN_FIELD = 1;
+  // The schema declares the field with another type.
+  DECODE_ISSUE_KIND_WRONG_TYPE = 2;
+  // The value breaks the rules of its type.
+  DECODE_ISSUE_KIND_INVALID_VALUE = 3;
+  // A google.protobuf.Any holds a type the schemas lack.
+  DECODE_ISSUE_KIND_UNRESOLVED_ANY = 4;
+}
+
+// A value the decoded form does not tell the way its producer meant it.
+message DecodeIssue {
+  DecodeIssueKind kind = 1;
+  // The field, e.g. "items[0].price"; for an unknown field the message holding it, empty for the top level.
+  string path = 2;
+  // Number, wire type and bytes with the tag of a field that was not read.
+  int32 number = 3;
+  WireType wire_type = 4;
+  int32 size = 5;
+  // The problem in words; empty for an unknown field.
+  string detail = 6;
 }
 
 // Message type a payload decodes as.
@@ -34,6 +77,8 @@ message TypeCandidate {
   int32 unknown_bytes = 5;
   // Payload decoded as this type, JSON.
   string decoded = 6;
+  // Wrapper found around the message; unset for a bare one.
+  Framing framing = 7;
 }
 
 // How a payload wraps its protobuf message.
@@ -68,16 +113,6 @@ enum WireType {
   WIRE_TYPE_BYTES = 3;
   WIRE_TYPE_GROUP = 4;
   WIRE_TYPE_FIXED32 = 5;
-}
-
-// Field the schema does not declare.
-message UnknownField {
-  // Path of the message holding it, e.g. "items[0].price"; empty for the top level.
-  string path = 1;
-  int32 number = 2;
-  WireType wire_type = 3;
-  // Bytes on the wire, tag included.
-  int32 size = 4;
 }
 
 // Payload field read without a schema.

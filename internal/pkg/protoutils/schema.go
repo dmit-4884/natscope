@@ -5,7 +5,6 @@ package protoutils
 
 import (
 	"errors"
-	"fmt"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -78,42 +77,6 @@ func (s *Schema) collect(msgs protoreflect.MessageDescriptors, enums protoreflec
 func (s *Schema) Message(fullName string) (protoreflect.MessageDescriptor, bool) {
 	md, ok := s.Messages[fullName]
 	return md, ok
-}
-
-// Resolver resolves Any payload types and extensions.
-type Resolver interface {
-	protoregistry.ExtensionTypeResolver
-	protoregistry.MessageTypeResolver
-}
-
-type decodeResolver struct {
-	*dynamicpb.Types
-}
-
-var opaqueAnyType = func() protoreflect.MessageType {
-	fd, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
-		Name:        new("natscope/opaque.proto"),
-		Package:     new("natscope.opaque"),
-		Syntax:      new("proto3"),
-		MessageType: []*descriptorpb.DescriptorProto{{Name: new("Unresolved")}},
-	}, nil)
-	if err != nil {
-		panic(fmt.Sprintf("build opaque any type: %v", err))
-	}
-	return dynamicpb.NewMessageType(fd.Messages().Get(0))
-}()
-
-func (r decodeResolver) FindMessageByURL(url string) (protoreflect.MessageType, error) {
-	mt, err := r.Types.FindMessageByURL(url)
-	if errors.Is(err, protoregistry.NotFound) {
-		return opaqueAnyType, nil
-	}
-	return mt, err
-}
-
-// DecodeResolver renders an Any of a type missing from the schema as just its "@type".
-func (s *Schema) DecodeResolver() Resolver {
-	return decodeResolver{s.Types}
 }
 
 type extensionResolver struct {

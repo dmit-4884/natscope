@@ -1,3 +1,6 @@
+import type { DecodedPayload } from './decode'
+import type { MessageHeaders } from './messages'
+
 export interface ClusterInfo {
   name?: string
   leader?: string
@@ -205,7 +208,7 @@ export interface ConsumerInfo {
   raw?: Record<string, unknown>
 }
 
-export interface Message {
+export interface Message extends DecodedPayload {
   sequence: number
   /** The digits of a sequence above Number.MAX_SAFE_INTEGER, which `sequence` holds rounded. */
   exact_sequence?: string
@@ -214,16 +217,7 @@ export interface Message {
   data_base64: string
   data_size: number
   content_type: 'json' | 'text' | 'binary'
-  headers?: Record<string, string>
-  // Decoded protobuf fields. When truncated this may be a raw string preview
-  // instead of a parsed object — UIs must accept both shapes.
-  decoded?: Record<string, unknown> | string
-  decoded_type?: string
-  decode_error?: string
-  decoded_unknown_fields?: number
-  decoded_valid_bytes?: number
-  decoded_auto?: boolean
-  decoded_source_id?: string
+  headers?: MessageHeaders
   // When true, data_base64/decoded were capped per
   // settings.messages.maxPayloadBytesInList; use MessagesService.Get for full payload.
   truncated?: boolean

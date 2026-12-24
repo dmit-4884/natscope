@@ -237,14 +237,17 @@ func TestMessageMultiValueHeadersPreserved(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	require.Len(t, listResp.Msg.GetMessages(), 1)
-	assert.Equal(t, "one, two", listResp.Msg.GetMessages()[0].GetHeaders()["X-Multi"],
+	headers := listResp.Msg.GetMessages()[0].GetHeaders()
+	require.Len(t, headers, 2)
+	assert.Equal(t, "Other", headers[0].GetName(), "sorted by name")
+	assert.Equal(t, []string{"one", "two"}, headers[1].GetValues(),
 		"ListMessages must keep every value of a repeated header")
 
 	getResp, err := env.messages.GetMessage(ctx, connect.NewRequest(&messagespb.GetMessageRequest{
 		ConnectionId: connID, StreamName: stream, Sequence: 1,
 	}))
 	require.NoError(t, err)
-	assert.Equal(t, "one, two", getResp.Msg.GetMessage().GetHeaders()["X-Multi"],
+	assert.Equal(t, []string{"one", "two"}, getResp.Msg.GetMessage().GetHeaders()[1].GetValues(),
 		"GetMessage must keep every value of a repeated header too")
 }
 

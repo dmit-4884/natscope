@@ -127,7 +127,6 @@ func toConsumerInfo(info *jetstream.ConsumerInfo, streamName string) *entities.C
 var rawMessageOpts = []convert.Option{
 	convert.WithCodecs(
 		convcodecs.BytesBase64,
-		convcodecs.StringSliceJoin,
 	),
 	convert.WithFieldMappings(map[string]string{
 		"Time":   "Timestamp",
@@ -142,8 +141,5 @@ func toMessage(msg *jetstream.RawStreamMsg) *entities.Message {
 	result := convert.Convert(msg, &entities.Message{}, rawMessageOpts...)
 	result.DataSize = len(msg.Data)
 	result.ContentType = entities.DetectContentType(msg.Data)
-	if len(msg.Header) > 0 {
-		result.HeaderValues = msg.Header
-	}
 	return result
 }

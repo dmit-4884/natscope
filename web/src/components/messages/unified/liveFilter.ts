@@ -1,7 +1,9 @@
+import type { MessageHeaders } from '@/types/messages'
 import { matchSubject } from '@/shared/domain/subjectMatch'
 import type { FilterValues } from '@/types/messages'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { stringifyJson } from '@/utils/json'
+import { payloadTextMatcher } from '@/utils/payloadText'
 import { headerCondition } from '../searchQuery'
 import type { RegexCompiler } from './regexEngine'
 
@@ -9,7 +11,7 @@ import type { RegexCompiler } from './regexEngine'
 export interface FilterableMessage {
   subject: string
   data_base64: string
-  headers?: Record<string, string>
+  headers?: MessageHeaders
   decoded?: unknown
 }
 
@@ -45,7 +47,10 @@ export function toLiveFilter(filters: FilterValues, compile: RegexCompiler | nul
   if (header) {
     const name = header.name.toLowerCase()
     checks.push((m) =>
-      Object.entries(m.headers ?? {}).some(([key, value]) => key.toLowerCase() === name && (header.value === undefined || value === header.value)),
+      Object.entries(m.headers ?? {}).some(
+        ([key, values]) =>
+          key.toLowerCase() === name && (header.value === undefined || values.includes(header.value) || values.join(', ') === header.value),
+      ),
     )
   }
 
@@ -57,8 +62,8 @@ export function toLiveFilter(filters: FilterValues, compile: RegexCompiler | nul
       return { accepts: () => false, error: `The live view cannot use this expression: ${(error as Error).message}` }
     }
   } else if (filters.contentFilter.trim()) {
-    const text = filters.contentFilter.trim().toLowerCase()
-    checks.push((m) => payloadParts(m).some((part) => part.toLowerCase().includes(text)))
+    const matches = payloadTextMatcher(filters.contentFilter)
+    checks.push((m) => payloadParts(m).some(matches))
   }
 
   // The list asks again about every message it holds whenever one arrives.

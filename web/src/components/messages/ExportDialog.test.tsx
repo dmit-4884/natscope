@@ -110,6 +110,8 @@ describe('ExportDialog range export', () => {
     messages: Array.from({ length: count }, (_, i) => createMessage({ sequence: from + i })),
     has_more: hasMore,
     next_seq: hasMore ? from + count : 0,
+    stream_first_seq: 1,
+    stream_deleted: 0,
   })
 
   beforeEach(() => {
@@ -176,7 +178,7 @@ describe('ExportDialog range export', () => {
 
     await waitFor(() => expect(download.blobs).toHaveLength(1))
     expect((await download.blobs[0].text()).trim().split('\n')).toHaveLength(500)
-    expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/Export cancelled — 500 of 50,000 messages saved/))
+    expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/Export cancelled, 500 of 50,000 messages saved/))
   })
 
   it('caps the limit at one million and says the file is built in the browser', () => {
@@ -207,7 +209,42 @@ describe('ExportDialog range export', () => {
     expect(download.blobs).toHaveLength(0)
   })
 
-  it('saves no part of a range when the page closes', async () => {
+  it('names what the stream lost while it was read, and saves the rest', async () => {
+    api.getMessages
+      .mockResolvedValueOnce(page(1, 500, true))
+      .mockResolvedValueOnce({ ...page(4501, 500, false), stream_first_seq: 4501 })
+    renderRange()
+    fireEvent.click(screen.getByTestId('export-scope-range'))
+    fireEvent.click(screen.getByTestId('export-confirm'))
+
+    await waitFor(() => expect(download.blobs).toHaveLength(1))
+    expect(toasts.success).not.toHaveBeenCalled()
+    expect(toasts.warning).toHaveBeenCalledWith(expect.stringContaining('#501 to #4500'))
+  })
+
+  it('saves what it has when the stream goes away', async () => {
+    api.getMessages.mockResolvedValueOnce(page(1, 500, true)).mockRejectedValueOnce(new Error('stream not found'))
+    renderRange()
+    fireEvent.click(screen.getByTestId('export-scope-range'))
+    fireEvent.click(screen.getByTestId('export-confirm'))
+
+    await waitFor(() => expect(download.blobs).toHaveLength(1))
+    expect((await download.blobs[0].text()).trim().split('\n')).toHaveLength(500)
+    expect(toasts.error).toHaveBeenCalledWith('Export stopped, 500 messages saved: stream not found')
+  })
+
+  it('counts the messages that did not decode in full', async () => {
+    const partial = createMessage({
+      decoded: { id: 1 },
+      decode_notes: { status: 'partial', validBytes: 3, issues: [], issueCount: 0 },
+      decode_error: 'unexpected EOF',
+    })
+    render(<ExportDialog isOpen onClose={vi.fn()} messages={[partial, createMessage()]} streamName="ORDERS" />)
+    fireEvent.click(screen.getByTestId('export-confirm'))
+    await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/^1 message did not decode in full/)))
+  })
+
+  it('saves what was fetched of a range when the page closes, and says so', async () => {
     let calls = 0
     api.getMessages.mockImplementation((_s: string, params: { start_seq: number }, signal?: AbortSignal) => {
       calls++
@@ -222,7 +259,7 @@ describe('ExportDialog range export', () => {
     await waitFor(() => expect(calls).toBe(2))
 
     unmount()
-    await new Promise((resolve) => setTimeout(resolve))
-    expect(download.blobs).toHaveLength(0)
+    await waitFor(() => expect(download.blobs).toHaveLength(1))
+    expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/Export cancelled, 500 of 50,000 messages saved/))
   })
 })

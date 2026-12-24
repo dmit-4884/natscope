@@ -9,16 +9,10 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// LiveDecoder is a stateful decoder for live message streams with lazy-init and
-// reload.
-type LiveDecoder interface {
-	// Reset marks the decoder as needing re-initialization (e.g. after proto
-	// reload).
-	Reset()
-	Init(ctx context.Context)
-	Ready() bool
-	// Decode decodes a payload by its subject; nil when nothing applies.
-	Decode(ctx context.Context, data []byte, subject string) *entities.DecodeResult
+// Decoder decodes payloads by subject with the mappings and schemas of the moment it was made.
+type Decoder interface {
+	// Decode decodes a payload published on subject through its mapping or a detected type; nil when neither applies.
+	Decode(ctx context.Context, subject string, data []byte) *entities.DecodeResult
 }
 
 // Registry exposes read-only inspection of loaded proto message types,
@@ -52,23 +46,14 @@ type Codec interface {
 	// DecodeWire reads a payload without a schema.
 	DecodeWire(data []byte) *entities.WireDump
 
-	// DecodeForMapping decodes against the mapping's bound source — safest path,
-	// no manual source pick.
-	DecodeForMapping(ctx context.Context, data []byte, m *entities.SubjectMapping) (*entities.DecodeResult, error)
+	// NewDecoder makes a decoder for payloads that come with a subject; detect finds the types of unmapped ones.
+	NewDecoder(ctx context.Context, detect bool) Decoder
 
-	// DecodeSubject decodes a payload published on subject through its mapping or, with detect, a detected type;
-	// nil when neither applies.
-	DecodeSubject(ctx context.Context, subject string, data []byte, detect bool) *entities.DecodeResult
-
-	// DecodeMessages batch-decodes messages, grouping by resolved snapshot; detect auto-detects unmapped types.
+	// DecodeMessages decodes the messages of a page; detect finds the types of unmapped ones.
 	DecodeMessages(ctx context.Context, messages []*entities.Message, detect bool)
 
 	// DetectTypes ranks the message types of one source, or of every enabled source, by how well data decodes as each.
 	DetectTypes(ctx context.Context, data []byte, sourceID string, limit int) ([]entities.TypeCandidate, error)
-
-	// NewLiveDecoder creates a stateful decoder for live streams with lazy-init
-	// and reload; detect auto-detects unmapped types.
-	NewLiveDecoder(detect bool) LiveDecoder
 
 	// Encode converts JSON data to protobuf binary format using the resolved
 	// snapshot.

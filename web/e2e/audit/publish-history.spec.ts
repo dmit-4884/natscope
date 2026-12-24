@@ -37,7 +37,7 @@ test.describe('publish: happy paths', () => {
     expect(r.error ?? '').toBe('')
     const seq = Number(r.sequence ?? '0')
     const got = await A.getMessage(cid, N.stream, seq)
-    expect(got.message?.headers?.['X-Audit']).toBe('yes')
+    expect(got.message?.headers).toContainEqual({ name: 'X-Audit', values: ['yes'] })
     expect(A.msgText(got.message ?? {})).toContain('"k"')
   })
 

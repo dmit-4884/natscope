@@ -1,9 +1,11 @@
 import { timestampFromDate } from '@bufbuild/protobuf/wkt'
+import { toMessageHeaders } from '@/utils/messageHeaders'
 import { fromWireSequence, toWireSequence } from '@/shared/domain/sequence'
 import { tsToMillis } from '@/utils/timestamp'
 import { Direction, SearchStopReason as ProtoSearchStopReason } from '../gen/services/grpc/nats/v1/messages/nats_messages_service_pb'
 import type { NatsMessage } from '../gen/types/nats/nats_message_pb'
 import type { Message } from '../types/nats'
+import { toDecodedPayload } from './decode'
 import { messagesClient } from './grpc/clients'
 
 export interface GetMessagesParams {
@@ -30,6 +32,13 @@ export interface MessagesResponse {
   next_seq: number
 }
 
+/** A page with the state of its stream. */
+export interface StreamPage extends MessagesResponse {
+  /** First sequence of the stream and count of the messages deleted after it, as the page was read. */
+  stream_first_seq: number
+  stream_deleted: number
+}
+
 function toMessage(m: NatsMessage): Message {
   return {
     ...fromWireSequence(m.sequence ?? 0n),
@@ -38,29 +47,9 @@ function toMessage(m: NatsMessage): Message {
     data_base64: m.dataBase64,
     data_size: m.dataSize,
     content_type: (m.contentType as 'json' | 'text' | 'binary') || 'binary',
-    headers: Object.keys(m.headers).length > 0 ? m.headers : undefined,
-    decoded: parseDecodedSafe(m.decoded, m.truncated),
-    decoded_type: m.decodedType,
-    decode_error: m.decodeError,
-    decoded_unknown_fields: m.decodedUnknownFields || undefined,
-    decoded_valid_bytes: m.decodedValidBytes || undefined,
-    decoded_auto: m.decodedAuto || undefined,
-    decoded_source_id: m.decodedSourceId,
+    headers: toMessageHeaders(m.headers),
+    ...toDecodedPayload(m.decoding),
     truncated: m.truncated || undefined,
-  }
-}
-
-// Parse the decoded payload; on truncated messages the JSON tail is byte-cut
-// and parse throws — fall back to the raw string so the prefix still renders.
-function parseDecodedSafe(
-  raw: string | undefined,
-  _truncated: boolean,
-): Record<string, unknown> | string | undefined {
-  if (!raw) return undefined
-  try {
-    return JSON.parse(raw) as Record<string, unknown>
-  } catch {
-    return raw
   }
 }
 
@@ -68,7 +57,7 @@ export async function getMessages(
   streamName: string,
   params: GetMessagesParams,
   signal?: AbortSignal,
-): Promise<MessagesResponse> {
+): Promise<StreamPage> {
   const direction =
     params.direction === 'forward'
       ? Direction.FORWARD
@@ -95,6 +84,8 @@ export async function getMessages(
     messages,
     has_more: response.hasMore,
     next_seq: Number(response.nextSeq),
+    stream_first_seq: Number(response.streamFirstSeq),
+    stream_deleted: Number(response.streamNumDeleted),
   }
 }
 

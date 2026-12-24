@@ -5,6 +5,7 @@ import { DurationSchema, TimestampSchema } from '@bufbuild/protobuf/wkt'
 import { streamToConfig } from '@/components/streams/config/streamConfigUtils'
 import { buildStreamUpdatePayload } from '@/components/streams/config/streamFieldDefinitions'
 import type { StreamDetail } from '@/types/nats'
+import { DecodeIssueKind, DecodeStatus, WireType } from '../gen/types/proto/proto_codec_pb'
 import { KVBucketInfoSchema } from '../gen/types/nats/nats_kv_pb'
 import { ConsumerInfoSchema, StreamInfoSchema } from '../gen/types/nats/nats_stream_pb'
 
@@ -402,8 +403,10 @@ describe('getKVKey', () => {
           messageType: 'shop.Limits',
           sourceId: 'src-1',
           auto: true,
-          validBytes: 0,
-          unknownFields: [{ number: 9 }],
+          status: DecodeStatus.PARTIAL,
+          validBytes: 5,
+          issues: [{ kind: DecodeIssueKind.UNKNOWN_FIELD, path: '', number: 9, wireType: WireType.VARINT, size: 2, detail: '' }],
+          issueCount: 1,
         },
       },
     })
@@ -416,8 +419,13 @@ describe('getKVKey', () => {
       sourceId: 'src-1',
       auto: true,
       error: undefined,
-      validBytes: 0,
-      unknownFields: 1,
+      notes: {
+        status: 'partial',
+        validBytes: 5,
+        issues: [{ kind: 'unknown_field', path: '', number: 9, wireType: 'varint', size: 2, detail: '' }],
+        issueCount: 1,
+        framing: undefined,
+      },
     })
   })
 

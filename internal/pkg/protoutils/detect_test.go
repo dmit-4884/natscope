@@ -43,12 +43,12 @@ func TestSchema_DetectTypes(t *testing.T) {
 
 	t.Run("best match first", func(t *testing.T) {
 		t.Parallel()
-		got := schema.DetectTypes(userPayload(), detectTypes, 10)
+		got := schema.DetectTypes(userPayload(), detectTypes, 10, false)
 		require.Len(t, got, 2)
-		assert.Equal(t, "det.User", got[0].MessageType)
+		assert.Equal(t, "det.User", string(got[0].Message.FullName()))
 		assert.Equal(t, 93, got[0].Score)
 		assert.Zero(t, got[0].UnknownBytes)
-		assert.Equal(t, "det.Note", got[1].MessageType)
+		assert.Equal(t, "det.Note", string(got[1].Message.FullName()))
 		assert.Equal(t, 44, got[1].Score)
 		assert.Equal(t, 7, got[1].UnknownBytes)
 	})
@@ -61,16 +61,16 @@ func TestSchema_DetectTypes(t *testing.T) {
 		b = protowire.AppendTag(b, 2, protowire.BytesType)
 		b = protowire.AppendString(b, "b")
 
-		got := schema.DetectTypes(b, detectTypes, 10)
+		got := schema.DetectTypes(b, detectTypes, 10, false)
 		require.Len(t, got, 1)
-		assert.Equal(t, "det.Note", got[0].MessageType)
+		assert.Equal(t, "det.Note", string(got[0].Message.FullName()))
 	})
 
 	t.Run("limit", func(t *testing.T) {
 		t.Parallel()
-		got := schema.DetectTypes(userPayload(), detectTypes, 1)
+		got := schema.DetectTypes(userPayload(), detectTypes, 1, false)
 		require.Len(t, got, 1)
-		assert.Equal(t, "det.User", got[0].MessageType)
+		assert.Equal(t, "det.User", string(got[0].Message.FullName()))
 	})
 
 	t.Run("a payload with too many fields to show", func(t *testing.T) {
@@ -79,9 +79,9 @@ func TestSchema_DetectTypes(t *testing.T) {
 		_, _, err := protoutils.DecodeWire(payload)
 		require.Error(t, err)
 
-		got := schema.DetectTypes(payload, detectTypes, 1)
+		got := schema.DetectTypes(payload, detectTypes, 1, false)
 		require.Len(t, got, 1)
-		assert.Equal(t, "det.Series", got[0].MessageType)
+		assert.Equal(t, "det.Series", string(got[0].Message.FullName()))
 		assert.Zero(t, got[0].UnknownBytes)
 	})
 
@@ -93,25 +93,32 @@ func TestSchema_DetectTypes(t *testing.T) {
 		b = protowire.AppendTag(b, 2, protowire.BytesType)
 		b = protowire.AppendBytes(b, []byte{1, 2, 3})
 
-		got := schema.DetectTypes(b, detectTypes, 10)
+		got := schema.DetectTypes(b, detectTypes, 10, false)
 		require.Len(t, got, 1)
-		assert.Equal(t, "det.Series", got[0].MessageType)
+		assert.Equal(t, "det.Series", string(got[0].Message.FullName()))
 		assert.Equal(t, 92, got[0].Score)
 	})
 
 	t.Run("not protobuf", func(t *testing.T) {
 		t.Parallel()
-		assert.Empty(t, schema.DetectTypes([]byte{0xff, 0xff, 0xff}, detectTypes, 10))
+		assert.Empty(t, schema.DetectTypes([]byte{0xff, 0xff, 0xff}, detectTypes, 10, false))
 	})
 
 	t.Run("no declared field", func(t *testing.T) {
 		t.Parallel()
 		b := protowire.AppendTag(nil, 9, protowire.VarintType)
-		assert.Empty(t, schema.DetectTypes(protowire.AppendVarint(b, 1), detectTypes, 10))
+		assert.Empty(t, schema.DetectTypes(protowire.AppendVarint(b, 1), detectTypes, 10, false))
+	})
+
+	t.Run("declared fields only", func(t *testing.T) {
+		t.Parallel()
+		got := schema.DetectTypes(userPayload(), detectTypes, 10, true)
+		require.Len(t, got, 1)
+		assert.Equal(t, "det.User", string(got[0].Message.FullName()))
 	})
 
 	t.Run("unknown type names", func(t *testing.T) {
 		t.Parallel()
-		assert.Empty(t, schema.DetectTypes(userPayload(), []string{"det.Missing"}, 10))
+		assert.Empty(t, schema.DetectTypes(userPayload(), []string{"det.Missing"}, 10, false))
 	})
 }

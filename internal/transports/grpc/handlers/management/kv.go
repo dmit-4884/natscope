@@ -16,6 +16,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
+	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
@@ -146,7 +147,7 @@ func (h *Handler) GetKVKey(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.GetKVKeyResponse{
-		Entry: h.kvEntryToProto(ctx, entry, h.detectsTypes(ctx)),
+		Entry: kvEntryToProto(ctx, entry, h.codec.NewDecoder(ctx, h.detectsTypes(ctx))),
 	}), nil
 }
 
@@ -160,21 +161,21 @@ func (h *Handler) GetKVKeyHistory(
 	if err != nil {
 		return nil, err
 	}
-	detect := h.detectsTypes(ctx)
+	decoder := h.codec.NewDecoder(ctx, h.detectsTypes(ctx))
 	return connect.NewResponse(&managementpb.GetKVKeyHistoryResponse{
 		Entries: slices.To(entries, func(e entities.KVEntry) *natspb.KVEntry {
-			return h.kvEntryToProto(ctx, &e, detect)
+			return kvEntryToProto(ctx, &e, decoder)
 		}),
 	}), nil
 }
 
-func (h *Handler) kvEntryToProto(ctx context.Context, e *entities.KVEntry, detect bool) *natspb.KVEntry {
+func kvEntryToProto(ctx context.Context, e *entities.KVEntry, decoder protosvc.Decoder) *natspb.KVEntry {
 	pb := convert.Convert(e, &natspb.KVEntry{}, protoCodecs)
 	data, err := base64.StdEncoding.DecodeString(e.Value)
 	if err != nil || len(data) == 0 {
 		return pb
 	}
-	pb.Decoded = grpchelpers.DecodeResultToProto(h.codec.DecodeSubject(ctx, e.Subject(), data, detect))
+	pb.Decoded = grpchelpers.DecodeResultToProto(decoder.Decode(ctx, e.Subject(), data))
 	return pb
 }
 

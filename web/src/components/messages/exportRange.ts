@@ -1,9 +1,9 @@
+import type { StreamPage } from '@/api/messages'
 import type { Message } from '@/types/nats'
 
-export interface RangePage {
-  messages: Message[]
-  has_more: boolean
-  next_seq: number
+export interface SequenceRange {
+  from: number
+  to: number
 }
 
 export interface WalkRangeResult {
@@ -15,9 +15,16 @@ export interface WalkRangeResult {
   aborted: boolean
   /** True when the walk stopped at the limit with more still available. */
   truncated: boolean
+  /** Why a page could not be read, which ended the walk. */
+  error?: unknown
+  /** Sequences from startSeq on that left the front of the stream before the walk read them. */
+  lost: SequenceRange[]
+  /** Messages deleted from the middle of the stream during the walk, whether it had read them or not. */
+  deleted: number
 }
 
 export interface WalkRangeOptions {
+  /** Where the stream is known to start; 0 when it is not known. */
   startSeq: number
   /** Hard ceiling on the number of messages handed over. */
   limit: number
@@ -28,61 +35,73 @@ export interface WalkRangeOptions {
   onProgress?: (count: number) => void
 }
 
+/** Sequences from `from` on that left the front of the stream before the page could read them. */
+function lostBefore(page: StreamPage, from: number): SequenceRange[] {
+  const lost: SequenceRange[] = []
+  const end = page.stream_first_seq
+  let next = from
+  for (const { sequence } of page.messages) {
+    if (sequence >= end) break
+    if (sequence > next) lost.push({ from: next, to: sequence - 1 })
+    next = sequence + 1
+  }
+  if (next < end) lost.push({ from: next, to: end - 1 })
+  return lost
+}
+
 /**
- * Page forward from startSeq until end/limit/abort, handing every page over as
- * it arrives. Pure over injected `fetchPage` for testability.
- * `truncated`: stopped at the limit with more remaining — distinct from clean
- * `reachedEnd`/`aborted`. An abort that rejects an in-flight fetch ends the
- * walk as `aborted`, with the earlier pages already delivered.
+ * Page forward from startSeq until end/limit/abort, handing every page over as it arrives. Pure over injected
+ * `fetchPage` for testability. However the walk ends, the pages before that are already delivered: `truncated` is a stop
+ * at the limit with more remaining, `aborted` one by the caller, `error` a page that could not be read.
  */
 export async function walkRange(
-  fetchPage: (startSeq: number, signal?: AbortSignal) => Promise<RangePage>,
+  fetchPage: (startSeq: number, signal?: AbortSignal) => Promise<StreamPage>,
   opts: WalkRangeOptions,
 ): Promise<WalkRangeResult> {
   const { startSeq, limit, signal, onPage, onProgress } = opts
+  const lost: SequenceRange[] = []
+  let deleted = 0
+  let wasDeleted: number | undefined
   let count = 0
   let seq = startSeq
   let reachedEnd = false
-  let aborted = false
-  let overshoot = false
+  const result = (rest: Partial<WalkRangeResult> = {}): WalkRangeResult => ({
+    count,
+    reachedEnd,
+    aborted: false,
+    truncated: false,
+    lost,
+    deleted,
+    ...rest,
+  })
 
   for (;;) {
-    if (signal?.aborted) {
-      aborted = true
-      break
-    }
-    let page: RangePage
+    if (signal?.aborted) return result({ aborted: true })
+    let page: StreamPage
     try {
       page = await fetchPage(seq, signal)
     } catch (error) {
-      if (signal?.aborted) {
-        aborted = true
-        break
-      }
-      throw error
+      return result(signal?.aborted ? { aborted: true } : { error })
     }
-    const room = limit - count
-    const taken = page.messages.length > room ? page.messages.slice(0, room) : page.messages
-    if (taken.length < page.messages.length) overshoot = true
+    // Without a start to expect, the stream begins wherever it does.
+    if (seq > 0) {
+      for (const range of lostBefore(page, seq)) {
+        const last = lost[lost.length - 1]
+        if (last && last.to + 1 === range.from) last.to = range.to
+        else lost.push(range)
+      }
+    }
+    deleted += Math.max(0, page.stream_deleted - (wasDeleted ?? page.stream_deleted))
+    wasDeleted = page.stream_deleted
+    const taken = page.messages.slice(0, limit - count)
     if (taken.length > 0) onPage(taken)
     count += taken.length
     onProgress?.(count)
 
-    if (!page.has_more || page.next_seq <= 0) {
-      reachedEnd = true
-      break
-    }
-    if (count >= limit) {
-      break
-    }
     // An empty page with has_more is normal: the server scans a bounded window per call. Only a cursor that does not
     // move forward ends the walk.
-    if (page.next_seq <= seq) {
-      reachedEnd = true
-      break
-    }
+    reachedEnd = !page.has_more || page.next_seq <= seq
+    if (reachedEnd || count >= limit) return result({ truncated: !reachedEnd || taken.length < page.messages.length })
     seq = page.next_seq
   }
-
-  return { count, reachedEnd, aborted, truncated: overshoot || (!reachedEnd && !aborted) }
 }

@@ -89,6 +89,7 @@ function toLiveMessage(msg: LiveMessagePayload): LiveMessage {
     decodedAuto: msg.decoded_auto,
     decodedSourceId: msg.decoded_source_id,
     decodeError: msg.decode_error ?? undefined,
+    decodeNotes: msg.decode_notes,
   }
 }
 

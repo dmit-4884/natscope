@@ -212,7 +212,7 @@ func TestEncode_Framing(t *testing.T) {
 		SourceID: src.Id, MessageType: "shop.Refund", Data: raw, Framing: req.Framing,
 	})
 	require.NoError(t, err)
-	require.True(t, decoded.Success, decoded.Error)
+	require.Equal(t, entities.DecodeComplete, decoded.Status, decoded.Error)
 	assert.JSONEq(t, `{"order_id":"o1"}`, string(decoded.Decoded))
 }
 

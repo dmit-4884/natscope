@@ -13,7 +13,7 @@ interface PayloadViewerProps {
   rawData: string  // base64 encoded data
   decodedData?: unknown  // protobuf decoded data
   jsonData?: unknown
-  headers?: Record<string, string>
+  headers?: Record<string, string | string[]>
   defaultMode?: ViewMode
   onModeChange?: (mode: ViewMode) => void
   isDecoding?: boolean  // show loading state for decoded tab

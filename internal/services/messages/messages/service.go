@@ -4,15 +4,13 @@
 package messages
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"log/slog"
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 
-	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 	slogx "github.com/altessa-s/go-slogx"
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -185,7 +183,7 @@ func truncateMessages(messages []*entities.Message, maxBytes int) {
 			m.DataSize = base64DecodedLen(m.DataBase64)
 		}
 		dataTooBig := m.DataSize > maxBytes && len(m.DataBase64) > base64Cap
-		decodedTooBig := len(m.Decoded) > maxBytes
+		decodedTooBig := m.Decoding != nil && len(m.Decoding.Decoded) > maxBytes
 		if !dataTooBig && !decodedTooBig {
 			continue
 		}
@@ -194,62 +192,9 @@ func truncateMessages(messages []*entities.Message, maxBytes int) {
 			m.DataBase64 = strings.Clone(m.DataBase64[:base64Cap])
 		}
 		if decodedTooBig {
-			// Small fixed-size text preview: byte-cutting JSON is invalid
-			// and dropping it hides whether the proto matched at all.
-			m.Decoded = decodedPreview(m.Decoded)
+			m.Decoding.Decoded = protoutils.PreviewJSON(m.Decoding.Decoded)
 		}
 	}
-}
-
-// decodedPreviewLines / decodedPreviewBytes bound the preview regardless of
-// payload shape; the byte cap guards against one-line minified JSON.
-const (
-	decodedPreviewLines = 20
-	decodedPreviewBytes = 2 * 1024
-)
-
-// decodedPreview returns a small textual preview, itself JSON-encoded so it
-// stays a valid json.RawMessage for the frontend, suffixed with "…".
-func decodedPreview(raw json.RawMessage) json.RawMessage {
-	preview := buildPreviewText(raw)
-	out, err := json.Marshal(preview)
-	if err != nil {
-		return nil
-	}
-	return out
-}
-
-// indentInputCap caps bytes fed to json.Indent (only ~decodedPreviewLines of
-// output needed). A mid-token truncation fails Indent → compact raw fallback.
-const indentInputCap = 64 * 1024
-
-func buildPreviewText(raw json.RawMessage) string {
-	input := raw
-	if len(input) > indentInputCap {
-		input = raw[:indentInputCap]
-	}
-	var indented bytes.Buffer
-	if err := json.Indent(&indented, input, "", "  "); err != nil {
-		// Input was truncated mid-token — fall back to compact clip.
-		return corestrings.TruncateBytes(string(raw), decodedPreviewBytes, "") + "\n…"
-	}
-	text := indented.String()
-	if idx := nthIndex(text, '\n', decodedPreviewLines); idx > 0 {
-		text = text[:idx]
-	}
-	return corestrings.TruncateBytes(text, decodedPreviewBytes, "") + "\n…"
-}
-
-func nthIndex(s string, c byte, n int) int {
-	for i, count := 0, 0; i < len(s); i++ {
-		if s[i] == c {
-			count++
-			if count == n {
-				return i
-			}
-		}
-	}
-	return -1
 }
 
 // base64 emits 4 chars per 3 raw bytes; group sizes for length math.

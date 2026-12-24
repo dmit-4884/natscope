@@ -232,10 +232,10 @@ func TestProtoFlow(t *testing.T) {
 		}, 5*time.Second, 100*time.Millisecond)
 
 		require.NotNil(t, got)
-		decoded := got.GetMessage().GetDecoded()
+		decoded := got.GetMessage().GetDecoding().GetData()
 		require.NotEmpty(t, decoded, "message on a mapped subject must be server-side proto-decoded")
 		assert.Contains(t, decoded, "decoded")
-		assert.Equal(t, fullName, got.GetMessage().GetDecodedType())
+		assert.Equal(t, fullName, got.GetMessage().GetDecoding().GetMessageType())
 	})
 
 	t.Run("unknown fields, partial decode and the wire dump", func(t *testing.T) {
@@ -271,15 +271,18 @@ func TestProtoFlow(t *testing.T) {
 		}
 		extra := bySize[int32(len(withExtra))]
 		require.NotNil(t, extra)
-		assert.Empty(t, extra.GetDecodeError())
-		assert.Equal(t, int32(1), extra.GetDecodedUnknownFields())
-		assert.Contains(t, extra.GetDecoded(), "newer")
+		assert.Equal(t, protopb.DecodeStatus_DECODE_STATUS_PARTIAL, extra.GetDecoding().GetStatus())
+		assert.Empty(t, extra.GetDecoding().GetError())
+		require.Len(t, extra.GetDecoding().GetIssues(), 1)
+		assert.Equal(t, protopb.DecodeIssueKind_DECODE_ISSUE_KIND_UNKNOWN_FIELD, extra.GetDecoding().GetIssues()[0].GetKind())
+		assert.Contains(t, extra.GetDecoding().GetData(), "newer")
 
 		partial := bySize[int32(len(broken))]
 		require.NotNil(t, partial)
-		assert.NotEmpty(t, partial.GetDecodeError())
-		assert.Equal(t, int32(len(known)), partial.GetDecodedValidBytes())
-		assert.Contains(t, partial.GetDecoded(), "newer")
+		assert.Equal(t, protopb.DecodeStatus_DECODE_STATUS_PARTIAL, partial.GetDecoding().GetStatus())
+		assert.NotEmpty(t, partial.GetDecoding().GetError())
+		assert.Equal(t, int32(len(known)), partial.GetDecoding().GetValidBytes())
+		assert.Contains(t, partial.GetDecoding().GetData(), "newer")
 
 		wire, err := env.codec.DecodeWire(ctx, connect.NewRequest(&codecpb.DecodeWireRequest{Data: withExtra}))
 		require.NoError(t, err)
@@ -292,8 +295,8 @@ func TestProtoFlow(t *testing.T) {
 			Data: withExtra, MessageType: fullName, SourceId: sourceID,
 		}))
 		require.NoError(t, err)
-		require.Len(t, decResp.Msg.GetResult().GetUnknownFields(), 1)
-		assert.Equal(t, int32(15), decResp.Msg.GetResult().GetUnknownFields()[0].GetNumber())
+		require.Len(t, decResp.Msg.GetResult().GetIssues(), 1)
+		assert.Equal(t, int32(15), decResp.Msg.GetResult().GetIssues()[0].GetNumber())
 	})
 
 	t.Run("framing on the mapping", func(t *testing.T) {
@@ -324,8 +327,8 @@ func TestProtoFlow(t *testing.T) {
 			got = resp.Msg.GetMessage()
 			return got != nil
 		}, 5*time.Second, 100*time.Millisecond)
-		assert.Empty(t, got.GetDecodeError())
-		assert.Contains(t, got.GetDecoded(), "framed")
+		assert.Empty(t, got.GetDecoding().GetError())
+		assert.Contains(t, got.GetDecoding().GetData(), "framed")
 		raw, err := base64.StdEncoding.DecodeString(got.GetDataBase64())
 		require.NoError(t, err)
 		assert.Equal(t, []byte{0, 0, 0, 0, byte(len(raw) - 5)}, raw[:5], "published inside a gRPC frame")
@@ -334,7 +337,8 @@ func TestProtoFlow(t *testing.T) {
 			Data: raw, MessageType: fullName, SourceId: sourceID,
 		}))
 		require.NoError(t, err)
-		assert.Contains(t, dec.Msg.GetResult().GetError(), "set the mapping's framing to gRPC")
+		assert.Equal(t, protopb.DecodeStatus_DECODE_STATUS_MISMATCH, dec.Msg.GetResult().GetStatus())
+		assert.Equal(t, protopb.FramingKind_FRAMING_KIND_GRPC, dec.Msg.GetResult().GetFraming().GetKind())
 
 		_, err = env.mappings.UpdateMapping(ctx, connect.NewRequest(&mappingspb.UpdateMappingRequest{
 			Id: mappingResp.Msg.GetMapping().GetId(), Framing: &protopb.Framing{},
@@ -380,18 +384,17 @@ func TestProtoFlow(t *testing.T) {
 			return resp.Msg.GetMessage()
 		}
 		got := get()
-		assert.True(t, got.GetDecodedAuto())
-		assert.Equal(t, fullName, got.GetDecodedType())
-		assert.Equal(t, sourceID, got.GetDecodedSourceId())
-		assert.Contains(t, got.GetDecoded(), "guess")
+		assert.True(t, got.GetDecoding().GetAuto())
+		assert.Equal(t, fullName, got.GetDecoding().GetMessageType())
+		assert.Equal(t, sourceID, got.GetDecoding().GetSourceId())
+		assert.Contains(t, got.GetDecoding().GetData(), "guess")
 
 		_, err = env.settings.UpdateSettings(ctx, connect.NewRequest(&settingspb.UpdateSettingsRequest{
 			Messages: &settingstypes.MessageSettings{DetectTypes: new(false)},
 		}))
 		require.NoError(t, err)
 		off := get()
-		assert.False(t, off.GetDecodedAuto())
-		assert.Empty(t, off.GetDecoded())
+		assert.Nil(t, off.GetDecoding())
 
 		_, err = env.settings.ResetSettings(ctx, connect.NewRequest(&settingspb.ResetSettingsRequest{}))
 		require.NoError(t, err)

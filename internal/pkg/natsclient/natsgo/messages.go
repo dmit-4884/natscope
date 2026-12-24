@@ -51,16 +51,32 @@ func (c *Client) GetMessages(
 		opts.StartSeq = seq
 	}
 
-	if opts.FetchMethod == fetchMethodConsumer {
-		return c.getMessagesViaConsumer(ctx, streamName, opts.SubjectFilter, opts.StartSeq, limit, direction)
-	}
-
 	stream, err := c.jetStream.Stream(ctx, streamName)
 	if err != nil {
 		return nil, wrapErr(errors.WrapOperation(err, "get stream"))
 	}
+	info := stream.CachedInfo()
 
-	return c.getMessagesByGet(ctx, stream, stream.CachedInfo(), opts.SubjectFilter, opts.StartSeq, limit, direction)
+	read := c.getMessagesByGet
+	if opts.FetchMethod == fetchMethodConsumer {
+		read = c.getMessagesViaConsumer
+	}
+	page, err := read(ctx, stream, info, opts.SubjectFilter, opts.StartSeq, limit, direction)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		return page, nil
+	}
+	// A forward page that starts later than asked may have lost its start while it was read.
+	if from := max(opts.StartSeq, info.State.FirstSeq); direction == directionForward && opts.StartSeq > 0 &&
+		(len(page.Messages) == 0 || page.Messages[0].Sequence > from) {
+		if now, infoErr := stream.Info(ctx); infoErr == nil {
+			info = now
+		}
+	}
+	page.FirstSeq, page.NumDeleted = info.State.FirstSeq, info.State.NumDeleted
+	return page, nil
 }
 
 // getMessagesByGet reads a page with per-sequence gets, which never consume a message.

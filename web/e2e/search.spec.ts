@@ -28,6 +28,18 @@ test.describe('message search', () => {
     await expect(page.getByText('Content:')).toBeVisible()
   })
 
+  test('finds JSON as the page shows and copies it', async ({ page, env }) => {
+    const id = `ord-${Date.now()}`
+    await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, `{"id":"${id}","big":9007199254740993}`)
+
+    for (const text of [`"id": "${id}",  "big": 9007199254740993`, `id : ${id}`]) {
+      await openSearch(page)
+      await page.getByLabel('Payload Search').fill(text)
+      await page.getByRole('button', { name: 'Apply' }).click()
+      await expect(page.getByTestId('search-status')).toContainText('· 1 found')
+    }
+  })
+
   test('a regular expression narrows the search', async ({ page, env }) => {
     const run = Date.now()
     for (let i = 1; i <= 3; i++) {

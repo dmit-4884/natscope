@@ -1,3 +1,5 @@
+import type { DecodeNotes } from '@/types/decode'
+import type { MessageHeaders } from '@/types/messages'
 import type { Message } from '@/types/nats'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
@@ -35,12 +37,13 @@ export interface LiveMessage {
   data_base64: string
   data_size: number
   content_type?: 'json' | 'text' | 'binary'
-  headers?: Record<string, string>
+  headers?: MessageHeaders
   decoded?: unknown
   decodedType?: string
   decodedAuto?: boolean
   decodedSourceId?: string
   decodeError?: string
+  decodeNotes?: DecodeNotes
   truncated?: boolean
   reply?: string
 }
@@ -60,6 +63,7 @@ export function liveToMessage(m: LiveMessage): Message {
     decoded_auto: m.decodedAuto,
     decoded_source_id: m.decodedSourceId,
     decode_error: m.decodeError,
+    decode_notes: m.decodeNotes,
   }
 }
 

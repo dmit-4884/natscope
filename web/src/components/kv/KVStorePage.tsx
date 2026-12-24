@@ -47,6 +47,7 @@ import { MappingLookupNotice } from '../common/MappingLookupNotice'
 import { useUnsavedChanges } from '../common/unsavedChanges'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import PayloadViewer from '../messages/PayloadViewer'
+import { DecodeNotices } from '../messages/DecodeNotices'
 import { WireView } from '../messages/WireView'
 import { KVProtoBar } from './KVProtoBar'
 import { useKVProtoTarget, type KVProtoTarget } from './useKVProtoTarget'
@@ -801,7 +802,6 @@ export default function KVStorePage() {
                   <KVProtoBar
                     bucket={bucketName}
                     target={target}
-                    decoded={keyEntry.decoded}
                     showRaw={showRaw}
                     onToggleRaw={() => setRawChoice({ key: selectedKey, revision: keyEntry.revision, on: !showRaw })}
                   />
@@ -836,11 +836,19 @@ export default function KVStorePage() {
                       )}
                     </Alert>
                   )}
-                  {target && keyEntry?.decoded?.error && (
+                  {target && keyEntry && undecodable && (
                     <Alert variant="warning">
-                      The stored value does not decode as {target.messageType}: {keyEntry.decoded.error}.
+                      The stored value does not decode as {target.messageType}. {keyEntry.decoded?.error}
                       {!showRaw && !editBlocker && ` Saving encodes the JSON below as ${target.messageType}.`}
                     </Alert>
+                  )}
+                  {target && keyEntry?.decoded && !undecodable && (
+                    <DecodeNotices
+                      notes={keyEntry.decoded.notes}
+                      messageType={target.messageType}
+                      totalBytes={decodeBase64ToBytes(keyEntry.value).length}
+                      error={keyEntry.decoded.error}
+                    />
                   )}
                   {!keyEntry ? (
                     keyError ? (
@@ -956,7 +964,7 @@ export default function KVStorePage() {
                     </div>
                     {entry.operation === 'put' ? (
                       <pre className="text-xs font-mono bg-surface-secondary rounded p-2 max-h-32 overflow-auto whitespace-pre-wrap break-all">
-                        {entry.decoded?.data !== undefined && !entry.decoded.error
+                        {entry.decoded?.notes.status === 'complete'
                           ? JSON.stringify(entry.decoded.data, null, 2)
                           : decodeBase64ToUtf8(entry.value)}
                       </pre>

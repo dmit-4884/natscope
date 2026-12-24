@@ -44,18 +44,13 @@ const backwardGrowthTarget = 2
 // filtered/sparse streams); rejects WorkQueue since AckNone would drain it.
 func (c *Client) getMessagesViaConsumer(
 	ctx context.Context,
-	streamName string,
+	stream jetstream.Stream,
+	info *jetstream.StreamInfo,
 	subjectFilter string,
 	startSeq uint64,
 	limit int,
 	direction string,
 ) (*entities.MessagesResponse, error) {
-	stream, err := c.jetStream.Stream(ctx, streamName)
-	if err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "get stream"))
-	}
-
-	info := stream.CachedInfo()
 	if info != nil && info.Config.Retention == jetstream.WorkQueuePolicy {
 		return c.getMessagesByGet(ctx, stream, info, subjectFilter, startSeq, limit, direction)
 	}
@@ -69,7 +64,7 @@ func (c *Client) getMessagesViaConsumer(
 		filterSubjects = []string{subjectFilter}
 	}
 
-	if direction == "forward" {
+	if direction == directionForward {
 		optStartSeq := startSeq
 		if optStartSeq == 0 {
 			optStartSeq = info.State.FirstSeq
@@ -93,6 +88,7 @@ func (c *Client) getMessagesViaConsumer(
 
 	var resp *entities.MessagesResponse
 	var fetchStart uint64
+	var err error
 	for attempt := 0; ; attempt++ {
 		fetchStart = max(info.State.FirstSeq, 1)
 		if endSeq > window && endSeq-window > fetchStart {

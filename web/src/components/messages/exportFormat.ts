@@ -1,8 +1,10 @@
 import type { ExportFormat } from '@/contexts/settings'
+import { readableHeaders } from '@/utils/messageHeaders'
 import { sequenceLabel } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
 import { decodeBase64ToText } from '@/utils/base64'
 import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
+import { decodeProblems } from './decodeLoss'
 
 export interface ExportSerializeOptions {
   format: ExportFormat
@@ -31,10 +33,27 @@ type PayloadEncoding = 'json' | 'protobuf' | 'text' | 'base64'
 interface ExportedPayload {
   encoding: PayloadEncoding
   data: unknown
+  /** What `data` does not tell of the payload, or why the payload did not decode at all. */
+  decode_problems?: string[]
+  /** The payload as stored, next to a `data` that does not tell all of it. */
+  raw_base64?: string
+}
+
+/** The message was decoded, but its decoded form does not tell the whole payload. */
+export function decodedInPart(msg: Message): boolean {
+  return !!msg.decoded && msg.decode_notes?.status === 'partial'
 }
 
 function exportPayload(msg: Message, options: ExportSerializeOptions): ExportedPayload {
-  if (options.includeDecoded && msg.decoded) return { encoding: 'protobuf', data: msg.decoded }
+  if (!options.includeDecoded) return storedPayload(msg)
+  const problems = decodeProblems(msg)
+  // An empty payload decodes to a message of defaults, which would look like one that was sent.
+  if (!msg.decoded || msg.data_size === 0) return { ...storedPayload(msg), ...(problems.length > 0 ? { decode_problems: problems } : {}) }
+  if (!decodedInPart(msg)) return { encoding: 'protobuf', data: msg.decoded }
+  return { encoding: 'protobuf', data: msg.decoded, decode_problems: problems, raw_base64: msg.data_base64 }
+}
+
+function storedPayload(msg: Message): ExportedPayload {
   const text = decodeBase64ToText(msg.data_base64)
   if (text === null) return { encoding: 'base64', data: msg.data_base64 }
   try {
@@ -51,11 +70,13 @@ function exportSequence(msg: Message): number | ExactNumber {
 
 function formatMessage(msg: Message, options: ExportSerializeOptions): unknown {
   const payload = exportPayload(msg, options)
-  // Bare payloads: JSON and text stand for themselves, bytes carry their marker.
-  if (!options.includeMetadata && !options.includeHeaders) return payload.encoding === 'base64' ? payload : payload.data
+  // Bare payloads: JSON and text stand for themselves, bytes and what did not decode carry their marker.
+  if (!options.includeMetadata && !options.includeHeaders) {
+    return payload.encoding === 'base64' || payload.decode_problems ? payload : payload.data
+  }
   return {
     ...(options.includeMetadata ? { sequence: exportSequence(msg), subject: msg.subject, timestamp: msg.timestamp } : {}),
-    ...(options.includeHeaders && msg.headers ? { headers: msg.headers } : {}),
+    ...(options.includeHeaders && msg.headers ? { headers: readableHeaders(msg.headers) } : {}),
     ...payload,
     ...(payload.encoding === 'protobuf' ? { decoded_type: msg.decoded_type } : {}),
   }
@@ -73,11 +94,12 @@ function escapeCsvValue(value: string): string {
 }
 
 function csvRow(msg: Message, options: ExportSerializeOptions): string {
-  const { encoding, data } = exportPayload(msg, options)
+  const { encoding, data, decode_problems = [], raw_base64 = '' } = exportPayload(msg, options)
   const row: string[] = []
   if (options.includeMetadata) row.push(sequenceLabel(msg), escapeCsvValue(msg.subject), String(msg.timestamp || ''))
-  if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(msg.headers ?? {})))
+  if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(readableHeaders(msg.headers))))
   row.push(encoding, escapeCsvValue(encoding === 'json' || encoding === 'protobuf' ? stringifyJson(data) : String(data)))
+  if (options.includeDecoded) row.push(escapeCsvValue(decode_problems.join('; ')), raw_base64)
   return row.join(',')
 }
 
@@ -86,6 +108,7 @@ function csvHeader(options: ExportSerializeOptions): string {
   if (options.includeMetadata) headers.push('sequence', 'subject', 'timestamp')
   if (options.includeHeaders) headers.push('headers')
   headers.push('encoding', 'data')
+  if (options.includeDecoded) headers.push('decode_problems', 'raw_base64')
   return headers.join(',')
 }
 

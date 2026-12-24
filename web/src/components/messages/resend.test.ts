@@ -60,7 +60,7 @@ describe('buildResendDraft', () => {
       {
         subject: 'e2e.plain',
         dataBase64: b64('{}'),
-        headers: { 'X-Trace': 'abc', 'Nats-Msg-Id': 'dedup-1', 'nats-sequence': '9' },
+        headers: { 'X-Trace': ['abc'], 'Nats-Msg-Id': ['dedup-1'], 'nats-sequence': ['9'] },
       },
       resolve,
     )

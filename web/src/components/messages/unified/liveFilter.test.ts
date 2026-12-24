@@ -7,7 +7,7 @@ import { loadRegexCompiler, type RegexCompiler } from './regexEngine'
 const message = (over: Partial<FilterableMessage> = {}): FilterableMessage => ({
   subject: 'orders.new',
   data_base64: btoa('{"customer":"Anna"}'),
-  headers: { 'X-Trace': 'abc' },
+  headers: { 'X-Trace': ['abc'], 'X-Tag': ['a', 'b'] },
   ...over,
 })
 let compile: RegexCompiler
@@ -25,6 +25,18 @@ describe('toLiveFilter', () => {
     expect(accepts({ contentFilter: 'anna' })).toBe(true)
     expect(accepts({ contentFilter: 'bob' })).toBe(false)
     expect(accepts({ contentFilter: 'bob' }, message({ decoded: { customer: 'Bob' } }))).toBe(true)
+  })
+
+  it('finds the text the page shows, whatever the whitespace of the payload', () => {
+    expect(accepts({ contentFilter: '"customer": "Anna"' })).toBe(true)
+    expect(accepts({ contentFilter: 'customer : Anna' })).toBe(true)
+    expect(accepts({ contentFilter: '"customer": "Ann"' })).toBe(false)
+  })
+
+  it('finds each value of a header and all of them together', () => {
+    expect(accepts({ header: 'x-tag=b' })).toBe(true)
+    expect(accepts({ header: 'X-Tag=a, b' })).toBe(true)
+    expect(accepts({ header: 'X-Tag=c' })).toBe(false)
   })
 
   it('checks a regular expression as written and takes the flags of RE2', () => {

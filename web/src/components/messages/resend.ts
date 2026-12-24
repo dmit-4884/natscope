@@ -1,3 +1,4 @@
+import type { MessageHeaders } from '@/types/messages'
 import { decodeBase64ToBytes } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
 import { countWildcards, extractWildcardValues } from '@/components/streams/publish/subjectPatternUtils'
@@ -24,8 +25,7 @@ export interface ResendMessage {
    * JSON).
    */
   decoded?: unknown
-  /** Message headers as a plain map. */
-  headers?: Record<string, string>
+  headers?: MessageHeaders
 }
 
 /**
@@ -100,9 +100,9 @@ export function editablePayload(msg: Pick<ResendMessage, 'dataBase64' | 'decoded
   }
 }
 
-function resendHeaders(headers?: Record<string, string>): { key: string; value: string }[] {
+function resendHeaders(headers?: MessageHeaders): { key: string; value: string }[] {
   if (!headers) return []
   return Object.entries(headers)
     .filter(([k]) => !/^nats-/i.test(k))
-    .map(([key, value]) => ({ key, value }))
+    .map(([key, values]) => ({ key, value: values.join(', ') }))
 }

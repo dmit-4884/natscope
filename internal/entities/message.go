@@ -3,10 +3,7 @@
 
 package entities
 
-import (
-	"encoding/json"
-	"time"
-)
+import "time"
 
 // Message is a decoded NATS JetStream message with its metadata.
 type Message struct {
@@ -28,25 +25,13 @@ type Message struct {
 	// ContentType is the detected content type (json, text, binary).
 	ContentType ContentType
 
-	// Headers are the message headers, several values of one header joined with ", ".
-	Headers map[string]string
+	// Headers are the values of each message header.
+	Headers map[string][]string
 
-	// HeaderValues are the values of each header one by one, when the reader kept them.
-	HeaderValues map[string][]string
+	// Decoding is the payload read as a protobuf message; nil without a mapping or a detected type.
+	Decoding *DecodeResult
 
-	// Decoded protobuf fields (populated when user has mappings configured).
-	Decoded     json.RawMessage
-	DecodedType string
-	DecodeError string
-
-	DecodedUnknownFields int
-	DecodedValidBytes    int
-
-	// DecodedAuto marks a type found by auto-detection; DecodedSourceID names its source.
-	DecodedAuto     bool
-	DecodedSourceID string
-
-	// Truncated means DataBase64/Decoded were capped for preview; DataSize keeps
+	// Truncated means DataBase64 or the decoded form were capped for preview; DataSize keeps
 	// the original size, full data via Get(sequence).
 	Truncated bool
 }

@@ -3,25 +3,22 @@ import Tooltip from '@/components/common/Tooltip'
 import { useCreateMapping } from '@/contexts/mappings'
 import { getErrorMessage } from '@/api/errors'
 import { toast } from '@/utils/toast'
-import { plural } from '@/utils/plural'
-import type { KVDecodedValue } from '@/types/management'
 import type { KVProtoTarget } from './useKVProtoTarget'
 
 interface Props {
   bucket: string
   target: KVProtoTarget
-  decoded?: KVDecodedValue
   showRaw: boolean
   onToggleRaw: () => void
 }
 
-export function KVProtoBar({ bucket, target, decoded, showRaw, onToggleRaw }: Props) {
+export function KVProtoBar({ bucket, target, showRaw, onToggleRaw }: Props) {
   const { mutate: createMapping, isPending } = useCreateMapping()
   const pattern = `$KV.${bucket}.>`
 
   const saveMapping = () =>
     createMapping(
-      { pattern, messageType: target.messageType, sourceId: target.sourceId },
+      { pattern, messageType: target.messageType, sourceId: target.sourceId, framing: target.framing },
       {
         onSuccess: () => toast.success(`Mapped ${pattern} to ${target.messageType}`),
         onError: (err) => toast.error(`Failed to save the mapping: ${getErrorMessage(err)}`),
@@ -43,9 +40,6 @@ export function KVProtoBar({ bucket, target, decoded, showRaw, onToggleRaw }: Pr
               Auto-detected
             </Badge>
           </Tooltip>
-        )}
-        {decoded && decoded.unknownFields > 0 && (
-          <span className="whitespace-nowrap">{plural(decoded.unknownFields, 'field')} not in the schema</span>
         )}
       </div>
       <div className="flex items-center gap-2 flex-none">

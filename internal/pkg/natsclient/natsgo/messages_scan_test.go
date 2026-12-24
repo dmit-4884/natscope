@@ -211,7 +211,7 @@ func TestScanDirect_DropsTheHeadersDirectReadsAdd(t *testing.T) {
 	for _, filter := range []string{"", "dir.a"} {
 		got := scanAll(t, c, "DIR", entities.ScanOptions{FromSeq: 1, ToSeq: 1, SubjectFilter: filter, FetchMethod: "direct"})
 		require.Len(t, got, 1)
-		assert.Equal(t, map[string]string{"X-Mine": "yes"}, got[0].Headers, "filter %q", filter)
+		assert.Equal(t, map[string][]string{"X-Mine": {"yes"}}, got[0].Headers, "filter %q", filter)
 	}
 }
 
@@ -236,8 +236,7 @@ func TestScan_KeepsEveryHeaderValueApart(t *testing.T) {
 	for _, method := range []string{fetchMethodConsumer, "direct"} {
 		got := scanAll(t, c, "HDR", entities.ScanOptions{FromSeq: 1, ToSeq: 1, FetchMethod: method})
 		require.Len(t, got, 1)
-		assert.Equal(t, map[string][]string{"X-Tag": {"a", "b"}, "X-One": {"a, b"}}, got[0].HeaderValues, method)
-		assert.Equal(t, map[string]string{"X-Tag": "a, b", "X-One": "a, b"}, got[0].Headers, method)
+		assert.Equal(t, map[string][]string{"X-Tag": {"a", "b"}, "X-One": {"a, b"}}, got[0].Headers, method)
 	}
 }
 
@@ -369,10 +368,10 @@ func TestDirectRead_KeepsTheStoredNatsHeadersApartFromTheReadOnes(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(12), msg.Sequence)
 	assert.Equal(t, "b.x", msg.Subject)
-	assert.Equal(t, "2", msg.Headers["Nats-Sequence"])
-	assert.Equal(t, "A", msg.Headers["Nats-Stream"])
-	assert.Equal(t, "a.x", msg.Headers["Nats-Subject"])
-	assert.Equal(t, "1", msg.Headers["Nats-Last-Sequence"])
+	assert.Equal(t, []string{"2"}, msg.Headers["Nats-Sequence"])
+	assert.Equal(t, []string{"A"}, msg.Headers["Nats-Stream"])
+	assert.Equal(t, []string{"a.x"}, msg.Headers["Nats-Subject"])
+	assert.Equal(t, []string{"1"}, msg.Headers["Nats-Last-Sequence"])
 
 	for _, filter := range []string{"", "b.>"} {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -385,6 +384,6 @@ func TestDirectRead_KeepsTheStoredNatsHeadersApartFromTheReadOnes(t *testing.T) 
 		require.Len(t, got, 15, "filter %q", filter)
 		assert.Equal(t, uint64(15), got[14].Sequence, "filter %q", filter)
 		assert.Equal(t, "b.x", got[14].Subject, "filter %q", filter)
-		assert.Equal(t, "5", got[14].Headers["Nats-Sequence"], "filter %q", filter)
+		assert.Equal(t, []string{"5"}, got[14].Headers["Nats-Sequence"], "filter %q", filter)
 	}
 }

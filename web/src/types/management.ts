@@ -1,5 +1,6 @@
 // Management types for streams, consumers, KV, and Object stores
 
+import type { DecodeNotes } from './decode'
 import type { ConsumerInfo, PriorityPolicy } from './nats'
 
 // Stream Types
@@ -279,15 +280,14 @@ export interface KVEntry {
 }
 
 export interface KVDecodedValue {
-  /** Parsed JSON; a broken payload keeps the part that decoded. */
+  /** Parsed JSON; a payload that decodes in part keeps that part. */
   data?: unknown
   messageType: string
   sourceId: string
   /** No mapping matched; Natscope detected the type. */
   auto: boolean
   error?: string
-  validBytes: number
-  unknownFields: number
+  notes: DecodeNotes
 }
 
 // Object Store Types

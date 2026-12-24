@@ -23,15 +23,13 @@ func TestTruncateLiveMessage_HappyPath(t *testing.T) {
 		bigData[i] = byte('A' + (i % 26))
 	}
 	bigDecoded := strings.Repeat("x", 16*1024)
-	dt := "blitz.bus.EmailMessage"
 
 	lm := &entities.LiveMessage{
 		NatsMessage: entities.NatsMessage{
 			Subject: "bench.42",
 			Data:    bigData,
 		},
-		Decoded:     &bigDecoded,
-		DecodedType: &dt,
+		Decoding: &entities.DecodeResult{Decoded: []byte(bigDecoded), MessageType: "blitz.bus.EmailMessage"},
 	}
 	truncateLiveMessage(lm, 1024)
 
@@ -44,20 +42,20 @@ func TestTruncateLiveMessage_HappyPath(t *testing.T) {
 	if lm.NatsMessage.Subject != "bench.42" {
 		t.Fatal("metadata should be untouched")
 	}
-	if lm.Decoded == nil {
+	if lm.Decoding.Decoded == nil {
 		t.Fatal("Decoded must be a small preview after truncate, got nil")
 	}
-	if len(*lm.Decoded) >= len(bigDecoded) {
-		t.Fatalf("Decoded preview must be smaller than original; got %d vs %d", len(*lm.Decoded), len(bigDecoded))
+	if len(lm.Decoding.Decoded) >= len(bigDecoded) {
+		t.Fatalf("Decoded preview must be smaller than original; got %d vs %d", len(lm.Decoding.Decoded), len(bigDecoded))
 	}
 	var previewStr string
-	if err := json.Unmarshal([]byte(*lm.Decoded), &previewStr); err != nil {
-		t.Fatalf("Decoded preview must be a JSON string: %v (raw=%q)", err, *lm.Decoded)
+	if err := json.Unmarshal(lm.Decoding.Decoded, &previewStr); err != nil {
+		t.Fatalf("Decoded preview must be a JSON string: %v (raw=%q)", err, lm.Decoding.Decoded)
 	}
 	if !strings.HasSuffix(previewStr, "…") {
 		t.Fatalf("Decoded preview must end with ellipsis marker, got %q", previewStr)
 	}
-	if lm.DecodedType == nil || *lm.DecodedType != "blitz.bus.EmailMessage" {
+	if lm.Decoding.MessageType != "blitz.bus.EmailMessage" {
 		t.Fatal("DecodedType must be preserved so the UI can still show the proto type")
 	}
 }
@@ -67,10 +65,9 @@ func TestTruncateLiveMessage_HappyPath(t *testing.T) {
 func TestTruncateLiveMessage_NoOpUnderCap(t *testing.T) {
 	t.Parallel()
 
-	dec := "{}"
 	lm := &entities.LiveMessage{
 		NatsMessage: entities.NatsMessage{Data: []byte("hi")},
-		Decoded:     &dec,
+		Decoding:    &entities.DecodeResult{Decoded: []byte("{}")},
 	}
 	truncateLiveMessage(lm, 1024)
 
@@ -80,7 +77,7 @@ func TestTruncateLiveMessage_NoOpUnderCap(t *testing.T) {
 	if string(lm.NatsMessage.Data) != "hi" {
 		t.Fatal("Data must not be modified")
 	}
-	if *lm.Decoded != "{}" {
+	if string(lm.Decoding.Decoded) != "{}" {
 		t.Fatal("Decoded must not be modified")
 	}
 }
@@ -117,8 +114,8 @@ func TestTruncateLiveMessage_DecodedNilSafe(t *testing.T) {
 	if !lm.Truncated {
 		t.Fatal("expected Truncated=true on big Data")
 	}
-	if lm.Decoded != nil {
-		t.Fatal("Decoded should remain nil")
+	if lm.Decoding != nil {
+		t.Fatal("Decoding should remain nil")
 	}
 }
 
@@ -160,15 +157,15 @@ func TestTruncateLiveMessage_CutsBetweenCharacters(t *testing.T) {
 	for shift := range 3 {
 		text := strings.Repeat("a", shift) + strings.Repeat("\u20ac", 4096)
 		for name, decoded := range map[string]string{"valid JSON": `"` + text + `"`, "broken JSON": text} {
-			lm := &entities.LiveMessage{NatsMessage: entities.NatsMessage{Data: []byte(text)}, Decoded: &decoded}
+			lm := &entities.LiveMessage{NatsMessage: entities.NatsMessage{Data: []byte(text)}, Decoding: &entities.DecodeResult{Decoded: []byte(decoded)}}
 
 			truncateLiveMessage(lm, 1024)
 
 			var preview string
-			if err := json.Unmarshal([]byte(*lm.Decoded), &preview); err != nil {
+			if err := json.Unmarshal(lm.Decoding.Decoded, &preview); err != nil {
 				t.Fatalf("%s, shift %d: %v", name, shift, err)
 			}
-			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < livePreviewBytes-utf8.UTFMax {
+			if strings.ContainsRune(preview, utf8.RuneError) || len(preview) < 2048-utf8.UTFMax {
 				t.Errorf("%s, shift %d: the preview of %d bytes ends in %q", name, shift, len(preview), preview[len(preview)-8:])
 			}
 			if n := len(lm.NatsMessage.Data); !utf8.Valid(lm.NatsMessage.Data) || n <= 1024-utf8.UTFMax || n > 1024 {

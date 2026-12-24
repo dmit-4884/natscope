@@ -13,4 +13,9 @@ type MessagesResponse struct {
 
 	// NextSeq is the next sequence number for pagination.
 	NextSeq uint64
+
+	// FirstSeq and NumDeleted are the state of the stream the page was read in. A forward page asked from a sequence below
+	// FirstSeq lacks the messages between the two because they left the stream.
+	FirstSeq   uint64
+	NumDeleted int
 }

@@ -4,6 +4,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import type { TypeCandidate } from '@/api/decode'
 import { getErrorMessage } from '@/api/errors'
 import { getSubjectPattern } from '@/contexts/messages'
+import { FRAMING_LABELS } from '@/components/mappings/framingLabels'
 import { useProtoSources, useTypeCandidates } from '@/contexts/proto'
 
 interface Props {
@@ -83,7 +84,7 @@ export function DetectTypeDialog({ dataBase64, subject, saving, onClose, onUse, 
                 <legend className="sr-only">Message type</legend>
                 {candidates.map((c, i) => (
                   <label
-                    key={`${c.sourceId}/${c.messageType}`}
+                    key={`${c.sourceId}/${c.messageType}/${c.framing?.kind ?? ''}`}
                     className={`flex items-center gap-3 px-3 py-2 rounded-md border cursor-pointer transition-colors ${
                       i === picked ? 'border-accent bg-accent-light' : 'border-border hover:bg-surface-hover'
                     }`}
@@ -99,6 +100,7 @@ export function DetectTypeDialog({ dataBase64, subject, saving, onClose, onUse, 
                       <span className="block font-mono text-sm text-content-primary truncate">{c.messageType}</span>
                       <span className="block text-xs text-content-tertiary truncate">
                         {sourceNames.get(c.sourceId) ?? c.sourceId}
+                        {c.framing && ` · framing: ${FRAMING_LABELS[c.framing.kind]}`}
                         {c.unknownBytes > 0 && ` · ${c.unknownBytes} bytes the type does not declare`}
                       </span>
                     </span>

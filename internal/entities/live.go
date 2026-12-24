@@ -66,16 +66,11 @@ type LiveBatch struct {
 	Messages []*LiveMessage
 }
 
-// LiveMessage is a NatsMessage enriched with optional decoded form; DecodeError
-// is set when the decoder ran but failed.
+// LiveMessage is a NatsMessage with its payload read as a protobuf message; Decoding is nil without a mapping or a
+// detected type.
 type LiveMessage struct {
 	NatsMessage NatsMessage
-	Decoded     *string
-	DecodedType *string
-	DecodeError *string
-	// DecodedAuto marks a type found by auto-detection; DecodedSourceID names its source.
-	DecodedAuto     bool
-	DecodedSourceID *string
+	Decoding    *DecodeResult
 	// Truncated is set when the server capped the payload for preview; UI loads
 	// the full payload via MessagesService.Get(sequence).
 	Truncated bool

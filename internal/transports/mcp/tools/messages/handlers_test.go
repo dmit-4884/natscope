@@ -19,6 +19,10 @@ import (
 
 func b64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 
+func complete(decoded string) *entities.DecodeResult {
+	return &entities.DecodeResult{Status: entities.DecodeComplete, Decoded: json.RawMessage(decoded), MessageType: "t.v1.M"}
+}
+
 func TestNewMessageView(t *testing.T) {
 	t.Parallel()
 	ts := time.Date(2026, 9, 29, 10, 0, 0, 0, time.UTC)
@@ -33,23 +37,33 @@ func TestNewMessageView(t *testing.T) {
 	}{
 		{
 			name:        "decoded proto wins over raw bytes",
-			msg:         entities.Message{DataBase64: b64("\x0a\x03abc"), Decoded: json.RawMessage(`{"name":"abc"}`), DecodedType: "t.v1.M", Truncated: true},
+			msg:         entities.Message{DataBase64: b64("\x0a\x03abc"), Decoding: complete(`{"name":"abc"}`), Truncated: true},
 			limit:       1024,
 			wantDecoded: `{"name":"abc"}`,
 		},
 		{
 			name:          "decoded preview string stays truncated",
-			msg:           entities.Message{Decoded: json.RawMessage(`"{\n  \"name\": …"`), Truncated: true},
+			msg:           entities.Message{Decoding: complete(`"{\n  \"name\": …"`), Truncated: true},
 			limit:         1024,
 			wantDecoded:   `"{\n  \"name\": …"`,
 			wantTruncated: true,
 		},
 		{
 			name:          "decoded above the budget becomes clipped text",
-			msg:           entities.Message{Decoded: json.RawMessage(`{"name":"abcdef"}`)},
+			msg:           entities.Message{Decoding: complete(`{"name":"abcdef"}`)},
 			limit:         8,
 			wantBody:      &mcptransport.Body{Text: `{"name":`},
 			wantTruncated: true,
+		},
+		{
+			name: "incomplete decoded form keeps the raw payload",
+			msg: entities.Message{
+				DataBase64: b64("\x0a\x03abc\xff"),
+				Decoding:   &entities.DecodeResult{Status: entities.DecodePartial, Decoded: json.RawMessage(`{"name":"abc"}`), ValidBytes: 5},
+			},
+			limit:       1024,
+			wantDecoded: `{"name":"abc"}`,
+			wantBody:    &mcptransport.Body{Base64: b64("\x0a\x03abc\xff")},
 		},
 		{
 			name:     "raw json body",
@@ -118,7 +132,7 @@ func TestNewLiveMessageView(t *testing.T) {
 	nm := entities.NatsMessage{Subject: "orders.created", Data: []byte("\x0a\x01x"), Stream: "ORDERS", Sequence: &seq, Timestamp: time.Unix(1, 0)}
 
 	decoded := `{"id":"x"}`
-	v := newLiveMessageView(&entities.LiveMessage{NatsMessage: nm, Decoded: &decoded, DecodedType: new("t.v1.M")}, 1024)
+	v := newLiveMessageView(&entities.LiveMessage{NatsMessage: nm, Decoding: complete(decoded)}, 1024)
 	assert.Equal(t, decoded, string(v.Decoded))
 	assert.Equal(t, "t.v1.M", v.DecodedType)
 	assert.Nil(t, v.Body)
@@ -129,7 +143,7 @@ func TestNewLiveMessageView(t *testing.T) {
 	assert.Equal(t, &mcptransport.Body{Text: "plain"}, v.Body)
 	assert.Nil(t, v.Timestamp)
 
-	v = newLiveMessageView(&entities.LiveMessage{NatsMessage: nm, Decoded: &decoded}, 4)
+	v = newLiveMessageView(&entities.LiveMessage{NatsMessage: nm, Decoding: complete(decoded)}, 4)
 	assert.Nil(t, v.Decoded)
 	assert.Equal(t, &mcptransport.Body{Text: `{"id`}, v.Body)
 	assert.True(t, v.Truncated)

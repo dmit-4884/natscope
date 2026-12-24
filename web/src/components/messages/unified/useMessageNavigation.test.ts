@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { Code, ConnectError } from '@connectrpc/connect'
 import * as messagesApi from '@/api/messages'
-import type { MessagesResponse } from '@/api/messages'
+import type { StreamPage } from '@/api/messages'
 import type { Message } from '@/types/nats'
 import type { SelectedMessage } from '@/types/messages'
 import { useMessageNavigation, type UseMessageNavigationOptions } from './useMessageNavigation'
@@ -29,8 +29,8 @@ function msg(sequence: number): Message {
   }
 }
 
-function res(seqs: number[]): MessagesResponse {
-  return { messages: seqs.map(msg), has_more: false, next_seq: 0 }
+function res(seqs: number[]): StreamPage {
+  return { messages: seqs.map(msg), has_more: false, next_seq: 0, stream_first_seq: 1, stream_deleted: 0 }
 }
 
 function selected(sequence: number): SelectedMessage {
@@ -121,8 +121,8 @@ describe('useMessageNavigation', () => {
 
   it('goes on from the cursor of an empty page until it finds a message', async () => {
     api.getMessages
-      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 8000 })
-      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 7000 })
+      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 8000, stream_first_seq: 1, stream_deleted: 0 })
+      .mockResolvedValueOnce({ messages: [], has_more: true, next_seq: 7000, stream_first_seq: 1, stream_deleted: 0 })
       .mockResolvedValueOnce(res([6500]))
     const o = opts({ selectedMessage: selected(9001) })
     const { result } = renderHook(() => useMessageNavigation(o))
@@ -134,7 +134,7 @@ describe('useMessageNavigation', () => {
   })
 
   it('takes a cursor that does not move for the end', async () => {
-    api.getMessages.mockResolvedValue({ messages: [], has_more: true, next_seq: 9 })
+    api.getMessages.mockResolvedValue({ messages: [], has_more: true, next_seq: 9, stream_first_seq: 1, stream_deleted: 0 })
     const { result } = renderHook(() => useMessageNavigation(opts()))
 
     act(() => { result.current.goNext() })
@@ -183,7 +183,7 @@ describe('useMessageNavigation', () => {
   })
 
   it('ignores presses while a navigation request is in flight', async () => {
-    let resolve!: (v: MessagesResponse) => void
+    let resolve!: (v: StreamPage) => void
     api.getMessages.mockReturnValueOnce(new Promise((r) => { resolve = r }))
     const o = opts()
     const { result } = renderHook(() => useMessageNavigation(o))
@@ -221,7 +221,7 @@ describe('useMessageNavigation', () => {
   })
 
   it('drops the result when the selection changed while the request was in flight', async () => {
-    let resolve!: (v: MessagesResponse) => void
+    let resolve!: (v: StreamPage) => void
     api.getMessages.mockReturnValueOnce(new Promise((r) => { resolve = r }))
     const o = opts()
     const { result, rerender } = renderHook(

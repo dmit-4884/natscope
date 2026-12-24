@@ -4,7 +4,6 @@
 package kv
 
 import (
-	"encoding/json"
 	"time"
 
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
@@ -44,17 +43,15 @@ type listKeysOutput struct {
 }
 
 type entryView struct {
-	Key         string             `json:"key"`
-	Revision    uint64             `json:"revision"`
-	Created     time.Time          `json:"created"`
-	Operation   string             `json:"operation" jsonschema:"put, delete or purge"`
-	TTL         string             `json:"ttl,omitempty" jsonschema:"how long this revision lives after created; absent when it does not expire on its own"`
-	DecodedType string             `json:"decodedType,omitempty" jsonschema:"Protobuf message type the value was decoded as"`
-	DecodedAuto bool               `json:"decodedAuto,omitempty" jsonschema:"no mapping matched; natscope detected decodedType"`
-	Decoded     json.RawMessage    `json:"decoded,omitempty" jsonschema:"value decoded from Protobuf to JSON"`
-	DecodeError string             `json:"decodeError,omitempty"`
-	Value       *mcptransport.Body `json:"value,omitempty" jsonschema:"raw value, present when there is no decoded form"`
-	Truncated   bool               `json:"truncated,omitempty"`
+	mcptransport.Decoding
+
+	Key       string             `json:"key"`
+	Revision  uint64             `json:"revision"`
+	Created   time.Time          `json:"created"`
+	Operation string             `json:"operation" jsonschema:"put, delete or purge"`
+	TTL       string             `json:"ttl,omitempty" jsonschema:"how long this revision lives after created; absent when it does not expire on its own"`
+	Value     *mcptransport.Body `json:"value,omitempty" jsonschema:"raw value, present when the decoded form is missing or incomplete"`
+	Truncated bool               `json:"truncated,omitempty"`
 }
 
 type keyInput struct {

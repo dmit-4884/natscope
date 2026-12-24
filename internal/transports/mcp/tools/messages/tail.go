@@ -5,7 +5,6 @@ package messages
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -13,8 +12,6 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -110,28 +107,18 @@ func (t *Toolset) tailSubject(ctx context.Context, _ *mcp.CallToolRequest, in ta
 func newLiveMessageView(m *entities.LiveMessage, limit int) liveMessageView {
 	nm := m.NatsMessage
 	v := liveMessageView{
-		Subject:     nm.Subject,
-		Stream:      nm.Stream,
-		Sequence:    nm.Sequence,
-		Headers:     nm.Header,
-		Size:        max(m.OriginalSize, len(nm.Data)),
-		DecodedType: ptr.Unwrap(m.DecodedType),
-		DecodedAuto: m.DecodedAuto,
-		DecodeError: ptr.Unwrap(m.DecodeError),
-		Truncated:   m.Truncated,
+		Subject:  nm.Subject,
+		Stream:   nm.Stream,
+		Sequence: nm.Sequence,
+		Headers:  nm.Header,
+		Size:     max(m.OriginalSize, len(nm.Data)),
+		Decoding: mcptransport.NewDecoding(m.Decoding),
 	}
 	if !nm.Timestamp.IsZero() {
 		v.Timestamp = &nm.Timestamp
 	}
-	decoded := ptr.Unwrap(m.Decoded)
-	switch {
-	case decoded != "" && len(decoded) <= limit && json.Valid([]byte(decoded)):
-		v.Decoded = json.RawMessage(decoded)
-		v.Truncated = false
-	case decoded != "":
-		v.Body, v.Truncated = mcptransport.NewBody([]byte(decoded), limit, true)
-	default:
-		v.Body, v.Truncated = mcptransport.NewBody(nm.Data, limit, m.Truncated)
-	}
+	fitDecoded(&v.Decoding, &v.Body, &v.Truncated, limit, func() (*mcptransport.Body, bool) {
+		return mcptransport.NewBody(nm.Data, limit, m.Truncated)
+	})
 	return v
 }

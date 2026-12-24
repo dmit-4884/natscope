@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, STREAM, PROTO_PATTERN, type Env } from './fixtures'
+import { test, expect, STREAM, PROTO_MESSAGE_TYPE, PROTO_PATTERN, type Env } from './fixtures'
 import { publishRaw, streamLastSeq } from './api'
 
 const messagesUrl = `/streams/${STREAM}/messages`
@@ -45,9 +45,32 @@ test.describe('Decode insights', () => {
     await expect(viewer.getByText('"newer"').first()).toBeVisible()
 
     await viewer.getByTestId('resend-message').click()
-    await expect(page.locator('[data-sonner-toast]').getByText(/Only part of this payload decoded/)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]').getByText(/Resending would lose a part of this payload/)).toBeVisible()
 
     await viewer.getByRole('tab', { name: 'Wire' }).click()
     await expect(viewer.getByTestId('wire-view')).toContainText('Stopped after 7 B of 10 B')
+  })
+
+  test('shows text on a Protobuf subject as text, not as a message of empty fields', async ({ page, env }) => {
+    const subject = 'e2e.proto.text'
+    await publishRaw(env.connectionId, subject, PROTO_PATTERN, 'plain text on a protobuf subject')
+    const seq = await streamLastSeq(env.connectionId, STREAM)
+
+    await openMessage(page, subject, seq)
+    const viewer = page.getByRole('complementary')
+    await expect(viewer.getByText(`The payload is plain text and does not decode as ${PROTO_MESSAGE_TYPE}.`)).toBeVisible()
+    await expect(viewer.getByText('plain text on a protobuf subject', { exact: true })).toBeVisible()
+    await expect(viewer.getByRole('tab', { name: 'Decoded' })).toHaveCount(0)
+  })
+
+  test('names a field the schema declares with another type', async ({ page, env }) => {
+    const subject = 'e2e.proto.retyped'
+    await publishRaw(env.connectionId, subject, PROTO_PATTERN, `${KNOWN}\u0012\u0002no`)
+    const seq = await streamLastSeq(env.connectionId, STREAM)
+
+    await openMessage(page, subject, seq)
+    const viewer = page.getByRole('complementary')
+    await expect(viewer.getByTestId('decode-wrong-type')).toContainText('field 2 is written as bytes')
+    await expect(viewer.getByText('"newer"').first()).toBeVisible()
   })
 })

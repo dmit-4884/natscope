@@ -106,12 +106,11 @@ type decodeInput struct {
 }
 
 type decodeOutput struct {
-	MessageType   string             `json:"messageType,omitempty"`
-	Decoded       json.RawMessage    `json:"decoded,omitempty"`
-	Error         string             `json:"error,omitempty"`
-	ValidBytes    int                `json:"validBytes,omitempty" jsonschema:"set when decoding failed but the first validBytes decoded into decoded"`
-	UnknownFields []unknownFieldView `json:"unknownFields,omitempty" jsonschema:"fields the schema does not declare; the producer may use a newer schema"`
-	Wire          []wireFieldView    `json:"wire,omitempty" jsonschema:"schemaless dump of the payload, when neither type nor subject is given"`
+	mcptransport.Decoding
+
+	ValidBytes  int             `json:"validBytes,omitempty" jsonschema:"where in the payload reading stopped, its size when it did not"`
+	FramingKind string          `json:"framing,omitempty" jsonschema:"wrapper the payload has and the mapping should name: grpc, confluent or varint_delimited"`
+	Wire        []wireFieldView `json:"wire,omitempty" jsonschema:"schemaless dump of the payload, when neither type nor subject is given"`
 }
 
 type detectInput struct {
@@ -128,16 +127,10 @@ type candidateView struct {
 	SourceID       string          `json:"sourceId"`
 	SourceRevision string          `json:"sourceRevision,omitempty"`
 	MessageType    string          `json:"messageType"`
+	FramingKind    string          `json:"framing,omitempty" jsonschema:"wrapper found around the message; the mapping needs it too"`
 	Score          int             `json:"score" jsonschema:"0 to 100: mostly the share of bytes that decode as declared fields"`
 	UnknownBytes   int             `json:"unknownBytes,omitempty" jsonschema:"bytes of fields the type does not declare"`
 	Decoded        json.RawMessage `json:"decoded"`
-}
-
-type unknownFieldView struct {
-	Path     string `json:"path,omitempty" jsonschema:"message holding the field, empty for the top level"`
-	Number   int32  `json:"number"`
-	WireType string `json:"wireType"`
-	Size     int    `json:"size"`
 }
 
 type wireFieldView struct {

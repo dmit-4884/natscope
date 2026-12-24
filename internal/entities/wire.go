@@ -33,11 +33,3 @@ type WireDump struct {
 	ValidBytes int
 	Error      string
 }
-
-// UnknownField is a field the payload carries but its schema does not declare.
-type UnknownField struct {
-	Path     string
-	Number   int32
-	WireType WireType
-	Size     int
-}

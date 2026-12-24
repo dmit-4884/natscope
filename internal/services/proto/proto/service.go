@@ -16,8 +16,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
-	"golang.org/x/time/rate"
-
 	slogx "github.com/altessa-s/go-slogx"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
@@ -46,7 +44,6 @@ type Service struct {
 	fileWatcher        fwsvc.Service
 	registryCache      *registry.Cache
 	learned            *lru.Cache[string, learnedType]
-	detectBudget       *rate.Limiter
 
 	// compileLocks lets one compile of a source run at a time, from reading the source to activating the schema.
 	compileLocks keylock.Table
@@ -80,7 +77,6 @@ func New(
 		fileWatcher:        fileWatcher,
 		registryCache:      registry.NewCache(descriptorsStorage),
 		learned:            panics.MustResult(lru.NewCache[string, learnedType](maxLearnedSubjects)),
-		detectBudget:       rate.NewLimiter(detectScansPerSec, detectScansPerSec),
 	}
 
 	if fileWatcher != nil {

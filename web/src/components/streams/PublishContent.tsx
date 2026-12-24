@@ -16,6 +16,7 @@ import { streamKeys } from '@/contexts/streams'
 import { DraftNotKept } from '@/components/common/DraftNotKept'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
+import { decodeLoss } from '@/components/messages/decodeLoss'
 import { editablePayload } from '@/components/messages/resend'
 import { Alert } from '@/components/ui'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
@@ -78,7 +79,8 @@ interface PublishContentProps {
 function prefillBlocker(message: Message): string | null {
   const name = `Message #${message.sequence}`
   if (message.decoded_auto) return `${name} has a detected Protobuf type; save it as a mapping first, so the form encodes your edit`
-  if (message.decoded_valid_bytes) return `Only a part of message #${message.sequence} decoded, so the form would drop the rest`
+  const loss = decodeLoss(message.decode_notes)
+  if (loss && !loss.onlyUnknown) return `${name} did not decode in full, so the form would lose a part of it: ${loss.what}`
   if (editablePayload({ dataBase64: message.data_base64, decoded: message.decoded }).binary) {
     return `${name} is binary and has no text form, so the form cannot hold it`
   }
@@ -255,10 +257,9 @@ export default function PublishContent({
         return
       }
       setMessageJson(editablePayload({ dataBase64: msg.data_base64, decoded: msg.decoded }).text)
-      if (msg.decoded_unknown_fields) {
-        toast.warning(
-          `Loaded message #${msg.sequence} without ${plural(msg.decoded_unknown_fields, 'field')} the schema does not know`,
-        )
+      const loss = decodeLoss(msg.decode_notes)
+      if (loss) {
+        toast.warning(`Loaded message #${msg.sequence} without a part of it: ${loss.what}`)
       } else {
         toast.success(`Loaded message #${msg.sequence} from ${msg.subject}`)
       }

@@ -1,3 +1,8 @@
+import type { DecodeNotes } from './decode'
+
+/** Every value of each message header, in the order the server lists them: sorted by name. */
+export type MessageHeaders = Record<string, string[]>
+
 /** Selected-message shape for the messages UI and messagesViewStore. */
 export interface SelectedMessage {
   id: string
@@ -9,12 +14,11 @@ export interface SelectedMessage {
   data_base64: string
   data_size: number
   content_type?: 'json' | 'text' | 'binary'
-  headers?: Record<string, string>
+  headers?: MessageHeaders
   decoded?: unknown
   decodedType?: string
   decodeError?: string
-  decodedUnknownFields?: number
-  decodedValidBytes?: number
+  decodeNotes?: DecodeNotes
   decodedAuto?: boolean
   decodedSourceId?: string
   isLive?: boolean

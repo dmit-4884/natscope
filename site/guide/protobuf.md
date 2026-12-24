@@ -75,7 +75,8 @@ Natscope strips it before decoding and adds it back when you publish.
 | **Varint length-delimited** | A varint length, as written by `writeDelimitedTo`. |
 | **Custom prefix and suffix bytes** | Fixed bytes before and after the message, entered as hex. |
 
-When a payload fails to decode and looks framed, the error tells you which framing to set.
+When a payload is a gRPC frame, a Confluent message or length-delimited and its mapping sets no framing, the message
+viewer names the framing to set.
 
 ### Pin a schema version
 
@@ -100,7 +101,8 @@ For a payload that matches nothing on its own, open **Detect type** in the viewe
 message type by how well the payload decodes as it, with a fit score and a decoded preview. Pick one and
 click **Decode as this type**, or save it as a mapping under a pattern you choose.
 
-Natscope remembers the detected type per subject and forgets it when a schema reloads. Turn detection off
+Natscope looks for a message inside gRPC, Confluent and length-delimited framing as well, and saves the framing it found
+with the mapping. It remembers the detected type per subject and forgets it when a schema reloads. Turn detection off
 under **Settings → Preferences → Messages → Detect message types**.
 
 ## Read a payload
@@ -109,12 +111,21 @@ The message viewer shows a decoded payload under **Decoded**, next to **Raw**, *
 **Wire** reads the bytes without a schema: field numbers, wire types and every plausible reading of
 each value, with nested messages expanded.
 
-Two notices explain an imperfect decode.
+One bad value does not hide the rest of the message. Notices above the payload say what is missing:
 
 - **Fields not in the schema**: the payload carries field numbers the type does not declare. The
-  producer probably uses a newer schema. Natscope lists them by field number and size.
+  producer probably uses a newer schema. Natscope lists them by field number and wire type.
+- **Fields written with another type**: the schema declares the field, but its type does not fit the bytes, for example
+  after `string id = 1` became `int64 id = 1`. The field shows as `null`.
+- **Values outside the rules of their type**: a `Timestamp` holding milliseconds, a `Duration` with two signs, text that is
+  not UTF-8. Natscope shows the plain fields of the value, such as `seconds` and `nanos`.
+- **Types missing from the schemas**: a `google.protobuf.Any` holds a type none of your sources define. Its bytes show as
+  base64 next to `@type`.
 - **Decoded the first N bytes**: the payload breaks partway through. Natscope shows what decoded before
   the break and the error that stopped it.
+
+A payload without a single field of the type, such as plain text on a Protobuf subject, stays undecoded with the reason.
+An unset `google.protobuf.Value` is left out of the JSON, because `null` there is a value of its own.
 
 ## Edit JSON for a type
 

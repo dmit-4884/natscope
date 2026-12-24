@@ -5,7 +5,6 @@ package protoutils
 
 import (
 	"fmt"
-	"math"
 	"unicode"
 	"unicode/utf8"
 
@@ -30,13 +29,6 @@ const (
 func DecodeWire(data []byte) (fields []*entities.WireField, valid int, err error) {
 	d := wireDecoder{budget: 2*len(data) + maxWireExtra}
 	return d.fields(data, 0, 0)
-}
-
-// topWireFields reads the fields of a payload without looking into them; ok tells that they make up all of it.
-func topWireFields(data []byte) (fields []*entities.WireField, ok bool) {
-	d := wireDecoder{budget: math.MaxInt}
-	fields, _, err := d.fields(data, 0, maxWireDepth)
-	return fields, err == nil
 }
 
 // wireDecoder reads fields until the answer has used up budget, in bytes.

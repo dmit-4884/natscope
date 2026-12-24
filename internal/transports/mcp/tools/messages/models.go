@@ -4,24 +4,21 @@
 package messages
 
 import (
-	"encoding/json"
 	"time"
 
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 
 type messageView struct {
-	Sequence    uint64             `json:"seq"`
-	Subject     string             `json:"subject"`
-	Timestamp   time.Time          `json:"time"`
-	Headers     map[string]string  `json:"headers,omitempty"`
-	DataSize    int                `json:"size" jsonschema:"payload size in bytes"`
-	DecodedType string             `json:"decodedType,omitempty" jsonschema:"Protobuf message type the payload was decoded as"`
-	DecodedAuto bool               `json:"decodedAuto,omitempty" jsonschema:"no mapping matched the subject; natscope detected decodedType"`
-	Decoded     json.RawMessage    `json:"decoded,omitempty" jsonschema:"payload decoded from Protobuf to JSON"`
-	DecodeError string             `json:"decodeError,omitempty"`
-	Body        *mcptransport.Body `json:"body,omitempty" jsonschema:"raw payload, present when there is no decoded form"`
-	Truncated   bool               `json:"truncated,omitempty" jsonschema:"payload was clipped to the byte budget; get_message returns more"`
+	mcptransport.Decoding
+
+	Sequence  uint64              `json:"seq"`
+	Subject   string              `json:"subject"`
+	Timestamp time.Time           `json:"time"`
+	Headers   map[string][]string `json:"headers,omitempty"`
+	DataSize  int                 `json:"size" jsonschema:"payload size in bytes"`
+	Body      *mcptransport.Body  `json:"body,omitempty" jsonschema:"raw payload, present when the decoded form is missing or incomplete"`
+	Truncated bool                `json:"truncated,omitempty" jsonschema:"payload was clipped to the byte budget; get_message returns more"`
 }
 
 type findMessagesInput struct {
@@ -62,18 +59,16 @@ type tailInput struct {
 }
 
 type liveMessageView struct {
-	Subject     string              `json:"subject"`
-	Stream      string              `json:"stream,omitempty"`
-	Sequence    *uint64             `json:"seq,omitempty"`
-	Timestamp   *time.Time          `json:"time,omitempty"`
-	Headers     map[string][]string `json:"headers,omitempty"`
-	Size        int                 `json:"size" jsonschema:"payload size in bytes"`
-	DecodedType string              `json:"decodedType,omitempty"`
-	DecodedAuto bool                `json:"decodedAuto,omitempty"`
-	Decoded     json.RawMessage     `json:"decoded,omitempty"`
-	DecodeError string              `json:"decodeError,omitempty"`
-	Body        *mcptransport.Body  `json:"body,omitempty"`
-	Truncated   bool                `json:"truncated,omitempty" jsonschema:"payload was clipped; with stream and seq set, get_message returns it"`
+	mcptransport.Decoding
+
+	Subject   string              `json:"subject"`
+	Stream    string              `json:"stream,omitempty"`
+	Sequence  *uint64             `json:"seq,omitempty"`
+	Timestamp *time.Time          `json:"time,omitempty"`
+	Headers   map[string][]string `json:"headers,omitempty"`
+	Size      int                 `json:"size" jsonschema:"payload size in bytes"`
+	Body      *mcptransport.Body  `json:"body,omitempty" jsonschema:"raw payload, present when the decoded form is missing or incomplete"`
+	Truncated bool                `json:"truncated,omitempty" jsonschema:"payload was clipped; with stream and seq set, get_message returns it"`
 }
 
 type tailOutput struct {

@@ -7,8 +7,8 @@ import { getMessage, getMessages } from '@/api/messages'
 import { useMessagesPolicy, type ExportFormat } from '@/contexts/settings'
 import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
-import { createExportSerializer } from './exportFormat'
-import { walkRange } from './exportRange'
+import { createExportSerializer, decodedInPart } from './exportFormat'
+import { walkRange, type WalkRangeResult } from './exportRange'
 import { withFullPayloads } from './fullPayloads'
 
 type ExportScope = 'loaded' | 'range'
@@ -21,8 +21,24 @@ const RANGE_PAGE_SIZE = 500
 // 10M the settings allow.
 const MAX_RANGE_LIMIT = 1_000_000
 
-/** Why an export stopped when the dialog went away: nothing of it is saved then. */
+/** Why an export of the list stopped when the dialog went away: nothing of it is saved then. */
 const DISMISSED = 'dismissed'
+
+const MAX_NAMED_RANGES = 3
+
+/** What a range export lacks because the stream lost messages while it was read, as sentences; empty for nothing. */
+function streamLosses({ lost, deleted }: Pick<WalkRangeResult, 'lost' | 'deleted'>): string[] {
+  const losses: string[] = []
+  if (lost.length > 0) {
+    const named = lost.slice(0, MAX_NAMED_RANGES).map((r) => (r.from === r.to ? `#${r.from}` : `#${r.from} to #${r.to}`))
+    if (lost.length > named.length) named.push(`${lost.length - named.length} more ranges`)
+    losses.push(`Not in the file: ${named.join(', ')}. They left the stream before the export reached them.`)
+  }
+  if (deleted > 0) {
+    losses.push(`${plural(deleted, 'message')} ${deleted === 1 ? 'was' : 'were'} deleted meanwhile; those not read by then are not in the file.`)
+  }
+  return losses
+}
 
 interface ExportOptions {
   format: ExportFormat
@@ -77,6 +93,12 @@ export default function ExportDialog({
 
   useEffect(() => () => running.current?.abort(DISMISSED), [])
 
+  const warnAboutIncomplete = (count: number) => {
+    if (count > 0) {
+      toast.warning(`${plural(count, 'message')} did not decode in full: decode_problems says what is missing, raw_base64 has the bytes`)
+    }
+  }
+
   const rangeLimit = options.rangeLimit || Math.min(msgPolicy.exportRangeLimit, MAX_RANGE_LIMIT)
 
   const exportCount = Math.min(messages.length, options.limit || messages.length)
@@ -114,6 +136,7 @@ export default function ExportDialog({
     running.current = controller
     setIsExporting(true)
     setRangeProgress(0)
+    let incomplete = 0
     try {
       const result = await walkRange(
         (startSeq, signal) =>
@@ -121,7 +144,7 @@ export default function ExportDialog({
             streamName,
             {
               connection_id: connectionId,
-              start_seq: startSeq,
+              start_seq: startSeq || undefined,
               limit: RANGE_PAGE_SIZE,
               direction: 'forward',
               subject_filter: subjectFilter || undefined,
@@ -131,32 +154,41 @@ export default function ExportDialog({
             signal,
           ),
         {
-          startSeq: streamFirstSeq && streamFirstSeq > 0 ? streamFirstSeq : 1,
+          startSeq: streamFirstSeq ?? 0,
           limit,
           signal: controller.signal,
           onProgress: setRangeProgress,
           onPage: (messages) => {
+            if (options.includeDecoded) incomplete += messages.filter(decodedInPart).length
             parts.push(new Blob([serializer.chunk(messages)]))
           },
         },
       )
 
-      if (controller.signal.reason === DISMISSED) return
-      if (result.aborted && result.count === 0) {
-        toast.info('Export cancelled')
-        return
+      if (result.count === 0) {
+        if (result.error !== undefined) throw result.error
+        if (result.aborted) {
+          toast.info('Export cancelled')
+          return
+        }
       }
       parts.push(serializer.end())
       download(parts, serializer.mime, serializer.extension)
-      if (result.aborted) {
-        // Cancelled mid-export with partial data — warn so the user knows the
-        // file is incomplete.
-        toast.warning(`Export cancelled — ${formatCount(result.count)} of ${formatCount(limit)} messages saved`)
+      const saved = formatCount(result.count)
+      const losses = streamLosses(result)
+      if (result.error !== undefined) {
+        toast.error(`Export stopped, ${saved} messages saved: ${getErrorMessage(result.error)}`)
+      } else if (result.aborted) {
+        toast.warning(`Export cancelled, ${saved} of ${formatCount(limit)} messages saved`)
       } else if (result.truncated) {
-        toast.warning(`Exported first ${formatCount(result.count)} messages (limit reached)`) // explicit truncation
+        toast.warning(`Exported first ${saved} messages (limit reached)`)
+      } else if (losses.length > 0) {
+        toast.warning(`Exported ${saved} messages, but the stream lost some while it was read`)
       } else {
-        toast.success(`Exported ${formatCount(result.count)} messages`)
+        toast.success(`Exported ${saved} messages`)
       }
+      for (const loss of losses) toast.warning(loss)
+      warnAboutIncomplete(incomplete)
       onClose()
     } catch (error) {
       toast.error(`Export failed: ${getErrorMessage(error)}`)
@@ -190,6 +222,7 @@ export default function ExportDialog({
       if (missing > 0) {
         toast.warning(`${plural(missing, 'message')} could not be loaded in full, so the file holds only the beginning of the payload`)
       }
+      if (options.includeDecoded) warnAboutIncomplete(exported.filter(decodedInPart).length)
       onClose()
     } catch (error) {
       if (controller.signal.aborted) return

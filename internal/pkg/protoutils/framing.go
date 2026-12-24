@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
@@ -27,12 +28,6 @@ const (
 	confluentMagic            byte = 0x00
 	confluentHeaderSize            = 5
 	maxInflatedBytes               = 16 << 20
-
-	protobufWireTypeMask byte = 0x07
-	wireTypeStartGroup   byte = 3
-	wireTypeEndGroup     byte = 4
-	wireTypeReserved6    byte = 6
-	wireTypeReserved7    byte = 7
 )
 
 // Unframe strips the framing around a protobuf message; offset is where the message starts in data,
@@ -157,36 +152,26 @@ func appendMessageIndexes(b []byte, md protoreflect.MessageDescriptor) []byte {
 	return b
 }
 
-// FramingHint suggests a framing for a payload that does not decode unframed. Never strips anything.
-func FramingHint(data []byte) string {
-	if len(data) < 1 {
-		return ""
-	}
+// Wrapped is a payload read through a framing.
+type Wrapped struct {
+	Framing entities.Framing
+	Message []byte
+}
 
-	if len(data) >= gRPCFramePrefixSize {
-		if data[0] == gRPCFrameUncompressedFlag || data[0] == gRPCFrameCompressedFlag {
-			if int64(binary.BigEndian.Uint32(data[1:gRPCFramePrefixSize])) == int64(len(data)-gRPCFramePrefixSize) {
-				return " (note: payload looks like a gRPC frame; set the mapping's framing to gRPC)"
-			}
+// FindFramings lists the framings whose header fits data, the surest first. Only the message inside tells whether one of
+// them is really there: the first bytes of a bare message can look like a header too.
+func FindFramings(data []byte) []Wrapped {
+	var out []Wrapped
+	for _, kind := range []entities.FramingKind{entities.FramingGRPC, entities.FramingConfluent, entities.FramingDelimited} {
+		f := entities.Framing{Kind: kind}
+		msg, _, err := Unframe(data, f)
+		if err != nil || len(msg) == 0 {
+			continue
 		}
-		if data[0] == confluentMagic {
-			return " (note: payload may be Confluent Schema Registry framed; set the mapping's framing to Confluent)"
+		if kind == entities.FramingConfluent {
+			f.SchemaID = int32(binary.BigEndian.Uint32(data[1:confluentHeaderSize]) & math.MaxInt32) //nolint:gosec // schema ids are positive
 		}
+		out = append(out, Wrapped{Framing: f, Message: msg})
 	}
-
-	if size, n := protowire.ConsumeVarint(data); n > 0 && n < len(data) && size == uint64(len(data)-n) {
-		return " (note: payload looks length-delimited; set the mapping's framing to varint-delimited)"
-	}
-
-	first := data[0]
-	wireType := first & protobufWireTypeMask
-	if wireType == wireTypeStartGroup || wireType == wireTypeEndGroup ||
-		wireType == wireTypeReserved6 || wireType == wireTypeReserved7 {
-		return fmt.Sprintf(
-			" (note: first byte 0x%02x is not a valid protobuf tag; the payload likely has a prefix, set a custom framing)",
-			first,
-		)
-	}
-
-	return ""
+	return out
 }

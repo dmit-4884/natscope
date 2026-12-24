@@ -4,20 +4,19 @@
 package live
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"time"
 	"unicode/utf8"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 
 	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 )
 
-// truncateLiveMessage caps the raw byte payload to maxBytes and drops any
-// decoded JSON when it would exceed the cap, setting Truncated for the UI.
+// truncateLiveMessage caps the payload to maxBytes and leaves a preview of decoded JSON over the cap; the full message is
+// still in its stream.
 func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 	if maxBytes <= 0 {
 		return
@@ -26,11 +25,8 @@ func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 		lm.NatsMessage.Data = clipBytes(lm.NatsMessage.Data, maxBytes)
 		lm.Truncated = true
 	}
-	if lm.Decoded != nil && len(*lm.Decoded) > maxBytes {
-		// Pretty-prints and truncates to N lines / a byte cap; full payload
-		// is still reachable via MessagesService.Get(sequence) after pausing.
-		preview := buildLivePreviewText(json.RawMessage(*lm.Decoded))
-		lm.Decoded = &preview
+	if lm.Decoding != nil && len(lm.Decoding.Decoded) > maxBytes {
+		lm.Decoding.Decoded = protoutils.PreviewJSON(lm.Decoding.Decoded)
 		lm.Truncated = true
 	}
 }
@@ -40,44 +36,6 @@ func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 func clipBytes(data []byte, limit int) []byte {
 	start := data[:min(len(data), limit+utf8.UTFMax)]
 	return []byte(corestrings.TruncateBytes(string(start), limit, ""))
-}
-
-const (
-	livePreviewLines = 20
-	livePreviewBytes = 2 * 1024
-)
-
-// buildLivePreviewText returns a JSON-encoded text preview so the live
-// entity's Decoded stays valid JSON; frontend JSON.parses it uniformly.
-func buildLivePreviewText(raw json.RawMessage) string {
-	var indented bytes.Buffer
-	var text string
-	if err := json.Indent(&indented, raw, "", "  "); err != nil {
-		text = corestrings.TruncateBytes(string(raw), livePreviewBytes, "") + "\n…"
-	} else {
-		text = indented.String()
-		if idx := nthLineIndex(text, livePreviewLines); idx > 0 {
-			text = text[:idx]
-		}
-		text = corestrings.TruncateBytes(text, livePreviewBytes, "") + "\n…"
-	}
-	encoded, err := json.Marshal(text)
-	if err != nil {
-		return ""
-	}
-	return string(encoded)
-}
-
-func nthLineIndex(s string, n int) int {
-	for i, count := 0, 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			count++
-			if count == n {
-				return i
-			}
-		}
-	}
-	return -1
 }
 
 type loopLimits struct {
@@ -120,7 +78,7 @@ func (s *Service) runLoop(
 		lastRefill = time.Now()
 	}
 
-	decoder := s.protoService.NewLiveDecoder(limits.detect)
+	decoder := s.protoService.NewDecoder(ctx, limits.detect)
 	subjectCounts := make(map[string]int64)
 
 	flush := func() error {
@@ -133,13 +91,13 @@ func (s *Service) runLoop(
 		return emit(ev)
 	}
 
-	// resetDecoderIfDirty reloads the decoder after a proto reload and notifies the client.
+	// resetDecoderIfDirty makes a new decoder after a proto reload and notifies the client.
 	// It runs per message and per stats tick.
 	resetDecoderIfDirty := func() error {
 		if !sess.decoderDirty.CompareAndSwap(1, 0) {
 			return nil
 		}
-		decoder.Reset()
+		decoder = s.protoService.NewDecoder(ctx, limits.detect)
 		return emit(&entities.LiveEvent{ProtoReload: &entities.LiveProtoReload{}})
 	}
 
@@ -239,22 +197,7 @@ func (s *Service) runLoop(
 			if err := resetDecoderIfDirty(); err != nil {
 				return err
 			}
-			if !decoder.Ready() {
-				decoder.Init(ctx)
-			}
-			// Decode runs on the full payload (protobuf can't be partial-decoded),
-			// then both the byte view and decoded JSON are truncated together.
-			switch r := decoder.Decode(ctx, msg.Data, msg.Subject); {
-			case r == nil:
-			case r.Success:
-				ds := string(r.Decoded)
-				lm.Decoded, lm.DecodedType, lm.DecodedAuto = &ds, &r.MessageType, r.Auto
-				if r.Auto {
-					lm.DecodedSourceID = &r.SourceID
-				}
-			case r.Error != "":
-				lm.DecodeError = &r.Error
-			}
+			lm.Decoding = decoder.Decode(ctx, msg.Subject, msg.Data)
 			truncateLiveMessage(lm, int(maxPayloadBytes))
 
 			batch = append(batch, lm)

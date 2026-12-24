@@ -50,7 +50,7 @@ describe('createExportSerializer', () => {
   it('writes a csv header once, then a row per message, formula-safe', () => {
     const out = run({ ...base, format: 'csv' }, [[msg(1, 'x', { subject: '=cmd' })], [msg(2, 'y')]])
     const lines = out.split('\n').filter(Boolean)
-    expect(lines[0]).toBe('sequence,subject,timestamp,encoding,data')
+    expect(lines[0]).toBe('sequence,subject,timestamp,encoding,data,decode_problems,raw_base64')
     expect(lines).toHaveLength(3)
     expect(lines[1]).toContain(`'`)
   })
@@ -69,9 +69,54 @@ describe('createExportSerializer', () => {
     expect(rows[3].decoded_type).toBe('shop.Order')
   })
 
+  const partial = msg(5, 0, {
+    decoded: { id: 7 },
+    decoded_type: 'shop.Order',
+    data_base64: btoa('\x08\x07\xff'),
+    decode_notes: {
+      status: 'partial',
+      validBytes: 3,
+      issues: [
+        { kind: 'invalid_value', path: 'due', number: 0, wireType: 'bytes', size: 0, detail: 'seconds out of range' },
+        { kind: 'unknown_field', path: 'items[0]', number: 100, wireType: 'bytes', size: 7, detail: '' },
+      ],
+      issueCount: 3,
+    },
+  })
+
+  it('puts the stored bytes and the reason next to a payload that decoded in part', () => {
+    const problems = ['due: seconds out of range', 'items[0]: field 100 (bytes) is not in the schema', 'and 1 more']
+    const expected = { encoding: 'protobuf', data: { id: 7 }, decode_problems: problems, raw_base64: btoa('\x08\x07\xff') }
+    expect(JSON.parse(run({ ...base, format: 'ndjson' }, [[partial]]))).toMatchObject(expected)
+    expect(JSON.parse(run({ ...base, format: 'ndjson', includeMetadata: false }, [[partial]]))).toEqual(expected)
+    expect(run({ ...base, format: 'csv', includeMetadata: false }, [[partial]]).split('\n')[1]).toBe(
+      `protobuf,"{""id"":7}",${problems.join('; ')},${btoa('\x08\x07\xff')}`,
+    )
+    expect(JSON.parse(run({ ...base, format: 'ndjson', includeDecoded: false }, [[partial]]))).not.toHaveProperty('decode_problems')
+  })
+
+  it('writes what did not decode at all as it is stored, with the reason', () => {
+    const text = msg(6, 0, {
+      data_base64: btoa('plain text'),
+      decoded_type: 'shop.Order',
+      decode_error: 'The payload is plain text and does not decode as shop.Order.',
+      decode_notes: { status: 'mismatch', validBytes: 0, issues: [], issueCount: 0 },
+    })
+    expect(JSON.parse(run({ ...base, format: 'ndjson', includeMetadata: false }, [[text]]))).toEqual({
+      encoding: 'text',
+      data: 'plain text',
+      decode_problems: ['The payload is plain text and does not decode as shop.Order.'],
+    })
+  })
+
+  it('does not write an empty payload as a message of defaults', () => {
+    const empty = msg(7, 0, { data_base64: '', data_size: 0, decoded: { id: '' }, decoded_type: 'shop.Order' })
+    expect(JSON.parse(run({ ...base, format: 'ndjson' }, [[empty]]))).toMatchObject({ encoding: 'text', data: '' })
+  })
+
   it('writes text to csv as it is and leaves a negative number a number', () => {
     const out = run({ ...base, format: 'csv', includeMetadata: false }, [[msg(1, 0, { data_base64: btoa('two, words') }), msg(2, -5)]])
-    expect(out).toBe('encoding,data\ntext,"two, words"\njson,-5\n')
+    expect(out).toBe('encoding,data,decode_problems,raw_base64\ntext,"two, words",,\njson,-5,,\n')
   })
 
   it('marks the bytes among bare payloads', () => {
@@ -80,9 +125,9 @@ describe('createExportSerializer', () => {
   })
 
   it('includes headers only when asked', () => {
-    const withHeaders = run({ ...base, format: 'ndjson', includeHeaders: true }, [[msg(1, 1, { headers: { k: 'v' } })]])
-    expect(JSON.parse(withHeaders.trim())).toMatchObject({ headers: { k: 'v' } })
-    const without = run({ ...base, format: 'ndjson' }, [[msg(1, 1, { headers: { k: 'v' } })]])
+    const withHeaders = run({ ...base, format: 'ndjson', includeHeaders: true }, [[msg(1, 1, { headers: { k: ['v'], many: ['a', 'b'] } })]])
+    expect(JSON.parse(withHeaders.trim())).toMatchObject({ headers: { k: 'v', many: ['a', 'b'] } })
+    const without = run({ ...base, format: 'ndjson' }, [[msg(1, 1, { headers: { k: ['v'], many: ['a', 'b'] } })]])
     expect(JSON.parse(without.trim())).not.toHaveProperty('headers')
   })
 
@@ -94,7 +139,7 @@ describe('createExportSerializer', () => {
 
   it('writes the headers without the metadata too, in every format', () => {
     const options = { ...base, includeMetadata: false, includeHeaders: true }
-    const messages = [[msg(1, { a: 1 }, { headers: { 'X-Trace': 't1' } }), msg(2, { a: 2 })]]
+    const messages = [[msg(1, { a: 1 }, { headers: { 'X-Trace': ['t1'] } }), msg(2, { a: 2 })]]
     const expected = [
       { headers: { 'X-Trace': 't1' }, encoding: 'json', data: { a: 1 } },
       { encoding: 'json', data: { a: 2 } },
@@ -102,8 +147,8 @@ describe('createExportSerializer', () => {
     expect(JSON.parse(run(options, messages))).toEqual(expected)
     expect(run({ ...options, format: 'ndjson' }, messages).trim().split('\n').map((line) => JSON.parse(line))).toEqual(expected)
     expect(run({ ...options, format: 'csv' }, messages).split('\n').slice(0, 2)).toEqual([
-      'headers,encoding,data',
-      '"{""X-Trace"":""t1""}",json,"{""a"":1}"',
+      'headers,encoding,data,decode_problems,raw_base64',
+      '"{""X-Trace"":""t1""}",json,"{""a"":1}",,',
     ])
   })
 

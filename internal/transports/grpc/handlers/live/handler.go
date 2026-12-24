@@ -35,11 +35,8 @@ const writeTimeout = 10 * time.Second
 // IgnoreZeroValues keeps empty Stream nil: codecs bypass the primitive registry.
 var liveMessageOpts = []convert.Option{
 	grpchelpers.ProtoCodecs,
-	convert.WithCodecs(convcodecs.BytesBase64, convcodecs.StringSliceJoin),
-	convert.WithFieldMappings(map[string]string{
-		"Data":   "DataBase64",
-		"Header": "Headers",
-	}),
+	convert.WithCodecs(convcodecs.BytesBase64),
+	convert.WithFieldMappings(map[string]string{"Data": "DataBase64"}),
 	convert.WithValueMode(convert.IgnoreZeroValues),
 }
 
@@ -149,6 +146,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 // the batch variant for isolated testing.
 func toProtoLiveMessage(msg *entities.NatsMessage) *natspb.NatsMessage {
 	pb := convert.Convert(msg, &natspb.NatsMessage{}, liveMessageOpts...)
+	pb.Headers = grpchelpers.MessageHeadersToProto(msg.Header)
 	pb.DataSize = int32(len(msg.Data))
 	pb.ContentType = string(msg.DetectContentType())
 	if pb.Timestamp == nil {
@@ -160,11 +158,7 @@ func toProtoLiveMessage(msg *entities.NatsMessage) *natspb.NatsMessage {
 // toProtoLiveBatchMessage layers the decoded fields onto toProtoLiveMessage.
 func toProtoLiveBatchMessage(m *entities.LiveMessage) *natspb.NatsMessage {
 	pb := toProtoLiveMessage(&m.NatsMessage)
-	pb.Decoded = m.Decoded
-	pb.DecodedType = m.DecodedType
-	pb.DecodedAuto = m.DecodedAuto
-	pb.DecodedSourceId = m.DecodedSourceID
-	pb.DecodeError = m.DecodeError
+	pb.Decoding = grpchelpers.DecodeResultToProto(m.Decoding)
 	pb.Truncated = m.Truncated
 	// Use pre-truncate size so the UI badge shows the real size, not the preview
 	// size.

@@ -30,6 +30,7 @@ const (
 	DefaultStreamConcurrency = 10
 	DefaultSearchRange       = 5000
 	DefaultDirection         = "backward"
+	directionForward         = "forward"
 
 	// Server's ephemeral-consumer idle TTL; reused as the post-CreateConsumer
 	// async-error wait so a permissions violation isn't missed.

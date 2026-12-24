@@ -59,9 +59,11 @@ func (h *Handler) ListMessages(
 	}
 
 	return connect.NewResponse(&messagespb.ListMessagesResponse{
-		HasMore:  resp.HasMore,
-		NextSeq:  resp.NextSeq,
-		Messages: slices.To(resp.Messages, messageToProto),
+		HasMore:          resp.HasMore,
+		NextSeq:          resp.NextSeq,
+		Messages:         slices.To(resp.Messages, messageToProto),
+		StreamFirstSeq:   resp.FirstSeq,
+		StreamNumDeleted: uint64(resp.NumDeleted), //nolint:gosec // a count
 	}), nil
 }
 
@@ -108,18 +110,10 @@ func directionFromProto(d messagespb.Direction) string {
 	}
 }
 
-// messageToProto converts a Message to proto; Decoded ([]byte → *string) is set
-// manually (no converter codec).
 func messageToProto(m *entities.Message) *natspb.NatsMessage {
-	pb := convert.Convert(m, &natspb.NatsMessage{}, grpchelpers.ProtoCodecs,
-		convert.WithIgnoreFields("Decoded", "DecodedSourceID"))
-	if m.Decoded != nil {
-		decoded := string(m.Decoded)
-		pb.Decoded = &decoded
-	}
-	if m.DecodedAuto {
-		pb.DecodedSourceId = &m.DecodedSourceID
-	}
+	pb := convert.Convert(m, &natspb.NatsMessage{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Headers", "Decoding"))
+	pb.Headers = grpchelpers.MessageHeadersToProto(m.Headers)
+	pb.Decoding = grpchelpers.DecodeResultToProto(m.Decoding)
 	return pb
 }
 

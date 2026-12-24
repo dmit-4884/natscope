@@ -5,6 +5,7 @@ package messages
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -178,12 +179,15 @@ func TestSearchEventToProto(t *testing.T) {
 	assert.Nil(t, exhausted.ResumeSeq, "nothing left to resume")
 
 	matches := searchEventToProto(&entities.MessageSearchEvent{Matches: []*entities.Message{{
-		Sequence:     7,
-		Subject:      "orders.paid",
-		Headers:      map[string]string{"X-Tag": "a, b"},
-		HeaderValues: map[string][]string{"X-Tag": {"a", "b"}},
+		Sequence: 7,
+		Subject:  "orders.paid",
+		Headers:  map[string][]string{"x-late": {"c"}, "X-Tag": {"a", "b"}, "A": {""}},
 	}}}).GetMatches()
 	require.Len(t, matches.GetMessages(), 1)
 	assert.Equal(t, uint64(7), matches.GetMessages()[0].GetSequence())
-	assert.Equal(t, map[string]string{"X-Tag": "a, b"}, matches.GetMessages()[0].GetHeaders())
+	var headers []string
+	for _, h := range matches.GetMessages()[0].GetHeaders() {
+		headers = append(headers, h.GetName()+"="+strings.Join(h.GetValues(), "|"))
+	}
+	assert.Equal(t, []string{"A=", "x-late=c", "X-Tag=a|b"}, headers)
 }

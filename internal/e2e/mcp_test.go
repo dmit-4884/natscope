@@ -568,7 +568,7 @@ func TestMCPProtoPublishAndDecode(t *testing.T) {
 		wire := base64.StdEncoding.EncodeToString(enc.Msg.GetResult().GetData())
 
 		type decoded struct {
-			MessageType string          `json:"messageType"`
+			MessageType string          `json:"decodedType"`
 			Decoded     json.RawMessage `json:"decoded"`
 		}
 		for _, args := range []map[string]any{{"base64": wire, "type": fullName}, {"base64": wire, "subject": "mcpflow.any"}} {

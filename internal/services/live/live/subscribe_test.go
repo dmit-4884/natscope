@@ -89,14 +89,11 @@ func (f *fakeSubscriber) deliver(t *testing.T, subject string, msg *entities.Nat
 
 type fakeDecoder struct{}
 
-func (fakeDecoder) Reset()                                                        {}
-func (fakeDecoder) Init(context.Context)                                          {}
-func (fakeDecoder) Ready() bool                                                   { return true }
-func (fakeDecoder) Decode(context.Context, []byte, string) *entities.DecodeResult { return nil }
+func (fakeDecoder) Decode(context.Context, string, []byte) *entities.DecodeResult { return nil }
 
 type fakeCodec struct{ protosvc.Codec }
 
-func (fakeCodec) NewLiveDecoder(bool) protosvc.LiveDecoder { return fakeDecoder{} }
+func (fakeCodec) NewDecoder(context.Context, bool) protosvc.Decoder { return fakeDecoder{} }
 
 type fakeSettings struct{ settingssvc.Service }
 
