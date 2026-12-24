@@ -150,7 +150,7 @@ func (s *Service) resolvePayload(ctx context.Context, in *entities.PublishReques
 		return []byte(in.Data), nil
 	}
 	if in.SourceID == nil || *in.SourceID == "" {
-		msg := "source_id is required when message_type is set"
+		msg := "choose the proto source of the message type"
 		return nil, &msg
 	}
 

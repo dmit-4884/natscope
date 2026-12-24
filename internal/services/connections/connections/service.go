@@ -179,7 +179,9 @@ func (s *Service) Update(
 	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) {
 		before := *existing
 		existing.ApplyUpdate(in)
-		linkChanged = !before.SameLink(existing)
+		if linkChanged = !before.SameLink(existing); linkChanged {
+			existing.Meta = nil // the last test was of another server or user
+		}
 	})
 	if err != nil {
 		return nil, err

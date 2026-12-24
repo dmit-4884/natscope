@@ -28,7 +28,7 @@ service PublishService {
 message PublishMessageRequest {
   option (buf.validate.message).cel = {
     id: "natscope.nats.publish.source_id_with_message_type"
-    message: "source_id is required when message_type is set"
+    message: "choose the proto source of the message type"
     expression: "!has(this.message_type) || this.message_type == '' || (has(this.source_id) && this.source_id != '')"
   };
 
@@ -89,7 +89,7 @@ message PublishMessageResponse {
 message RequestMessageRequest {
   option (buf.validate.message).cel = {
     id: "natscope.nats.publish.source_id_with_message_type"
-    message: "source_id is required when message_type is set"
+    message: "choose the proto source of the message type"
     expression: "!has(this.message_type) || this.message_type == '' || (has(this.source_id) && this.source_id != '')"
   };
 

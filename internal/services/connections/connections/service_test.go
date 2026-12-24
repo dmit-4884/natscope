@@ -322,6 +322,7 @@ func TestService_Update(t *testing.T) {
 		existing := entities.SavedConnectionNew(func(c *entities.SavedConnection) {
 			c.Name = "old"
 			c.URLs = []string{"nats://old:4222"}
+			c.Meta = &entities.ConnectionMeta{LastError: new("old:4222 refused")}
 		})
 		store := &mockStorage{getResult: existing}
 		natsSvc := &mockNATSService{}
@@ -337,6 +338,7 @@ func TestService_Update(t *testing.T) {
 		require.NotNil(t, result)
 		assert.Equal(t, "new", result.Name)
 		assert.True(t, store.updateCalled)
+		assert.Nil(t, result.Meta, "the last test was of the old server")
 		assert.Equal(t, []string{existing.Id}, natsSvc.disconnected, "the next call connects with the new settings")
 	})
 

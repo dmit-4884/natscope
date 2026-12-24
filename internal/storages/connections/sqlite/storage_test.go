@@ -308,6 +308,12 @@ func TestSaveProbe(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, failure, updated.Meta, "an edit keeps the probe")
 
+	_, err = storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) { c.Meta = nil })
+	require.NoError(t, err)
+	got, err := storage.Get(t.Context(), in.Id)
+	require.NoError(t, err)
+	assert.Nil(t, got.Meta, "an edit can drop the probe")
+
 	require.ErrorIs(t, storage.SaveProbe(t.Context(), "missing", success), errs.ErrSavedConnectionNotFound)
 }
 

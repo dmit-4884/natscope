@@ -967,7 +967,7 @@ message PutKVKeyRequest {
   };
   option (buf.validate.message).cel = {
     id: "natscope.nats.kv.create_only_without_revision"
-    message: "create_only cannot be combined with an expected revision"
+    message: "a key is either created or changed at a known revision, not both"
     expression: "!this.create_only || this.revision == 0u"
   };
 

@@ -114,9 +114,16 @@ func (s *Storage) Update(
 		if err != nil {
 			return err
 		}
+		probed := existing.Meta != nil
 		mutate(existing)
 		updated = existing
-		return s.put(ctx, change, before, existing)
+		if err := s.put(ctx, change, before, existing); err != nil {
+			return err
+		}
+		if probed && existing.Meta == nil {
+			return dbErrors.RequireRow(s.queries(ctx).PutProbe(ctx, sqlcgen.PutProbeParams{ID: id}))
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

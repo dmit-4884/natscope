@@ -95,7 +95,7 @@ message KVBucketSettings {
 message KVBucketConfig {
   option (buf.validate.message).cel = {
     id: "natscope.nats.kv.mirror_sources_exclusive"
-    message: "mirror and sources are mutually exclusive"
+    message: "a bucket has a mirror or sources, not both"
     expression: "!(has(this.mirror) && size(this.sources) > 0)"
   };
   option (buf.validate.message).cel = {

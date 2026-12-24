@@ -477,7 +477,7 @@ func TestPublish_MissingSourceIDForMessageType(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotNil(t, resp.Error)
-	assert.Contains(t, *resp.Error, "source_id is required")
+	assert.Contains(t, *resp.Error, "choose the proto source")
 
 	hist.mu.Lock()
 	defer hist.mu.Unlock()

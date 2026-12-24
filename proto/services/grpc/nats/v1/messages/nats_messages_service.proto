@@ -44,7 +44,7 @@ message ListMessagesRequest {
   // would have no consistent way to honor an explicit start_seq as well.
   option (buf.validate.message).cel = {
     id: "natscope.nats.messages.start_seq_xor_start_time"
-    message: "start_seq and start_time are mutually exclusive"
+    message: "set a start sequence or a start time, not both"
     expression: "!(has(this.start_seq) && has(this.start_time))"
   };
 
@@ -148,17 +148,17 @@ message GetNextMessageResponse {
 message SearchMessagesRequest {
   option (buf.validate.message).cel = {
     id: "natscope.nats.messages.search_seq_range"
-    message: "from_seq must not be above to_seq"
+    message: "the first sequence of the range is above the last one"
     expression: "!has(this.from_seq) || !has(this.to_seq) || this.from_seq <= this.to_seq"
   };
   option (buf.validate.message).cel = {
     id: "natscope.nats.messages.search_time_range"
-    message: "from_time must not be after to_time"
+    message: "the range of time ends before it starts"
     expression: "!has(this.from_time) || !has(this.to_time) || this.from_time <= this.to_time"
   };
   option (buf.validate.message).cel = {
     id: "natscope.nats.messages.search_header_value_needs_name"
-    message: "header_value needs header_name"
+    message: "enter the name of the header too"
     expression: "this.header_value == '' || this.header_name != ''"
   };
 
