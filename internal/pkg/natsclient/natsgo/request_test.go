@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -55,4 +56,60 @@ func TestRequest_ARefusedReplyInboxIsReportedEveryTime(t *testing.T) {
 	require.True(t, isPerm, "%v", err)
 	assert.Equal(t, errs.PermissionOperationSubscribe, permErr.Operation)
 	assert.Equal(t, "_INBOX.>", permErr.Subject, "the missing permission, not the connection's random reply subject")
+}
+
+func TestRequest_WaitsForTheServiceBehindAStream(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	_, err := c.CreateStream(t.Context(), entities.StreamCreateRequest{Name: "EVENTS", Subjects: []string{"events.>"}})
+	require.NoError(t, err)
+	service, err := nats.Connect(url)
+	require.NoError(t, err)
+	t.Cleanup(service.Close)
+	_, err = service.Subscribe("events.ask", func(m *nats.Msg) {
+		time.Sleep(50 * time.Millisecond)
+		_ = m.Respond([]byte("I am the service"))
+	})
+	require.NoError(t, err)
+	require.NoError(t, service.Flush())
+	request := func(subject string, timeout time.Duration) (*entities.Reply, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), timeout)
+		defer cancel()
+		return c.Request(ctx, subject, []byte("hi"), nil)
+	}
+
+	reply, err := request("events.ask", 3*time.Second)
+	require.NoError(t, err)
+	assert.Equal(t, "I am the service", string(reply.Data))
+	assert.Equal(t, "EVENTS", reply.StoredIn)
+	assert.False(t, reply.IsReceipt)
+
+	reply, err = request("events.nobody", 300*time.Millisecond)
+	require.NoError(t, err)
+	assert.Equal(t, "EVENTS", reply.StoredIn)
+	assert.True(t, reply.IsReceipt)
+
+	_, err = request("svc.nobody", 3*time.Second)
+	require.ErrorIs(t, err, errs.ErrNATSNoResponders)
+}
+
+func TestRequest_EndsWithTheConnection(t *testing.T) {
+	t.Parallel()
+	server, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	service, err := nats.Connect(url)
+	require.NoError(t, err)
+	t.Cleanup(service.Close)
+	_, err = service.SubscribeSync("svc.never")
+	require.NoError(t, err)
+	require.NoError(t, service.Flush())
+
+	time.AfterFunc(200*time.Millisecond, server.Shutdown)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err = c.Request(ctx, "svc.never", nil, nil)
+	require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
+	assert.Less(t, time.Since(start), 5*time.Second)
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 	slogx "github.com/altessa-s/go-slogx"
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
+	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	publishsvc "github.com/dmit-4884/natscope/internal/services/publish"
@@ -30,6 +32,11 @@ import (
 // defaultPublishTimeout applies when Settings.Publish.PublishTimeoutSec is
 // unset.
 const defaultPublishTimeout = 10 * time.Second
+
+const (
+	expectedStreamHeader   = "Nats-Expected-Stream"
+	counterIncrementHeader = "Nats-Incr"
+)
 
 // natsDeps bundles the narrow NATS roles the publish service needs: connection
 // URL lookup, stream publishing and core requests. The roles are injected
@@ -46,6 +53,7 @@ type Service struct {
 	protoService    protosvc.Codec
 	historyService  historysvc.Service
 	settingsService settingssvc.Service
+	mappingsService mappingssvc.Service
 	logger          *slog.Logger
 }
 
@@ -57,12 +65,14 @@ func New(
 	protoService protosvc.Codec,
 	historyService historysvc.Service,
 	settingsService settingssvc.Service,
+	mappingsService mappingssvc.Service,
 ) *Service {
 	return &Service{
 		natsService:     natsDeps{connManager, publisher, requester},
 		protoService:    protoService,
 		historyService:  historyService,
 		settingsService: settingsService,
+		mappingsService: mappingsService,
 		logger:          slog.Default().With(slogx.Module("service:publish")),
 	}
 }
@@ -81,11 +91,14 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 	if err := s.natsService.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {
 		return nil, err
 	}
+	if err := s.checkMapping(ctx, in); err != nil {
+		return nil, err
+	}
 
 	data, encErr := s.resolvePayload(ctx, in)
 	if encErr != nil {
 		failure := softFailure(*encErr)
-		if !in.Core {
+		if !in.Core || in.Stream != "" {
 			failure.HistoryErr = s.recordHistory(ctx, in, nil, len(data), encErr)
 		}
 		return failure, nil
@@ -98,7 +111,7 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 		return s.publishCore(pubCtx, in, data)
 	}
 
-	ack, err := s.natsService.PublishToStream(pubCtx, in.ConnectionID, in.Subject, data, in.Headers)
+	ack, err := s.natsService.PublishToStream(pubCtx, in.ConnectionID, in.Subject, data, expectingStream(in))
 	if err != nil {
 		if refused(err) {
 			return nil, err
@@ -119,13 +132,48 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 }
 
 func (s *Service) publishCore(ctx context.Context, in *entities.PublishRequest, data []byte) (*entities.PublishResult, error) {
-	if err := s.natsService.Publish(ctx, in.ConnectionID, in.Subject, data, in.Headers); err != nil {
-		if refused(err) {
-			return nil, err
-		}
-		return publishFailure(err), nil
+	err := s.natsService.Publish(ctx, in.ConnectionID, in.Subject, data, in.Headers)
+	if err != nil && refused(err) {
+		return nil, err
 	}
-	return &entities.PublishResult{}, nil
+	result := &entities.PublishResult{Stream: in.Stream}
+	if err != nil {
+		result = publishFailure(err)
+	}
+	if in.Stream != "" {
+		result.HistoryErr = s.recordHistory(ctx, in, nil, len(data), result.Error)
+	}
+	return result, nil
+}
+
+// expectingStream returns the headers with the one that makes NATS refuse the message when another stream takes its
+// subject. A header the user set stays, and a counter increment takes none.
+func expectingStream(in *entities.PublishRequest) map[string][]string {
+	if in.Stream == "" || len(in.Headers[expectedStreamHeader]) > 0 || len(in.Headers[counterIncrementHeader]) > 0 {
+		return in.Headers
+	}
+	headers := maps.Clone(in.Headers)
+	if headers == nil {
+		headers = make(map[string][]string, 1)
+	}
+	headers[expectedStreamHeader] = []string{in.Stream}
+	return headers
+}
+
+// checkMapping refuses a message encoded for a mapping the subject does not have any more.
+func (s *Service) checkMapping(ctx context.Context, in *entities.PublishRequest) error {
+	if !in.FromMapping {
+		return nil
+	}
+	mapping := s.mappingsService.Resolver(ctx).Resolve(in.Subject)
+	if mapping == nil {
+		mapping = &entities.SubjectMapping{Framing: in.Framing}
+	}
+	if mapping.MessageType != ptr.Unwrap(in.MessageType) || mapping.SourceID != ptr.Unwrap(in.SourceID) ||
+		ptr.Unwrap(mapping.PinnedFingerprint) != ptr.Unwrap(in.SchemaFingerprint) || !mapping.Framing.Equal(in.Framing) {
+		return &errs.MappingChangedError{Subject: in.Subject, MessageType: mapping.MessageType}
+	}
+	return nil
 }
 
 func refused(err error) bool {
@@ -225,6 +273,7 @@ func (s *Service) recordHistory(
 		Success:        errMsg == nil,
 		Headers:        in.Headers,
 		Error:          errMsg,
+		Stream:         in.Stream,
 	}
 	if ack != nil {
 		create.Stream = ack.Stream

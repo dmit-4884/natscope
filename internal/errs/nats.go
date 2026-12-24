@@ -85,6 +85,21 @@ func (e *ConfigChangedError) Error() string {
 	return "the configuration was changed since you opened it: " + strings.Join(e.Fields, ", ")
 }
 
+// MappingChangedError refuses a message that was encoded for another mapping than the subject has now.
+type MappingChangedError struct {
+	Subject string
+	// MessageType is the type the subject is mapped to now; empty for none.
+	MessageType string
+}
+
+// Error implements the error interface.
+func (e *MappingChangedError) Error() string {
+	if e.MessageType == "" {
+		return fmt.Sprintf("the mapping of %s was changed meanwhile: it has none now", e.Subject)
+	}
+	return fmt.Sprintf("the mapping of %s was changed meanwhile: check the message against %s and send it again", e.Subject, e.MessageType)
+}
+
 // ErrNATSInvalidArgument is a client-side rejection of a NATS request.
 var ErrNATSInvalidArgument = errors.New("nats: invalid argument")
 

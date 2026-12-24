@@ -27,7 +27,13 @@ type PublishRequest struct {
 	SchemaFingerprint *string `normalize:"trim,nil_on_empty"`
 	// Framing wraps the encoded message.
 	Framing Framing
-	Core    bool
+	// FromMapping says that the type, source, fingerprint and framing are those of the subject's mapping, which must
+	// still be the same.
+	FromMapping bool
+	// Core publishes without an ack.
+	Core bool
+	// Stream is the stream the message is meant for; optional.
+	Stream string `normalize:"trim"`
 	// SubjectPattern is the UI subject template, for history bookkeeping; not used
 	// during publish.
 	SubjectPattern *string `normalize:"trim,nil_on_empty"`

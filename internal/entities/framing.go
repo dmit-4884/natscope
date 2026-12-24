@@ -3,6 +3,8 @@
 
 package entities
 
+import "bytes"
+
 // FramingKind is how a payload wraps its protobuf message.
 type FramingKind string
 
@@ -21,6 +23,11 @@ type Framing struct {
 	SchemaID int32
 	Prefix   []byte
 	Suffix   []byte
+}
+
+// Equal reports whether both wrap a message the same way.
+func (f Framing) Equal(other Framing) bool {
+	return f.Kind == other.Kind && f.SchemaID == other.SchemaID && bytes.Equal(f.Prefix, other.Prefix) && bytes.Equal(f.Suffix, other.Suffix)
 }
 
 // Valid reports whether Kind is a known framing.

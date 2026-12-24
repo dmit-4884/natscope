@@ -61,12 +61,21 @@ message PublishMessageRequest {
   // Optional. Wrapper around the encoded protobuf message.
   .natscope.types.proto.Framing framing = 9;
 
-  // Optional. Publish over core NATS instead of JetStream: no stream and no ack.
+  // Optional. Publish over core NATS instead of JetStream: nothing confirms the message. Together with stream for one that
+  // sends no acks.
   bool core = 10;
 
   // Optional. The payload byte for byte, for a stored message sent again unchanged. It goes out as it is; data and
   // message_type then only tell the publish history what it was.
   optional bytes raw = 11;
+
+  // Optional. Name of the stream the message is meant for. The server refuses the message when another stream takes its
+  // subject, and the publish history keeps the name for a publish that failed.
+  string stream = 12;
+
+  // Optional. The message type, source, fingerprint and framing are those of the mapping of the subject. The publish is
+  // refused with MAPPING_CHANGED when the subject has another mapping by now.
+  bool from_mapping = 13;
 }
 
 // Defines the response message for publishing a message to NATS.
@@ -128,6 +137,10 @@ message RequestMessageRequest {
 
   // Optional. Wrapper around the encoded protobuf message.
   .natscope.types.proto.Framing framing = 9;
+
+  // Optional. The message type, source, fingerprint and framing are those of the mapping of the subject. The request is
+  // refused with MAPPING_CHANGED when the subject has another mapping by now.
+  bool from_mapping = 10;
 }
 
 // Defines the response message for a core NATS request: the first reply received.
@@ -143,6 +156,12 @@ message RequestMessageResponse {
 
   // Required. Time from sending the request to receiving the reply.
   google.protobuf.Duration duration = 4;
+
+  // Optional. Name of the stream that collects the subject and stored the request.
+  string stored_in = 5;
+
+  // True when no service answered in time and the reply is only the receipt of that stream.
+  bool is_receipt = 6;
 }
 
 // Defines the request message for encoding a JSON payload to protobuf binary format.

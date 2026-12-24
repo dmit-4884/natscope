@@ -4,12 +4,15 @@
 package natsgo
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/altessa-s/go-convert"
 
@@ -26,8 +29,9 @@ var replyOpts = []convert.Option{
 	convert.WithValueMode(convert.IgnoreZeroValues),
 }
 
-// Request sends a core NATS request and returns the first reply. A permissions
-// violation on the subject or on the reply inbox fails it at once instead of
+// Request sends a core NATS request and returns the reply of a service. A stream that collects the subject answers too,
+// with the receipt of a publish and mostly first: that one only counts when nothing else comes before ctx ends. A
+// permissions violation on the subject or on the reply inbox, or a lost connection, fails the request at once instead of
 // letting it run into ctx's deadline.
 func (c *Client) Request(
 	ctx context.Context,
@@ -39,18 +43,24 @@ func (c *Client) Request(
 		return nil, wrapErr(err)
 	}
 
-	msg := &nats.Msg{Subject: subject, Data: data, Header: headers}
+	inbox := c.conn.NewInbox()
+	msg := &nats.Msg{Subject: subject, Reply: inbox, Data: data, Header: headers}
 
-	var (
-		reply *nats.Msg
-		took  time.Duration
-	)
-	err := c.permWatch.WatchRequest(ctx, []string{subject}, func(ctx context.Context) error {
+	var result *entities.Reply
+	err := c.permWatch.WatchInbox(ctx, []string{subject}, inbox, func(ctx context.Context) error {
+		ctx, stop := c.untilDisconnect(ctx)
+		defer stop()
+		sub, err := c.conn.SubscribeSync(inbox)
+		if err != nil {
+			return err
+		}
+		defer sub.Unsubscribe() //nolint:errcheck // the inbox goes with the connection at the latest
 		start := time.Now()
-		var reqErr error
-		reply, reqErr = c.conn.RequestMsgWithContext(ctx, msg)
-		took = time.Since(start)
-		return reqErr
+		if err = c.conn.PublishMsg(msg); err != nil {
+			return err
+		}
+		result, err = awaitReply(ctx, sub, start)
+		return err
 	})
 	switch {
 	case errors.Is(err, nats.ErrNoResponders):
@@ -58,10 +68,67 @@ func (c *Client) Request(
 	case err != nil:
 		return nil, widenInboxDenial(wrapErr(err), c.inboxPrefix())
 	}
-
-	result := convert.Convert(reply, &entities.Reply{}, replyOpts...)
-	result.Duration = took
 	return result, nil
+}
+
+// awaitReply returns the first message on the inbox that is no receipt of a stream, or that receipt when nothing else comes.
+func awaitReply(ctx context.Context, inbox *nats.Subscription, start time.Time) (*entities.Reply, error) {
+	var receipt *entities.Reply
+	for {
+		msg, err := inbox.NextMsgWithContext(ctx)
+		if err != nil {
+			if cause := context.Cause(ctx); errors.Is(cause, nats.ErrDisconnected) {
+				return nil, cause
+			}
+			if receipt != nil && errors.Is(err, context.DeadlineExceeded) {
+				return receipt, nil
+			}
+			return nil, err
+		}
+		if len(msg.Data) == 0 && msg.Header.Get("Status") == "503" {
+			return nil, nats.ErrNoResponders
+		}
+		reply := convert.Convert(msg, &entities.Reply{}, replyOpts...)
+		reply.Duration = time.Since(start)
+		stream, isReceipt := receiptOf(msg.Data)
+		switch {
+		case !isReceipt:
+			if receipt != nil {
+				reply.StoredIn = receipt.StoredIn
+			}
+			return reply, nil
+		case receipt == nil:
+			reply.StoredIn, reply.IsReceipt = stream, true
+			receipt = reply
+		}
+	}
+}
+
+// receiptOf returns the stream that stored a request, when data is the receipt JetStream sends for a publish.
+func receiptOf(data []byte) (stream string, ok bool) {
+	var ack jetstream.PubAck
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&ack); err != nil || ack.Stream == "" || ack.Sequence == 0 {
+		return "", false
+	}
+	return ack.Stream, true
+}
+
+// untilDisconnect returns a context that ends with the connection: a reply on its way then has nowhere to go.
+func (c *Client) untilDisconnect(ctx context.Context) (_ context.Context, stop func()) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	changed := c.conn.StatusChanged(nats.DISCONNECTED, nats.RECONNECTING, nats.CLOSED)
+	go func() {
+		// The channel closes when the listener goes.
+		if _, open := <-changed; open {
+			cancel(nats.ErrDisconnected)
+		}
+	}()
+	return ctx, func() {
+		c.conn.RemoveStatusListener(changed)
+		cancel(nil)
+	}
 }
 
 // replySubscription is the subject of the reply subscription nats.go shares between a connection's requests.

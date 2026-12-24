@@ -180,6 +180,9 @@ func StatusErrorConvert(_ context.Context, err error) error {
 	if changedErr, ok := errors.AsType[*errs.ConfigChangedError](err); ok && changedErr != nil {
 		return statusFromConfigChangedError(changedErr)
 	}
+	if mappingErr, ok := errors.AsType[*errs.MappingChangedError](err); ok && mappingErr != nil {
+		return NewStatus(codes.Aborted, mappingErr.Error(), "MAPPING_CHANGED")
+	}
 
 	// Per-handler errors are matched upstream; here we handle only the common set.
 	for _, m := range commonDomainErrors {

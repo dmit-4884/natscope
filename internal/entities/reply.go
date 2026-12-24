@@ -18,4 +18,10 @@ type Reply struct {
 
 	// Duration is the time from sending the request to receiving the reply.
 	Duration time.Duration
+
+	// StoredIn is the stream that collects the subject and stored the request; empty for none.
+	StoredIn string
+
+	// IsReceipt is true when no service answered and this is only the receipt of that stream.
+	IsReceipt bool
 }

@@ -35,6 +35,10 @@ func (s *Service) Request(ctx context.Context, in *entities.RequestMessage) (*en
 		return nil, err
 	}
 
+	if err := s.checkMapping(ctx, &in.PublishRequest); err != nil {
+		return nil, err
+	}
+
 	data, encErr := s.resolvePayload(ctx, &in.PublishRequest)
 	if encErr != nil {
 		return nil, &errs.ProtoEncodeError{Description: *encErr}
