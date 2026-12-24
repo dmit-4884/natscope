@@ -66,6 +66,8 @@ const darkTheme = EditorView.theme(
       backgroundColor: 'rgba(59,130,246,0.30) !important',
     },
     '.cm-cursor': { borderLeftColor: '#e5e7eb' },
+    // It wraps the same as `break-word`, for which Safari takes 20 seconds when a line is one word of a megabyte.
+    '.cm-lineWrapping': { wordBreak: 'normal' },
     '.cm-placeholder': { color: '#9ca3af' },
     '.cm-tooltip': {
       backgroundColor: '#1f2937',

@@ -149,7 +149,9 @@ export default function PublishHistory({ streamName, connectionId, onLoaded }: P
       const wildcards = countWildcards(entry.subject_pattern)
         ? extractWildcardValues(entry.subject_pattern, entry.subject)
         : []
-      const messageJson = formatJsonText(entry.payload_json) ?? entry.payload_json
+      // A text goes out byte for byte, so it comes back as it was; the layout of a Protobuf message is anybody's.
+      const isProtobuf = entry.encoding_type === 'protobuf'
+      const messageJson = (isProtobuf ? formatJsonText(entry.payload_json) : null) ?? entry.payload_json
       const headers = rowsOfHeaders(entry.headers)
       const undo = loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, {
         messageJson,

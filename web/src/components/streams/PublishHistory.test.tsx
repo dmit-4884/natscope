@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@/test/utils'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
+import { unsentMessages } from '@/stores/drafts/publishDraft'
 import PublishHistory from './PublishHistory'
 
 const { listPublishHistory } = vi.hoisted(() => ({ listPublishHistory: vi.fn() }))
@@ -24,6 +26,7 @@ const extent = () => screen.getByTestId('history-extent')
 describe('PublishHistory', () => {
   beforeEach(() => {
     listPublishHistory.mockReset()
+    dropConnectionDrafts('c1')
   })
 
   it('shows the newest entries and gets the older ones on request', async () => {
@@ -50,6 +53,18 @@ describe('PublishHistory', () => {
 
     fireEvent.change(screen.getByLabelText('Search history'), { target: { value: 'nothing' } })
     expect(await screen.findByText('No matching entries')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['json', '{"a":1,  "b":2}', '{"a":1,  "b":2}'],
+    ['protobuf', '{"id":"1"}', '{\n  "id": "1"\n}'],
+  ])('loads a %s message back as it was sent', async (encodingType, payloadJson, loaded) => {
+    const entry = { id: 'e1', connectionId: 'c1', stream: 'ORDERS', subject: 'orders.a', subjectPattern: 'orders.*', encodingType, payloadJson, payloadSize: 1, success: true, headers: [] }
+    listPublishHistory.mockResolvedValue({ entries: [entry] })
+    render(<PublishHistory streamName="ORDERS" connectionId="c1" />)
+    fireEvent.click(await screen.findByText('orders.a'))
+    fireEvent.click(screen.getByTestId('history-load-into-form'))
+    expect(unsentMessages('c1')).toMatchObject([{ pattern: 'orders.*', message: { messageJson: loaded, wildcards: ['a'] } }])
   })
 
   it('offers nothing older when it shows everything', async () => {

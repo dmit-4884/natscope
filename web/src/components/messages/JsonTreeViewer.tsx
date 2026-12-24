@@ -310,7 +310,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
                   aria-label="Search the payload; Enter goes to the next match"
                   placeholder="Search..."
                   disabled={isStringPreview}
-                  className="w-32 pl-2 pr-12 py-1 text-xs bg-gray-800 border border-gray-500 rounded text-gray-300 placeholder-content-on-dark focus:outline-none focus:border-gray-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-32 pl-2 pr-12 py-1 text-xs bg-gray-800 border border-gray-500 rounded text-gray-300 placeholder-content-on-dark focus:outline-none focus:border-gray-400 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
               </Tooltip>
               {searchTerm && !isStringPreview && (

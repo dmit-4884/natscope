@@ -11,6 +11,8 @@ import HelpersDropdown from './HelpersDropdown'
 import Tooltip from './Tooltip'
 
 interface JsonEditorProps {
+  /** Names the text that is edited. With another one the editor starts anew, so that undo does not bring back the text of the one before. */
+  documentId?: string
   value: string
   onChange: (value: string) => void
   error?: string | null
@@ -46,6 +48,7 @@ const HEIGHT_BY_CLASS: Record<string, number> = {
 }
 
 export default function TemplateJsonEditor({
+  documentId,
   value,
   onChange,
   error,
@@ -236,6 +239,7 @@ export default function TemplateJsonEditor({
           }
         >
           <LazyJsonCodeMirror
+            key={documentId}
             value={value}
             onChange={onChange}
             heightPx={editorHeight}
