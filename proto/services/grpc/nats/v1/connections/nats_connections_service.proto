@@ -214,9 +214,9 @@ message TestConnectionRequest {
   // Optional. Connection timeout. Default: 10s, max 60s.
   google.protobuf.Duration connect_timeout = 12 [(buf.validate.field).duration.lte = {seconds: 60}];
 
-  // Optional. ID of an existing saved connection. When set, the probe result
-  // (version / RTT / JetStream / error) is persisted to that connection's
-  // meta after the test, success or fail.
+  // Optional. ID of the saved connection this one is an edit of. It gives what the request leaves out: a whole group of
+  // settings, or a secret of a group, which goes to its saved servers only. When the request tests the connection as it
+  // is saved, the result is kept in its meta.
   optional string connection_id = 13 [(buf.validate.field).string.uuid = true];
 
   // Optional. Connection settings; the JetStream domain or API prefix is used for the JetStream check.

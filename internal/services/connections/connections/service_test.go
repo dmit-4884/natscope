@@ -470,42 +470,61 @@ func TestService_Duplicate(t *testing.T) {
 func TestService_TestConnection(t *testing.T) {
 	t.Parallel()
 
-	t.Run("SavedConfigOverridesRequest", func(t *testing.T) {
-		t.Parallel()
-		saved := entities.SavedConnectionNew(func(c *entities.SavedConnection) {
-			c.Name = "stored"
-			c.URLs = []string{"nats://trusted:4222"}
-			c.Auth = &entities.AuthConfig{
-				Method: entities.AuthMethodToken,
-				Token:  new("stored-secret"),
+	stored := func() *entities.SavedConnection {
+		return entities.SavedConnectionNew(func(c *entities.SavedConnection) {
+			c.URLs = []string{"nats://home:4222"}
+			c.Auth = &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: new("ann"), Password: new("stored")}
+		})
+	}
+	typed := func(user string, password *string) *entities.AuthConfig {
+		return &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: &user, Password: password}
+	}
+	for name, tc := range map[string]struct {
+		urls         []string
+		auth         *entities.AuthConfig
+		wantAuth     *entities.AuthConfig
+		refused      bool
+		wantRecorded bool
+	}{
+		"as it is saved":                       {[]string{"nats://home:4222"}, typed("ann", nil), typed("ann", new("stored")), false, true},
+		"without the credentials":              {[]string{"nats://home:4222"}, nil, typed("ann", new("stored")), false, true},
+		"a password typed anew":                {[]string{"nats://home:4222"}, typed("ann", new("typed")), typed("ann", new("typed")), false, false},
+		"no authentication":                    {[]string{"nats://home:4222"}, &entities.AuthConfig{}, nil, false, false},
+		"another server, all typed":            {[]string{"nats://away:4222"}, typed("ann", new("typed")), typed("ann", new("typed")), false, false},
+		"another server, the stored password":  {[]string{"nats://away:4222"}, typed("ann", nil), nil, true, false},
+		"another server without a word of it":  {[]string{"nats://away:4222"}, nil, nil, true, false},
+		"one more server, the stored password": {[]string{"nats://home:4222", "nats://away:4222"}, typed("ann", nil), nil, true, false},
+	} {
+		t.Run("ConnectionID_TestsWhatTheFormHolds/"+name, func(t *testing.T) {
+			t.Parallel()
+			store := &mockStorage{getResult: stored()}
+			natsSvc := &mockNATSService{testResult: &entities.TestConnectionResult{Success: true}}
+			svc := New(store, &mockLayouts{}, natsSvc, true)
+
+			_, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", URLs: tc.urls, Auth: tc.auth})
+			if tc.refused {
+				require.ErrorContains(t, err, "the stored credentials go to the saved servers only")
+				assert.Nil(t, natsSvc.testInput)
+				return
 			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.urls, natsSvc.testInput.URLs)
+			assert.Equal(t, tc.wantAuth, natsSvc.testInput.Auth)
+			assert.Equal(t, tc.wantRecorded, store.probe != nil)
 		})
-		store := &mockStorage{getResult: saved}
-		natsSvc := &mockNATSService{
-			testResult: &entities.TestConnectionResult{Success: true, ServerVersion: "2.10.0"},
-		}
-		svc := New(store, &mockLayouts{}, natsSvc, true)
+	}
 
-		result, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{
-			ConnectionID: saved.Id,
-			URLs:         []string{"nats://attacker:4222"},
-			Auth: &entities.AuthConfig{
-				Method: entities.AuthMethodToken,
-				Token:  new("attacker-token"),
-			},
-		})
+	t.Run("ConnectionID_LostCredentialsCanBeTypedAnew", func(t *testing.T) {
+		t.Parallel()
+		lost := stored()
+		lost.Auth.Password, lost.SecretsMissing = nil, true
+		natsSvc := &mockNATSService{testResult: &entities.TestConnectionResult{Success: true}}
+		svc := New(&mockStorage{getResult: lost}, &mockLayouts{}, natsSvc, true)
 
+		_, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", Auth: typed("ann", nil)})
+		require.ErrorIs(t, err, errs.ErrConnectionSecretsMissing)
+		_, err = svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", Auth: typed("ann", new("typed"))})
 		require.NoError(t, err)
-		require.NotNil(t, result)
-
-		require.NotNil(t, natsSvc.testInput, "natService.TestConnection should be called")
-		assert.Equal(t, saved.URLs, natsSvc.testInput.URLs, "stored URLs should override request")
-		require.NotNil(t, natsSvc.testInput.Auth)
-		require.NotNil(t, natsSvc.testInput.Auth.Token)
-		assert.Equal(t, "stored-secret", *natsSvc.testInput.Auth.Token, "stored auth should override request")
-
-		require.NotNil(t, store.probe, "test result should be persisted")
-		assert.True(t, store.probe.LastSuccess)
 	})
 
 	t.Run("ConnectionID_KeepsTheEditedConnectionSettings", func(t *testing.T) {
@@ -528,7 +547,7 @@ func TestService_TestConnection(t *testing.T) {
 		require.NotNil(t, natsSvc.testInput.Connection)
 		assert.Equal(t, "leaf", *natsSvc.testInput.Connection.JetstreamDomain)
 		assert.Equal(t, new(2*time.Second), natsSvc.testInput.ConnectTimeout)
-		assert.Equal(t, saved.URLs, natsSvc.testInput.URLs)
+		assert.Equal(t, []string{"nats://edited:4222"}, natsSvc.testInput.URLs)
 		assert.Nil(t, store.probe, "a test of unsaved settings is not the saved connection's result")
 	})
 

@@ -339,7 +339,7 @@ func (c *SavedConnection) HasSecrets() bool {
 // the same user on servers they went to before; dropped tells that some do not.
 func (c *SavedConnection) Replaced(in *SavedConnectionCreate) (next *SavedConnection, dropped bool) {
 	next = convert.Convert(in, &SavedConnection{BaseEntity: c.BaseEntity, Meta: c.Meta, SecretsMissing: c.SecretsMissing})
-	trusted := !slices.ContainsFunc(next.URLs, func(u string) bool { return !slices.Contains(c.URLs, u) })
+	trusted := c.trusts(next.URLs)
 	if trusted && next.Auth != nil && c.Auth != nil && ptr.Unwrap(next.Auth.Username) == ptr.Unwrap(c.Auth.Username) {
 		next.Auth.keepSecrets(c.Auth)
 	}
@@ -352,6 +352,42 @@ func (c *SavedConnection) Replaced(in *SavedConnectionCreate) (next *SavedConnec
 		dropped = dropped || secret != nil && now[i] == nil
 	}
 	return next, dropped
+}
+
+// Tried returns c as in changes it for a test. A group of settings in leaves out is that of c, and so is every secret in
+// does not set. borrows tells that c gave a secret for a server that is none of its own.
+func (c *SavedConnection) Tried(in *TestConnectionRequest) (tried *SavedConnection, borrows bool) {
+	tried = new(*c)
+	if len(in.URLs) > 0 {
+		tried.URLs = in.URLs
+	}
+	asked := &SavedConnection{}
+	if in.Auth != nil {
+		asked.Auth, tried.Auth = in.Auth, new(*in.Auth)
+		tried.Auth.keepSecrets(c.Auth)
+	}
+	if in.TLS != nil {
+		asked.TLS, tried.TLS = in.TLS, new(*in.TLS)
+		tried.TLS.keepSecrets(c.TLS)
+	}
+	if in.Connection != nil {
+		tried.Connection = in.Connection
+	}
+	tried.DropEmptyGroups()
+
+	if c.trusts(tried.URLs) {
+		return tried, false
+	}
+	given := asked.secrets()
+	for i, secret := range tried.secrets() {
+		borrows = borrows || secret != nil && given[i] == nil
+	}
+	return tried, borrows
+}
+
+// trusts reports whether the secrets of c went to every server of urls before.
+func (c *SavedConnection) trusts(urls []string) bool {
+	return !slices.ContainsFunc(urls, func(u string) bool { return !slices.Contains(c.URLs, u) })
 }
 
 // SameLink reports whether c and other open the same connection to NATS: the servers, the credentials, every setting of the
@@ -455,8 +491,8 @@ type SavedConnectionUpdate struct {
 	Label       *ConnectionLabel
 }
 
-// TestConnectionRequest tests a connection without saving; non-empty
-// ConnectionID persists the probe into SavedConnection.Meta.
+// TestConnectionRequest tests a connection without saving it. ConnectionID names a saved one that fills in what the
+// request leaves out, see SavedConnection.Tried.
 type TestConnectionRequest struct {
 	URLs           []string
 	Auth           *AuthConfig

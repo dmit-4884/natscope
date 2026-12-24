@@ -226,15 +226,12 @@ func (s *Service) Duplicate(
 	return conn, nil
 }
 
-// TestConnection probes NATS. With ConnectionID set, the saved config
-// overlays the request (blocks credential smuggling); the result is saved to Meta when the request tests the saved
-// connection settings too.
+// TestConnection probes NATS. With ConnectionID set, the saved connection gives what the request leaves out, its secrets
+// for its own servers only. The result is saved to Meta when the request tests the connection as it is saved.
 func (s *Service) TestConnection(
 	ctx context.Context,
 	in *entities.TestConnectionRequest,
 ) (*entities.TestConnectionResult, error) {
-	// Lift before the saved-config overlay so an ad-hoc probe carries no
-	// credentials into the URL handed to nats.Connect.
 	urls, auth, err := liftURLCredentials(in.URLs, in.Auth)
 	if err != nil {
 		return nil, err
@@ -247,14 +244,15 @@ func (s *Service) TestConnection(
 		if getErr != nil {
 			return nil, getErr
 		}
-		if saved.SecretsMissing {
+		tried, borrows := saved.Tried(in)
+		if saved.SecretsMissing && tried.TakesSecrets() && !tried.HasSecrets() {
 			return nil, errs.ErrConnectionSecretsMissing
 		}
-		in.URLs, in.Auth, in.TLS = saved.URLs, saved.Auth, saved.TLS
-		if in.Connection == nil {
-			in.Connection = saved.Connection
+		if borrows {
+			return nil, errs.InvalidRequest("the stored credentials go to the saved servers only: enter them again to test another server")
 		}
-		recordable = settingsOf(in.Connection) == settingsOf(saved.Connection)
+		in.URLs, in.Auth, in.TLS, in.Connection = tried.URLs, tried.Auth, tried.TLS, tried.Connection
+		recordable = isAsSaved(tried, saved)
 	}
 	if in.ConnectTimeout == nil && in.Connection != nil {
 		in.ConnectTimeout = in.Connection.ConnectTimeout
@@ -277,6 +275,16 @@ type connectionSettings struct {
 	connectTimeout                             time.Duration
 	name, inboxPrefix, domain, apiPrefix       string
 	noEcho, noRandomize, ignoreDiscoveredHosts bool
+}
+
+// isAsSaved reports whether a test of tried says something about saved.
+func isAsSaved(tried, saved *entities.SavedConnection) bool {
+	if settingsOf(tried.Connection) != settingsOf(saved.Connection) {
+		return false
+	}
+	same := *tried
+	same.Connection = saved.Connection
+	return same.SameLink(saved)
 }
 
 func settingsOf(c *entities.ConnectionConfig) connectionSettings {

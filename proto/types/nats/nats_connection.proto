@@ -87,8 +87,10 @@ message ConnectionConfig {
     expression: "!(has(this.jetstream_domain) && this.jetstream_domain != '' && has(this.jetstream_api_prefix) && this.jetstream_api_prefix != '')"
   };
 
-  // Optional. Connection timeout. Default 10s.
-  google.protobuf.Duration connect_timeout = 1;
+  // Optional. How long connecting to one server may take. Default 10s.
+  google.protobuf.Duration connect_timeout = 1 [
+    (buf.validate.field).cel = {id: "natscope.connections.connect_timeout", message: "a connect timeout is between 100ms and 1m", expression: "this >= duration('0.1s') && this <= duration('60s')"}
+  ];
 
   // Optional. Client name reported to the NATS server. Visible in server monitoring.
   optional string connection_name = 2;
