@@ -251,7 +251,7 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search history..."
-            className="w-full px-3 py-1.5 text-sm border border-border-strong rounded-md focus:ring-border-focus focus:border-border-focus pl-8"
+            className="w-full px-3 py-1.5 text-sm border border-border-field rounded-md focus:ring-border-focus focus:border-border-focus pl-8"
           />
           <SearchIcon className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-content-muted" />
         </div>

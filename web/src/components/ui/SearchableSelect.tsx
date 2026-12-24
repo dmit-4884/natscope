@@ -165,7 +165,7 @@ export function SearchableSelect({
           'disabled:bg-surface-tertiary disabled:text-content-tertiary disabled:cursor-not-allowed',
           error
             ? 'border-status-error-border focus:ring-status-error-border focus:border-status-error-border'
-            : 'border-border-strong hover:border-gray-400',
+            : 'border-border-field hover:border-gray-500',
           isOpen && 'ring-2 ring-border-focus border-border-focus'
         )}
       >

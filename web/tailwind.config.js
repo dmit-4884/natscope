@@ -43,6 +43,7 @@ export default {
         border: {
           DEFAULT: '#E5E7EB',     // gray-200
           strong: '#D1D5DB',      // gray-300
+          field: '#868E9C',       // 3:1 on the light surfaces: the border is what shows a field
           focus: '#3B82F6',       // blue-500
         },
         // Accent/primary action color

@@ -93,7 +93,7 @@ export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
             onChange={(e) => setText(e.target.value)}
             placeholder='{"version": 1, "templates": [...]}'
             spellCheck={false}
-            className="w-full h-40 rounded-md border border-border-strong px-3 py-2 text-xs font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
+            className="w-full h-40 rounded-md border border-border-field px-3 py-2 text-xs font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
           />
         </div>
         {error && (

@@ -124,7 +124,7 @@ export function ObjectBucketFormFields({
                 checked={value.compression ?? false}
                 onChange={(e) => updateField('compression', e.target.checked)}
                 disabled={isEditMode}
-                className="rounded border-border-strong disabled:cursor-not-allowed"
+                className="rounded border-border-field disabled:cursor-not-allowed"
               />
               <span className="text-sm text-gray-700">Enabled</span>
             </label>

@@ -121,7 +121,7 @@ export function ConnectionForm({
             value={value.description}
             onChange={(e) => update({ description: e.target.value })}
             placeholder="Notes — environment, owner, anything that helps tell servers apart"
-            className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+            className="w-full px-3 py-2 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
         </label>
 
@@ -136,7 +136,7 @@ export function ConnectionForm({
                 maxLength={16}
                 onChange={(e) => update({ labelText: e.target.value })}
                 placeholder="PROD"
-                className="w-36 px-3 py-2 border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
+                className="w-36 px-3 py-2 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
             </label>
             <div role="radiogroup" aria-label="Label color" className="flex items-center gap-1.5 pb-2">
@@ -263,7 +263,7 @@ export function ConnectionForm({
                 value={value.username}
                 onChange={(e) => update({ username: e.target.value })}
                 placeholder="Username"
-                className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
+                className="w-full px-3 py-2 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <div className="relative">
                 <input
@@ -272,7 +272,7 @@ export function ConnectionForm({
                   value={value.password}
                   onChange={(e) => update({ password: e.target.value })}
                   placeholder={value.secretsSet.password ? 'Stored — leave blank to keep' : 'Password'}
-                  className="w-full px-3 py-2 pr-9 border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
+                  className="w-full px-3 py-2 pr-9 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
                 />
                 <button
                   type="button"
@@ -293,7 +293,7 @@ export function ConnectionForm({
                 value={value.token}
                 onChange={(e) => update({ token: e.target.value })}
                 placeholder={value.secretsSet.token ? 'Stored — leave blank to keep' : 'Token'}
-                className="w-full px-3 py-2 pr-9 border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
+                className="w-full px-3 py-2 pr-9 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
                 type="button"
@@ -313,7 +313,7 @@ export function ConnectionForm({
                 onChange={(e) => update({ nkeySeed: e.target.value })}
                 placeholder={value.secretsSet.nkeySeed ? 'Stored — leave blank to keep' : 'Paste NKey seed (SUAM...)'}
                 rows={3}
-                className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
+                className="w-full px-3 py-2 border border-border-field rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
                 type="button"
@@ -332,7 +332,7 @@ export function ConnectionForm({
                 onChange={(e) => update({ credentials: e.target.value })}
                 placeholder={value.secretsSet.credentials ? 'Stored — leave blank to keep' : 'Paste credentials file content'}
                 rows={4}
-                className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
+                className="w-full px-3 py-2 border border-border-field rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
                 type="button"
@@ -394,7 +394,7 @@ export function ConnectionForm({
                   onChange={(e) => updateTls({ caCert: e.target.value })}
                   placeholder="-----BEGIN CERTIFICATE-----"
                   rows={3}
-                  className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
+                  className="w-full px-3 py-2 border border-border-field rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                 />
                 <button
                   type="button"
@@ -413,7 +413,7 @@ export function ConnectionForm({
                     onChange={(e) => updateTls({ clientCert: e.target.value })}
                     placeholder="-----BEGIN CERTIFICATE-----"
                     rows={3}
-                    className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
+                    className="w-full px-3 py-2 border border-border-field rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                   />
                   <button
                     type="button"
@@ -430,7 +430,7 @@ export function ConnectionForm({
                     onChange={(e) => updateTls({ clientKey: e.target.value })}
                     placeholder={value.secretsSet.clientKey ? 'Stored — leave blank to keep' : '-----BEGIN PRIVATE KEY-----'}
                     rows={3}
-                    className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
+                    className="w-full px-3 py-2 border border-border-field rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                   />
                   <button
                     type="button"
@@ -452,7 +452,7 @@ export function ConnectionForm({
                     type="checkbox"
                     checked={value.tls.skipVerify}
                     onChange={(e) => updateTls({ skipVerify: e.target.checked })}
-                    className="rounded border-border-strong text-accent focus:ring-border-focus"
+                    className="rounded border-border-field text-accent focus:ring-border-focus"
                   />
                   <span>
                     <span className="font-medium">Skip certificate verification</span>
@@ -465,7 +465,7 @@ export function ConnectionForm({
                     type="checkbox"
                     checked={value.tls.tlsFirst}
                     onChange={(e) => updateTls({ tlsFirst: e.target.checked })}
-                    className="rounded border-border-strong text-accent focus:ring-border-focus"
+                    className="rounded border-border-field text-accent focus:ring-border-focus"
                   />
                   <span>
                     <span className="font-medium">TLS handshake first</span>

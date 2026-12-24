@@ -101,7 +101,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             // Error styles
             hasError
               ? 'border-status-error-border focus:ring-status-error-border focus:border-status-error-border'
-              : 'border-border-strong',
+              : 'border-border-field',
             // Size styles
             sizeStyles[size],
             // Icon padding

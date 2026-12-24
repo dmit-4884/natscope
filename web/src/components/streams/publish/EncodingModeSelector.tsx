@@ -37,7 +37,7 @@ export function EncodingModeSelector({
           <button
             onClick={() => onModeChange('json')}
             className={`px-3 py-1.5 font-medium transition-colors ${
-              isJsonMode ? 'bg-green-600 text-content-inverse' : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary'
+              isJsonMode ? 'bg-green-700 text-content-inverse' : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary'
             }`}
           >
             JSON
@@ -76,7 +76,7 @@ export function EncodingModeSelector({
 
       <div className="flex items-center gap-2">
         {!isJsonMode && protoFieldCount !== undefined && (
-          <span className="text-xs text-blue-500">{protoFieldCount} fields</span>
+          <span className="text-xs text-accent-text">{protoFieldCount} fields</span>
         )}
         {!mappedMessageType && mappingLookup === 'ready' && (
           <button onClick={onAddMapping} className="text-xs text-accent hover:text-blue-800 underline">

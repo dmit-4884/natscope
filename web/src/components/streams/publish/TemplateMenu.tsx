@@ -177,7 +177,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
               placeholder="Search by name, subject or type…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full px-2 py-1 text-xs border border-border-strong rounded focus:ring-border-focus focus:border-border-focus"
+              className="w-full px-2 py-1 text-xs border border-border-field rounded focus:ring-border-focus focus:border-border-focus"
             />
           </div>
 

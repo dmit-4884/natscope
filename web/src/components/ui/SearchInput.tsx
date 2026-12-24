@@ -217,7 +217,7 @@ export function SearchInput({
         aria-label={label ?? placeholder}
         autoFocus={autoFocus}
         className={cn(
-          'w-full rounded-md border border-border-strong bg-surface-primary text-content-primary',
+          'w-full rounded-md border border-border-field bg-surface-primary text-content-primary',
           'placeholder:text-content-muted',
           'focus:outline-none focus:ring-2 focus:ring-border-focus focus:border-border-focus',
           sizeClasses[size],

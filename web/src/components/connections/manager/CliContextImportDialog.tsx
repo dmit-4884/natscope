@@ -138,7 +138,7 @@ export function CliContextImportDialog({ isOpen, onClose }: Props) {
                   checked={selectable(c) && chosen.has(c.name)}
                   disabled={!selectable(c)}
                   onChange={() => toggle(c.name)}
-                  className="mt-1 rounded border-border-strong text-accent focus:ring-border-focus disabled:opacity-50"
+                  className="mt-1 rounded border-border-field text-accent focus:ring-border-focus disabled:opacity-50"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

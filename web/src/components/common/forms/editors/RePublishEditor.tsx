@@ -47,7 +47,7 @@ export function RePublishEditor({ value, onChange }: Props) {
           type="checkbox"
           checked={v.headers_only ?? false}
           onChange={(e) => update({ headers_only: e.target.checked })}
-          className="rounded border-border-strong"
+          className="rounded border-border-field"
         />
         <span className="text-sm text-gray-700">Headers only (omit payload)</span>
       </label>

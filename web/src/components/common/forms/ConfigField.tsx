@@ -104,7 +104,7 @@ function FieldControl<T>({ def, value, onChange, options, isLocked, labelId, err
             type="checkbox"
             checked={current === true}
             onChange={(e) => onChange(e.target.checked)}
-            className="rounded border-border-strong disabled:cursor-not-allowed"
+            className="rounded border-border-field disabled:cursor-not-allowed"
             aria-labelledby={labelId}
           />
           <span className="text-sm text-gray-700">{current ? 'Enabled' : 'Disabled'}</span>

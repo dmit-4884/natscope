@@ -132,7 +132,7 @@ export function SubjectAutocomplete({
         spellCheck={false}
         className={
           className ??
-          'w-full rounded-md border border-border-strong px-3 py-2 text-sm font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none disabled:bg-surface-secondary disabled:text-content-tertiary'
+          'w-full rounded-md border border-border-field px-3 py-2 text-sm font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none disabled:bg-surface-secondary disabled:text-content-tertiary'
         }
       />
       {showDropdown && (

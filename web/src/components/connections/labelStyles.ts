@@ -13,7 +13,7 @@ export const LABEL_BADGE_CLASSES: Record<LabelColor, string> = {
 export const LABEL_STRIPE_CLASSES: Record<LabelColor, string> = {
   gray: 'bg-gray-500',
   blue: 'bg-accent',
-  green: 'bg-green-600',
+  green: 'bg-green-700',
   amber: 'bg-amber-400',
   red: 'bg-red-600',
 }

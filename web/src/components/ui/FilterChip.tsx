@@ -36,7 +36,7 @@ export function FilterChip({
         className
       )}
     >
-      <span className={variant === 'primary' ? 'text-blue-500' : 'text-content-tertiary'}>{label}:</span>
+      <span className={variant === 'primary' ? 'text-accent-text' : 'text-content-tertiary'}>{label}:</span>
       {value && <span className="font-mono truncate max-w-[200px]" title={value}>{value}</span>}
       <button
         type="button"

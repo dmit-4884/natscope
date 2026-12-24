@@ -140,7 +140,7 @@ export function JsonEditor<T>({
           defaultValue={error !== null && brokenText !== null ? brokenText : configToJson(editable)}
           onInput={(e) => read(e.currentTarget.value)}
           className={`flex-1 w-full p-3 font-mono text-sm border rounded resize-none focus:outline-none min-h-0 focus:ring-2 focus:ring-border-focus ${
-            error ? 'border-red-300 bg-status-error-bg' : 'border-border-strong'
+            error ? 'border-red-300 bg-status-error-bg' : 'border-border-field'
           }`}
           spellCheck={false}
         />

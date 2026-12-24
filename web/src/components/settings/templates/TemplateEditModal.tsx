@@ -147,7 +147,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. orders.create — happy path"
-            className="w-full rounded-md border border-border-strong px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
+            className="w-full rounded-md border border-border-field px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
           />
           {nameTaken && <p className="mt-1 text-xs text-status-warning-text">Another template has this name.</p>}
         </div>
@@ -170,7 +170,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
               value={messageType}
               onChange={(e) => setMessageType(e.target.value)}
               placeholder="api.v1.OrderCreated"
-              className="w-full rounded-md border border-border-strong px-3 py-2 text-sm font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
+              className="w-full rounded-md border border-border-field px-3 py-2 text-sm font-mono focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
             />
           </div>
         </div>

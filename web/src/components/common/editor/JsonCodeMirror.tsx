@@ -46,7 +46,7 @@ const darkTheme = EditorView.theme(
       backgroundColor: 'rgba(59,130,246,0.30) !important',
     },
     '.cm-cursor': { borderLeftColor: '#e5e7eb' },
-    '.cm-placeholder': { color: '#4b5563' },
+    '.cm-placeholder': { color: '#9ca3af' },
     '.cm-tooltip': {
       backgroundColor: '#1f2937',
       border: '1px solid #374151',

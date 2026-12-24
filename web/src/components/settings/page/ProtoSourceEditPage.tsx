@@ -497,7 +497,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               value={excludePrefixesText}
               onChange={(e) => setExcludePrefixesText(e.target.value)}
               spellCheck={false}
-              className="w-full px-3 py-2 font-mono text-sm text-gray-800 bg-surface-primary border border-border-strong rounded-md focus:border-border-focus focus:outline-none resize-y min-h-[60px]"
+              className="w-full px-3 py-2 font-mono text-sm text-gray-800 bg-surface-primary border border-border-field rounded-md focus:border-border-focus focus:outline-none resize-y min-h-[60px]"
               disabled={isLoading}
             />
             <p className="mt-1.5 text-xs text-content-tertiary leading-relaxed">
@@ -519,7 +519,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               value={importRootsText}
               onChange={(e) => setImportRootsText(e.target.value)}
               spellCheck={false}
-              className="w-full px-3 py-2 font-mono text-sm text-gray-800 bg-surface-primary border border-border-strong rounded-md focus:border-border-focus focus:outline-none resize-y min-h-[60px]"
+              className="w-full px-3 py-2 font-mono text-sm text-gray-800 bg-surface-primary border border-border-field rounded-md focus:border-border-focus focus:outline-none resize-y min-h-[60px]"
               disabled={isLoading}
             />
             <p className="mt-1.5 text-xs text-content-tertiary leading-relaxed">

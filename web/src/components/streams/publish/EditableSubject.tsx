@@ -45,7 +45,7 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange }: 
                   ? 'border-status-error-border bg-status-error-bg'
                   : isEmpty
                     ? 'border-orange-300 bg-orange-50'
-                    : 'border-border-strong bg-surface-secondary'
+                    : 'border-border-field bg-surface-secondary'
               }`}
             />
           )

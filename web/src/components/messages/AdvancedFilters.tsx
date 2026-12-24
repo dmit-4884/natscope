@@ -230,7 +230,7 @@ export default function AdvancedFilters({
             value={localFilters.contentFilter}
             onChange={(e) => setLocalFilters({ ...localFilters, contentFilter: e.target.value })}
             placeholder={localFilters.contentRegex ? 'e.g., order-\\d+' : 'Search in message content...'}
-            className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+            className="w-full px-3 py-2 text-sm border border-border-field rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
           <label className="mt-2 flex items-center gap-2 text-xs text-content-secondary">
             <Toggle
@@ -259,7 +259,7 @@ export default function AdvancedFilters({
             value={localFilters.header}
             onChange={(e) => setLocalFilters({ ...localFilters, header: e.target.value })}
             placeholder="e.g., X-Trace or X-Trace=abc"
-            className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+            className="w-full px-3 py-2 text-sm border border-border-field rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
           <p className="mt-1 text-xs text-content-muted">The name ignores case; a value must match exactly.</p>
         </div>

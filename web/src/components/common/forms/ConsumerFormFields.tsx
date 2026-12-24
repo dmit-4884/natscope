@@ -266,7 +266,7 @@ export function ConsumerFormFields({
                   checked={value.headers_only ?? false}
                   onChange={(e) => updateField('headers_only', e.target.checked)}
                   disabled={isImmutable('headers_only')}
-                  className="rounded border-border-strong disabled:cursor-not-allowed"
+                  className="rounded border-border-field disabled:cursor-not-allowed"
                 />
                 <span className="text-sm text-gray-700">Enabled</span>
               </label>
@@ -483,7 +483,7 @@ export function ConsumerFormFields({
                       checked={value.flow_control ?? false}
                       onChange={(e) => updateField('flow_control', e.target.checked)}
                       disabled={isImmutable('flow_control')}
-                      className="rounded border-border-strong disabled:cursor-not-allowed"
+                      className="rounded border-border-field disabled:cursor-not-allowed"
                     />
                     <span className="text-sm text-gray-700">Enabled</span>
                   </label>
@@ -602,7 +602,7 @@ export function ConsumerFormFields({
                   checked={value.memory_storage ?? false}
                   onChange={(e) => updateField('memory_storage', e.target.checked)}
                   disabled={isImmutable('memory_storage')}
-                  className="rounded border-border-strong disabled:cursor-not-allowed"
+                  className="rounded border-border-field disabled:cursor-not-allowed"
                 />
                 <span className="text-sm text-gray-700">Enabled</span>
               </label>

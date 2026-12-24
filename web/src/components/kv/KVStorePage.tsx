@@ -769,7 +769,7 @@ export default function KVStorePage() {
                       id="kv-new-key-value"
                       value={newKey.value}
                       onChange={(e) => setNewKey({ ...newKey, value: e.target.value })}
-                      className="flex-1 w-full p-3 font-mono text-sm border border-border-strong rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
+                      className="flex-1 w-full p-3 font-mono text-sm border border-border-field rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
                       placeholder={newKeyTarget ? `JSON for ${newKeyTarget.messageType}` : 'Enter value (text or JSON)'}
                       spellCheck={false}
                     />
@@ -912,7 +912,7 @@ export default function KVStorePage() {
                       onChange={(e) => setEditingValue(e.target.value)}
                       aria-label="Key value"
                       readOnly={readOnly || !!editBlocker}
-                      className="w-full flex-1 min-h-0 p-3 font-mono text-sm border border-border-strong rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
+                      className="w-full flex-1 min-h-0 p-3 font-mono text-sm border border-border-field rounded resize-none focus:outline-none focus:ring-2 focus:ring-border-focus"
                       spellCheck={false}
                     />
                   )}

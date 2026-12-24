@@ -105,14 +105,14 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                         ? 'border-status-error-border bg-status-error-bg focus:border-status-error-border focus:ring-status-error-border'
                         : isDuplicate
                           ? 'border-amber-400 bg-status-warning-bg focus:border-status-warning-border focus:ring-status-warning-border'
-                          : 'border-border-strong focus:border-border-focus focus:ring-border-focus'
+                          : 'border-border-field focus:border-border-focus focus:ring-border-focus'
                     }`}
                   />
                   <input
                     value={header.value}
                     onChange={(e) => onUpdate(index, 'value', e.target.value)}
                     placeholder={known?.valuePlaceholder ?? 'Value'}
-                    className="min-w-0 flex-1 rounded-md border border-border-strong px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
+                    className="min-w-0 flex-1 rounded-md border border-border-field px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
                   />
                   <Button
                     variant="ghost"

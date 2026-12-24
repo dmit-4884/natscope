@@ -11,7 +11,7 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 const variantStyles = {
   default: 'bg-surface-tertiary text-gray-700',
   primary: 'bg-accent-muted text-accent-text',
-  success: 'bg-status-success-light text-green-700',
+  success: 'bg-status-success-light text-status-success-text',
   warning: 'bg-status-warning-light text-amber-700',
   error: 'bg-status-error-light text-red-700',
 }

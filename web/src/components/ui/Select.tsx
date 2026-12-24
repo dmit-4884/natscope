@@ -64,7 +64,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             'disabled:bg-surface-tertiary disabled:text-content-tertiary disabled:cursor-not-allowed',
             error
               ? 'border-status-error-border focus:ring-status-error-border focus:border-status-error-border'
-              : 'border-border-strong',
+              : 'border-border-field',
             sizeStyles[size],
             className
           )}

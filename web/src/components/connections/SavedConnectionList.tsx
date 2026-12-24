@@ -128,7 +128,7 @@ export function SavedConnectionList({ pageOf }: Props) {
               </span>
             )}
             {conn.urls.length > 1 && (
-              <span className="text-xs text-blue-500 px-1.5 py-0.5 bg-accent-light rounded">
+              <span className="text-xs text-accent-text px-1.5 py-0.5 bg-accent-light rounded">
                 {conn.urls.length} servers
               </span>
             )}

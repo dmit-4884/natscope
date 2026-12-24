@@ -24,7 +24,7 @@ export function DontAskAgainCheckbox({ checked, onChange, label = "Don't ask aga
     <label className="flex items-center gap-2 text-xs text-content-tertiary select-none cursor-pointer">
       <input
         type="checkbox"
-        className="h-3.5 w-3.5 rounded border-border-strong text-accent focus:ring-border-focus"
+        className="h-3.5 w-3.5 rounded border-border-field text-accent focus:ring-border-focus"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         data-testid={testId}
