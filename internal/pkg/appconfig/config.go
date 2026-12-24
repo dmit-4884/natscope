@@ -5,6 +5,7 @@
 package appconfig
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -148,10 +149,10 @@ func (c *Config) Validate() error {
 // validateListenAddress asks for host:port before anything looks at the host: whether an address is remote says nothing
 // about one that is misspelled.
 func validateListenAddress(value any) error {
-	addr, _ := value.(string)
+	addr, _ := value.(string) //nolint:errcheck // the field is a string
 	host, port, err := net.SplitHostPort(addr)
 	if err == nil {
-		_, err = net.LookupPort("tcp", port)
+		_, err = net.DefaultResolver.LookupPort(context.Background(), "tcp", port)
 	}
 	if err != nil || strings.TrimSpace(addr) != addr || strings.Contains(host, "/") {
 		return fmt.Errorf("%q is not an address to listen on: write host:port, like 127.0.0.1:4280 or 0.0.0.0:4280", addr)
