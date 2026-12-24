@@ -45,6 +45,38 @@ async function badlyNamed(page: Page): Promise<string[]> {
   })
 }
 
+/** The fields whose border is too pale to show where they are: 3:1 to what is around them is the least (WCAG 1.4.11). */
+async function paleBorders(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const scope = document.querySelector('[role="dialog"]') ?? document.querySelector('main') ?? document.body
+    const rgba = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number)
+    const light = (color: string) => {
+      const [r, g, b] = rgba(color).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: string, b: string) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05)
+    const behind = (element: Element | null): string => {
+      for (let e = element; e; e = e.parentElement) {
+        const color = getComputedStyle(e).backgroundColor
+        if (rgba(color)[3] !== 0) return color
+      }
+      return 'rgb(255, 255, 255)'
+    }
+    const hasBorder = (e: Element) => parseFloat(getComputedStyle(e).borderBottomWidth) > 0 && parseFloat(getComputedStyle(e).borderLeftWidth) > 0
+    const found: string[] = []
+    for (const field of scope.querySelectorAll<HTMLInputElement>('input:not([type="hidden"], [type="file"], [type="checkbox"], [type="radio"]), select, textarea')) {
+      if (!field.checkVisibility() || field.disabled || field === document.activeElement) continue
+      // A field may leave the border to the box it shares with others.
+      let box: Element | null = field
+      for (let i = 0; i < 3 && box && !hasBorder(box); i++) box = box.parentElement
+      if (!box || !hasBorder(box)) continue
+      const ratio = contrast(getComputedStyle(box).borderBottomColor, behind(box.parentElement))
+      if (ratio < 3) found.push(`${ratio.toFixed(2)}: ${field.outerHTML.slice(0, 160)}`)
+    }
+    return found
+  })
+}
+
 /** Opens every section and adds a row to every list, so that all fields are on the page. */
 async function unfold(page: Page) {
   const closed = page.locator('main button[aria-expanded="false"]:not([aria-haspopup], [role="combobox"])')
@@ -101,7 +133,7 @@ const FORMS: Record<string, Form> = {
   preferences: { path: '/settings/preferences' },
 }
 
-test.describe('every field has the name that stands next to it', () => {
+test.describe('every field has the name that stands next to it, and a border one can see', () => {
   test.beforeAll(({ _workerEnv }) => createKVBucket(_workerEnv.connectionId, BUCKET))
   test.afterAll(({ _workerEnv }) => deleteKVBucket(_workerEnv.connectionId, BUCKET))
 
@@ -112,6 +144,7 @@ test.describe('every field has the name that stands next to it', () => {
       await unfold(page)
       expect(await page.locator('main, [role="dialog"]').last().locator('input, select, textarea, [role="combobox"]').count()).toBeGreaterThan(0)
       expect(await badlyNamed(page)).toEqual([])
+      expect(await paleBorders(page)).toEqual([])
     })
   }
 })

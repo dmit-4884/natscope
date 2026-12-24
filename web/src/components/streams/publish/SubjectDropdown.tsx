@@ -173,7 +173,7 @@ export function SubjectDropdown({ value, options, placeholder, onChange }: Props
                 }}
                 placeholder="Custom subject… (Enter to use)"
                 aria-label="Custom subject"
-                className="w-full px-2 py-1.5 text-sm font-mono border border-border-strong rounded focus:ring-1 focus:ring-border-focus focus:border-border-focus focus:outline-none"
+                className="w-full px-2 py-1.5 text-sm font-mono border border-border-field rounded focus:ring-1 focus:ring-border-focus focus:border-border-focus focus:outline-none"
               />
             </div>
           </div>,

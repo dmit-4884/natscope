@@ -55,7 +55,7 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange, on
                 errors[i]
                   ? 'border-status-error-border bg-status-error-bg'
                   : isEmpty
-                    ? 'border-orange-300 bg-orange-50'
+                    ? 'border-orange-600 bg-orange-50'
                     : 'border-border-field bg-surface-secondary'
               }`}
             />
@@ -73,7 +73,7 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange, on
         </p>
       )}
       {hasEmpty && !error && (
-        <p className="mt-1 text-xs text-orange-600">Fill in all values (e.g., user ID, transaction ID)</p>
+        <p className="mt-1 text-xs text-status-warning-text">Fill in all values (e.g., user ID, transaction ID)</p>
       )}
     </div>
   )

@@ -119,7 +119,7 @@ export const SubjectBar = memo(function SubjectBar({
       <div className="flex items-start gap-2">
         <div
           className={`flex-1 min-w-0 flex flex-wrap items-center gap-1.5 rounded-md border bg-surface-primary px-2 py-1.5 focus-within:ring-1 ${
-            error ? 'border-status-error-border focus-within:ring-status-error-border' : 'border-border-strong focus-within:border-border-focus focus-within:ring-border-focus'
+            error ? 'border-status-error-border focus-within:ring-status-error-border' : 'border-border-field focus-within:border-border-focus focus-within:ring-border-focus'
           }`}
           data-testid="subject-chips"
         >

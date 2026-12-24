@@ -287,7 +287,7 @@ export default function AdvancedFilters({
                     startDate: e.target.value ? `${e.target.value}T${time}` : null,
                   })
                 }}
-                className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+                className="w-full px-3 py-2 text-sm border border-border-field rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
               />
             </div>
             <div className="w-24">
@@ -303,7 +303,7 @@ export default function AdvancedFilters({
                     startDate: e.target.value ? `${date}T${e.target.value}` : localFilters.startDate,
                   })
                 }}
-                className="w-full px-2 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+                className="w-full px-2 py-2 text-sm border border-border-field rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
               />
             </div>
           </div>

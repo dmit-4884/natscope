@@ -22,7 +22,7 @@ export function StatCard({
   hint?: string
 }) {
   const valueColor =
-    highlight === 'warning' ? 'text-orange-600' : highlight === 'error' ? 'text-status-error-text' : 'text-content-primary'
+    highlight === 'warning' ? 'text-status-warning-text' : highlight === 'error' ? 'text-status-error-text' : 'text-content-primary'
   return (
     <div className="min-w-0 bg-surface-primary rounded-lg border p-3">
       <div className="text-xs text-content-tertiary mb-1 flex items-center gap-1">

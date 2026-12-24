@@ -225,7 +225,7 @@ export function SearchableSelect({
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-border-focus focus:border-border-focus"
+                className="w-full pl-9 pr-3 py-2 text-sm border border-border-field rounded-md focus:outline-none focus:ring-1 focus:ring-border-focus focus:border-border-focus"
               />
             </div>
           </div>
