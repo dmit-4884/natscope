@@ -2,7 +2,9 @@ import { useRef } from 'react'
 import { downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import type { ConnectionLabel, CreateConnectionRequest, LabelColor, SavedConnection } from '@/api/connections'
-import type { Framing } from '@/api/framing'
+import { getErrorMessage } from '@/api/errors'
+import type { MappingImportRow, MappingItem } from '@/api/mappings'
+import { plural } from '@/utils/plural'
 import {
   AuthConfig,
   inboxPrefixError,
@@ -11,22 +13,24 @@ import {
   toApiConnectionConfig,
   toApiTlsConfig,
 } from '@/contexts/connection'
-import type { MappingItem } from '@/contexts/mappings'
-import { exportFraming, importFraming } from '@/components/mappings/framingExport'
 import { LABEL_COLORS } from '../labelStyles'
-
-interface MappingRow {
-  pattern: string
-  messageType: string
-  sourceId: string
-  framing?: Framing
-}
+import { exportMappings, readMappings } from './mappingRows'
 
 interface Options {
   connections: SavedConnection[]
   mappings: MappingItem[]
   createConnection: (req: CreateConnectionRequest) => Promise<unknown>
-  importMappings: (rows: MappingRow[]) => Promise<unknown>
+  importMappings: (rows: MappingImportRow[]) => Promise<{ created: number; updated: number }>
+  /** The proto sources that are here now. */
+  loadSources: () => Promise<{ id: string; name: string }[]>
+  /** The schema versions a mapping to the source can be pinned to. */
+  loadFingerprints: (sourceId: string) => Promise<string[]>
+}
+
+/** Names some entries of a list and counts the rest. */
+function some(names: string[]): string {
+  const shown = names.slice(0, 5).join(', ')
+  return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown
 }
 
 function importedLabel(label: unknown): ConnectionLabel | undefined {
@@ -72,18 +76,27 @@ function importedTls(raw: unknown): ReturnType<typeof toApiTlsConfig> {
   )
 }
 
-/** v2 export format; import drops mappings without a `sourceId` or with malformed framing. */
+/** The connections as a file, with the mappings and without credentials. */
 export function useConnectionImportExport({
   connections,
   mappings,
   createConnection,
   importMappings,
+  loadSources,
+  loadFingerprints,
 }: Options) {
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const triggerImport = () => fileInputRef.current?.click()
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    let sources: { id: string; name: string }[]
+    try {
+      sources = mappings.length > 0 ? await loadSources() : []
+    } catch (e) {
+      toast.error(`Export failed: ${getErrorMessage(e)}`)
+      return
+    }
     // SECURITY: never write credentials to a shareable file — strip auth
     // secrets and TLS private material; keep only method, username, CA cert.
     const redactedConnections = connections.map((c) => ({
@@ -96,17 +109,55 @@ export function useConnectionImportExport({
     const config = {
       version: 2,
       connections: redactedConnections,
-      mappings: mappings.map((m) => ({
-        pattern: m.pattern,
-        messageType: m.messageType,
-        sourceId: m.sourceId,
-        framing: exportFraming(m.framing),
-      })),
+      mappings: exportMappings(mappings, sources),
       exported_at: new Date().toISOString(),
     }
     downloadBlob(JSON.stringify(config, null, 2), `natscope-config-${new Date().toISOString().split('T')[0]}.json`)
     toast.warning(
       'Credentials excluded from export. Passwords, tokens, NKeys, and TLS private keys are never written to the export file — re-enter them after importing.',
+    )
+  }
+
+  /** Imports the mappings of a file and returns what came of them for the summary. */
+  const bringMappings = async (raw: unknown): Promise<{ summary: string[]; imported: number; failed: boolean }> => {
+    if (!Array.isArray(raw) || raw.length === 0) return { summary: [], imported: 0, failed: false }
+    try {
+      const { rows, withoutSource, malformed } = readMappings(raw, await loadSources())
+      if (withoutSource.length > 0) {
+        toast.warning(
+          `${plural(withoutSource.length, 'mapping')} left out, because the proto source is not here: ${some(withoutSource)}. ` +
+            'Add the source and map the pattern in Mappings, or move everything with Settings, Workspace.',
+        )
+      }
+      const { created, updated } = rows.length > 0 ? await importMappings(rows) : { created: 0, updated: 0 }
+      await warnOfLostPins(rows)
+      return {
+        summary: [
+          created > 0 ? `${plural(created, 'mapping')} added` : '',
+          updated > 0 ? `${plural(updated, 'mapping')} updated` : '',
+          withoutSource.length > 0 ? `${plural(withoutSource.length, 'mapping')} left out` : '',
+          malformed > 0 ? `${plural(malformed, 'malformed mapping')} left out` : '',
+        ].filter(Boolean),
+        imported: created + updated,
+        failed: malformed > 0,
+      }
+    } catch (e) {
+      toast.error(`The mappings were not imported: ${getErrorMessage(e)}`)
+      return { summary: ['no mappings'], imported: 0, failed: true }
+    }
+  }
+
+  const warnOfLostPins = async (rows: MappingImportRow[]) => {
+    const lost: string[] = []
+    for (const { pattern, sourceId, pinnedFingerprint } of rows) {
+      if (!pinnedFingerprint) continue
+      const here = await loadFingerprints(sourceId).catch(() => [pinnedFingerprint])
+      if (!here.includes(pinnedFingerprint)) lost.push(pattern)
+    }
+    if (lost.length === 0) return
+    toast.warning(
+      `Pinned to a schema version that is not here: ${some(lost)}. Their messages stay undecoded until you choose another version in Mappings. ` +
+        'A workspace export takes the pinned versions along.',
     )
   }
 
@@ -167,30 +218,15 @@ export function useConnectionImportExport({
           }
         }
 
-        if (Array.isArray(config.mappings)) {
-          const incoming = config.mappings as Array<{
-            pattern?: string
-            messageType?: string
-            sourceId?: string
-            framing?: unknown
-          }>
-          const valid: MappingRow[] = []
-          for (const m of incoming) {
-            const framing = importFraming(m.framing)
-            if (!m.pattern || !m.messageType || !m.sourceId || framing === null) continue
-            valid.push({ pattern: m.pattern, messageType: m.messageType, sourceId: m.sourceId, framing })
-          }
-          if (valid.length > 0) {
-            await importMappings(valid)
-          }
-        }
+        const mappingsResult = await bringMappings(config.mappings)
 
         const summary = [
-          `${imported} imported`,
+          `${plural(imported, 'connection')} imported`,
           skipped > 0 ? `${skipped} already present` : null,
           failed > 0 ? `${failed} failed` : null,
+          ...mappingsResult.summary,
         ].filter(Boolean).join(', ')
-        if (failed > 0 && imported === 0) {
+        if ((failed > 0 || mappingsResult.failed) && imported + mappingsResult.imported === 0) {
           toast.error(`Import finished: ${summary}`)
         } else {
           toast.success(`Import finished: ${summary}`)

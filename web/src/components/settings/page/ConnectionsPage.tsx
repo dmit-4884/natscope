@@ -18,6 +18,7 @@ import {
 } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import type { SavedConnection } from '@/api/connections'
+import { getProtoSources, listSourceRevisions } from '@/api/protoSources'
 import {
   useConnectionHealth,
   useConnections,
@@ -68,6 +69,8 @@ export default function ConnectionsPage() {
     mappings,
     createConnection: (conn) => createConnectionMutation.mutateAsync(conn),
     importMappings: (rows) => importMappingsMutation.mutateAsync(rows),
+    loadSources: async () => (await getProtoSources()).items,
+    loadFingerprints: async (sourceId) => (await listSourceRevisions(sourceId)).map((r) => r.fingerprint),
   })
 
   const handleDelete = (id: string) => {
@@ -190,7 +193,7 @@ export default function ConnectionsPage() {
           <Button variant="secondary" onClick={triggerImport} icon={<UploadIcon />}>
             Import
           </Button>
-          <Button variant="secondary" onClick={handleExport} icon={<DownloadIcon />}>
+          <Button variant="secondary" onClick={() => void handleExport()} icon={<DownloadIcon />}>
             Export
           </Button>
           <Button onClick={() => navigate(settingsPaths.newConnection)} icon={<PlusIcon />}>

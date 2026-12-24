@@ -122,11 +122,13 @@ export async function updateMapping(id: string, patch: MappingPatch): Promise<Ma
   return toMappingItem(response.mapping!)
 }
 
-interface MappingImportRow {
+export interface MappingImportRow {
   pattern: string
   messageType: string
   sourceId: string
   framing?: Framing
+  /** Left out, it keeps the pin of a mapping that is here already. */
+  pinnedFingerprint?: string
 }
 
 /** Adds the rows in one transaction, updating a mapping with the same pattern and source. */
@@ -141,6 +143,7 @@ export async function importMappings(rows: MappingImportRow[]): Promise<{ create
       messageType: row.messageType,
       sourceId: row.sourceId,
       framing: framingToProto(row.framing),
+      pinnedFingerprint: row.pinnedFingerprint,
     })),
   })
   return { created: response.created, updated: response.updated }
