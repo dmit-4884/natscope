@@ -11,7 +11,10 @@ import { StreamSourceEditor } from './editors/StreamSourceEditor'
 import { StreamSourcesArrayEditor } from './editors/StreamSourcesArrayEditor'
 import { SubjectTransformEditor } from './editors/SubjectTransformEditor'
 import { fallbackOf, optionsFor, type FieldDef } from './fields'
+import { DurationListInput } from './inputs/DurationListInput'
 import { KeyValueInput } from './inputs/KeyValueInput'
+import { StringArrayInput } from './inputs/StringArrayInput'
+import { TimeInput } from './inputs/TimeInput'
 
 interface Props<T> {
   def: FieldDef<T>
@@ -30,7 +33,7 @@ interface Props<T> {
   hideLabel?: boolean
 }
 
-/** One setting of a stream, drawn after its description. */
+/** One setting of a stream, consumer or bucket, drawn after its description. */
 export function ConfigField<T>({ def, value, onChange, storedValue, isNew, error, lockedReason, unsupportedReason, hideLabel = false }: Props<T>) {
   const reason = unsupportedReason ?? lockedReason
   const isLocked = reason !== undefined
@@ -83,7 +86,11 @@ function FieldControl<T>({ def, value, onChange, options, isLocked, labelId, err
     case 'text':
       return <Input {...shared} value={String(current)} placeholder={def.placeholder} onChange={(e) => onChange(e.target.value)} />
     case 'duration':
-      return <DurationField {...shared} value={Number(current)} min={Number(def.min ?? 0)} onChange={onChange} />
+      return <DurationField {...shared} value={Number(current)} fallback={Number(fallbackOf(def))} min={Number(def.min ?? 0)} onChange={onChange} />
+    case 'durations':
+      return <DurationListInput label={def.label} value={current as number[]} onChange={onChange} />
+    case 'time':
+      return <TimeInput value={value as string | undefined} onChange={onChange} readOnly={isLocked} aria-labelledby={labelId} />
     case 'number':
     case 'bytes':
       return (
@@ -124,6 +131,8 @@ function FieldControl<T>({ def, value, onChange, options, isLocked, labelId, err
       )
     case 'subjects':
       return <SubjectsInput value={current as string[]} readOnly={isLocked} onChange={onChange} />
+    case 'texts':
+      return <StringArrayInput label={def.label} value={current as string[]} onChange={onChange} placeholder={def.placeholder} disabled={isLocked} />
     case 'labels':
       return <KeyValueInput value={current as Record<string, string>} onChange={onChange} disabled={isLocked} keyPlaceholder="team" valuePlaceholder="payments" />
     case 'placement':

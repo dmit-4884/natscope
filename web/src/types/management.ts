@@ -22,64 +22,61 @@ export interface OverLimits {
 
 // Consumer Types
 
+/** The settings of a consumer, under the names NATS uses. */
 export interface ConsumerCreateRequest {
-  name?: string
-  durable_name?: string
+  name: string
+  /** NATS removes it after a while without use; it may go without a name. */
   ephemeral?: boolean
   description?: string
+  filter_subjects?: string[]
   deliver_policy?: 'all' | 'last' | 'new' | 'by_start_sequence' | 'by_start_time' | 'last_per_subject'
   opt_start_seq?: Int
   opt_start_time?: string
+  replay_policy?: 'instant' | 'original'
+  headers_only?: boolean
   ack_policy?: 'none' | 'all' | 'explicit'
   ack_wait?: number
-  max_deliver?: number
   backoff?: number[]
-  filter_subject?: string
-  filter_subjects?: string[]
-  replay_policy?: 'instant' | 'original'
-  rate_limit_bps?: Int
-  sample_freq?: string
-  max_waiting?: number
+  max_deliver?: number
   max_ack_pending?: number
-  headers_only?: boolean
-  max_batch?: number
-  max_expires?: number
-  max_bytes?: Int
-  inactive_threshold?: number
-  num_replicas?: number
-  memory_storage?: boolean
-  metadata?: Record<string, string>
-  // Push consumer specific
+  sample_freq?: string
+  // Push consumers
   deliver_subject?: string
   deliver_group?: string
-  flow_control?: boolean
   idle_heartbeat?: number
-  // Pull consumer priority groups
-  priority_policy?: PriorityPolicy
-  priority_groups?: string[]
-  priority_timeout?: number
-}
-
-export interface ConsumerUpdateRequest {
-  description?: string
-  ack_wait?: number
-  max_deliver?: number
-  max_ack_pending?: number
-  max_waiting?: number
+  flow_control?: boolean
   rate_limit_bps?: Int
-  sample_freq?: string
-  inactive_threshold?: number
-  backoff?: number[]
+  // Pull consumers
+  max_waiting?: number
   max_batch?: number
   max_bytes?: Int
   max_expires?: number
-  metadata?: Record<string, string>
-  filter_subject?: string
-  filter_subjects?: string[]
   priority_policy?: PriorityPolicy
   priority_groups?: string[]
   priority_timeout?: number
+  inactive_threshold?: number
+  num_replicas?: number
+  mem_storage?: boolean
+  metadata?: Record<string, string>
 }
+
+/** The changed settings; one that is absent stays as it is. */
+export type ConsumerUpdateRequest = Partial<
+  Omit<
+    ConsumerCreateRequest,
+    | 'name'
+    | 'ephemeral'
+    | 'deliver_policy'
+    | 'opt_start_seq'
+    | 'opt_start_time'
+    | 'replay_policy'
+    | 'ack_policy'
+    | 'idle_heartbeat'
+    | 'flow_control'
+    | 'max_waiting'
+    | 'mem_storage'
+  >
+>
 
 export interface ConsumerPauseResponse {
   paused: boolean
@@ -91,25 +88,6 @@ export interface ConsumerResetResponse {
   reset_seq: number
   consumer?: ConsumerInfo
 }
-
-// Immutable fields that cannot be changed after consumer creation
-export const CONSUMER_IMMUTABLE_FIELDS = [
-  'name',
-  'durable_name',
-  'ephemeral',
-  'ack_policy',
-  'deliver_policy',
-  'replay_policy',
-  'opt_start_seq',
-  'opt_start_time',
-  'headers_only',
-  'memory_storage',
-  'num_replicas',
-  'deliver_subject',
-  'deliver_group',
-  'flow_control',
-  'idle_heartbeat',
-] as const
 
 // KeyValue Types
 

@@ -3,6 +3,8 @@ import Tooltip from '@/components/common/Tooltip'
 import { useRowKeys } from '@/hooks/useRowKeys'
 
 interface Props {
+  /** Names the fields: "Tag 1", "Tag 2". */
+  label: string
   value: string[] | undefined
   onChange: (next: string[]) => void
   placeholder?: string
@@ -11,7 +13,7 @@ interface Props {
 
 // StringArrayInput renders one Input per array element with add/remove buttons.
 // Empty entries are allowed in-progress; callers should filter them on submit.
-export function StringArrayInput({ value, onChange, placeholder, disabled }: Props) {
+export function StringArrayInput({ label, value, onChange, placeholder, disabled }: Props) {
   const items = value ?? []
   const rowKeys = useRowKeys(items.length)
 
@@ -36,6 +38,7 @@ export function StringArrayInput({ value, onChange, placeholder, disabled }: Pro
         <div key={rowKeys.keys[i]} className="flex gap-2">
           <Input
             value={s}
+            aria-label={`${label} ${i + 1}`}
             onChange={(e) => setAt(i, e.target.value)}
             placeholder={placeholder}
             disabled={disabled}
@@ -43,7 +46,7 @@ export function StringArrayInput({ value, onChange, placeholder, disabled }: Pro
           />
           {!disabled && (
             <Tooltip content="Remove">
-              <Button variant="ghost" size="sm" onClick={() => remove(i)} aria-label="Remove">
+              <Button variant="ghost" size="sm" onClick={() => remove(i)} aria-label={`Remove ${label} ${i + 1}`}>
                 <CloseIcon className="w-4 h-4" />
               </Button>
             </Tooltip>

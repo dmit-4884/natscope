@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react'
-import { Button, ClipboardIcon, SubmitButton, tabPanelProps } from '@/components/ui'
+import { Alert, Button, ClipboardIcon, SubmitButton, tabPanelProps } from '@/components/ui'
 import { ConfigEditor, EditorModeTabs } from '@/components/common/ConfigEditor'
 import { PageFrame } from '@/components/common/PageFrame'
 import { useEditorErrors } from '@/components/common/useEditorErrors'
-import { ConsumerFormFields } from '@/components/common/forms'
-import { consumerConfigSchema } from '@/components/common/forms/configSchemas'
+import { ConfigForm } from '@/components/common/forms/ConfigForm'
+import { fieldKeys, fieldLabel, lockReason } from '@/components/common/forms/fields'
 import type { EditorMode } from '@/stores/drafts/editorDrafts'
 import type { ConsumerCreateRequest } from '@/types/management'
-import { CONSUMER_IMMUTABLE_FIELDS } from '@/types/management'
-import { consumerNameError } from './consumerUtils'
+import { CONSUMER_FIELDS, CONSUMER_SECTIONS, consumerConfigSchema } from './consumerFields'
+import { isIdle, type ConsumerConfigIssue } from './consumerRules'
 
 const EDITOR_TABS_PREFIX = 'consumer-editor'
+
+/** A start sequence to begin with, once the policy asks for one. */
+const startingSomewhere = (config: ConsumerCreateRequest): ConsumerCreateRequest =>
+  config.deliver_policy === 'by_start_sequence' && config.opt_start_seq === undefined ? { ...config, opt_start_seq: 1 } : config
 
 interface Props {
   title: string
@@ -19,8 +23,14 @@ interface Props {
   onModeChange: (mode: EditorMode) => void
   value: ConsumerCreateRequest
   onChange: (value: ConsumerCreateRequest) => void
-  originalValue?: ConsumerCreateRequest | null
-  isEditMode: boolean
+  /** The settings the edit started from; null for a new consumer. */
+  stored: ConsumerCreateRequest | null
+  /** What NATS would refuse. */
+  issues: ConsumerConfigIssue[]
+  /** What NATS refused, and the field it was about. */
+  refusals: ConsumerConfigIssue[]
+  /** What NATS takes though it can hardly be meant. */
+  warnings: string[]
   hasChanges?: boolean
   isSaving: boolean
   /** Shown above the form. */
@@ -33,8 +43,6 @@ interface Props {
   onCancel: () => void
   onShowDiff?: () => void
   onCreate?: () => Promise<void>
-  priorityUnsupportedReason?: string
-  prioritizedUnsupportedReason?: string
 }
 
 export function ConsumerEditor({
@@ -44,8 +52,10 @@ export function ConsumerEditor({
   onModeChange,
   value,
   onChange,
-  originalValue,
-  isEditMode,
+  stored,
+  issues,
+  refusals,
+  warnings,
   hasChanges,
   isSaving,
   notice,
@@ -55,11 +65,11 @@ export function ConsumerEditor({
   onCancel,
   onShowDiff,
   onCreate,
-  priorityUnsupportedReason,
-  prioritizedUnsupportedReason,
 }: Props) {
   const errors = useEditorErrors(onTextBroken)
-  const blockedReason = errors.reason ?? (isEditMode ? undefined : consumerNameError(value.name))
+  const isEditMode = stored !== null
+  const [issue] = issues
+  const blockedReason = errors.reason ?? (issue && `${fieldLabel(CONSUMER_FIELDS, issue.field)}: ${issue.message}`)
   const blockedNote = blockedReason && (
     <p className="mr-auto min-w-0 text-sm text-content-secondary" data-testid="consumer-blocked-reason">
       {blockedReason}
@@ -116,7 +126,14 @@ export function ConsumerEditor({
         )
       }
     >
-      <div className="mb-4 empty:hidden">{notice}</div>
+      <div className="mb-4 space-y-3 empty:hidden">
+        {notice}
+        {warnings.map((warning) => (
+          <Alert key={warning} variant="warning" data-testid="consumer-warning">
+            {warning}
+          </Alert>
+        ))}
+      </div>
       <div className={mode === 'form' ? 'max-w-4xl' : 'h-full'}>
       <ConfigEditor
         mode={mode}
@@ -126,15 +143,20 @@ export function ConsumerEditor({
         errors={errors}
         brokenText={brokenText}
         onBrokenText={onBrokenText}
-        immutableFields={isEditMode ? CONSUMER_IMMUTABLE_FIELDS : undefined}
-        originalValue={originalValue}
+        immutableFields={fieldKeys(CONSUMER_FIELDS).filter((key) => lockReason(CONSUMER_FIELDS[key], stored) !== undefined)}
+        originalValue={stored}
       >
-        <ConsumerFormFields
+        <ConfigForm
+          fields={CONSUMER_FIELDS}
+          sections={CONSUMER_SECTIONS}
           value={value}
-          onChange={onChange}
-          isEditMode={isEditMode}
-          priorityUnsupportedReason={priorityUnsupportedReason}
-          prioritizedUnsupportedReason={prioritizedUnsupportedReason}
+          onChange={(next) => onChange(startingSomewhere(next))}
+          stored={stored}
+          issues={[...issues, ...refusals]}
+          open={['basic', 'delivery', 'ack']}
+          refused={refusals[0]?.field}
+          isHidden={(key) => isIdle(value, key)}
+          lockedReason={(key) => (key === 'ack_wait' && value.backoff?.length ? 'Backoff takes its place: NATS uses the first interval.' : undefined)}
         />
       </ConfigEditor>
       </div>

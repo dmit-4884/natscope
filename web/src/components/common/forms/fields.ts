@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import type { CapabilityKey } from '@/contexts/connection'
 import { durationText } from '@/utils/duration'
-import { formatBytes, formatCount } from '@/utils/formatters'
+import { formatBytes, formatCount, formatDateTime } from '@/utils/formatters'
 import { INT32_MAX, type Int } from '@/utils/numbers'
 import { stableJson } from '@/utils/stableJson'
-import { countSchema, durationSchema, labelsSchema } from './configSchemas'
+import { countSchema, durationSchema, durationsSchema, labelsSchema, timeSchema } from './configSchemas'
 
 /**
  * One description of the settings of a NATS resource. The form, the JSON view, the read-only view, the comparison before a
@@ -16,9 +16,12 @@ type FieldKind =
   | 'number'
   | 'bytes'
   | 'duration'
+  | 'durations'
+  | 'time'
   | 'flag'
   | 'choice'
   | 'subjects'
+  | 'texts'
   | 'labels'
   | 'placement'
   | 'source'
@@ -94,6 +97,7 @@ export function fallbackOf<T>(def: FieldDef<T>): unknown {
   if (def.fallback !== undefined) return def.fallback
   switch (def.kind) {
     case 'text':
+    case 'time':
       return ''
     case 'number':
     case 'bytes':
@@ -105,6 +109,8 @@ export function fallbackOf<T>(def: FieldDef<T>): unknown {
     case 'choice':
       return def.options?.[0]?.value
     case 'subjects':
+    case 'texts':
+    case 'durations':
     case 'sources':
       return []
     case 'labels':
@@ -125,6 +131,17 @@ export function showSetting<T>(def: FieldDef<T>, value: unknown): string {
       return Number(current) < 1024 ? formatBytes(current as Int) : `${formatBytes(current as Int)} (${formatCount(current as Int)} bytes)`
     case 'duration':
       return current === 0 ? 'Unlimited' : durationText(Number(current))
+    case 'durations':
+      return (current as number[]).map((ns) => durationText(ns)).join(' → ')
+    case 'time':
+      return formatDateTime(String(current))
+    case 'flag':
+      return current ? 'On' : 'Off'
+    case 'subjects':
+    case 'texts':
+      return (current as string[]).join(', ')
+    case 'labels':
+      return Object.entries(current as Record<string, string>).map(([key, label]) => `${key}=${label}`).join(', ')
     case 'choice':
       return def.options?.find((option) => option.value === current)?.label ?? String(current)
     default:
@@ -183,6 +200,10 @@ function valueSchema<T>(def: FieldDef<T>): z.ZodType {
   switch (def.kind) {
     case 'text':
       return z.string()
+    case 'time':
+      return timeSchema
+    case 'durations':
+      return durationsSchema
     case 'number':
     case 'bytes':
       return countSchema({ min: def.min ?? 0, max: def.max ?? INT32_MAX, unlimited: def.unlimited })
@@ -193,6 +214,7 @@ function valueSchema<T>(def: FieldDef<T>): z.ZodType {
     case 'choice':
       return z.enum((def.options ?? []).map((option) => option.value))
     case 'subjects':
+    case 'texts':
       return z.array(z.string())
     case 'labels':
       return labelsSchema

@@ -208,23 +208,20 @@ describe('updateConsumer', () => {
     expect(updateConsumerCall.mock.calls[1][0].metadata).toBeUndefined()
   })
 
-  it('omits filterSubject when the caller does not provide one', async () => {
+  it('says nothing about the filters when they did not change', async () => {
     await updateConsumer('conn-1', 'ORDERS', 'worker', { description: 'same filters' })
 
     expect(updateConsumerCall.mock.calls[0][0].filterSubject).toBeUndefined()
-    expect(updateConsumerCall.mock.calls[0][0].filterSubjects).toEqual([])
+    expect(updateConsumerCall.mock.calls[0][0].filterSubjects).toBeUndefined()
   })
 
-  it('sends a provided filterSubject so the server replaces the filter', async () => {
-    await updateConsumer('conn-1', 'ORDERS', 'worker', { filter_subject: 'orders.paid' })
+  it.each([
+    [['orders.paid'], 'orders.paid'],
+    [[], ''],
+  ])('sends the filters %j as a single one', async (filters, expected) => {
+    await updateConsumer('conn-1', 'ORDERS', 'worker', { filter_subjects: filters })
 
-    expect(updateConsumerCall.mock.calls[0][0].filterSubject).toBe('orders.paid')
-  })
-
-  it('sends an empty filterSubject so the server clears the filter', async () => {
-    await updateConsumer('conn-1', 'ORDERS', 'worker', { filter_subject: '' })
-
-    expect(updateConsumerCall.mock.calls[0][0].filterSubject).toBe('')
+    expect(updateConsumerCall.mock.calls[0][0].filterSubject).toBe(expected)
   })
 
   it('sends filterSubjects so the server replaces the whole list', async () => {
@@ -234,12 +231,6 @@ describe('updateConsumer', () => {
 
     expect(updateConsumerCall.mock.calls[0][0].filterSubjects).toEqual(['orders.created', 'orders.paid'])
     expect(updateConsumerCall.mock.calls[0][0].filterSubject).toBeUndefined()
-  })
-
-  it('treats an empty filterSubjects list as "keep the existing filters"', async () => {
-    await updateConsumer('conn-1', 'ORDERS', 'worker', { filter_subjects: [] })
-
-    expect(updateConsumerCall.mock.calls[0][0].filterSubjects).toEqual([])
   })
 })
 

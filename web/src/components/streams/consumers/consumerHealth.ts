@@ -1,8 +1,7 @@
-import { subjectsOverlap } from '@/shared/domain/subjectMatch'
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
 import { formatCount, formatDateTime, formatDuration, formatNsDuration } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { getFilterSubjectsArray, seesWholeStream } from './consumerUtils'
+import { getFilterSubjectsArray, isOutOfReach, seesWholeStream } from './consumerUtils'
 
 const IDLE_PULL_MS = 60_000
 /** Without an ack for this long nobody can say any more that the clients are at work. */
@@ -112,13 +111,9 @@ function gaveUpIssue(consumer: ConsumerInfo): ConsumerIssue | null {
   }
 }
 
-/** A stream takes the subjects of its sources too, and those are not known here. */
-const takesForeignSubjects = ({ config }: StreamInfo) => !!config.mirror || (config.sources?.length ?? 0) > 0
-
 function noSubjectIssue(consumer: ConsumerInfo, stream: StreamInfo | undefined): ConsumerIssue | null {
   const filters = getFilterSubjectsArray(consumer)
-  if (!stream || filters.length === 0 || stream.subjects.length === 0 || takesForeignSubjects(stream)) return null
-  if (filters.some((filter) => stream.subjects.some((subject) => subjectsOverlap(filter, subject)))) return null
+  if (!stream || !isOutOfReach(filters, stream)) return null
   return {
     kind: 'no_subject',
     severity: 'error',

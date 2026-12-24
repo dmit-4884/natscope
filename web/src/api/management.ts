@@ -270,6 +270,11 @@ export async function listConsumers(
   return response.consumers.map(toConsumerInfo)
 }
 
+/** Servers before 2.10 know a single filter only, so one goes as such; an empty text removes the filter. */
+function filtersToSend(subjects: string[]): { filterSubject?: string; filterSubjects?: string[] } {
+  return subjects.length > 1 ? { filterSubjects: subjects } : { filterSubject: subjects[0] ?? '' }
+}
+
 export async function createConsumer(
   connectionId: string,
   streamName: string,
@@ -278,9 +283,7 @@ export async function createConsumer(
   const response = await managementClient.createConsumer({
     connectionId,
     streamName,
-    // `name` is initialized to '' not undefined, so `??` never falls through
-    // to durable_name — use `||` so an untouched Name field still works.
-    name: config.name || config.durable_name || '',
+    name: config.name,
     description: config.description ?? '',
     deliverPolicy: DELIVER_POLICY_INT[config.deliver_policy ?? ''] ?? 0,
     optStartSeq: config.opt_start_seq != null ? BigInt(config.opt_start_seq) : BigInt(0),
@@ -289,8 +292,7 @@ export async function createConsumer(
     ackWait: config.ack_wait != null ? nanosToDur(config.ack_wait) : undefined,
     maxDeliver: config.max_deliver ?? 0,
     backOff: (config.backoff ?? []).map(nanosToDur),
-    filterSubject: config.filter_subject ?? '',
-    filterSubjects: config.filter_subjects ?? [],
+    ...filtersToSend(config.filter_subjects ?? []),
     replayPolicy: REPLAY_POLICY_INT[config.replay_policy ?? ''] ?? 0,
     rateLimit: config.rate_limit_bps != null ? BigInt(config.rate_limit_bps) : BigInt(0),
     sampleFrequency: config.sample_freq ?? '',
@@ -302,7 +304,7 @@ export async function createConsumer(
     maxRequestExpires: config.max_expires != null ? nanosToDur(config.max_expires) : undefined,
     inactiveThreshold: config.inactive_threshold != null ? nanosToDur(config.inactive_threshold) : undefined,
     replicas: config.num_replicas ?? 0,
-    memoryStorage: config.memory_storage ?? false,
+    memoryStorage: config.mem_storage ?? false,
     metadata: config.metadata ?? {},
     deliverSubject: config.deliver_subject ?? '',
     deliverGroup: config.deliver_group ?? '',
@@ -332,7 +334,6 @@ export async function updateConsumer(
     ackWait: config.ack_wait != null ? nanosToDur(config.ack_wait) : undefined,
     maxDeliver: config.max_deliver,
     maxAckPending: config.max_ack_pending,
-    maxWaiting: config.max_waiting,
     rateLimit: config.rate_limit_bps != null ? BigInt(config.rate_limit_bps) : undefined,
     sampleFrequency: config.sample_freq,
     maxRequestBatch: config.max_batch,
@@ -341,8 +342,11 @@ export async function updateConsumer(
     inactiveThreshold: config.inactive_threshold != null ? nanosToDur(config.inactive_threshold) : undefined,
     backOff: config.backoff && { values: config.backoff.map(nanosToDur) },
     metadata: config.metadata && { values: config.metadata },
-    filterSubject: config.filter_subject,
-    filterSubjects: config.filter_subjects?.length ? config.filter_subjects : [],
+    ...(config.filter_subjects && filtersToSend(config.filter_subjects)),
+    headersOnly: config.headers_only,
+    replicas: config.num_replicas,
+    deliverSubject: config.deliver_subject,
+    deliverGroup: config.deliver_group,
     priorityPolicy: config.priority_policy != null ? PRIORITY_POLICY_INT[config.priority_policy] : undefined,
     priorityGroups: config.priority_groups?.length ? config.priority_groups : [],
     pinnedTtl: config.priority_timeout != null ? nanosToDur(config.priority_timeout) : undefined,

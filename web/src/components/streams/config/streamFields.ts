@@ -13,10 +13,10 @@ import { INT32_MAX, INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { shellQuote as sq } from '@/utils/shell'
 
 export const STREAM_SECTIONS = {
-  basic: { label: 'Basic Configuration' },
-  limits: { label: 'Limits' },
-  retention: { label: 'Retention & Storage' },
-  advanced: { label: 'Advanced Options' },
+  basic: { label: 'Basic Configuration', layout: 'column' },
+  limits: { label: 'Limits', layout: 'grid' },
+  retention: { label: 'Retention & Storage', layout: 'grid' },
+  advanced: { label: 'Advanced Options', layout: 'grid' },
   placement: { label: 'Placement' },
   mirror: { label: 'Mirror' },
   sources: { label: 'Sources' },

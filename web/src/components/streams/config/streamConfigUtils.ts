@@ -21,6 +21,15 @@ export function replicaState(replica: ReplicaInfo): ReplicaState {
   return { variant: 'success', label: undefined, detail: 'In sync with the leader' }
 }
 
+/** NATS keeps these keys itself and replaces what a client sends. */
+const SERVER_METADATA = '_nats.'
+
+/** The metadata without what NATS writes itself, which is not the user's to change; undefined for none. */
+export function ownMetadata(metadata: Record<string, string> | undefined): Record<string, string> | undefined {
+  const own = Object.entries(metadata ?? {}).filter(([key]) => !key.startsWith(SERVER_METADATA))
+  return own.length > 0 ? Object.fromEntries(own) : undefined
+}
+
 export function isMirrorConfigured(value: { mirror?: StreamSource }): boolean {
   return !!value.mirror?.name?.trim()
 }

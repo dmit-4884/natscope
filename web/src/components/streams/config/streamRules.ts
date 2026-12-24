@@ -1,15 +1,13 @@
 import { forbiddenChanges, onlySet, settingChanges, type FieldIssue, type FieldKey } from '@/components/common/forms/fields'
 import { subjectsOverlap } from '@/shared/domain/subjectMatch'
 import type { StreamConfig, StreamConfigPatch, StreamPlacement } from '@/types/nats'
-import { isMirrorConfigured, namedSources, normalizeSubjects, subjectRowError, validateStreamName } from './streamConfigUtils'
+import { isMirrorConfigured, namedSources, normalizeSubjects, ownMetadata, subjectRowError, validateStreamName } from './streamConfigUtils'
 import { STREAM_FIELDS } from './streamFields'
 
 export type StreamIssue = FieldIssue<StreamConfig>
 
 const DEFAULT_DUPLICATE_WINDOW = 120_000_000_000
 const MAX_NAME_LENGTH = 255
-/** NATS keeps these keys itself and replaces what a client sends. */
-const SERVER_METADATA = '_nats.'
 
 function cleanPlacement({ cluster, tags }: StreamPlacement): StreamPlacement | undefined {
   const named = (tags ?? []).map((tag) => tag.trim()).filter(Boolean)
@@ -19,8 +17,7 @@ function cleanPlacement({ cluster, tags }: StreamPlacement): StreamPlacement | u
 
 /** A configuration as the user edits it: the metadata NATS writes itself is not theirs to change. */
 export function withoutServerMetadata(config: StreamConfig): StreamConfig {
-  const own = Object.entries(config.metadata ?? {}).filter(([key]) => !key.startsWith(SERVER_METADATA))
-  return { ...config, metadata: own.length > 0 ? Object.fromEntries(own) : undefined }
+  return { ...config, metadata: ownMetadata(config.metadata) }
 }
 
 /** The configuration to send: without blank rows, half-named sources and settings at their default. */

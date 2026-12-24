@@ -35,6 +35,7 @@ export function PlacementEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Tags</label>
         <StringArrayInput
+          label="Tag"
           value={v.tags}
           onChange={(next) => update({ tags: next })}
           placeholder="ssd"

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DURATION_HINT, durationText, parseDuration } from '@/utils/duration'
 import { formatCount } from '@/utils/formatters'
 import { INT32_MAX, INT32_MIN, INT64_MAX, INT64_MIN, UINT64_MAX, type Int } from '@/utils/numbers'
-import type { ConsumerCreateRequest, KVBucketConfig, ObjectBucketConfig } from '@/types/management'
+import type { KVBucketConfig, ObjectBucketConfig } from '@/types/management'
 
 /** One entry per field of T, so a field added to the type and not here fails the build. */
 type FieldsOf<T> = { [K in keyof Required<T>]: z.ZodType }
@@ -49,6 +49,9 @@ export function durationSchema(min: number) {
   return durationValue.refine((ns) => ns === 0 || ns >= min, `must be ${durationText(min)} or more, or 0`)
 }
 
+export const durationsSchema = z.array(durationValue.refine((ns) => ns > 0, 'must be more than 0'))
+export const timeSchema = z.iso.datetime({ offset: true, message: 'must be a time like 2026-12-24T18:30:00Z' })
+
 const duration = durationValue.optional()
 const texts = z.array(z.string()).optional()
 export const labelsSchema = z.record(z.string(), z.string())
@@ -73,42 +76,6 @@ export const sourceSchema = z.strictObject({
   subject_transforms: z.array(transformSchema).optional(),
 })
 const source = sourceSchema
-
-export const consumerConfigSchema: z.ZodType<ConsumerCreateRequest> = z.strictObject({
-  name: text,
-  durable_name: text,
-  ephemeral: flag,
-  description: text,
-  deliver_policy: z.enum(['all', 'last', 'new', 'by_start_sequence', 'by_start_time', 'last_per_subject']).optional(),
-  opt_start_seq: uint64,
-  opt_start_time: text,
-  ack_policy: z.enum(['none', 'all', 'explicit']).optional(),
-  ack_wait: duration,
-  max_deliver: int32,
-  backoff: z.array(durationValue).optional(),
-  filter_subject: text,
-  filter_subjects: texts,
-  replay_policy: z.enum(['instant', 'original']).optional(),
-  rate_limit_bps: uint64,
-  sample_freq: text,
-  max_waiting: int32,
-  max_ack_pending: int32,
-  headers_only: flag,
-  max_batch: int32,
-  max_expires: duration,
-  max_bytes: int64,
-  inactive_threshold: duration,
-  num_replicas: int32,
-  memory_storage: flag,
-  metadata: labels,
-  deliver_subject: text,
-  deliver_group: text,
-  flow_control: flag,
-  idle_heartbeat: duration,
-  priority_policy: z.enum(['none', 'overflow', 'pinned_client', 'prioritized']).optional(),
-  priority_groups: texts,
-  priority_timeout: duration,
-} satisfies FieldsOf<ConsumerCreateRequest>)
 
 export const kvBucketSchema: z.ZodType<KVBucketConfig> = z.strictObject({
   bucket: z.string(),

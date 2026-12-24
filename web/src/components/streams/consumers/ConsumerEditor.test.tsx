@@ -1,13 +1,26 @@
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@/test/utils'
 import type { ConsumerCreateRequest } from '@/types/management'
 import { ConsumerEditor } from './ConsumerEditor'
-import { defaultConsumerConfig } from './consumerUtils'
+import { consumerIssuesOf, NEW_CONSUMER, type ConsumerConfigIssue } from './consumerRules'
 
-const onCreate = vi.fn().mockResolvedValue(undefined)
+const server = vi.hoisted(() => ({ unsupported: undefined as string | undefined }))
 
-function Harness({ initial }: { initial: ConsumerCreateRequest }) {
+vi.mock('@/contexts/connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/connection')>()),
+  useActiveConnection: () => ({ connectionId: 'c1' }),
+  useServerCapabilities: () => ({ unsupportedReason: () => server.unsupported }),
+}))
+
+interface HarnessProps {
+  initial?: ConsumerCreateRequest
+  stored?: ConsumerCreateRequest | null
+  refusals?: ConsumerConfigIssue[]
+  warnings?: string[]
+}
+
+function Harness({ initial = { name: 'worker' }, stored = null, refusals = [], warnings = [] }: HarnessProps) {
   const [value, setValue] = useState(initial)
   const [mode, setMode] = useState<'form' | 'json'>('form')
   return (
@@ -19,215 +32,153 @@ function Harness({ initial }: { initial: ConsumerCreateRequest }) {
         onModeChange={setMode}
         value={value}
         onChange={setValue}
+        stored={stored}
+        issues={consumerIssuesOf(value, { stored })}
+        refusals={refusals}
+        warnings={warnings}
         brokenText={null}
         onBrokenText={vi.fn()}
-        isEditMode={false}
         isSaving={false}
         onCancel={vi.fn()}
-        onCreate={onCreate}
+        onCreate={vi.fn().mockResolvedValue(undefined)}
       />
       <output data-testid="value">{JSON.stringify(value)}</output>
     </>
   )
 }
 
-const renderEditor = (initial: ConsumerCreateRequest = defaultConsumerConfig) => render(<Harness initial={initial} />)
-
-function currentValue(): ConsumerCreateRequest {
-  return JSON.parse(screen.getByTestId('value').textContent ?? '{}')
-}
+const currentValue = () => JSON.parse(screen.getByTestId('value').textContent ?? '{}') as ConsumerCreateRequest
+const openSection = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const createButton = () => screen.getByRole('button', { name: 'Create Consumer' })
 
 function typeJson(text: string) {
   fireEvent.click(screen.getByRole('tab', { name: 'JSON View' }))
   fireEvent.input(screen.getByLabelText('Configuration as JSON'), { target: { value: text } })
 }
 
-describe('ConsumerEditor ephemeral toggle', () => {
-  it('starts durable so existing behaviour is preserved', () => {
-    renderEditor()
-    expect(screen.getByTestId('consumer-ephemeral-toggle')).not.toBeChecked()
-    expect(currentValue().ephemeral).toBe(false)
+beforeEach(() => {
+  server.unsupported = undefined
+})
+
+describe('ConsumerEditor for a new consumer', () => {
+  it('wants a name, or an ephemeral consumer', () => {
+    render(<Harness initial={NEW_CONSUMER} />)
+    expect(screen.getByTestId('consumer-blocked-reason')).toHaveTextContent('Name: Enter a name')
+    expect(createButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ephemeral' }))
+    expect(createButton()).toBeEnabled()
   })
 
-  it('mirrors the toggle into the raw JSON view', () => {
-    renderEditor()
-    fireEvent.click(screen.getByTestId('consumer-ephemeral-toggle'))
-    fireEvent.click(screen.getByRole('tab', { name: 'JSON View' }))
-    expect(JSON.parse(screen.getByLabelText<HTMLTextAreaElement>('Configuration as JSON').value).ephemeral).toBe(true)
+  it('shows the settings of push delivery once there is a deliver subject, and hides those of pull', () => {
+    render(<Harness />)
+    openSection('Push Delivery')
+    expect(screen.queryByLabelText('Deliver Group')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pull Limits' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Deliver Subject'), { target: { value: 'to.me' } })
+
+    expect(screen.getByLabelText('Deliver Group')).toBeInTheDocument()
+    expect(screen.getByLabelText('Rate Limit (bps)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pull Limits' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Priority Groups' })).not.toBeInTheDocument()
   })
 
-  it('mirrors an ephemeral key typed into the raw JSON view back into the toggle', () => {
-    renderEditor()
-    typeJson(JSON.stringify({ ...defaultConsumerConfig, ephemeral: true }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Form View' }))
-    expect(screen.getByTestId('consumer-ephemeral-toggle')).toBeChecked()
+  it('asks for a start sequence with the policy that needs one', () => {
+    render(<Harness />)
+    expect(screen.queryByLabelText('Start Sequence')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Deliver Policy'), { target: { value: 'by_start_sequence' } })
+    expect(screen.getByLabelText('Start Sequence')).toHaveValue('1')
   })
 
-  it('explains what an ephemeral consumer costs the user', () => {
-    renderEditor()
-    fireEvent.click(screen.getByTestId('consumer-ephemeral-toggle'))
-    expect(screen.getByText(/removes this consumer/i)).toBeInTheDocument()
+  it('closes Ack Wait while there is a Backoff, and says why', () => {
+    render(<Harness initial={{ name: 'worker', backoff: [1_000_000_000] }} />)
+    expect(screen.getByLabelText('Ack Wait')).toHaveAttribute('readonly')
+    expect(screen.getByText(/NATS uses the first interval/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Backoff 1' }))
+    expect(screen.getByLabelText('Ack Wait')).not.toHaveAttribute('readonly')
+  })
+
+  it('takes several filters, one per field', () => {
+    render(<Harness />)
+    fireEvent.change(screen.getByLabelText('Subject 1'), { target: { value: 'orders.a' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Subject' }))
+    fireEvent.change(screen.getByLabelText('Subject 2'), { target: { value: 'orders.*' } })
+    expect(currentValue().filter_subjects).toEqual(['orders.a', 'orders.*'])
+    expect(screen.getByRole('alert')).toHaveTextContent('"orders.a" and "orders.*" overlap.')
+  })
+
+  it('asks for groups and the pinned TTL as the priority policy needs them', () => {
+    render(<Harness />)
+    openSection('Priority Groups')
+    fireEvent.change(screen.getByLabelText('Priority Policy'), { target: { value: 'overflow' } })
+    expect(screen.queryByLabelText('Pinned TTL')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Priority Policy'), { target: { value: 'pinned_client' } })
+    fireEvent.change(screen.getByLabelText('Pinned TTL'), { target: { value: '90s' } })
+    expect(currentValue()).toMatchObject({ priority_policy: 'pinned_client', priority_timeout: 90_000_000_000 })
+    expect(screen.getByTestId('consumer-blocked-reason')).toHaveTextContent('Groups: Add at least one group.')
+  })
+
+  it('locks the priority policy on a server that has none', () => {
+    server.unsupported = 'Requires NATS 2.11+ (connected server is v2.10.24)'
+    render(<Harness />)
+    openSection('Priority Groups')
+    expect(screen.getByText(server.unsupported)).toBeInTheDocument()
+    expect(screen.getByLabelText('Priority Policy')).toHaveAttribute('readonly')
+  })
+
+  it('opens the section of a setting NATS refused and shows its words there', () => {
+    render(<Harness refusals={[{ field: 'num_replicas', message: 'NATS refused it: replicas > 1 not supported' }]} />)
+    expect(screen.getByLabelText('Replicas')).toBeInvalid()
+    expect(screen.getByText(/replicas > 1 not supported/)).toBeInTheDocument()
+  })
+
+  it('warns without standing in the way', () => {
+    render(<Harness warnings={['Nothing will come from this filter.']} />)
+    expect(screen.getByTestId('consumer-warning')).toHaveTextContent('Nothing will come from this filter.')
+    expect(createButton()).toBeEnabled()
   })
 })
 
-describe('ConsumerEditor filter subjects', () => {
-  it('lets the single filter be edited when no list is in use', () => {
-    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
-    const input = screen.getByLabelText('Filter Subject')
-    expect(input).not.toBeDisabled()
-    fireEvent.change(input, { target: { value: 'orders.paid' } })
-    expect(currentValue().filter_subject).toBe('orders.paid')
-  })
-
-  it('disables the single filter while the multi-subject list is in use', () => {
-    renderEditor({ ...defaultConsumerConfig, filter_subjects: ['orders.created'] })
-    expect(screen.getByLabelText('Filter Subject')).toBeDisabled()
-  })
-
-  it('clears the single filter as soon as a list entry is added', () => {
-    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    const next = currentValue()
-    expect(next.filter_subject).toBe('')
-    expect(next.filter_subjects).toEqual([''])
-    expect(screen.getByLabelText('Filter Subject')).toBeDisabled()
-  })
-
-  it('re-enables the single filter once the list is emptied', () => {
-    renderEditor({ ...defaultConsumerConfig, filter_subjects: ['orders.created'] })
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-    expect(screen.getByLabelText('Filter Subject')).not.toBeDisabled()
-  })
-
-  it('allows explicitly clearing the single filter', () => {
-    renderEditor({ ...defaultConsumerConfig, filter_subject: 'orders.>' })
-    fireEvent.change(screen.getByLabelText('Filter Subject'), { target: { value: '' } })
-    expect(currentValue().filter_subject).toBe('')
+describe('ConsumerEditor for an existing consumer', () => {
+  it('locks exactly what NATS does not let change', () => {
+    const stored: ConsumerCreateRequest = { name: 'worker', deliver_subject: 'to.me' }
+    render(<Harness initial={stored} stored={stored} />)
+    for (const section of ['Delivery', 'Acknowledgement', 'Push Delivery', 'Lifetime & Storage']) {
+      if (screen.getByRole('button', { name: section }).getAttribute('aria-expanded') !== 'true') openSection(section)
+    }
+    for (const label of ['Name', 'Deliver Policy', 'Replay Policy', 'Ack Policy', 'Idle Heartbeat']) {
+      expect(screen.getByLabelText(label), label).toHaveAttribute('readonly')
+    }
+    for (const label of ['Description', 'Deliver Subject', 'Deliver Group', 'Replicas', 'Inactive Threshold', 'Max Ack Pending']) {
+      expect(screen.getByLabelText(label), label).not.toHaveAttribute('readonly')
+    }
+    expect(screen.getByRole('checkbox', { name: 'Headers Only' })).toBeEnabled()
+    expect(screen.getByRole('checkbox', { name: 'Memory Storage' })).toBeDisabled()
   })
 })
 
-describe('ConsumerEditor blocked creation', () => {
+describe('ConsumerEditor JSON view', () => {
   it.each([
     ['broken JSON', '{"name": "other" oops', /JSON Error/],
     ['a misspelt field', '{"name": "a", "max_delivr": 3}', /Unknown field "max_delivr"/],
-    ['a value outside the list', '{"name": "a", "ack_policy": "sometimes"}', /"ack_policy" must be one of: none, all, explicit/],
+    ['a value outside the list', '{"name": "a", "ack_policy": "sometimes"}', /"ack_policy" must be one of: explicit, all, none/],
+    ['a negative limit', '{"name": "a", "max_ack_pending": -5}', /"max_ack_pending" must be from 1 to/],
   ])('refuses %s instead of sending the last correct text', (_name, text, message) => {
-    renderEditor()
+    render(<Harness />)
     typeJson('{"name": "first"}')
     typeJson(text)
 
     expect(screen.getByRole('alert')).toHaveTextContent(message)
-    expect(screen.getByRole('button', { name: 'Create Consumer' })).toBeDisabled()
+    expect(createButton()).toBeDisabled()
   })
 
-  it('names the character a consumer name cannot hold', () => {
-    renderEditor({ ...defaultConsumerConfig, name: 'bad name' })
-
-    expect(screen.getByTestId('consumer-blocked-reason')).toHaveTextContent(/cannot contain spaces/)
-    expect(screen.getByRole('button', { name: 'Create Consumer' })).toBeDisabled()
-  })
-})
-
-function PriorityHarness({
-  initial = defaultConsumerConfig,
-  priorityUnsupportedReason,
-  prioritizedUnsupportedReason,
-}: {
-  initial?: ConsumerCreateRequest
-  priorityUnsupportedReason?: string
-  prioritizedUnsupportedReason?: string
-}) {
-  const [value, setValue] = useState(initial)
-  return (
-    <>
-      <ConsumerEditor
-        title="Create New Consumer"
-        subtitle="Create a consumer"
-        mode="form"
-        onModeChange={vi.fn()}
-        value={value}
-        onChange={setValue}
-        brokenText={null}
-        onBrokenText={vi.fn()}
-        isEditMode={false}
-        isSaving={false}
-        onCancel={vi.fn()}
-        onCreate={vi.fn()}
-        priorityUnsupportedReason={priorityUnsupportedReason}
-        prioritizedUnsupportedReason={prioritizedUnsupportedReason}
-      />
-      <output data-testid="value">{JSON.stringify(value)}</output>
-    </>
-  )
-}
-
-function openPrioritySection() {
-  fireEvent.click(screen.getByRole('button', { name: /Priority Groups/ }))
-}
-
-function choosePolicy(label: string) {
-  fireEvent.click(screen.getByLabelText('Priority Policy'))
-  fireEvent.click(screen.getByRole('option', { name: label }))
-}
-
-describe('ConsumerEditor priority groups', () => {
-  const originalScrollIntoView = Element.prototype.scrollIntoView
-  beforeAll(() => {
-    Element.prototype.scrollIntoView = vi.fn()
-  })
-  afterAll(() => {
-    Element.prototype.scrollIntoView = originalScrollIntoView
-  })
-
-  it('reveals groups and pinned ttl for a pinned client policy', () => {
-    render(<PriorityHarness />)
-    openPrioritySection()
-
-    choosePolicy('Pinned client')
-
-    expect(currentValue().priority_policy).toBe('pinned_client')
-    expect(screen.getByText('Groups')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Pinned TTL'), { target: { value: '90s' } })
-    expect(currentValue().priority_timeout).toBe(90_000_000_000)
-  })
-
-  it('clears groups and ttl when the policy is switched off', () => {
-    render(
-      <PriorityHarness
-        initial={{ ...defaultConsumerConfig, priority_policy: 'pinned_client', priority_groups: ['jobs'], priority_timeout: 60_000_000_000 }}
-      />,
-    )
-    openPrioritySection()
-
-    choosePolicy('None')
-
-    expect(currentValue().priority_policy).toBe('none')
-    expect(currentValue().priority_groups).toBeUndefined()
-    expect(currentValue().priority_timeout).toBeUndefined()
-  })
-
-  it('disables the prioritized policy on servers before 2.12', () => {
-    render(<PriorityHarness prioritizedUnsupportedReason="Requires NATS 2.12+" />)
-    openPrioritySection()
-
-    fireEvent.click(screen.getByLabelText('Priority Policy'))
-
-    expect(screen.getByRole('option', { name: 'Prioritized' })).toHaveAttribute('aria-disabled', 'true')
-  })
-
-  it('locks the section on servers without priority groups', () => {
-    render(<PriorityHarness priorityUnsupportedReason="Requires NATS 2.11+ (connected server is v2.10.24)" />)
-    openPrioritySection()
-
-    expect(screen.getByText('Requires NATS 2.11+ (connected server is v2.10.24)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Priority Policy')).toBeDisabled()
-  })
-
-  it('locks the section for push consumers', () => {
-    render(<PriorityHarness initial={{ ...defaultConsumerConfig, deliver_subject: 'push.here' }} />)
-    openPrioritySection()
-
-    expect(screen.getByText('Priority groups apply to pull consumers only.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Priority Policy')).toBeDisabled()
+  it('shares its values with the form', () => {
+    render(<Harness />)
+    typeJson('{"name": "worker", "ephemeral": true, "backoff": ["1s", "5s"]}')
+    fireEvent.click(screen.getByRole('tab', { name: 'Form View' }))
+    expect(screen.getByRole('checkbox', { name: 'Ephemeral' })).toBeChecked()
+    expect(screen.getByLabelText('Backoff 2')).toHaveValue('5s')
   })
 })

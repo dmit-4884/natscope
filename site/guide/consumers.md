@@ -16,16 +16,19 @@ then the ones with the most pending messages.
 
 The **Status** column names the problem in plain words. Hover a badge for the details.
 
-| Badge                 | Means                                                                                                   |
-|-----------------------|---------------------------------------------------------------------------------------------------------|
-| **Ack limit reached** | As many messages wait for an ack as max ack pending allows, and no ack came in lately. The server delivers nothing new until clients ack or the ack wait runs out. |
-| **At its ack limit**  | The same limit, but clients are still acking: the consumer is busy, not stuck.                           |
-| **No subscriber**     | A push consumer has messages to deliver and nobody subscribes to its deliver subject.                   |
-| **Nobody pulling**    | A pull consumer has messages to deliver, no pull request waits, and no client pulled in the last minute. |
-| **Redelivering**      | Messages still wait for an ack, and some were delivered again: a client rejected them or missed the ack wait. |
+| Badge | Means |
+|---|---|
+| **Ack limit reached** | As many messages wait for an ack as max ack pending allows, and the ack wait has passed since the last ack. The server delivers nothing new until clients ack or the ack wait runs out. |
+| **At its ack limit** | The same limit, but the last ack is recent, or younger than the ack wait. The details give its age, as clients with a long ack wait may be at work or gone. |
+| **Filter matches nothing** | None of the filters matches a subject of the stream, so no new message reaches the consumer. |
+| **No subscriber** | A push consumer has messages to deliver and nobody subscribes to its deliver subject. |
+| **Nobody pulling** | A pull consumer has messages to deliver, no pull request waits, and no client pulled in the last minute, or since the server started. |
+| **Gave up on messages** | Messages ran out of delivery attempts (max deliver) without an ack. The consumer does not deliver them again. |
+| **Redelivering** | Messages still wait for an ack, and some were delivered again: a client rejected them or missed the ack wait. |
+| **Losing messages** | The stream dropped messages this consumer had not reached, and keeps dropping: it is at least 90% full or has a max age. |
 | **May lose messages** | The stream is at least 90% full and drops its oldest messages, and the next message for this consumer is among the oldest tenth. |
-| **Losing messages**   | The same, and the stream already dropped messages this consumer had not reached.                       |
-| **Paused**            | Delivery is paused until the time shown.                                                                |
+| **Starts later** | The consumer starts at a sequence the stream has not reached yet. |
+| **Paused** | Delivery is paused until the time shown. |
 
 Natscope raises **May lose messages** and **Losing messages** only for a consumer that sees the whole stream: one without a
 filter, or whose filter takes every subject of the stream. For a filtered consumer the server does not say which of the
@@ -35,7 +38,7 @@ A consumer with nothing wrong is **Catching up** while it has work left, and **C
 
 The page reads the consumers every 5 seconds; turn **Auto-refresh** off to freeze the numbers. **Problems only** hides the
 healthy consumers, the filter matches consumer names, streams and filter subjects, and the download button exports the
-list as CSV or JSON in the order shown. Stuck consumers come first; click a column header to sort by it instead, and click it again to
+list as CSV or JSON in the order shown. The rows keep their places while the pointer is over them. Stuck consumers come first; click a column header to sort by it instead, and click it again to
 reverse the order. Click a row to open the consumer on its stream; Cmd/Ctrl-click or middle-click opens it in a new tab.
 
 The server keeps the time of the last delivery in memory only, so after a server restart **Last delivery** says **unknown** until the
@@ -85,22 +88,25 @@ instead.
 2. Click **Create New Consumer**.
 3. Fill in the config and save.
 
-The form covers the JetStream consumer surface:
+An **Ephemeral** consumer may go without a name; NATS chooses one, and removes the consumer once nobody has used it for the
+inactive threshold. With a **Deliver Subject** the consumer becomes a push consumer, and the form shows the settings of push
+delivery in place of the pull limits and priority groups.
 
-- **Delivery policy**: all, last, new, by start sequence, by start time
-- **Ack policy**: none, all, explicit
-- **Filter subjects**: one or several
-- **Backoff**: an array of redelivery delays
-- **Max deliver** and **max ack pending**
-- **Flow control** for push consumers
-- **Deliver subject** and **deliver group** for push consumers
-- **Replicas**
+**Backoff** takes the place of **Ack Wait**: NATS uses the first interval for it, so the form closes that field while there is
+a backoff.
+
+Natscope names what NATS would refuse next to the field, and warns about what NATS accepts without a word: a filter that
+matches no subject of the stream, or a start sequence the stream has not reached.
 
 ## Edit a consumer
 
 Select a consumer, change the fields, and save. Natscope shows **Confirm Consumer Configuration
 Changes** with a field-level diff before it sends anything to the server. If somebody changed the consumer
-since you opened the form, Natscope saves nothing and names the changed fields.
+since you opened the form, Natscope saves nothing and names the changed fields. If somebody deleted it, your input stays and you
+can create the consumer again with it.
+
+NATS does not change the name, the policies for delivery, replay and acks, max waiting, flow control, the idle heartbeat or the
+storage of an existing consumer; the form locks them. A push consumer can move to another deliver subject.
 
 ## Pause and resume
 
@@ -128,10 +134,11 @@ request gets pinned instead.
 
 ## Delete
 
-Deleting a consumer asks for confirmation by default. Turn that prompt off under **Settings →
+Deleting a consumer deletes its position too: one created again under the same name starts anew. The confirmation shows how many
+messages wait for the consumer. Turn that prompt off under **Settings →
 Preferences → Behavior**.
 
 ## Copy as `nats` CLI
 
-**Copy as nats CLI** turns the selected consumer config into a `nats consumer add` command you can paste
-into a terminal or commit to a repo.
+**Copy as nats CLI** turns the selected consumer into a `nats consumer add` command that asks no questions, for a terminal or a
+script. Settings without a flag, such as a backoff or a start time, go along as JSON.

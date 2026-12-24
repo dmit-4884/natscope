@@ -5,12 +5,18 @@ import Tooltip from '@/components/common/Tooltip'
 import JsonViewer from '@/components/common/JsonViewer'
 import { stringifyJson } from '@/utils/json'
 import type { ConsumerInfo } from '@/types/nats'
-import { formatCount, formatDateTime, formatNsDuration } from '@/utils/formatters'
+import { fieldKeys, isSet, showSetting } from '@/components/common/forms/fields'
+import { formatDateTime } from '@/utils/formatters'
 import { consumerConfigToNatsCli } from '../natsCli'
 import { StatCard, ConfigRow } from './consumerHelpers'
+import { CONSUMER_FIELDS } from './consumerFields'
+import { consumerSettings, isIdle, storedConsumer } from './consumerRules'
 import { getFilterSubjectsArray } from './consumerUtils'
 import { ConsumerPriority } from './ConsumerPriority'
 import { consumerKind, type ConsumerIssue } from './consumerHealth'
+
+const SHOWN_ELSEWHERE: ReadonlySet<string> = new Set(['name', 'ephemeral', 'description', 'filter_subjects', 'priority_policy', 'priority_groups', 'priority_timeout'])
+const ALWAYS_SHOWN: ReadonlySet<string> = new Set(['deliver_policy', 'ack_policy', 'ack_wait', 'max_deliver', 'max_ack_pending', 'max_waiting'])
 
 interface Props {
   consumer: ConsumerInfo
@@ -69,7 +75,10 @@ export function ConsumerView({
   const isPaused = consumer.paused === true
   const pauseUntilLabel = formatPauseUntil(consumer.pause_until)
   const filterSubjects = getFilterSubjectsArray(consumer)
-  const maxAckPending = consumer.config?.max_ack_pending
+  const settings = storedConsumer(consumerSettings(consumer))
+  const shown = fieldKeys(CONSUMER_FIELDS).filter(
+    (key) => !SHOWN_ELSEWHERE.has(key) && !isIdle(settings, key) && (ALWAYS_SHOWN.has(key) || isSet(CONSUMER_FIELDS[key], settings[key])),
+  )
 
   return (
     <>
@@ -169,14 +178,14 @@ export function ConsumerView({
               <div className="p-4">
                 <div className="mb-4 pb-4 border-b">
                   <div className="flex items-center gap-1.5 text-sm text-content-tertiary mb-2">
-                    Filter Subject
+                    Filter Subjects
                     <Tooltip content="Subject pattern to filter messages. Supports wildcards (* and >)" position="bottom">
                       <InfoIcon className="w-3.5 h-3.5 text-content-muted hover:text-content-tertiary" />
                     </Tooltip>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {filterSubjects.length === 0 ? (
-                      <span className="text-xs text-content-tertiary">— all subjects</span>
+                      <span className="text-xs text-content-tertiary">All subjects</span>
                     ) : (
                       filterSubjects.map((subject, idx) => (
                         <span key={idx} className="px-2 py-1 bg-accent-light text-accent-text text-xs font-mono rounded">
@@ -188,67 +197,15 @@ export function ConsumerView({
                 </div>
 
                 <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] gap-x-6 gap-y-1">
-                  <ConfigRow
-                    label="Deliver Policy"
-                    value={consumer.config?.deliver_policy || '-'}
-                    hint="Where to start delivering messages: all (from beginning), last (last message), new (only new), by_start_sequence, by_start_time"
-                  />
-                  <ConfigRow
-                    label="Ack Policy"
-                    value={consumer.config?.ack_policy || '-'}
-                    hint="How messages are acknowledged: explicit (each message), all (cumulative), none (no ack required)"
-                  />
-                  <ConfigRow
-                    label="Ack Wait"
-                    value={consumer.config?.ack_wait ? formatNsDuration(consumer.config.ack_wait) : '-'}
-                    hint="Time the server waits for an acknowledgment before redelivering the message"
-                  />
-                  <ConfigRow
-                    label="Max Deliver"
-                    value={
-                      consumer.config?.max_deliver === -1
-                        ? 'Unlimited'
-                        : String(consumer.config?.max_deliver ?? '-')
-                    }
-                    hint="Maximum number of delivery attempts for a message before it's considered undeliverable"
-                  />
-                  <ConfigRow
-                    label="Max Ack Pending"
-                    value={maxAckPending == null ? '-' : maxAckPending < 0 ? 'Unlimited' : formatCount(maxAckPending)}
-                    hint="Maximum number of outstanding unacknowledged messages allowed"
-                  />
-                  {consumer.config?.deliver_subject ? (
-                    <>
-                      <ConfigRow label="Deliver Subject" value={consumer.config.deliver_subject} mono hint="Where this push consumer sends its messages" />
-                      {consumer.config.deliver_group && (
-                        <ConfigRow label="Deliver Group" value={consumer.config.deliver_group} mono hint="The queue group whose members share the messages" />
-                      )}
-                      <ConfigRow label="Flow Control" value={consumer.config.flow_control ? 'On' : 'Off'} hint="The server slows down for a subscriber that does not keep up" />
-                      {!!consumer.config.idle_heartbeat && (
-                        <ConfigRow label="Idle Heartbeat" value={formatNsDuration(consumer.config.idle_heartbeat)} hint="How often the server says that it is there when it has nothing to deliver" />
-                      )}
-                    </>
-                  ) : (
+                  {shown.map((key) => (
                     <ConfigRow
-                      label="Max Waiting"
-                      value={consumer.config?.max_waiting ? formatCount(consumer.config.max_waiting) : '-'}
-                      hint="Maximum number of waiting pull requests"
+                      key={key}
+                      label={CONSUMER_FIELDS[key].label}
+                      value={showSetting(CONSUMER_FIELDS[key], settings[key])}
+                      mono={key === 'deliver_subject' || key === 'deliver_group'}
+                      hint={CONSUMER_FIELDS[key].help}
                     />
-                  )}
-                  {consumer.config?.inactive_threshold && (
-                    <ConfigRow
-                      label="Inactive Threshold"
-                      value={formatNsDuration(consumer.config.inactive_threshold)}
-                      hint="Time after which an ephemeral consumer is considered inactive and deleted"
-                    />
-                  )}
-                  {consumer.config?.backoff && consumer.config.backoff.length > 0 && (
-                    <ConfigRow
-                      label="Backoff"
-                      value={consumer.config.backoff.map((b: number) => formatNsDuration(b)).join(' → ')}
-                      hint="Redelivery backoff intervals for failed messages"
-                    />
-                  )}
+                  ))}
                   {consumer.cluster && (
                     <ConfigRow
                       label="Cluster"
@@ -327,7 +284,7 @@ export function ConsumerView({
               <h3 className="font-medium text-content-primary">Raw Configuration</h3>
               <div className="flex items-center gap-2">
                 <CopyButton
-                  value={() => consumerConfigToNatsCli(consumer.name, streamName, consumer.config ?? {}, consumer.paused ? consumer.pause_until : undefined)}
+                  value={() => consumerConfigToNatsCli(consumer, streamName)}
                   variant="button"
                   size="sm"
                   label="Copy as nats CLI"

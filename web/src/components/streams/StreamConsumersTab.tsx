@@ -21,6 +21,7 @@ import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useConsumerEditDraft } from '@/stores/drafts/editorDrafts'
 import { useMessagesView } from '@/stores/drafts/messagesView'
 import { stableJson } from '@/utils/stableJson'
+import { useRefusal } from '../common/forms/useRefusal'
 import { toSelectedHistoryMessage } from '../messages/unified/selectedMessage'
 import { BackToList } from '../common/BackToList'
 import ConfigDiffModal from '../common/ConfigDiffModal'
@@ -31,12 +32,17 @@ import { ConsumerList } from './consumers/ConsumerList'
 import { ConsumerEditor } from './consumers/ConsumerEditor'
 import { ConsumerView } from './consumers/ConsumerView'
 import { ConsumerConfirmDialog, DEFAULT_PAUSE_NS, type ConsumerConfirmAction } from './consumers/ConsumerConfirmDialog'
+import { CONSUMER_FIELDS } from './consumers/consumerFields'
 import {
-  applyConsumerUpdate,
-  consumerToConfig,
-  defaultConsumerConfig,
-  toConsumerUpdateRequest,
-} from './consumers/consumerUtils'
+  applyConsumerPatch,
+  cleanConsumer,
+  consumerIssuesOf,
+  consumerPatch,
+  consumerSettings,
+  consumerWarnings,
+  NEW_CONSUMER,
+  storedConsumer,
+} from './consumers/consumerRules'
 import { consumerIssues } from './consumers/consumerHealth'
 import { ConsumerPosition } from './consumers/ConsumerPosition'
 
@@ -83,23 +89,24 @@ export default function StreamConsumersTab() {
     return consumers.find((c) => c.name === selectedName) ?? null
   }, [consumers, selectedName])
 
-  const formValue = formDraft ?? defaultConsumerConfig
+  const formValue = formDraft ?? NEW_CONSUMER
+  const refusal = useRefusal(CONSUMER_FIELDS, formDraft)
   const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
 
   const update = useMemo(
-    () => (formDraft && formBase && isEditing ? toConsumerUpdateRequest(formBase, formDraft) : null),
+    () => (formDraft && formBase && isEditing ? consumerPatch(formBase, formDraft) : null),
     [formDraft, formBase, isEditing],
   )
   const pendingUpdate = useMemo((): Review | null => {
     if (!update || !selectedConsumer) return null
-    const current = consumerToConfig(selectedConsumer)
-    return { name: selectedConsumer.name, update, current, next: applyConsumerUpdate(current, update), expectedInfo: selectedConsumer.raw_json }
+    const current = consumerSettings(selectedConsumer)
+    return { name: selectedConsumer.name, update, current: storedConsumer(current), next: applyConsumerPatch(current, update), expectedInfo: selectedConsumer.raw_json }
   }, [update, selectedConsumer])
   const hasChanges = !!update && Object.keys(update).length > 0
 
   const leave = useLeave()
   const draftChanged = isCreating
-    ? !!formDraft && stableJson(formDraft) !== stableJson(defaultConsumerConfig)
+    ? !!formDraft && stableJson(formDraft) !== stableJson(NEW_CONSUMER)
     : hasChanges
   const leaveDraft = (action: () => void) => leave(action, draftChanged)
   const showConsumer = (name: string | null) =>
@@ -155,7 +162,6 @@ export default function StreamConsumersTab() {
   const pauseUnsupportedReason = unsupportedReason('consumerPause')
   const resetUnsupportedReason = unsupportedReason('consumerReset')
   const unpinUnsupportedReason = unsupportedReason('priorityGroups')
-  const prioritizedUnsupportedReason = unsupportedReason('priorityPrioritized')
 
   const deleteConfirmation = useConfirmation('deleteConsumer')
 
@@ -190,10 +196,10 @@ export default function StreamConsumersTab() {
     setEditorState({ isCreating: true, isEditing: false, selectedName: null, formDraft: { ...formValue, name: selectedName ?? '' }, formBase: null })
 
   useEffect(() => {
-    if (isCreating && !formDraft) setEditorState({ formDraft: defaultConsumerConfig })
+    if (isCreating && !formDraft) setEditorState({ formDraft: NEW_CONSUMER })
   }, [isCreating, formDraft, setEditorState])
 
-  const currentConfig = useMemo(() => (selectedConsumer ? consumerToConfig(selectedConsumer) : null), [selectedConsumer])
+  const currentConfig = useMemo(() => (selectedConsumer ? consumerSettings(selectedConsumer) : null), [selectedConsumer])
   const [isTextBroken, setIsTextBroken] = useState(jsonText !== null)
   const edit = useRebasedEdit({
     isEditing,
@@ -207,10 +213,10 @@ export default function StreamConsumersTab() {
 
   const handleCreate = async () => {
     try {
-      const created = await createConsumer.mutateAsync(formValue)
+      const created = await createConsumer.mutateAsync(cleanConsumer(formValue))
       setEditorState({ isCreating: false, formDraft: null, selectedName: created.name })
-    } catch {
-      /* toasted by the mutation hook; keep the editor open */
+    } catch (error) {
+      refusal.report(error) // toasted by the mutation hook too
     }
   }
 
@@ -221,7 +227,7 @@ export default function StreamConsumersTab() {
       setEditorState({ isEditing: false, formDraft: null, formBase: null })
     } catch (error) {
       // Toasted by the mutation hook. The form shows the new values next to the edit.
-      if (changedSettings(error)) setReview(null)
+      if (changedSettings(error) || refusal.report(error)) setReview(null)
     }
   }
 
@@ -261,6 +267,15 @@ export default function StreamConsumersTab() {
   }
 
   const detailOpen = isCreating || !!selectedName
+  const editorProps = {
+    issues: consumerIssuesOf(formValue, {
+      stored: isCreating ? null : formBase,
+      taken: consumers.map((c) => c.name),
+      prioritizedUnsupported: unsupportedReason('priorityPrioritized'),
+    }),
+    refusals: refusal.atField,
+    warnings: consumerWarnings(formValue, streamDetail, isCreating),
+  }
 
   return (
     <div className="flex-1 flex min-h-0 h-full">
@@ -297,12 +312,11 @@ export default function StreamConsumersTab() {
             onBrokenText={(text) => setEditorState({ jsonText: text })}
             value={formValue}
             onChange={setFormValue}
-            isEditMode={false}
+            stored={null}
             isSaving={createConsumer.isPending}
             onCancel={() => setEditorState({ isCreating: false, formDraft: null, formBase: null })}
             onCreate={handleCreate}
-            priorityUnsupportedReason={unpinUnsupportedReason}
-            prioritizedUnsupportedReason={prioritizedUnsupportedReason}
+            {...editorProps}
           />
         ) : isLoading || (isAbsent && missing !== selectedName && !isLoadingError) ? (
           <SkeletonRows count={6} rowClassName="h-10" className="p-6" />
@@ -317,8 +331,7 @@ export default function StreamConsumersTab() {
               onBrokenText={(text) => setEditorState({ jsonText: text })}
               value={formValue}
               onChange={setFormValue}
-              originalValue={formBase}
-              isEditMode={true}
+              stored={formBase ?? currentConfig}
               hasChanges={hasChanges}
               isSaving={updateConsumer.isPending}
               onTextBroken={setIsTextBroken}
@@ -327,8 +340,7 @@ export default function StreamConsumersTab() {
                 setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
               }}
               onShowDiff={() => setReview(pendingUpdate)}
-              priorityUnsupportedReason={unpinUnsupportedReason}
-              prioritizedUnsupportedReason={prioritizedUnsupportedReason}
+              {...editorProps}
             />
           ) : (
             <ConsumerView

@@ -17,16 +17,12 @@ test.describe('Stream consumers', () => {
 
     const durableName = 'e2e-durable-consumer'
     await page.getByLabel('Name', { exact: true }).fill(durableName)
-    await page.getByLabel('Filter Subject', { exact: true }).fill(`${streamName.toLowerCase()}.>`)
+    await page.getByLabel('Subject 1', { exact: true }).fill(`${streamName.toLowerCase()}.>`)
 
-    await page.getByRole('button', { name: 'Acknowledgement' }).click()
-    await page.getByLabel('Ack Policy').click()
-    await page.getByRole('option', { name: 'Explicit' }).click()
+    await page.getByLabel('Ack Policy').selectOption('Explicit')
     await page.getByLabel('Max Deliver').fill('5')
 
-    await page.getByRole('button', { name: 'Delivery Policy' }).click()
-    await page.getByLabel('Replay Policy').click()
-    await page.getByRole('option', { name: 'Original' }).click()
+    await page.getByLabel('Replay Policy').selectOption('Original')
 
     await page.getByRole('button', { name: 'Create Consumer' }).click()
 
@@ -66,6 +62,71 @@ test.describe('Stream consumers', () => {
 })
 
 const MANAGEMENT = 'natscope.nats.management.v1.ManagementService'
+
+test.describe('Consumer form and tab', () => {
+  const STREAM = `E2E_CONS_FORM_${Date.now()}`
+  const subject = STREAM.toLowerCase()
+  const list = (connectionId: string) =>
+    call<{ consumers?: { name: string; config: Record<string, unknown> }[] }>(MANAGEMENT, 'ListConsumers', { connectionId, streamName: STREAM })
+
+  test.beforeAll(async ({ env }) => {
+    await call(MANAGEMENT, 'CreateStream', { connectionId: env.connectionId, name: STREAM, subjects: [`${subject}.>`] })
+  })
+  test.afterAll(async ({ env }) => {
+    await call(MANAGEMENT, 'DeleteStream', { connectionId: env.connectionId, streamName: STREAM })
+  })
+
+  test('creates a push consumer from the defaults, moves it to another subject and opens the new one each time', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/consumers`))
+    await page.getByRole('button', { name: 'Create New Consumer' }).click()
+    await page.getByLabel('Name', { exact: true }).fill('push')
+    await page.getByRole('button', { name: 'Push Delivery' }).click()
+    await page.getByLabel('Deliver Subject').fill('e2e.to.a')
+    await page.getByRole('button', { name: 'Create Consumer', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'push', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByLabel('Name', { exact: true }).fill('push')
+    await expect(page.getByTestId('consumer-blocked-reason')).toContainText('has a consumer "push" already')
+    await page.getByLabel('Name', { exact: true }).fill('second')
+    await page.getByLabel('Subject 1', { exact: true }).fill('nothing.like.it')
+    await expect(page.getByTestId('consumer-warning')).toContainText('Nothing will come from this filter')
+    await page.getByRole('button', { name: 'Create Consumer', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'second', exact: true })).toBeVisible()
+    await expect(page.getByTestId('consumer-problems')).toContainText('Filter matches nothing')
+
+    await page.getByRole('link', { name: /^push/ }).click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Push Delivery' }).click()
+    await page.getByLabel('Deliver Subject').fill('e2e.to.b')
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: /Apply|Confirm|Save/ }).click()
+    await expect(page.getByText('Consumer "push" updated')).toBeVisible()
+    const { consumers } = await list(env.connectionId)
+    expect(consumers?.find((c) => c.name === 'push')?.config).toMatchObject({ deliverSubject: 'e2e.to.b' })
+  })
+
+  test('lets the server name an ephemeral consumer and leaves Ack Wait to Backoff', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/consumers`))
+    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Ephemeral' }).check()
+    await page.getByTestId('field-Backoff').getByRole('button', { name: 'Add' }).click()
+    await expect(page.getByLabel('Ack Wait')).not.toBeEditable()
+    await page.getByRole('button', { name: 'Lifetime & Storage' }).click()
+    await page.getByLabel('Inactive Threshold').fill('5m')
+    await page.getByRole('button', { name: 'Create Consumer', exact: true }).click()
+    await expect(page.getByText(/Consumer ".+" created/)).toBeVisible()
+    await expect(page.getByText('Ephemeral', { exact: true }).last()).toBeVisible()
+  })
+
+  test('sees what others do without a reload, and says when the open consumer is gone', async ({ page, env }) => {
+    await call(MANAGEMENT, 'CreateConsumer', { connectionId: env.connectionId, streamName: STREAM, name: 'theirs' })
+    await page.goto(env.at(`/streams/${STREAM}/consumers?consumer=theirs`))
+    await expect(page.getByRole('heading', { name: 'theirs', exact: true })).toBeVisible()
+    await call(MANAGEMENT, 'DeleteConsumer', { connectionId: env.connectionId, streamName: STREAM, consumerName: 'theirs' })
+    await expect(page.getByText('Consumer "theirs" not found')).toBeVisible({ timeout: 12_000 })
+  })
+})
 
 test.describe('Consumer reset', () => {
   test('resets a consumer to a stream sequence', async ({ page, env }) => {
