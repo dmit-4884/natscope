@@ -10,7 +10,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
-	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	publishsvc "github.com/dmit-4884/natscope/internal/services/publish"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
@@ -29,7 +28,7 @@ type Toolset struct {
 	conns    *mcptransport.Connections
 	publish  publishsvc.Service
 	mappings mappingssvc.Service
-	registry protosvc.Registry
+	schemas  *mcptransport.Schemas
 }
 
 // New creates the publish toolset; it registers nothing unless mcp.allowWrites is on.
@@ -38,9 +37,9 @@ func New(
 	conns *mcptransport.Connections,
 	publish publishsvc.Service,
 	mappings mappingssvc.Service,
-	registry protosvc.Registry,
+	schemas *mcptransport.Schemas,
 ) *Toolset {
-	return &Toolset{enabled: cfg.MCPAllowWrites(), conns: conns, publish: publish, mappings: mappings, registry: registry}
+	return &Toolset{enabled: cfg.MCPAllowWrites(), conns: conns, publish: publish, mappings: mappings, schemas: schemas}
 }
 
 // Register adds publish_message and request_message to s when writes are allowed.

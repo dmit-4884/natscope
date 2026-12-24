@@ -24,11 +24,12 @@ type Toolset struct {
 	registry protosvc.Registry
 	codec    protosvc.Codec
 	mappings mappingssvc.Service
+	schemas  *mcptransport.Schemas
 }
 
 // New creates the schema toolset.
-func New(registry protosvc.Registry, codec protosvc.Codec, mappings mappingssvc.Service) *Toolset {
-	return &Toolset{registry: registry, codec: codec, mappings: mappings}
+func New(registry protosvc.Registry, codec protosvc.Codec, mappings mappingssvc.Service, schemas *mcptransport.Schemas) *Toolset {
+	return &Toolset{registry: registry, codec: codec, mappings: mappings, schemas: schemas}
 }
 
 // Register adds the toolset's tools to s.

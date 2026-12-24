@@ -119,12 +119,17 @@ type consumerView struct {
 	Durable        string              `json:"durable,omitempty"`
 	FilterSubject  string              `json:"filterSubject,omitempty"`
 	FilterSubjects []string            `json:"filterSubjects,omitempty"`
+	Kind           string              `json:"kind" jsonschema:"push or pull"`
+	DeliverSubject string              `json:"deliverSubject,omitempty" jsonschema:"where a push consumer sends its messages"`
+	DeliverGroup   string              `json:"deliverGroup,omitempty"`
+	Subscribed     *bool               `json:"pushBound,omitempty" jsonschema:"push only: whether anyone listens on deliverSubject"`
+	Paused         bool                `json:"paused" jsonschema:"delivery is paused on purpose, so numPending grows until pauseUntil"`
+	PauseUntil     *time.Time          `json:"pauseUntil,omitempty"`
 	DeliverPolicy  string              `json:"deliverPolicy"`
 	AckPolicy      string              `json:"ackPolicy"`
 	AckWait        string              `json:"ackWait,omitempty"`
 	MaxDeliver     int                 `json:"maxDeliver"`
 	MaxAckPending  int                 `json:"maxAckPending"`
-	PushBound      bool                `json:"pushBound,omitempty"`
 	NumPending     uint64              `json:"numPending"`
 	NumAckPending  int                 `json:"numAckPending"`
 	NumRedelivered int                 `json:"numRedelivered"`

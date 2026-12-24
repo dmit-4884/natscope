@@ -29,8 +29,9 @@ Clients that only launch a command (stdio) use `natscope mcp`, which relays ever
 ```
 
 `natscope mcp` reads the listen address and `webAuth` credentials from the same config as the server. Pass
-`--url` to target another address. It exits with an error when Natscope is not running, and it lists the tools
-once at startup: restart the client after changing `mcp.allowWrites`.
+`--url` to target another address. When it cannot connect, it exits with the reason: Natscope is not running, wants a
+password, or has MCP turned off. It lists the tools once at startup: restart the client after changing
+`mcp.allowWrites`.
 
 ## Tools
 
@@ -40,12 +41,12 @@ once at startup: restart the client after changing `mcp.allowWrites`.
 | `get_server_info` | Server version, cluster, max payload, JetStream account usage |
 | `list_streams`, `get_stream` | Streams with subjects, limits and state |
 | `get_stream_relations` | Sources, mirrors and republish targets with filters, transforms, lag, last activity and errors; one stream's links when `stream` is set |
-| `list_consumers` | Consumer progress, most pending first: pending, ack pending, redeliveries; all streams when `stream` is omitted, naming the streams whose consumers the user may not list |
+| `list_consumers` | Consumer progress, most pending first: pending, ack pending, redeliveries, whether it is paused and whether a push consumer has a subscriber; all streams when `stream` is omitted, naming the streams whose consumers the user may not list |
 | `find_messages` | A page of stored messages, newest first, by subject and time; `contains` (optionally a regex) and `header` search the whole stream on the server, 100,000 messages per call |
 | `get_message` | One message by sequence with headers and the full payload |
 | `tail_subject` | Messages published on a subject during the next few seconds |
 | `list_message_types`, `describe_message_type` | Compiled Protobuf types, their fields and an example payload |
-| `list_mappings`, `resolve_subject` | Subject mappings and why a subject decodes, or does not |
+| `list_mappings`, `resolve_subject` | Subject mappings with their proto source and why a subject decodes, or does not |
 | `decode_payload`, `validate_payload` | Decode base64 bytes, check JSON against a type and its `buf.validate` rules |
 | `detect_message_type` | Rank every loaded type by how well base64 bytes decode as it, for payloads no mapping covers |
 | `get_schema_status` | Loaded types and conflicts between proto sources |

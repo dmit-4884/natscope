@@ -110,7 +110,7 @@ func (t *Toolset) request(ctx context.Context, in publishInput) (*entities.Publi
 
 	switch {
 	case in.Type != "":
-		info, lookupErr := mcptransport.LookupType(ctx, t.registry, in.Type, in.SourceID)
+		info, lookupErr := t.schemas.LookupType(ctx, in.Type, in.SourceID)
 		if lookupErr != nil {
 			return nil, out, lookupErr
 		}

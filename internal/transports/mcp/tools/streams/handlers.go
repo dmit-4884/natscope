@@ -134,6 +134,10 @@ func consumerViewOf(c entities.ConsumerInfo) consumerView {
 	if c.Config != nil {
 		v = convert.Convert(c.Config, v, mcptransport.ViewCodecs, convert.WithIgnoreFields("Name"))
 	}
+	v.Kind = "pull"
+	if v.DeliverSubject != "" {
+		v.Kind, v.Subscribed = "push", &c.PushBound
+	}
 	for _, state := range c.PriorityGroups {
 		if state.PinnedClientID != "" {
 			v.Pinned = append(v.Pinned, *convert.Convert(&state, &priorityGroupView{}))

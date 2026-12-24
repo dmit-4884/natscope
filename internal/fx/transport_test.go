@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx/fxtest"
 
-	"github.com/altessa-s/go-atlas/config/http"
-	"github.com/altessa-s/go-atlas/config/observability"
-
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+
+	httpconfig "github.com/altessa-s/go-atlas/config/http"
+	observabilityconfig "github.com/altessa-s/go-atlas/config/observability"
 )
 
 // TestNewHTTPServer_WideBindRequiresAllowRemote checks that AllowInsecure alone can't open a wide bind.

@@ -46,7 +46,7 @@ func newToolset() *Toolset {
 				Framing: entities.Framing{Kind: entities.FramingGRPC},
 			},
 		})},
-		fakeRegistry{types: []entities.SchemaType{{FullName: "o.v1.Refund", Kind: entities.SchemaTypeMessage, SourceID: "src"}}},
+		mcptransport.NewSchemas(fakeRegistry{types: []entities.SchemaType{{FullName: "o.v1.Refund", Kind: entities.SchemaTypeMessage, SourceID: "src"}}}, nil),
 	)
 }
 

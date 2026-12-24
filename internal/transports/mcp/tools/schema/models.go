@@ -14,6 +14,7 @@ type typeView struct {
 	File           string `json:"file"`
 	Comment        string `json:"comment,omitempty"`
 	SourceID       string `json:"sourceId"`
+	SourceName     string `json:"sourceName,omitempty"`
 	SourceRevision string `json:"sourceRevision,omitempty"`
 }
 
@@ -78,6 +79,7 @@ type mappingView struct {
 	Pattern           string  `json:"pattern"`
 	MessageType       string  `json:"messageType"`
 	SourceID          string  `json:"sourceId"`
+	SourceName        string  `json:"sourceName,omitempty"`
 	PinnedFingerprint *string `json:"pinnedFingerprint,omitempty"`
 	FramingKind       string  `json:"framing,omitempty" jsonschema:"wrapper around the protobuf message: grpc, confluent, varint_delimited or custom"`
 }
@@ -125,6 +127,7 @@ type detectOutput struct {
 
 type candidateView struct {
 	SourceID       string          `json:"sourceId"`
+	SourceName     string          `json:"sourceName,omitempty"`
 	SourceRevision string          `json:"sourceRevision,omitempty"`
 	MessageType    string          `json:"messageType"`
 	FramingKind    string          `json:"framing,omitempty" jsonschema:"wrapper found around the message; the mapping needs it too"`
@@ -176,7 +179,8 @@ type conflictView struct {
 }
 
 type schemaRefView struct {
-	SourceID string `json:"sourceId"`
-	Revision string `json:"revision,omitempty"`
-	File     string `json:"file"`
+	SourceID   string `json:"sourceId"`
+	SourceName string `json:"sourceName,omitempty"`
+	Revision   string `json:"revision,omitempty"`
+	File       string `json:"file"`
 }

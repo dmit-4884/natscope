@@ -20,7 +20,11 @@ import (
 )
 
 func (t *Toolset) listTypes(ctx context.Context, _ *mcp.CallToolRequest, in listTypesInput) (*mcp.CallToolResult, listTypesOutput, error) {
-	all, err := mcptransport.MessageTypes(ctx, t.registry)
+	all, err := t.schemas.MessageTypes(ctx)
+	if err != nil {
+		return nil, listTypesOutput{}, err
+	}
+	names, err := t.schemas.SourceNames(ctx)
 	if err != nil {
 		return nil, listTypesOutput{}, err
 	}
@@ -33,13 +37,13 @@ func (t *Toolset) listTypes(ctx context.Context, _ *mcp.CallToolRequest, in list
 	}
 	shown := matched[:min(len(matched), mcptransport.Limit(in.Limit, defaultTypesLimit, maxTypesLimit))]
 	return nil, listTypesOutput{
-		Types: mcptransport.Items(slices.To(shown, func(m entities.SchemaType) typeView { return *convert.Convert(&m, &typeView{}) })),
+		Types: mcptransport.Items(slices.To(shown, func(m entities.SchemaType) typeView { return toTypeView(m, names) })),
 		Total: len(matched),
 	}, nil
 }
 
 func (t *Toolset) describeType(ctx context.Context, _ *mcp.CallToolRequest, in typeInput) (*mcp.CallToolResult, describeOutput, error) {
-	info, err := mcptransport.LookupType(ctx, t.registry, in.Type, in.SourceID)
+	info, err := t.schemas.LookupType(ctx, in.Type, in.SourceID)
 	if err != nil {
 		return nil, describeOutput{}, err
 	}
@@ -47,9 +51,13 @@ func (t *Toolset) describeType(ctx context.Context, _ *mcp.CallToolRequest, in t
 	if err != nil {
 		return nil, describeOutput{}, err
 	}
+	names, err := t.schemas.SourceNames(ctx)
+	if err != nil {
+		return nil, describeOutput{}, err
+	}
 	root := convert.Convert(desc.Messages[0], &messageView{})
 	out := describeOutput{
-		typeView: *convert.Convert(&info, &typeView{}),
+		typeView: toTypeView(info, names),
 		Package:  info.Package,
 		Fields:   root.Fields,
 		Related:  slices.To(desc.Messages[1:], func(m *entities.SchemaMessage) messageView { return *convert.Convert(m, &messageView{}) }),
@@ -69,7 +77,11 @@ func (t *Toolset) resolveSubject(ctx context.Context, _ *mcp.CallToolRequest, in
 	if m == nil {
 		return nil, out, nil
 	}
-	out.Mapped, out.Mapping = true, toMappingView(m)
+	names, err := t.schemas.SourceNames(ctx)
+	if err != nil {
+		return nil, resolveOutput{}, err
+	}
+	out.Mapped, out.Mapping = true, toMappingView(m, names)
 	health, err := t.registry.MappingHealth(ctx, []string{m.Id})
 	if err != nil {
 		return nil, resolveOutput{}, err
@@ -85,8 +97,12 @@ func (t *Toolset) listMappings(ctx context.Context, _ *mcp.CallToolRequest, _ st
 	if err != nil {
 		return nil, listMappingsOutput{}, err
 	}
+	names, err := t.schemas.SourceNames(ctx)
+	if err != nil {
+		return nil, listMappingsOutput{}, err
+	}
 	return nil, listMappingsOutput{Mappings: mcptransport.Items(slices.To(all, func(m *entities.SubjectMapping) mappingView {
-		return *toMappingView(m)
+		return *toMappingView(m, names)
 	}))}, nil
 }
 
@@ -99,7 +115,7 @@ func (t *Toolset) decode(ctx context.Context, _ *mcp.CallToolRequest, in decodeI
 	var res *entities.DecodeResult
 	switch {
 	case in.Type != "":
-		info, lookupErr := mcptransport.LookupType(ctx, t.registry, in.Type, in.SourceID)
+		info, lookupErr := t.schemas.LookupType(ctx, in.Type, in.SourceID)
 		if lookupErr != nil {
 			return nil, decodeOutput{}, lookupErr
 		}
@@ -138,9 +154,13 @@ func (t *Toolset) detect(ctx context.Context, _ *mcp.CallToolRequest, in detectI
 	if err != nil {
 		return nil, detectOutput{}, err
 	}
+	names, err := t.schemas.SourceNames(ctx)
+	if err != nil {
+		return nil, detectOutput{}, err
+	}
 	return nil, detectOutput{Candidates: mcptransport.Items(slices.To(candidates, func(c entities.TypeCandidate) candidateView {
 		v := convert.Convert(&c, &candidateView{})
-		v.FramingKind = string(c.Framing.Kind)
+		v.FramingKind, v.SourceName = string(c.Framing.Kind), names[c.SourceID]
 		return *v
 	}))}, nil
 }
@@ -159,7 +179,7 @@ func wireViews(fields []*entities.WireField) []wireFieldView {
 }
 
 func (t *Toolset) validate(ctx context.Context, _ *mcp.CallToolRequest, in validateInput) (*mcp.CallToolResult, validateOutput, error) {
-	info, err := mcptransport.LookupType(ctx, t.registry, in.Type, in.SourceID)
+	info, err := t.schemas.LookupType(ctx, in.Type, in.SourceID)
 	if err != nil {
 		return nil, validateOutput{}, err
 	}
@@ -179,14 +199,30 @@ func (t *Toolset) status(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}
 	if err != nil {
 		return nil, statusOutput{}, err
 	}
+	names, err := t.schemas.SourceNames(ctx)
+	if err != nil {
+		return nil, statusOutput{}, err
+	}
 	return nil, statusOutput{
 		MessageTypes: status.MessageTypes,
-		Conflicts:    slices.To(status.Conflicts, func(c *entities.SchemaConflict) conflictView { return *convert.Convert(c, &conflictView{}) }),
+		Conflicts:    slices.To(status.Conflicts, func(c *entities.SchemaConflict) conflictView { return toConflictView(c, names) }),
 	}, nil
 }
 
-func toMappingView(m *entities.SubjectMapping) *mappingView {
+func toTypeView(t entities.SchemaType, sourceNames map[string]string) typeView {
+	v := convert.Convert(&t, &typeView{})
+	v.SourceName = sourceNames[t.SourceID]
+	return *v
+}
+
+func toMappingView(m *entities.SubjectMapping, sourceNames map[string]string) *mappingView {
 	v := convert.Convert(m, &mappingView{})
-	v.FramingKind = string(m.Framing.Kind)
+	v.FramingKind, v.SourceName = string(m.Framing.Kind), sourceNames[m.SourceID]
 	return v
+}
+
+func toConflictView(c *entities.SchemaConflict, sourceNames map[string]string) conflictView {
+	v := convert.Convert(c, &conflictView{})
+	v.First.SourceName, v.Second.SourceName = sourceNames[c.First.SourceID], sourceNames[c.Second.SourceID]
+	return *v
 }

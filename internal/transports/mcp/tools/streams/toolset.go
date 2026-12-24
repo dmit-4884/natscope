@@ -52,7 +52,8 @@ func (t *Toolset) Register(s *mcp.Server) {
 	mcptransport.AddTool(s, &mcp.Tool{
 		Name: "list_consumers",
 		Description: "List consumers with their delivery progress: numPending (not yet delivered), numAckPending (delivered, unacked), " +
-			"redeliveries and ack floor, most pending first. Omit `stream` to scan every stream, e.g. to find lagging consumers.",
+			"redeliveries and ack floor, most pending first. A paused consumer, or a push consumer with pushBound false, " +
+			"delivers nothing and is not a slow one. Omit `stream` to scan every stream, e.g. to find lagging consumers.",
 		Annotations: mcptransport.ReadOnly("List consumers"),
 	}, t.listConsumers)
 }

@@ -101,6 +101,7 @@ func TransportsModule() fx.Option {
 
 		// MCP endpoint at /mcp — toolsets collected via the mcp-toolsets group.
 		fx.Provide(mcptransport.NewConnections),
+		fx.Provide(mcptransport.NewSchemas),
 		fx.Provide(AsMCPToolset(connectionsTools.New)),
 		fx.Provide(AsMCPToolset(streamsTools.New)),
 		fx.Provide(AsMCPToolset(messagesTools.New)),

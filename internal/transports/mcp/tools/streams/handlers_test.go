@@ -92,6 +92,24 @@ func TestConsumerViewMergesConfig(t *testing.T) {
 	assert.Equal(t, "all", bare.DeliverPolicy)
 }
 
+func TestConsumerViewShowsWhyNothingIsDelivered(t *testing.T) {
+	t.Parallel()
+	until := time.Date(2026, 12, 25, 22, 0, 18, 0, time.UTC)
+
+	paused := consumerViewOf(entities.ConsumerInfo{Name: "paused", NumPending: 1200, Paused: true, PauseUntil: &until, Config: &entities.ConsumerConfig{}})
+	assert.True(t, paused.Paused)
+	assert.Equal(t, &until, paused.PauseUntil)
+	assert.Equal(t, "pull", paused.Kind)
+	assert.Nil(t, paused.Subscribed, "a pull consumer has no subscriber to miss")
+
+	push := consumerViewOf(entities.ConsumerInfo{Name: "push-nobody", Config: &entities.ConsumerConfig{DeliverSubject: "push.out", DeliverGroup: "g"}})
+	assert.Equal(t, "push", push.Kind)
+	assert.Equal(t, "push.out", push.DeliverSubject)
+	assert.Equal(t, "g", push.DeliverGroup)
+	assert.Equal(t, new(false), push.Subscribed)
+	assert.False(t, push.Paused)
+}
+
 func TestConsumerViewRendersPriorityGroups(t *testing.T) {
 	t.Parallel()
 	pinnedAt := time.Date(2026, 9, 29, 10, 0, 0, 0, time.UTC)
