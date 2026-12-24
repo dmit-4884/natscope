@@ -1,8 +1,10 @@
+import { z } from 'zod'
 import type { FormSection } from '@/components/common/forms/ConfigForm'
 import { ONLY_AT_CREATION, schemaOf, type FieldDef, type FieldSet } from '@/components/common/forms/fields'
 import type { ConsumerCreateRequest } from '@/types/management'
 import { INT32_MAX, INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { shellQuote as sq } from '@/utils/shell'
+import { ownMetadata } from '../config/streamConfigUtils'
 
 type SectionKey = 'basic' | 'delivery' | 'ack' | 'pull' | 'push' | 'priority' | 'storage' | 'metadata'
 
@@ -159,4 +161,16 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
   },
 }
 
-export const consumerConfigSchema = schemaOf(CONSUMER_FIELDS, 'name')
+/** A configuration as NATS tells it, in the names of the form. What NATS wrote into it by itself is no setting. */
+function inOurNames(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const { durable_name: durable, filter_subject: filter, pause_until: _paused, ...config } = value as Record<string, unknown>
+  if (durable) Object.assign(config, { name: config.name ?? durable, ephemeral: false })
+  if (filter) config.filter_subjects = [filter]
+  if (Array.isArray(config.backoff) && config.backoff.length > 0 && config.ack_wait === config.backoff[0]) delete config.ack_wait
+  if (typeof config.metadata === 'object') config.metadata = ownMetadata(config.metadata as Record<string, string>)
+  return config
+}
+
+/** Takes what the JSON view writes, and the `config` of `nats consumer info --json`. */
+export const consumerConfigSchema: z.ZodType<ConsumerCreateRequest> = z.preprocess(inOurNames, schemaOf(CONSUMER_FIELDS, 'name'))

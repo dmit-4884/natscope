@@ -111,12 +111,18 @@ describe('consumerConfigToNatsCli', () => {
   it.each([
     ['backoff', { backoff: [S, 5 * S], ack_wait: S }],
     ['no limit of pending acks', { max_ack_pending: -1 }],
+    ['overflow groups', { priority_policy: 'overflow', priority_groups: ['A'] } as ConsumerConfig],
     ['a start time', { deliver_policy: 'by_start_time', opt_start_time: '2026-06-12T14:00:00Z' }],
     ['a setting Natscope does not know', { brand_new: 7 } as ConsumerConfig],
   ])('sends the whole configuration for %s, which has no flag', (_name, config) => {
     const text = command(config)
     expect(text).toMatch(/^nats consumer add --config \/dev\/stdin 'ORDERS' 'worker' <<'JSON'\n/)
     expect(JSON.parse(text.split("<<'JSON'\n")[1].split('\nJSON')[0])).toMatchObject(config)
+  })
+
+  it('keeps a name with a dash from being a flag', () => {
+    expect(command({}, { name: '-dash' })).toMatch(/ --defaults -- 'ORDERS' '-dash'$/)
+    expect(command({ backoff: [S] }, { name: '-dash' })).toContain("--config /dev/stdin -- 'ORDERS' '-dash' <<")
   })
 
   it('quotes names and texts, and says that the copy is not paused', () => {

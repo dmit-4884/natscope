@@ -174,6 +174,24 @@ describe('ConsumerEditor JSON view', () => {
     expect(createButton()).toBeDisabled()
   })
 
+  it('takes the answer of nats consumer info', () => {
+    render(<Harness />)
+    typeJson(
+      JSON.stringify({
+        stream_name: 'ORDERS',
+        config: {
+          name: 'copy', durable_name: 'copy', filter_subject: 'orders.>', deliver_policy: 'all', ack_policy: 'explicit', ack_wait: 1_000_000_000,
+          backoff: [1_000_000_000, 5_000_000_000], replay_policy: 'instant', max_waiting: 512, max_ack_pending: 1000, max_deliver: -1, num_replicas: 0,
+          pause_until: '2026-12-24T12:00:00Z', metadata: { '_nats.level': '1', team: 'core' },
+        },
+      }),
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(createButton()).toBeEnabled()
+    expect(currentValue()).toMatchObject({ name: 'copy', ephemeral: false, filter_subjects: ['orders.>'], metadata: { team: 'core' } })
+    expect(currentValue()).not.toHaveProperty('ack_wait')
+  })
+
   it('shares its values with the form', () => {
     render(<Harness />)
     typeJson('{"name": "worker", "ephemeral": true, "backoff": ["1s", "5s"]}')

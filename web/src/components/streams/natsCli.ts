@@ -56,9 +56,9 @@ export function streamConfigToNatsCli(config: StreamConfig, raw: Record<string, 
   return [`nats stream add --config /dev/stdin ${target} <<'JSON'\n${json}\nJSON`, ...notes].join('\n')
 }
 
-const PRIORITY_GROUP_FLAG: Record<string, string> = {
+/** nats 0.4 has --overflow-groups too, but leaves the groups out of the request. */
+const PRIORITY_GROUP_FLAG: Record<string, string | undefined> = {
   pinned_client: 'pinned-groups',
-  overflow: 'overflow-groups',
   prioritized: 'prioritized-groups',
 }
 
@@ -70,18 +70,23 @@ export function consumerConfigToNatsCli(consumer: ConsumerInfo, streamName: stri
   const flags = fieldKeys(CONSUMER_FIELDS)
     .filter((key) => key !== 'name' && key !== 'priority_groups' && (key === 'ack_wait' || !idleReason(settings, key)))
     .map((key) => flagsFor(CONSUMER_FIELDS[key], settings[key]))
-  const groupFlag = PRIORITY_GROUP_FLAG[settings.priority_policy ?? '']
-  if (groupFlag) flags.push((settings.priority_groups ?? []).map((group) => `--${groupFlag}=${sq(group)}`))
+  if (settings.priority_policy) {
+    const groupFlag = PRIORITY_GROUP_FLAG[settings.priority_policy]
+    flags.push(groupFlag ? (settings.priority_groups ?? []).map((group) => `--${groupFlag}=${sq(group)}`) : null)
+  }
 
   const notes = [
     ...(consumer.paused ? [`# NOTE: the consumer is paused${consumer.pause_until ? ` until ${consumer.pause_until}` : ''}; the copy is not`] : []),
     ...(unknown.length > 0 ? [`# NOTE: Natscope does not know ${unknown.join(', ')}; check that your nats CLI sets it`] : []),
   ]
+  // After -- a name that starts with a dash is no flag.
   const target = `${sq(streamName)} ${sq(consumer.name)}`
+  const isDashed = streamName.startsWith('-') || consumer.name.startsWith('-')
   if (unknown.length === 0 && !flags.includes(null)) {
-    return [`nats consumer add ${target} ${flags.flat().join(' ')} --defaults`, ...notes].join('\n')
+    const options = `${flags.flat().join(' ')} --defaults`
+    return [`nats consumer add ${isDashed ? `${options} -- ${target}` : `${target} ${options}`}`, ...notes].join('\n')
   }
   const { pause_until: _paused, ...config } = raw
   const json = stringifyJson({ ...config, metadata: settings.metadata ?? {} }, 2)
-  return [`nats consumer add --config /dev/stdin ${target} <<'JSON'\n${json}\nJSON`, ...notes].join('\n')
+  return [`nats consumer add --config /dev/stdin ${isDashed ? '-- ' : ''}${target} <<'JSON'\n${json}\nJSON`, ...notes].join('\n')
 }
