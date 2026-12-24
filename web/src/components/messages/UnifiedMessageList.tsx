@@ -21,6 +21,7 @@ import {
   type ViewMode,
 } from '@/contexts/settings'
 import { parseLocalTime } from '@/utils/localTime'
+import { plural } from '@/utils/plural'
 import MessageDiffViewer from './MessageDiffViewer'
 import ExportDialog from './ExportDialog'
 import StreamStatsHeader from './StreamStatsHeader'
@@ -446,7 +447,7 @@ export default function UnifiedMessageList({
             />
             {canLoadMore && (
               <div className="p-2 bg-surface-secondary border-t flex items-center justify-center gap-3 text-sm text-content-secondary">
-                <span>Showing {shownHistory.length} messages.</span>
+                <span>Showing {plural(shownHistory.length, 'message')}.</span>
                 {loadMoreButton}
               </div>
             )}
