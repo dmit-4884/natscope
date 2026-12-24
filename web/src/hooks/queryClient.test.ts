@@ -6,6 +6,8 @@ import { createQueryClient } from './queryClient'
 
 const toasts = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('@/utils/toast', () => ({ toast: toasts }))
+const link = vi.hoisted(() => ({ answersAgain: () => {} }))
+vi.mock('@/api/grpc/transport', () => ({ natscopeLink: { onBack: (listener: () => void) => void (link.answersAgain = listener) } }))
 
 const closed = () => new ConnectError('nats connection closed', Code.Unavailable, { 'grpc-status': '14' })
 
@@ -84,6 +86,24 @@ describe('createQueryClient', () => {
     }
     expect(heavy.queryFn.mock.calls.length).toBeGreaterThan(2)
     expect(heavy.queryFn.mock.calls.length).toBeLessThan(8)
+  })
+
+  it('reads again by itself after a second lost answer, with nothing else to remind it', async () => {
+    let lost = 2
+    const connections = show(['connections'], () => {
+      if (lost-- > 0) throw closed()
+      return []
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    link.answersAgain()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(connections.queryFn).toHaveBeenCalledTimes(2)
+    link.answersAgain()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(connections.queryFn).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(connections.queryFn).toHaveBeenCalledTimes(3)
   })
 
   it('sends at once whatever the browser thinks of the network', async () => {

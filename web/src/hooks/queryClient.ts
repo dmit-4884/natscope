@@ -19,24 +19,45 @@ const isHealthCheck = (key: QueryKey) => key[0] === CONNECTION_QUERY_PREFIX && k
  */
 class FailedQueries {
   private readonly rereads = new WeakMap<Query, { count: number; at: number }>()
+  private readonly wake = { at: Infinity, timer: 0 }
 
-  constructor(private readonly client: QueryClient) {}
+  /** `isReachable` tells whether the server of a query answers, as far as anybody knows. */
+  constructor(
+    private readonly client: QueryClient,
+    private readonly isReachable: (query: Query) => boolean,
+  ) {}
 
   /** `isBack`: the link was down until now, so the pauses are over. */
   reread(isBack: boolean, belongs: (query: Query) => boolean = () => true): void {
     const now = Date.now()
-    const isDue = (query: Query) => {
-      if (isHealthCheck(query.queryKey) || !belongs(query)) return false
-      if (query.state.status !== 'error' || query.state.fetchStatus !== 'idle' || !isLinkError(query.state.error)) return false
+    const due = new Set<Query>()
+    for (const query of this.client.getQueryCache().getAll()) {
+      const { status, fetchStatus, error, dataUpdatedAt } = query.state
+      if (isHealthCheck(query.queryKey) || !belongs(query)) continue
+      if (status !== 'error' || fetchStatus !== 'idle' || !isLinkError(error)) continue
       const last = this.rereads.get(query)
       // Nothing between them succeeded, so the earlier rereads did not help.
-      const count = !isBack && last && last.at > query.state.dataUpdatedAt ? last.count : 0
-      if (count > 0 && now - (last?.at ?? 0) < Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** count)) return false
+      const count = !isBack && last && last.at > dataUpdatedAt ? last.count : 0
+      const next = count === 0 ? now : last!.at + Math.min(LONGEST_PAUSE_MS, FIRST_PAUSE_MS * 2 ** count)
+      if (next > now) {
+        this.wakeAt(next)
+        continue
+      }
       this.rereads.set(query, { count: count + 1, at: now })
-      return true
+      due.add(query)
     }
-    const due = new Set(this.client.getQueryCache().getAll().filter(isDue))
     void this.client.invalidateQueries({ predicate: (query) => due.has(query) })
+  }
+
+  /** The link may be fine by the time a pause ends, and then nothing else brings the query up again. */
+  private wakeAt(at: number): void {
+    if (at >= this.wake.at) return
+    window.clearTimeout(this.wake.timer)
+    this.wake.at = at
+    this.wake.timer = window.setTimeout(() => {
+      this.wake.at = Infinity
+      this.reread(false, this.isReachable)
+    }, at - Date.now())
   }
 }
 
@@ -84,7 +105,7 @@ export function createQueryClient(): QueryClient {
     },
   })
 
-  const failed = new FailedQueries(client)
+  const failed = new FailedQueries(client, ({ queryKey }) => queryKey[0] !== CONNECTION_QUERY_PREFIX || !down.has(queryKey[1]))
   natscopeLink.onBack(() => failed.reread(false))
   return client
 }
