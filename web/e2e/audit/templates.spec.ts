@@ -19,7 +19,7 @@ test.afterAll(cleanup)
 
 test.describe('templates: CRUD', () => {
   test('CHK create, get, list, update, delete', async () => {
-    const created = await A.createTemplate({ name: tname('crud'), subject: 'audit.tpl.x', data: '{"a":1}', headers: { H: 'v' } })
+    const created = await A.createTemplate({ name: tname('crud'), subject: 'audit.tpl.x', data: '{"a":1}', headers: [{ name: 'H', values: ['v', 'w'] }] })
     const id = (created.template as { id?: string }).id!
     expect((await A.listTemplates()).templates?.some((t) => t.id === id)).toBe(true)
 

@@ -46,8 +46,14 @@ describe('draft store', () => {
   beforeEach(() => {
     shared = memoryStorage()
     vi.stubGlobal('localStorage', shared)
+    // An edit is known by its time, and nobody types in two tabs within a millisecond, as a test can.
+    let now = Date.now()
+    vi.spyOn(Date, 'now').mockImplementation(() => ++now)
   })
-  afterEach(() => void vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it('gives a new tab the draft saved last, and each tab its own after a reload', async () => {
     const [sessionA, sessionB] = [memoryStorage(), memoryStorage()]
