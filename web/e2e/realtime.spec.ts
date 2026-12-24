@@ -84,7 +84,7 @@ test.describe('realtime', () => {
 
   test('a click on a live message replaces the one the link opened, and the list comes back after another page', async ({ page, env }) => {
     await publish(env, 1, 3)
-    await page.goto(env.at(`/streams/${STREAM}/messages?msg=history-2`))
+    await page.goto(env.at(`/streams/${STREAM}/messages?msg=2`))
     await expect(page.getByRole('heading', { name: 'Message #2' })).toBeVisible()
     await page.getByRole('button', { name: 'Realtime' }).click()
     await expect(live(page)).toBeVisible()
@@ -92,7 +92,7 @@ test.describe('realtime', () => {
 
     await rows(page).first().click()
     await expect(page.getByRole('heading', { name: 'Message #4' })).toBeVisible()
-    await expect(page).toHaveURL(/msg=history-4/)
+    await expect(page).toHaveURL(/msg=4-\d+/)
     await expect(page.getByTestId('delete-message')).toBeVisible()
 
     await page.getByRole('main').getByRole('link', { name: 'Config' }).click()

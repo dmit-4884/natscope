@@ -8,8 +8,9 @@ import type { ConsumerInfo, Message, StreamInfo } from '@/types/nats'
 import { isPlainClick } from '@/utils/clicks'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatters'
-import { historyId, sequenceLabel } from '@/shared/domain/sequence'
+import { sequenceLabel } from '@/shared/domain/sequence'
 import { useConnectionPaths } from '@/contexts/connection'
+import { messageLink } from '../messageLink'
 import { lostMessages, sequenceRange } from './consumerHealth'
 import { getFilterSubjectsArray } from './consumerUtils'
 
@@ -59,7 +60,7 @@ function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, 
         </span>
         <span className="text-content-tertiary whitespace-nowrap">{formatDateTime(message.timestamp)}</span>
         <Link
-          to={paths.stream(streamName, 'messages', { msg: historyId(message) })}
+          to={paths.stream(streamName, 'messages', { msg: messageLink(message) ?? undefined })}
           className={cn(buttonClassName('ghost', 'sm'), 'ml-auto shrink-0')}
           aria-label={`Open message #${sequenceLabel(message)}`}
           onClick={(event) => {

@@ -255,6 +255,31 @@ export async function publishRaw(
   if (res.error) throw new Error(res.error)
 }
 
+/** Publishes the exact bytes, with headers that may have several values. */
+export async function publishBytes(connectionId: string, subject: string, bytes: Uint8Array, headers: Record<string, string[]> = {}): Promise<void> {
+  const res = await call<{ error?: string }>('natscope.nats.publish.v1.PublishService', 'PublishMessage', {
+    connectionId,
+    subject,
+    raw: Buffer.from(bytes).toString('base64'),
+    headers: Object.entries(headers).map(([name, values]) => ({ name, values })),
+  })
+  if (res.error) throw new Error(res.error)
+}
+
+/** The stored payload in base64 and the headers of a message. */
+export async function storedMessage(
+  connectionId: string,
+  streamName: string,
+  sequence: number,
+): Promise<{ data: string; headers: Record<string, string[]> }> {
+  const { message } = await call<{ message: { dataBase64?: string; headers?: { name: string; values: string[] }[] } }>(
+    'natscope.nats.messages.v1.MessagesService',
+    'GetMessage',
+    { connectionId, streamName, sequence: String(sequence) },
+  )
+  return { data: message.dataBase64 ?? '', headers: Object.fromEntries((message.headers ?? []).map(({ name, values }) => [name, values])) }
+}
+
 /** Read a single message's sequence, subject and publish timestamp (RFC3339). */
 export async function getMessageAt(
   connectionId: string,

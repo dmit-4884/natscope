@@ -7,7 +7,7 @@ import { parseJson, stringifyJson } from '@/utils/json'
  * Short preview of a base64 payload: tries JSON, then raw text, then
  * "[binary]".
  */
-export function getPayloadPreview(dataBase64: string, maxLength = 50): string {
+function getPayloadPreview(dataBase64: string, maxLength = 50): string {
   try {
     const decoded = decodeBase64ToUtf8(dataBase64)
     try {

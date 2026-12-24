@@ -119,7 +119,8 @@ export default function StreamView() {
     param: searchParams.get('msg'),
     selected: selectedMessage,
     maxPayloadBytes: useMessagesPolicy().maxPayloadBytesInList,
-    onFound: select,
+    // A link by number alone gets the time of the message it opened.
+    onFound: handleSelectMessage,
     onMissing: dropLinkedMessage,
   })
 

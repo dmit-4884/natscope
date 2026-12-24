@@ -35,7 +35,7 @@ test.describe('consumers', () => {
     const label = (await next.getAttribute('aria-label')) ?? ''
     const sequence = label.replace('Open message #', '')
     const href = (await next.getAttribute('href')) ?? ''
-    expect(href).toBe(env.at(`/streams/${STREAM}/messages?msg=history-${sequence}`))
+    expect(href).toMatch(new RegExp(`/streams/${STREAM}/messages\\?msg=${sequence}-\\d+$`))
 
     const tab = await page.context().newPage()
     await tab.goto(href)
@@ -43,7 +43,7 @@ test.describe('consumers', () => {
     await tab.close()
 
     await next.click()
-    await expect(page).toHaveURL(new RegExp(`/streams/${STREAM}/messages$`))
+    await expect(page).toHaveURL(new RegExp(`/streams/${STREAM}/messages\\?msg=${sequence}-\\d+$`))
     await expect(page.getByRole('heading', { name: `Message #${sequence}` })).toBeVisible()
 
     const fate = page.getByTestId('message-consumers')

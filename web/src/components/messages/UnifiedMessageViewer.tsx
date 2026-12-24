@@ -424,7 +424,8 @@ function UnifiedMessageViewer({
 
       {stored.is === 'gone' && (
         <Alert variant="warning" title="This message is no longer in the stream" className="m-2" data-testid="message-gone">
-          What you see is the copy natscope read before it was deleted, purged or expired, or a consumer finished it.
+          What you see is the copy natscope read before. Since then the message was deleted, purged or expired, a consumer finished it, or the
+          connection leads to another server.
         </Alert>
       )}
       {stored.is === 'unknown' && (

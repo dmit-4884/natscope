@@ -37,7 +37,7 @@ const originalSchema = z.object({
   loss: z.string().optional(),
 })
 
-export type OriginalPayload = z.infer<typeof originalSchema>
+
 
 /** Everything that decides what a publish sends. */
 const messageDraftSchema = z.object({
