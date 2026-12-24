@@ -42,4 +42,15 @@ describe('SearchableSelect', () => {
     expect(scrollIntoView).not.toHaveBeenCalled()
     Element.prototype.scrollIntoView = original
   })
+
+  it.each(['Enter', 'Escape', 'Tab'])('gives the focus back to the field on %s', (key) => {
+    render(<SearchableSelect options={options} label="Stream" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Stream' }))
+    expect(screen.getByRole('combobox')).toHaveFocus()
+
+    fireEvent.keyDown(screen.getByRole('combobox'), { key })
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stream' })).toHaveFocus()
+  })
 })

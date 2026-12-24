@@ -45,6 +45,7 @@ export { JsonEditor } from './JsonEditor'
 export { Tabs, type TabsProps } from './Tabs'
 export { tabPanelProps } from './tabPanel'
 export { scrollWithin, usePopupPlacement } from './popupPlacement'
+export { useListKeys } from './useListKeys'
 
 // Action components
 export { CopyButton, type CopyButtonProps } from './CopyButton'

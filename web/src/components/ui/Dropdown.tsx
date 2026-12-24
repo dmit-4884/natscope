@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useId, type KeyboardEvent } from 'react'
 import { cn } from '@/utils/cn'
 import { ChevronDownIcon } from './icons'
 import { scrollWithin, usePopupPlacement } from './popupPlacement'
+import { useListKeys } from './useListKeys'
 
 interface DropdownOption {
   value: string
@@ -69,7 +70,7 @@ export function Dropdown({
   id,
 }: DropdownProps) {
   const [isOpen, setIsOpen] = useState(false)
-  const [highlightedIndex, setHighlightedIndex] = useState(-1)
+  const { highlighted, setHighlighted, move, first } = useListKeys(options)
   const containerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -79,7 +80,8 @@ export function Dropdown({
   const listboxId = `${uid}-listbox`
   const optionId = (index: number) => `${uid}-option-${index}`
 
-  const selectedOption = options.find((opt) => opt.value === value)
+  const selectedIndex = options.findIndex((opt) => opt.value === value)
+  const selectedOption = options[selectedIndex]
 
   // Close on outside click
   useEffect(() => {
@@ -93,75 +95,46 @@ export function Dropdown({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Keep the highlighted index in range when options change
-  useEffect(() => {
-    setHighlightedIndex((prev) => (prev >= options.length ? options.length - 1 : prev))
-  }, [options.length])
-
-  // Keyboard navigation
-  useEffect(() => {
-    if (!isOpen) return
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      switch (event.key) {
-        case 'ArrowDown':
-          event.preventDefault()
-          setHighlightedIndex((prev) => {
-            const nextIndex = prev + 1
-            return nextIndex >= options.length ? 0 : nextIndex
-          })
-          break
-        case 'ArrowUp':
-          event.preventDefault()
-          setHighlightedIndex((prev) => {
-            const nextIndex = prev - 1
-            return nextIndex < 0 ? options.length - 1 : nextIndex
-          })
-          break
-        case 'Enter': {
-          event.preventDefault()
-          const opt = options[highlightedIndex]
-          if (opt && !opt.disabled) {
-            onChange?.(opt.value)
-            onSelect?.(opt.value)
-            setIsOpen(false)
-          }
-          break
-        }
-        case 'Escape':
-          event.preventDefault()
-          setIsOpen(false)
-          break
-      }
-    }
-
-    // Capture phase, so a dialog around the list sees that it used the key.
-    document.addEventListener('keydown', handleKeyDown, true)
-    return () => document.removeEventListener('keydown', handleKeyDown, true)
-  }, [isOpen, highlightedIndex, options, onChange, onSelect])
-
   // Scroll highlighted option into view
   useEffect(() => {
-    if (isOpen && highlightedIndex >= 0 && listRef.current) {
-      const highlightedElement = listRef.current.children[highlightedIndex] as HTMLElement | undefined
+    if (isOpen && highlighted >= 0 && listRef.current) {
+      const highlightedElement = listRef.current.children[highlighted] as HTMLElement | undefined
       if (highlightedElement) scrollWithin(listRef.current, highlightedElement)
     }
-  }, [highlightedIndex, isOpen])
+  }, [highlighted, isOpen])
 
-  const handleToggle = () => {
-    if (!disabled && !loading) {
-      setIsOpen(!isOpen)
-      if (!isOpen) {
-        const currentIndex = options.findIndex((opt) => opt.value === value)
-        setHighlightedIndex(currentIndex >= 0 ? currentIndex : 0)
-      }
-    }
+  const open = () => {
+    setIsOpen(true)
+    setHighlighted(selectedIndex >= 0 ? selectedIndex : first())
   }
 
-  const handleSelect = (optionValue: string) => {
-    onChange?.(optionValue)
-    onSelect?.(optionValue)
+  const select = (option: DropdownOption | undefined) => {
+    if (option?.disabled) return
     setIsOpen(false)
+    if (!option) return
+    onChange?.(option.value)
+    onSelect?.(option.value)
+  }
+
+  // The keys of a select-only combobox: https://www.w3.org/WAI/ARIA/apg/patterns/combobox/
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Tab') {
+      if (isOpen) select(options[highlighted])
+      return
+    }
+    if (event.key === 'Escape') {
+      // Used up here, so a dialog around the list stays.
+      if (isOpen) event.preventDefault()
+      setIsOpen(false)
+      return
+    }
+    const opens = !isOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+    const next = opens ? null : move(event, isOpen ? highlighted : selectedIndex)
+    if (next === null && !opens && event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    if (next !== null) setIsOpen(true)
+    else if (isOpen) select(options[highlighted])
+    else open()
   }
 
   return (
@@ -178,12 +151,16 @@ export function Dropdown({
         ref={triggerRef}
         type="button"
         id={id}
-        onClick={handleToggle}
+        role="combobox"
+        onClick={() => (isOpen ? setIsOpen(false) : open())}
+        onKeyDown={handleKeyDown}
+        // Firefox presses the button on this event whatever became of the first one.
+        onKeyUp={(event) => event.key === ' ' && event.preventDefault()}
         disabled={disabled || loading}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
-        aria-activedescendant={isOpen && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined}
+        aria-activedescendant={isOpen && highlighted >= 0 ? optionId(highlighted) : undefined}
         aria-label={label}
         className={cn(
           'w-full flex items-center justify-between rounded-md border bg-surface-primary text-left',
@@ -229,15 +206,15 @@ export function Dropdown({
               role="option"
               aria-selected={option.value === value}
               aria-disabled={option.disabled || undefined}
-              onClick={() => !option.disabled && handleSelect(option.value)}
-              onMouseEnter={() => setHighlightedIndex(index)}
+              onClick={() => select(option)}
+              onMouseEnter={() => setHighlighted(index)}
               className={cn(
                 'cursor-pointer transition-colors flex items-center gap-2',
                 optionSizeStyles[size],
                 option.disabled && 'text-content-tertiary cursor-not-allowed',
-                !option.disabled && highlightedIndex === index && 'bg-accent-light',
+                !option.disabled && highlighted === index && 'bg-accent-light',
                 !option.disabled && option.value === value && 'bg-accent-muted text-blue-900 font-medium',
-                !option.disabled && option.value !== value && highlightedIndex !== index && 'hover:bg-surface-secondary'
+                !option.disabled && option.value !== value && highlighted !== index && 'hover:bg-surface-secondary'
               )}
             >
               {option.icon && <span className="flex-shrink-0">{option.icon}</span>}

@@ -477,7 +477,7 @@ export default function PublishContent({
         </div>
         <SubjectDropdown
           value={subjectPattern}
-          options={subjects ?? []}
+          options={subjects}
           placeholder="Select Subject Pattern"
           onChange={onSubjectPatternChange}
         />

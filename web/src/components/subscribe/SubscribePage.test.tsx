@@ -336,7 +336,7 @@ describe('SubscribePage', () => {
     renderPage()
     addSubject('orders.>')
     fireEvent.click(screen.getByRole('button', { name: 'Options' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Display rate' }))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Display rate' }))
     fireEvent.click(screen.getByRole('option', { name: '5 msg/s' }))
 
     expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjectLimits: expect.objectContaining({ maxDisplayRate: 5 }) }))
@@ -352,7 +352,7 @@ describe('SubscribePage', () => {
       addSubject('orders.>')
 
       fireEvent.click(screen.getByRole('button', { name: 'Options · up to 100 msg/s' }))
-      expect(screen.getByRole('button', { name: 'Display rate' })).toHaveTextContent('100 msg/s')
+      expect(screen.getByRole('combobox', { name: 'Display rate' })).toHaveTextContent('100 msg/s')
     } finally {
       livePolicy.maxDisplayRate = 0
     }

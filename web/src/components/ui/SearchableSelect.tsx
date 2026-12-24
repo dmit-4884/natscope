@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useId, useMemo } from 'react'
 import { cn } from '@/utils/cn'
 import { ChevronDownIcon, CheckIcon } from './icons'
 import { scrollWithin, usePopupPlacement } from './popupPlacement'
+import { useListKeys } from './useListKeys'
 
 export interface SearchableSelectOption {
   value: string
@@ -45,7 +46,6 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [highlightedIndex, setHighlightedIndex] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
@@ -65,6 +65,8 @@ export function SearchableSelect({
     const searchLower = search.toLowerCase()
     return options.filter((opt) => opt.label.toLowerCase().includes(searchLower))
   }, [options, search])
+
+  const { highlighted, setHighlighted, move } = useListKeys(filteredOptions)
 
   // Close on outside click
   useEffect(() => {
@@ -87,48 +89,48 @@ export function SearchableSelect({
   }, [isOpen])
 
   // Reset highlighted index when filtered options change
+  const firstIndex = filteredOptions.findIndex((option) => !option.disabled)
   useEffect(() => {
-    setHighlightedIndex(filteredOptions.length > 0 ? 0 : -1)
-  }, [filteredOptions.length])
+    setHighlighted(firstIndex)
+  }, [firstIndex, filteredOptions.length, setHighlighted])
 
-  // Keyboard navigation
+  /** Closes the list; the keyboard goes on from the field, as the search field is gone. */
+  const close = () => {
+    setIsOpen(false)
+    setSearch('')
+    triggerRef.current?.focus()
+  }
+
+  // Letters, Home and End belong to the text of the search field.
   const handleKeyDown = (event: React.KeyboardEvent) => {
     switch (event.key) {
       case 'ArrowDown':
-        event.preventDefault()
-        setHighlightedIndex((prev) => {
-          const nextIndex = prev + 1
-          return nextIndex >= filteredOptions.length ? 0 : nextIndex
-        })
-        break
       case 'ArrowUp':
         event.preventDefault()
-        setHighlightedIndex((prev) => {
-          const nextIndex = prev - 1
-          return nextIndex < 0 ? filteredOptions.length - 1 : nextIndex
-        })
+        move(event)
         break
       case 'Enter':
         event.preventDefault()
-        if (highlightedIndex >= 0 && !filteredOptions[highlightedIndex]?.disabled) {
-          handleSelect(filteredOptions[highlightedIndex].value)
-        }
+        if (filteredOptions[highlighted] && !filteredOptions[highlighted].disabled) handleSelect(filteredOptions[highlighted].value)
         break
       case 'Escape':
         event.preventDefault()
-        setIsOpen(false)
-        setSearch('')
+        close()
+        break
+      case 'Tab':
+        // The browser goes on from the field to the control after it.
+        close()
         break
     }
   }
 
   // Scroll highlighted option into view
   useEffect(() => {
-    if (isOpen && highlightedIndex >= 0 && listRef.current) {
-      const highlightedElement = listRef.current.children[highlightedIndex] as HTMLElement | undefined
+    if (isOpen && highlighted >= 0 && listRef.current) {
+      const highlightedElement = listRef.current.children[highlighted] as HTMLElement | undefined
       if (highlightedElement) scrollWithin(listRef.current, highlightedElement)
     }
-  }, [highlightedIndex, isOpen])
+  }, [highlighted, isOpen])
 
   const handleToggle = () => {
     if (!disabled && !loading) {
@@ -141,8 +143,7 @@ export function SearchableSelect({
 
   const handleSelect = (optionValue: string) => {
     onChange?.(optionValue)
-    setIsOpen(false)
-    setSearch('')
+    close()
   }
 
   return (
@@ -210,7 +211,7 @@ export function SearchableSelect({
                 aria-expanded={isOpen}
                 aria-controls={listboxId}
                 aria-autocomplete="list"
-                aria-activedescendant={highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined}
+                aria-activedescendant={highlighted >= 0 ? optionId(highlighted) : undefined}
                 aria-label={searchPlaceholder}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -242,11 +243,11 @@ export function SearchableSelect({
                   aria-selected={option.value === value}
                   aria-disabled={option.disabled}
                   onClick={() => !option.disabled && handleSelect(option.value)}
-                  onMouseEnter={() => setHighlightedIndex(index)}
+                  onMouseEnter={() => setHighlighted(index)}
                   className={cn(
                     'px-3 py-2 text-sm cursor-pointer transition-colors flex items-center gap-2',
                     option.disabled && 'text-content-muted cursor-not-allowed',
-                    !option.disabled && highlightedIndex === index && 'bg-accent-light',
+                    !option.disabled && highlighted === index && 'bg-accent-light',
                     !option.disabled && option.value === value && 'bg-accent-muted text-blue-900',
                   )}
                 >

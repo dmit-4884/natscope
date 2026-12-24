@@ -73,8 +73,8 @@ describe('useDialogA11y Escape', () => {
       return screen.getByPlaceholderText('subject')
     }],
     ['a dropdown', <Dropdown key="d" label="Size" value="a" options={[{ value: 'a', label: 'Small' }]} />, () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Size' }))
-      return screen.getByRole('button', { name: 'Size' })
+      fireEvent.click(screen.getByRole('combobox', { name: 'Size' }))
+      return screen.getByRole('combobox', { name: 'Size' })
     }],
   ])('closes %s first and the dialog next', (_name, field, openList) => {
     openDialog((close) => (
