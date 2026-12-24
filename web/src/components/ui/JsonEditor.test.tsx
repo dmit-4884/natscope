@@ -73,4 +73,23 @@ describe('JsonEditor', () => {
     type('{"limit": 3}')
     expect(screen.getByTestId('value')).toHaveTextContent('{"name":"orders","limit":3}')
   })
+
+  it('hands out the text while it is wrong, and shows it again next time', () => {
+    const onBrokenText = vi.fn()
+    const value: Config = { name: 'orders', limit: 1 }
+    const show = (brokenText: string | null) => (
+      <JsonEditor value={value} onChange={vi.fn()} schema={schema} onError={onError} brokenText={brokenText} onBrokenText={onBrokenText} />
+    )
+    const { unmount } = render(show(null))
+    type('{"name": "orders", "limit": 1.000.000}')
+    expect(onBrokenText).toHaveBeenLastCalledWith('{"name": "orders", "limit": 1.000.000}')
+    unmount()
+
+    render(show('{"name": "orders", "limit": 1.000.000}'))
+    expect(editor()).toHaveValue('{"name": "orders", "limit": 1.000.000}')
+    expect(onError).toHaveBeenLastCalledWith(expect.stringMatching(/^JSON Error/))
+
+    type('{"name": "orders", "limit": 1000000}')
+    expect(onBrokenText).toHaveBeenLastCalledWith(null)
+  })
 })

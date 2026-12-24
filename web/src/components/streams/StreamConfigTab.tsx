@@ -36,7 +36,7 @@ export default function StreamConfigTab() {
   const paths = useConnectionPaths()
 
   const { value: editorState, editedAt, patch: setEditorState, clear: endEdit } = useStreamEditDraft(scope)
-  const { isEditing, editorMode, formDraft, formBase } = editorState
+  const { isEditing, editorMode, formDraft, formBase, jsonText } = editorState
 
   // Ephemeral modals stay local.
   /** What the user confirms: exactly this goes to the server, along with the configuration it was compared to. */
@@ -53,7 +53,7 @@ export default function StreamConfigTab() {
 
   // Seed the form draft on entering edit mode if no draft exists yet.
   const current = useMemo(() => (streamDetail ? streamToConfig(streamDetail) : null), [streamDetail])
-  const [isTextBroken, setIsTextBroken] = useState(false)
+  const [isTextBroken, setIsTextBroken] = useState(jsonText !== null)
   const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState, isTextBroken })
 
   const formValue = formDraft
@@ -151,6 +151,8 @@ export default function StreamConfigTab() {
             hasChanges={hasChanges}
             notice={<EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={streamFieldLabel} />}
             onTextBroken={setIsTextBroken}
+            brokenText={jsonText}
+            onBrokenText={(text) => setEditorState({ jsonText: text })}
             onCancel={handleCancelEdit}
             onSave={() => setReview(pendingUpdate)}
           />

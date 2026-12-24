@@ -36,6 +36,9 @@ interface ConfigEditorProps<T> {
   errors: EditorErrors
   immutableFields?: readonly string[]
   originalValue?: T | null
+  /** JSON with a mistake, kept in the draft while it is there. */
+  brokenText?: string | null
+  onBrokenText?: (text: string | null) => void
   /** The form view. */
   children: ReactNode
 }

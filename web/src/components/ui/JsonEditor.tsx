@@ -16,6 +16,10 @@ interface JsonEditorProps<T> {
    * parent must not save while there is an error.
    */
   onError: (error: string | null) => void
+  /** Text with a mistake that was left unfinished earlier; shown instead of the value. */
+  brokenText?: string | null
+  /** Called with the text while there is an error, and with null once it is right. */
+  onBrokenText?: (text: string | null) => void
   /** Top-level field names that cannot change on update; with `originalValue` they move to a read-only block. */
   immutableFields?: readonly string[]
   /** Marks "edit" mode; null/undefined means create mode, where no field is locked. */
@@ -40,6 +44,8 @@ export function JsonEditor<T>({
   onChange,
   schema,
   onError,
+  brokenText = null,
+  onBrokenText,
   immutableFields,
   originalValue,
   className = '',
@@ -52,11 +58,15 @@ export function JsonEditor<T>({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lastEmitted = useRef(stringifyJson(value))
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(() =>
+    brokenText === null ? null : (parseJsonConfig(brokenText, schema, locked).error ?? null),
+  )
 
   const report = useRef(onError)
+  const keepText = useRef(onBrokenText)
   useLayoutEffect(() => {
     report.current = onError
+    keepText.current = onBrokenText
   })
   useEffect(() => {
     report.current(error)
@@ -70,12 +80,17 @@ export function JsonEditor<T>({
     lastEmitted.current = incoming
     textareaRef.current.value = configToJson(editable)
     setError(null)
+    keepText.current?.(null)
   }, [value, editable])
 
   const read = (text: string) => {
     const parsed = parseJsonConfig(text, schema, locked)
     setError(parsed.error ?? null)
-    if (parsed.error !== undefined) return
+    if (parsed.error !== undefined) {
+      onBrokenText?.(text)
+      return
+    }
+    if (error !== null) onBrokenText?.(null)
     lastEmitted.current = stringifyJson(parsed.value)
     onChange(parsed.value)
   }
@@ -122,7 +137,7 @@ export function JsonEditor<T>({
           ref={textareaRef}
           aria-label="Configuration as JSON"
           aria-invalid={error !== null}
-          defaultValue={configToJson(editable)}
+          defaultValue={error !== null && brokenText !== null ? brokenText : configToJson(editable)}
           onInput={(e) => read(e.currentTarget.value)}
           className={`flex-1 w-full p-3 font-mono text-sm border rounded resize-none focus:outline-none min-h-0 focus:ring-2 focus:ring-border-focus ${
             error ? 'border-red-300 bg-status-error-bg' : 'border-border-strong'

@@ -27,6 +27,9 @@ interface Props {
   notice?: ReactNode
   /** Told whether the editor shows something that is no configuration, so that `value` lacks what was typed last. */
   onTextBroken?: (isBroken: boolean) => void
+  /** JSON with a mistake, kept in the draft while it is there. */
+  brokenText: string | null
+  onBrokenText: (text: string | null) => void
   onCancel: () => void
   onShowDiff?: () => void
   onCreate?: () => Promise<void>
@@ -47,6 +50,8 @@ export function ConsumerEditor({
   isSaving,
   notice,
   onTextBroken,
+  brokenText,
+  onBrokenText,
   onCancel,
   onShowDiff,
   onCreate,
@@ -118,6 +123,8 @@ export function ConsumerEditor({
         onChange={onChange}
         schema={consumerConfigSchema}
         errors={errors}
+        brokenText={brokenText}
+        onBrokenText={onBrokenText}
         immutableFields={isEditMode ? CONSUMER_IMMUTABLE_FIELDS : undefined}
         originalValue={originalValue}
       >

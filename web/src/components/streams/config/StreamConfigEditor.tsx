@@ -20,6 +20,9 @@ interface Props {
   notice?: ReactNode
   /** Told whether the editor shows something that is no configuration, so that `value` lacks what was typed last. */
   onTextBroken: (isBroken: boolean) => void
+  /** JSON with a mistake, kept in the draft while it is there. */
+  brokenText: string | null
+  onBrokenText: (text: string | null) => void
   onCancel: () => void
   onSave: () => void
 }
@@ -37,6 +40,8 @@ export function StreamConfigEditor({
   hasChanges,
   notice,
   onTextBroken,
+  brokenText,
+  onBrokenText,
   onCancel,
   onSave,
 }: Props) {
@@ -74,6 +79,8 @@ export function StreamConfigEditor({
           onChange={onChange}
           schema={streamConfigSchema}
           errors={errors}
+          brokenText={brokenText}
+          onBrokenText={onBrokenText}
           immutableFields={LOCKED_UPDATE_KEYS}
           originalValue={originalValue}
         >

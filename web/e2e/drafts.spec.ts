@@ -141,6 +141,27 @@ test.describe('drafts', () => {
     await expect(text).toHaveValue(/"description": "mine"[^]*"max_msgs": 80/)
   })
 
+  test('a number or JSON left with a mistake never comes back as its first digits', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'], maxMsgs: '120000' })
+    await page.goto(env.at(`/streams/${DRAFTY}/config`))
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('button', { name: /^limits$/i }).click()
+    const limit = page.getByLabel('Max Messages', { exact: true })
+    await limit.fill('')
+    await limit.pressSequentially('1.000.000')
+    await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
+    await page.getByTestId('stream-tabs').getByRole('link', { name: 'Messages' }).click()
+    await page.getByTestId('stream-tabs').getByRole('link', { name: 'Config' }).click()
+    await page.getByText('JSON View').click()
+    const text = page.getByLabel('Configuration as JSON')
+    await expect(text).toHaveValue(/"max_msgs": 120000/)
+
+    await text.fill((await text.inputValue()).replace('"max_msgs": 120000', '"max_msgs": 1.000.000'))
+    await page.reload()
+    await expect(text).toHaveValue(/"max_msgs": 1\.000\.000/)
+    await expect(page.getByRole('button', { name: 'Save Changes' })).toBeDisabled()
+  })
+
   test('an edit of a stream comes back marked, on top of what changed meanwhile', async ({ page, env }) => {
     await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'], maxMsgs: '100' })
     await page.goto(env.at(`/streams/${DRAFTY}/config`))

@@ -19,6 +19,8 @@ function Harness({ initial }: { initial: ConsumerCreateRequest }) {
         onModeChange={setMode}
         value={value}
         onChange={setValue}
+        brokenText={null}
+        onBrokenText={vi.fn()}
         isEditMode={false}
         isSaving={false}
         onCancel={vi.fn()}
@@ -145,6 +147,8 @@ function PriorityHarness({
         onModeChange={vi.fn()}
         value={value}
         onChange={setValue}
+        brokenText={null}
+        onBrokenText={vi.fn()}
         isEditMode={false}
         isSaving={false}
         onCancel={vi.fn()}

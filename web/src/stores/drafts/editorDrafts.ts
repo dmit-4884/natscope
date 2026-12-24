@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { z } from 'zod'
 import type { ConsumerCreateRequest, StreamCreateRequest } from '@/types/management'
 import { createDraftStore, type StreamScope } from './draftStore'
@@ -9,6 +10,9 @@ export type EditorMode = z.infer<typeof modeSchema>
 /** A config as the form left it. It may be half filled in, so only the server judges its fields. */
 const config = <T extends object>() => z.custom<T>((value) => typeof value === 'object' && value !== null).nullable()
 
+/** The text of the JSON view while it is no configuration; the draft holds the last one that was. */
+const brokenJson = z.string().nullable()
+
 /** The Config tab of a stream. */
 const streamEdit = createDraftStore({
   name: 'stream-config',
@@ -18,8 +22,9 @@ const streamEdit = createDraftStore({
     formDraft: config<StreamCreateRequest>(),
     /** The config the edit started from; the difference to the draft is what the user changed. */
     formBase: config<StreamCreateRequest>(),
+    jsonText: brokenJson,
   }),
-  empty: { isEditing: false, editorMode: 'form', formDraft: null, formBase: null },
+  empty: { isEditing: false, editorMode: 'form', formDraft: null, formBase: null, jsonText: null },
 })
 
 /** The Consumers tab of a stream: the selection, the search and the form. */
@@ -34,6 +39,7 @@ const consumerEdit = createDraftStore({
     formDraft: config<ConsumerCreateRequest>(),
     /** The config an edit started from; null while the form creates a consumer. */
     formBase: config<ConsumerCreateRequest>(),
+    jsonText: brokenJson,
   }),
   empty: {
     selectedName: null,
@@ -43,6 +49,7 @@ const consumerEdit = createDraftStore({
     editorMode: 'form',
     formDraft: null,
     formBase: null,
+    jsonText: null,
   },
 })
 
@@ -52,7 +59,12 @@ export function useStreamEditDraft(scope: StreamScope) {
 }
 
 export function useConsumerEditDraft(scope: StreamScope) {
-  const [draft, patch] = consumerEdit.useDraft(scope)
+  const [draft, patchDraft] = consumerEdit.useDraft(scope)
+  const patch = useCallback(
+    // The text goes along with the draft it was typed over.
+    (change: Parameters<typeof patchDraft>[0]) => patchDraft(change.formDraft === null ? { ...change, jsonText: null } : change),
+    [patchDraft],
+  )
   return { ...draft, patch }
 }
 

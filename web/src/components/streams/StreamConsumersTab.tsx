@@ -56,7 +56,7 @@ export default function StreamConsumersTab() {
   const paths = useConnectionPaths()
 
   const { value: editorState, editedAt, patch: setEditorState } = useConsumerEditDraft(scope)
-  const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft, formBase } = editorState
+  const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft, formBase, jsonText } = editorState
 
   // Ephemeral modals stay local — they should never survive a route change.
   /** What the user confirms: exactly this goes to the server, along with the configuration it was compared to. */
@@ -209,7 +209,7 @@ export default function StreamConsumersTab() {
   }, [isCreating, formDraft, setEditorState])
 
   const currentConfig = useMemo(() => (selectedConsumer ? consumerToConfig(selectedConsumer) : null), [selectedConsumer])
-  const [isTextBroken, setIsTextBroken] = useState(false)
+  const [isTextBroken, setIsTextBroken] = useState(jsonText !== null)
   const edit = useRebasedEdit({
     isEditing,
     formDraft,
@@ -315,6 +315,8 @@ export default function StreamConsumersTab() {
             subtitle={`Create a consumer for stream "${streamName}"`}
             mode={editorMode}
             onModeChange={(m) => setEditorState({ editorMode: m })}
+            brokenText={jsonText}
+            onBrokenText={(text) => setEditorState({ jsonText: text })}
             value={formValue}
             onChange={setFormValue}
             isEditMode={false}
@@ -333,6 +335,8 @@ export default function StreamConsumersTab() {
               subtitle="Edit consumer configuration"
               mode={editorMode}
               onModeChange={(m) => setEditorState({ editorMode: m })}
+              brokenText={jsonText}
+              onBrokenText={(text) => setEditorState({ jsonText: text })}
               value={formValue}
               onChange={setFormValue}
               originalValue={formBase}
