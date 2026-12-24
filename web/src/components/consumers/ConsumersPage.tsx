@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { getAccessDenial } from '@/api/errors'
 import type { UnreadableStream } from '@/api/stats'
@@ -21,6 +21,7 @@ import {
   StaleNotice,
   type DataTableColumn,
 } from '@/components/ui'
+import { useAddressState } from '@/hooks/useAddressState'
 import { datedFileName, downloadBlob } from '@/utils/download'
 import { formatCount, formatDateTime, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -32,15 +33,16 @@ import { statusText } from '../streams/consumers/consumerHealth'
 import { getFilterSubjectsArray } from '../streams/consumers/consumerUtils'
 import {
   buildRows,
-  DEFAULT_SORT,
   filterRows,
   formatAgo,
   inOrder,
   isConsumerSortKey,
   nextSort,
+  parseSort,
   rowsToCsv,
   rowsToJson,
   sortRows,
+  sortToText,
   type ConsumerRow,
 } from './consumersOverview'
 
@@ -180,10 +182,11 @@ export default function ConsumersPage() {
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
   const [autoRefresh, setAutoRefresh] = useState(true)
-  const [query, setQuery] = useState('')
-  const [problemsOnly, setProblemsOnly] = useState(false)
+  const [{ q: query, problems, sort: sortText }, setAddress] = useAddressState('q', 'problems', 'sort')
+  const setQuery = useCallback((q: string) => setAddress({ q }), [setAddress])
+  const problemsOnly = problems !== ''
+  const sort = useMemo(() => parseSort(sortText), [sortText])
   const [manualRefresh, setManualRefresh] = useState(false)
-  const [sort, setSort] = useState(DEFAULT_SORT)
 
   const { data, error, isLoading, isFetching, dataUpdatedAt, refetch } = useConsumersOverview(connectionId, { autoRefresh })
   const denial = data ? null : getAccessDenial(error)
@@ -265,7 +268,7 @@ export default function ConsumersPage() {
                 />
               </div>
               <label className="flex items-center gap-2 text-xs text-content-secondary">
-                <Toggle checked={problemsOnly} onChange={setProblemsOnly} size="xs" label="Problems only" />
+                <Toggle checked={problemsOnly} onChange={(on) => setAddress({ problems: on ? '1' : '' })} size="xs" label="Problems only" />
                 Problems only ({stuck + warned})
               </label>
             </div>
@@ -274,7 +277,7 @@ export default function ConsumersPage() {
                 <DataTable className="table-fixed" columns={tableColumns} items={rows} rowKey={(r) => r.key} onRowClick={open} rowHref={hrefOf}
                   sort={sort}
                   onSortChange={(key) => {
-                    if (isConsumerSortKey(key)) setSort((current) => nextSort(current, key))
+                    if (isConsumerSortKey(key)) setAddress({ sort: sortToText(nextSort(sort, key)) })
                   }}
                   rowLabel={(r) => `${r.consumer.name} on ${r.consumer.stream_name}: ${statusText(r.issues, r.state)}`}
                 />

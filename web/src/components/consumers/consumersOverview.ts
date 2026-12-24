@@ -53,7 +53,17 @@ export interface ConsumerSort {
   direction: SortDirection
 }
 
-export const DEFAULT_SORT: ConsumerSort = { key: 'status', direction: 'asc' }
+const DEFAULT_SORT: ConsumerSort = { key: 'status', direction: 'asc' }
+
+/** The order as the address holds it, '' for the one the page starts with. */
+export function sortToText({ key, direction }: ConsumerSort): string {
+  return key === DEFAULT_SORT.key && direction === DEFAULT_SORT.direction ? '' : `${key}-${direction}`
+}
+
+export function parseSort(text: string): ConsumerSort {
+  const [key, direction] = text.split('-')
+  return isConsumerSortKey(key) && (direction === 'asc' || direction === 'desc') ? { key, direction } : DEFAULT_SORT
+}
 
 const SORT_VALUES: Record<Exclude<ConsumerSortKey, 'consumer' | 'status'>, (row: ConsumerRow) => number> = {
   pending: (row) => row.consumer.num_pending,

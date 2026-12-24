@@ -1,6 +1,7 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useCallback, useMemo, useState, useEffect } from 'react'
 import { NO_FRAMING, type Framing } from '@/api/framing'
 import { Button, Dropdown, SearchInput, DestructiveConfirm, PlusIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
+import { useAddressState } from '@/hooks/useAddressState'
 import { toast } from '@/utils/toast'
 import { useStreamEntities } from '@/contexts/streams'
 import {
@@ -32,8 +33,8 @@ export function ConnectionsMappingsTab({ connectionId, initial = null }: Props) 
   const [newSourceId, setNewSourceId] = useState('')
   const [newFraming, setNewFraming] = useState<Framing>(NO_FRAMING)
   const [newPin, setNewPin] = useState('')
-  const [searchFilter, setSearchFilter] = useState('')
-  const [sourceFilter, setSourceFilter] = useState('')
+  const [{ q: searchFilter, source: sourceFilter }, setAddress] = useAddressState('q', 'source')
+  const setSearchFilter = useCallback((q: string) => setAddress({ q }), [setAddress])
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<MappingItem | null>(null)
@@ -178,7 +179,7 @@ export function ConnectionsMappingsTab({ connectionId, initial = null }: Props) 
           <Dropdown
             className="min-w-[180px] flex-1 sm:flex-none"
             value={sourceFilter}
-            onChange={(v) => setSourceFilter(v)}
+            onChange={(source) => setAddress({ source })}
             options={[
               { value: '', label: 'All sources' },
               ...sources.map((s) => ({ value: s.id, label: s.name })),
