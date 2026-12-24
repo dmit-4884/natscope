@@ -29,7 +29,8 @@ export function ErrorPage({ error, onRetry }: ErrorPageProps) {
           <pre className="mb-4 p-3 text-left text-xs font-mono bg-surface-tertiary rounded overflow-auto max-h-32 whitespace-pre-wrap">{message}</pre>
         )}
         <div className="flex justify-center gap-3">
-          {onRetry && (
+          {/* Chrome remembers for the life of the page that a part did not load. */}
+          {onRetry && !isMissingPart && (
             <Button variant="secondary" onClick={onRetry}>
               Try again
             </Button>
