@@ -78,7 +78,7 @@ test.describe('publish: dedup window', () => {
     const second = await A.call<{ duplicate?: boolean; sequence?: string }>(
       A.SVC.publish,
       'PublishMessage',
-      { connectionId: cid, subject: N.subject('dup'), subjectPattern: N.wildcard, data: '{"n":2}', headers: { 'Nats-Msg-Id': id } },
+      { connectionId: cid, subject: N.subject('dup'), subjectPattern: N.wildcard, data: '{"n":2}', headers: [{ name: 'Nats-Msg-Id', values: [id] }] },
     )
     expect(second.duplicate ?? false).toBe(true)
   })

@@ -233,7 +233,7 @@ export interface PublishAnswer {
 }
 
 export async function publish(connectionId: string, subject: string, subjectPattern: string, data: string, headers?: Record<string, string>): Promise<PublishAnswer> {
-  const r = await call<PublishAnswer>(SVC.publish, 'PublishMessage', { connectionId, subject, subjectPattern, data, ...(headers ? { headers } : {}) })
+  const r = await call<PublishAnswer>(SVC.publish, 'PublishMessage', { connectionId, subject, subjectPattern, data, ...(headers ? { headers: Object.entries(headers).map(([name, value]) => ({ name, values: [value] })) } : {}) })
   return r
 }
 

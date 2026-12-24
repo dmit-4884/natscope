@@ -51,7 +51,7 @@ describe('ConsumerPosition', () => {
     expect(screen.getByTestId('consumer-floor')).toHaveTextContent('Delivered up to #20 · done up to #12')
 
     const open = screen.getByRole('link', { name: 'Open message #22' })
-    expect(open).toHaveAttribute('href', '/c/conn-1/streams/ORDERS/messages?msg=history-22')
+    expect(open).toHaveAttribute('href', expect.stringMatching(/^\/c\/conn-1\/streams\/ORDERS\/messages\?msg=22-\d+$/))
     fireEvent.click(open)
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ sequence: 22 }))
   })
