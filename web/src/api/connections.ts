@@ -1,3 +1,4 @@
+import type { MessageInitShape } from '@bufbuild/protobuf'
 import { tsToMillis, durToMillis, millisToDur } from '@/utils/timestamp'
 import type { SavedConnection as ProtoSavedConnection } from '../gen/types/nats/nats_connection_pb'
 import { AuthMethod as ProtoAuthMethod, LabelColor as ProtoLabelColor } from '../gen/types/nats/nats_connection_pb'
@@ -5,11 +6,14 @@ import type { AuthConfig, TlsConfig, ConnectionConfig, ReconnectConfig, PingConf
 import {
   ConnectionCheckStatus as ProtoCheckStatus,
   ConnectionCheckStep as ProtoCheckStep,
+  SidebarSection as ProtoSidebarSection,
+  type ServerTestResult,
   type TestConnectionResponse,
+  type UpdateSidebarLayoutRequestSchema,
 } from '../gen/services/grpc/nats/v1/connections/nats_connections_service_pb'
 import { connectionsClient } from './grpc/clients'
 
-export type { TestConnectionResponse }
+export type { ServerTestResult, TestConnectionResponse }
 
 /** Domain-level auth method; proto enum stays internal. */
 export type AuthMethod = 'none' | 'userpass' | 'token' | 'nkey' | 'credentials'
@@ -340,11 +344,37 @@ export async function getSidebarLayout(connectionId: string, signal?: AbortSigna
   return toSidebarLayout(response.layout)
 }
 
+/** One change to a list of the sidebar. The server applies it to the saved layout, so changes of other tabs stay. */
+export type SidebarChange =
+  | { pin: string }
+  | { unpin: string }
+  /** Puts `name` below `after`, or on top without one. `shown` lists the group as the user saw it. */
+  | { move: { name: string; after?: string; shown: string[] } }
+  | { resetOrder: true }
+
+const PROTO_SECTIONS: Record<SidebarSection, ProtoSidebarSection> = {
+  streams: ProtoSidebarSection.STREAMS,
+  kv: ProtoSidebarSection.KV,
+  objects: ProtoSidebarSection.OBJECTS,
+}
+
+function toProtoChange(change: SidebarChange): MessageInitShape<typeof UpdateSidebarLayoutRequestSchema>['change'] {
+  if ('pin' in change) return { case: 'pin', value: change.pin }
+  if ('unpin' in change) return { case: 'unpin', value: change.unpin }
+  if ('move' in change) return { case: 'move', value: change.move }
+  return { case: 'resetOrder', value: true }
+}
+
 export async function updateSidebarLayout(
   connectionId: string,
-  patch: Partial<SidebarLayout>,
+  section: SidebarSection,
+  change: SidebarChange,
 ): Promise<SidebarLayout> {
-  const response = await connectionsClient.updateSidebarLayout({ connectionId, ...patch })
+  const response = await connectionsClient.updateSidebarLayout({
+    connectionId,
+    section: PROTO_SECTIONS[section],
+    change: toProtoChange(change),
+  })
   return toSidebarLayout(response.layout)
 }
 

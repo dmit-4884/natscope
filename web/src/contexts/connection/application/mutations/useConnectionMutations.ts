@@ -8,10 +8,11 @@ import {
   importCliContexts,
   type CliContextFile,
   type CreateConnectionRequest,
+  type SavedConnection,
   type UpdateConnectionRequest,
   type TestConnectionRequest,
 } from '@/api/connections'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { sharedDataChanged } from '@/hooks/sharedData'
 import { connectionKeys } from '../queries/connectionKeys'
 
 export function useCreateConnection({ silent = false }: { silent?: boolean } = {}) {
@@ -20,8 +21,10 @@ export function useCreateConnection({ silent = false }: { silent?: boolean } = {
   return useMutation({
     mutationFn: (connection: CreateConnectionRequest) => createConnection(connection),
     meta: { silent },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: connectionKeys.all })
+    onSuccess: (created) => {
+      // In the list at once, as its pages open right away and look it up there.
+      queryClient.setQueryData<SavedConnection[]>(connectionKeys.all, (list) => list && [...list, created])
+      sharedDataChanged(queryClient, 'connections')
     },
   })
 }
@@ -33,11 +36,7 @@ export function useUpdateConnection({ silent = false }: { silent?: boolean } = {
     meta: { silent },
     mutationFn: ({ id, connection }: { id: string; connection: UpdateConnectionRequest }) =>
       updateConnection(id, connection),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: connectionKeys.all })
-      // The connection may point at another server or account now, so nothing read through it still holds.
-      queryClient.resetQueries({ queryKey: [CONNECTION_QUERY_PREFIX, id] })
-    },
+    onSuccess: () => sharedDataChanged(queryClient, 'connections'),
   })
 }
 
@@ -46,9 +45,7 @@ export function useDeleteConnection() {
 
   return useMutation({
     mutationFn: ({ id }: { id: string }) => deleteConnection(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: connectionKeys.all })
-    },
+    onSuccess: () => sharedDataChanged(queryClient, 'connections'),
   })
 }
 
@@ -59,7 +56,7 @@ export function useTestConnection({ silent = false }: { silent?: boolean } = {})
     meta: { silent },
     onSettled: (_data, _err, req) => {
       if (req.connectionId) {
-        queryClient.invalidateQueries({ queryKey: connectionKeys.all })
+        sharedDataChanged(queryClient, 'connections')
       }
     },
   })
@@ -70,9 +67,7 @@ export function useDuplicateConnection() {
 
   return useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => duplicateConnection(id, name),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: connectionKeys.all })
-    },
+    onSuccess: () => sharedDataChanged(queryClient, 'connections'),
   })
 }
 
@@ -81,8 +76,6 @@ export function useImportCliContexts() {
 
   return useMutation({
     mutationFn: ({ names, files }: { names: string[]; files: CliContextFile[] }) => importCliContexts(names, files),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: connectionKeys.all })
-    },
+    onSettled: () => sharedDataChanged(queryClient, 'connections'),
   })
 }

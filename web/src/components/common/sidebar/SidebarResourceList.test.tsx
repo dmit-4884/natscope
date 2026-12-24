@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import { getSidebarLayout, updateSidebarLayout, type SidebarLayout } from '@/api/connections'
+import { applySidebarChange } from '@/contexts/connection/domain/sidebarLayout'
 import { resetSidebarUi } from '@/stores/sidebarUiStore'
 import { SidebarResourceList } from './SidebarResourceList'
 
@@ -43,14 +44,17 @@ function renderList(names: string[], selectedName?: string) {
 }
 
 const itemNames = () => screen.getAllByTestId('sidebar-item').map((li) => li.querySelector('a')?.textContent)
-const lastPatch = () => mockedUpdate.mock.lastCall?.[1]
+const lastChange = () => mockedUpdate.mock.lastCall?.slice(1)
 
 describe('SidebarResourceList', () => {
   beforeEach(() => {
     resetSidebarUi()
     mockedGet.mockReset()
     mockedUpdate.mockReset()
-    mockedUpdate.mockImplementation(async (_id, patch) => ({ ...layout(), ...patch }))
+    mockedUpdate.mockImplementation(async (id, section, change) => {
+      const saved = await mockedGet(id)
+      return { ...saved, [section]: applySidebarChange(saved[section], change) }
+    })
   })
 
   it('lists pinned names first, then the manual order, then the rest by name', async () => {
@@ -106,14 +110,21 @@ describe('SidebarResourceList', () => {
     expect(screen.queryByTestId('sidebar-show-more')).toBeNull()
   })
 
-  it('keeps the selected item visible beyond the first 12', async () => {
+  it('shows an open item from further down alone and scrolls to it', async () => {
     mockedGet.mockResolvedValue(layout())
-    const names = Array.from({ length: 40 }, (_, i) => `s${String(i).padStart(3, '0')}`)
-    renderList(names, 's029')
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled(this.textContent)
+    }
+    const names = Array.from({ length: 320 }, (_, i) => `s${String(i).padStart(3, '0')}`)
+    renderList(names, 's299')
 
     const visible = itemNames()
-    expect(visible).toHaveLength(30)
-    expect(visible[visible.length - 1]).toBe('s029')
+    expect(visible).toHaveLength(13)
+    expect(visible[visible.length - 1]).toBe('s299')
+    expect(screen.getByTestId('sidebar-show-more')).toHaveTextContent('Show 50 more (307 hidden)')
+    expect(scrolled).toHaveBeenCalledWith('s299')
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
   })
 
   it('pins with the star', async () => {
@@ -123,7 +134,7 @@ describe('SidebarResourceList', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Pin alpha' }))
 
-    await waitFor(() => expect(lastPatch()).toEqual({ streams: { pinned: ['alpha'], order: ['beta'] } }))
+    await waitFor(() => expect(lastChange()).toEqual(['streams', { pin: 'alpha' }]))
     await waitFor(() => expect(itemNames()).toEqual(['alpha', 'beta']))
   })
 
@@ -134,7 +145,7 @@ describe('SidebarResourceList', () => {
 
     fireEvent.keyDown(screen.getByRole('link', { name: 'alpha' }), { key: 'ArrowDown', altKey: true })
 
-    await waitFor(() => expect(lastPatch()).toEqual({ streams: { pinned: [], order: ['beta', 'alpha', 'gamma'] } }))
+    await waitFor(() => expect(lastChange()).toEqual(['streams', { move: { name: 'alpha', after: 'beta', shown: ['alpha', 'beta'] } }]))
     await waitFor(() => expect(itemNames()).toEqual(['beta', 'alpha', 'gamma']))
     expect(screen.getByRole('status')).toHaveTextContent('alpha moved to position 2 of 3')
   })
@@ -152,7 +163,7 @@ describe('SidebarResourceList', () => {
     fireEvent.dragOver(alpha, { dataTransfer, clientY: 101 })
     fireEvent.drop(alpha, { dataTransfer })
 
-    await waitFor(() => expect(lastPatch()).toEqual({ streams: { pinned: [], order: ['gamma', 'alpha', 'beta'] } }))
+    await waitFor(() => expect(lastChange()).toEqual(['streams', { move: { name: 'gamma', after: undefined, shown: ['alpha', 'beta', 'gamma'] } }]))
   })
 
   it('offers a reset back to A–Z once there is a manual order', async () => {
@@ -163,7 +174,7 @@ describe('SidebarResourceList', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stream list options' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Reset to A–Z order' }))
 
-    await waitFor(() => expect(lastPatch()).toEqual({ streams: { pinned: ['beta'], order: [] } }))
+    await waitFor(() => expect(lastChange()).toEqual(['streams', { resetOrder: true }]))
   })
 
   it('does not reorder while filtering', async () => {

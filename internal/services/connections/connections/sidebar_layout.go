@@ -6,10 +6,7 @@ package connections
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
-
-	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -28,26 +25,11 @@ func (s *Service) GetSidebarLayout(ctx context.Context, connectionID string) (*e
 	return layout, err
 }
 
-// UpdateSidebarLayout replaces the sections set in `in`, cleaned by
-// cleanSection, and keeps the others.
+// UpdateSidebarLayout applies one change to the saved layout, so changes made elsewhere in the meantime stay.
 func (s *Service) UpdateSidebarLayout(ctx context.Context, in *entities.SidebarLayoutUpdate) (*entities.SidebarLayout, error) {
-	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
-
-	now := time.Now().UTC()
 	return s.layouts.Update(ctx, in.ConnectionID, func(existing *entities.SidebarLayout) {
-		for _, section := range []struct {
-			dst *entities.SectionLayout
-			src *entities.SectionLayout
-		}{
-			{dst: &existing.Streams, src: in.Streams},
-			{dst: &existing.KV, src: in.KV},
-			{dst: &existing.Objects, src: in.Objects},
-		} {
-			if section.src != nil {
-				*section.dst = cleanSection(*section.src)
-			}
-		}
-		existing.UpdatedAt = now
+		existing.Apply(in)
+		existing.UpdatedAt = time.Now().UTC()
 	})
 }
 
@@ -62,24 +44,4 @@ func (s *Service) requireConnection(ctx context.Context, connectionID string) er
 		return errs.ErrSavedConnectionNotFound
 	}
 	return nil
-}
-
-// cleanSection drops blank and repeated names; a pinned name is dropped from
-// Order, since pinning already places it.
-func cleanSection(in entities.SectionLayout) entities.SectionLayout {
-	seen := make(map[string]struct{}, len(in.Pinned)+len(in.Order))
-	keep := func(names []string) []string {
-		out := make([]string, 0, len(names))
-		for _, name := range names {
-			name = strings.TrimSpace(name)
-			if _, dup := seen[name]; name == "" || dup {
-				continue
-			}
-			seen[name] = struct{}{}
-			out = append(out, name)
-		}
-		return out
-	}
-	pinned := keep(in.Pinned)
-	return entities.SectionLayout{Pinned: pinned, Order: keep(in.Order)}
 }

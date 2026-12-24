@@ -48,7 +48,7 @@ func TestService_GetSidebarLayout(t *testing.T) {
 func TestService_UpdateSidebarLayout(t *testing.T) {
 	t.Parallel()
 
-	t.Run("replaces only the sections that are set", func(t *testing.T) {
+	t.Run("changes one section", func(t *testing.T) {
 		t.Parallel()
 		layouts := &mockLayouts{layouts: map[string]*entities.SidebarLayout{
 			"conn-1": {ConnectionID: "conn-1", KV: entities.SectionLayout{Pinned: []string{"config"}}},
@@ -56,30 +56,12 @@ func TestService_UpdateSidebarLayout(t *testing.T) {
 		svc := New(&mockStorage{exists: true}, layouts, nil, true)
 
 		got, err := svc.UpdateSidebarLayout(t.Context(), &entities.SidebarLayoutUpdate{
-			ConnectionID: " conn-1 ",
-			Streams:      &entities.SectionLayout{Pinned: []string{"ORDERS"}, Order: []string{"EVENTS"}},
+			ConnectionID: "conn-1", Section: entities.SidebarSectionStreams, Pin: "ORDERS",
 		})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"ORDERS"}, got.Streams.Pinned)
-		assert.Equal(t, []string{"EVENTS"}, got.Streams.Order)
-		assert.Equal(t, []string{"config"}, got.KV.Pinned, "an unset section is kept")
+		assert.Equal(t, []string{"config"}, got.KV.Pinned)
 		assert.False(t, got.UpdatedAt.IsZero())
-	})
-
-	t.Run("drops blank and repeated names and pinned names from the order", func(t *testing.T) {
-		t.Parallel()
-		svc := New(&mockStorage{exists: true}, &mockLayouts{}, nil, true)
-
-		got, err := svc.UpdateSidebarLayout(t.Context(), &entities.SidebarLayoutUpdate{
-			ConnectionID: "conn-1",
-			Objects: &entities.SectionLayout{
-				Pinned: []string{"assets", " ", "assets", "logs"},
-				Order:  []string{"logs", "backups", "backups ", "", "media"},
-			},
-		})
-		require.NoError(t, err)
-		assert.Equal(t, []string{"assets", "logs"}, got.Objects.Pinned)
-		assert.Equal(t, []string{"backups", "media"}, got.Objects.Order)
 	})
 
 	t.Run("unknown connection", func(t *testing.T) {
@@ -87,8 +69,7 @@ func TestService_UpdateSidebarLayout(t *testing.T) {
 		svc := New(&mockStorage{}, &mockLayouts{updateErr: errs.ErrSavedConnectionNotFound}, nil, true)
 
 		_, err := svc.UpdateSidebarLayout(t.Context(), &entities.SidebarLayoutUpdate{
-			ConnectionID: "conn-1",
-			Streams:      &entities.SectionLayout{Pinned: []string{"ORDERS"}},
+			ConnectionID: "conn-1", Section: entities.SidebarSectionStreams, Pin: "ORDERS",
 		})
 		require.ErrorIs(t, err, errs.ErrSavedConnectionNotFound)
 	})

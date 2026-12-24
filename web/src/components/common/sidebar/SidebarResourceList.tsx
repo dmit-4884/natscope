@@ -1,12 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useSidebarLayout, useUpdateSidebarLayout, type SectionLayout, type SidebarSection } from '@/contexts/connection'
+import { useSidebarLayout, useUpdateSidebarLayout, type SidebarSection } from '@/contexts/connection'
 import { DragHandleIcon, OverflowMenu, RefreshIcon, SearchInput, StarIcon, StarSolidIcon } from '@/components/ui'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { cn } from '@/utils/cn'
 import { formatCount } from '@/utils/formatters'
 import Tooltip from '../Tooltip'
-import { arrangeSection, dropIndex, moveItem, togglePin } from './sectionArrangement'
+import { arrangeSection, dropIndex, moveChange } from './sectionArrangement'
 
 const INITIAL_COUNT = 12
 const PAGE_SIZE = 50
@@ -46,10 +46,11 @@ export function SidebarResourceList({
   renderBadge,
 }: SidebarResourceListProps) {
   const layout = useSidebarLayout(connectionId)[section]
-  const { mutate: updateLayout } = useUpdateSidebarLayout(connectionId)
-  const query = useSidebarUiStore((s) => s.filters[section] ?? '')
+  const { mutate: changeLayout } = useUpdateSidebarLayout(connectionId, section)
+  const filterKey = `${connectionId}/${section}`
+  const query = useSidebarUiStore((s) => s.filters[filterKey] ?? '')
   const storeFilter = useSidebarUiStore((s) => s.setFilter)
-  const setQuery = (next: string) => storeFilter(section, next)
+  const setQuery = (next: string) => storeFilter(filterKey, next)
   const [paging, setPaging] = useState({ query: '', limit: INITIAL_COUNT })
   const [drag, setDrag] = useState<DragState | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -61,8 +62,10 @@ export function SidebarResourceList({
   const searching = query.trim() !== ''
   const limit = paging.query === query ? paging.limit : INITIAL_COUNT
   const selectedIndex = selectedName ? rest.indexOf(selectedName) : -1
-  const visibleRest = rest.slice(0, Math.max(limit, selectedIndex + 1))
-  const hiddenCount = rest.length - visibleRest.length
+  const visibleRest = rest.slice(0, limit)
+  // An open item further down stands alone below the button, so the list stays short.
+  const selectedBelow = selectedIndex >= visibleRest.length
+  const hiddenCount = rest.length - visibleRest.length - (selectedBelow ? 1 : 0)
   const plural = `${noun}s`
 
   useEffect(() => {
@@ -73,13 +76,17 @@ export function SidebarResourceList({
     Array.from(links).find((link) => link.dataset.name === name)?.focus()
   }, [pinned, rest])
 
-  const save = (next: SectionLayout) => updateLayout({ [section]: next })
+  const arranged = pinned.length + rest.length > 0
+  useEffect(() => {
+    if (!selectedName || !arranged) return
+    const links = containerRef.current?.querySelectorAll<HTMLAnchorElement>('a[data-name]') ?? []
+    Array.from(links).find((link) => link.dataset.name === selectedName)?.scrollIntoView?.({ block: 'nearest' })
+  }, [selectedName, arranged])
 
   const move = (group: Group, from: number, to: number) => {
     const items = group === 'pinned' ? pinned : rest
     if (searching || from === to || to < 0 || to >= items.length) return
-    const moved = moveItem(items, from, to)
-    save(group === 'pinned' ? { pinned: moved, order: layout.order } : { pinned: layout.pinned, order: moved })
+    changeLayout(moveChange(items, from, to))
     if (group === 'rest' && to >= visibleRest.length) setPaging({ query, limit: to + 1 })
     setAnnouncement(`${items[from]} moved to position ${to + 1} of ${items.length}`)
   }
@@ -169,7 +176,7 @@ export function SidebarResourceList({
         <Tooltip content={isPinned ? 'Unpin' : 'Pin to top'}>
           <button
             type="button"
-            onClick={() => save(togglePin(layout, name))}
+            onClick={() => changeLayout(isPinned ? { unpin: name } : { pin: name })}
             aria-pressed={isPinned}
             aria-label={isPinned ? `Unpin ${name}` : `Pin ${name}`}
             className={cn(
@@ -199,7 +206,7 @@ export function SidebarResourceList({
         {layout.order.length > 0 && !searching && (
           <OverflowMenu
             label={`${capitalize(noun)} list options`}
-            items={[{ label: 'Reset to A–Z order', onSelect: () => save({ pinned: layout.pinned, order: [] }) }]}
+            items={[{ label: 'Reset to A–Z order', onSelect: () => changeLayout({ resetOrder: true }) }]}
           />
         )}
         <Tooltip content={`Refresh ${plural}`}>
@@ -239,6 +246,8 @@ export function SidebarResourceList({
           Show {Math.min(PAGE_SIZE, hiddenCount)} more ({formatCount(hiddenCount)} hidden)
         </button>
       )}
+
+      {selectedBelow && <ul aria-label={`Open ${noun}`}>{renderRow(rest[selectedIndex], 'rest', selectedIndex)}</ul>}
 
       {searching && pinned.length + rest.length === 0 && (
         <p className="px-3 py-4 text-xs text-content-tertiary">

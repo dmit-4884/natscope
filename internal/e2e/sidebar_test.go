@@ -50,29 +50,50 @@ func TestSidebarLayout(t *testing.T) {
 		assert.Empty(t, layout.GetStreams().GetOrder())
 	})
 
-	t.Run("sections update independently", func(t *testing.T) {
-		_, err := env.connections.UpdateSidebarLayout(ctx, connect.NewRequest(&connectionspb.UpdateSidebarLayoutRequest{
-			ConnectionId: connID,
-			Streams:      &connectionspb.SectionLayout{Pinned: []string{"ORDERS"}, Order: []string{"EVENTS", "ORDERS", "AUDIT"}},
+	update := func(id string, section connectionspb.SidebarSection, change *connectionspb.UpdateSidebarLayoutRequest) error {
+		change.ConnectionId, change.Section = id, section
+		_, err := env.connections.UpdateSidebarLayout(ctx, connect.NewRequest(change))
+		return err
+	}
+	streams, kv := connectionspb.SidebarSection_SIDEBAR_SECTION_STREAMS, connectionspb.SidebarSection_SIDEBAR_SECTION_KV
+	pin := func(name string) *connectionspb.UpdateSidebarLayoutRequest {
+		return &connectionspb.UpdateSidebarLayoutRequest{Change: &connectionspb.UpdateSidebarLayoutRequest_Pin{Pin: name}}
+	}
+
+	t.Run("changes add up", func(t *testing.T) {
+		require.NoError(t, update(connID, streams, pin("ORDERS")))
+		require.NoError(t, update(connID, streams, pin("BILLING")))
+		require.NoError(t, update(connID, kv, pin("config")))
+		require.NoError(t, update(connID, streams, &connectionspb.UpdateSidebarLayoutRequest{
+			Change: &connectionspb.UpdateSidebarLayoutRequest_Move{
+				Move: &connectionspb.SidebarMove{Name: "EVENTS", Shown: []string{"AUDIT", "EVENTS"}},
+			},
 		}))
-		require.NoError(t, err)
-		_, err = env.connections.UpdateSidebarLayout(ctx, connect.NewRequest(&connectionspb.UpdateSidebarLayoutRequest{
-			ConnectionId: connID,
-			Kv:           &connectionspb.SectionLayout{Pinned: []string{"config"}},
+		require.NoError(t, update(connID, streams, &connectionspb.UpdateSidebarLayoutRequest{
+			Change: &connectionspb.UpdateSidebarLayoutRequest_Unpin{Unpin: "BILLING"},
 		}))
-		require.NoError(t, err)
 
 		layout := get(t)
 		assert.Equal(t, []string{"ORDERS"}, layout.GetStreams().GetPinned())
-		assert.Equal(t, []string{"EVENTS", "AUDIT"}, layout.GetStreams().GetOrder(), "a pinned name leaves the manual order")
+		assert.Equal(t, []string{"EVENTS", "AUDIT"}, layout.GetStreams().GetOrder())
 		assert.Equal(t, []string{"config"}, layout.GetKv().GetPinned())
 	})
 
-	t.Run("unknown connection", func(t *testing.T) {
-		_, err := env.connections.UpdateSidebarLayout(ctx, connect.NewRequest(&connectionspb.UpdateSidebarLayoutRequest{
-			ConnectionId: unknownUUID,
-			Streams:      &connectionspb.SectionLayout{Pinned: []string{"ORDERS"}},
+	t.Run("reset drops the order and keeps the pins", func(t *testing.T) {
+		require.NoError(t, update(connID, streams, &connectionspb.UpdateSidebarLayoutRequest{
+			Change: &connectionspb.UpdateSidebarLayoutRequest_ResetOrder{ResetOrder: true},
 		}))
+		assert.Equal(t, []string{"ORDERS"}, get(t).GetStreams().GetPinned())
+		assert.Empty(t, get(t).GetStreams().GetOrder())
+	})
+
+	t.Run("a request without a change or a section is refused", func(t *testing.T) {
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(update(connID, streams, &connectionspb.UpdateSidebarLayoutRequest{})))
+		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(update(connID, 0, pin("ORDERS"))))
+	})
+
+	t.Run("unknown connection", func(t *testing.T) {
+		err := update(unknownUUID, streams, pin("ORDERS"))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "%v", err)
 		assert.Equal(t, "CONNECTION_NOT_FOUND", errorReason(t, err))

@@ -330,25 +330,41 @@ func TestHandler_SidebarLayout(t *testing.T) {
 		assert.NotNil(t, resp.Msg.GetLayout().GetObjects(), "an empty section still reaches the wire")
 	})
 
-	t.Run("update converts only the sections that are set", func(t *testing.T) {
+	t.Run("update hands over the change", func(t *testing.T) {
 		t.Parallel()
-		svc := &mockConnService{layout: layout}
-		h := New(svc)
+		tests := []struct {
+			change *connectionspb.UpdateSidebarLayoutRequest
+			want   entities.SidebarLayoutUpdate
+		}{
+			{
+				change: &connectionspb.UpdateSidebarLayoutRequest{Change: &connectionspb.UpdateSidebarLayoutRequest_Pin{Pin: "config"}},
+				want:   entities.SidebarLayoutUpdate{Pin: "config"},
+			},
+			{
+				change: &connectionspb.UpdateSidebarLayoutRequest{Change: &connectionspb.UpdateSidebarLayoutRequest_Unpin{Unpin: "config"}},
+				want:   entities.SidebarLayoutUpdate{Unpin: "config"},
+			},
+			{
+				change: &connectionspb.UpdateSidebarLayoutRequest{Change: &connectionspb.UpdateSidebarLayoutRequest_Move{
+					Move: &connectionspb.SidebarMove{Name: "b", After: "c", Shown: []string{"a", "b", "c"}},
+				}},
+				want: entities.SidebarLayoutUpdate{Move: &entities.SidebarMove{Name: "b", After: "c", Shown: []string{"a", "b", "c"}}},
+			},
+			{
+				change: &connectionspb.UpdateSidebarLayoutRequest{Change: &connectionspb.UpdateSidebarLayoutRequest_ResetOrder{ResetOrder: true}},
+				want:   entities.SidebarLayoutUpdate{ResetOrder: true},
+			},
+		}
+		for _, tt := range tests {
+			svc := &mockConnService{layout: layout}
+			tt.change.ConnectionId, tt.change.Section = "conn-1", connectionspb.SidebarSection_SIDEBAR_SECTION_KV
+			tt.want.ConnectionID, tt.want.Section = "conn-1", entities.SidebarSectionKV
 
-		_, err := h.UpdateSidebarLayout(t.Context(), connect.NewRequest(&connectionspb.UpdateSidebarLayoutRequest{
-			ConnectionId: "conn-1",
-			Kv:           &connectionspb.SectionLayout{Pinned: []string{"config"}, Order: []string{"flags"}},
-		}))
-		require.NoError(t, err)
+			_, err := New(svc).UpdateSidebarLayout(t.Context(), connect.NewRequest(tt.change))
 
-		got := svc.layoutUpdate
-		require.NotNil(t, got)
-		assert.Equal(t, "conn-1", got.ConnectionID)
-		assert.Nil(t, got.Streams)
-		assert.Nil(t, got.Objects)
-		require.NotNil(t, got.KV)
-		assert.Equal(t, []string{"config"}, got.KV.Pinned)
-		assert.Equal(t, []string{"flags"}, got.KV.Order)
+			require.NoError(t, err)
+			assert.Equal(t, &tt.want, svc.layoutUpdate)
+		}
 	})
 
 	t.Run("unknown connection", func(t *testing.T) {

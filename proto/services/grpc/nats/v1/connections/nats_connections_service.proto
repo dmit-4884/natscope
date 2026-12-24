@@ -31,7 +31,7 @@ service ConnectionsService {
   // Returns how the sidebar arranges the streams, KV buckets and object buckets of a saved connection.
   rpc GetSidebarLayout(GetSidebarLayoutRequest) returns (GetSidebarLayoutResponse) {}
 
-  // Replaces the arrangement of the sidebar sections that are set; the others are kept.
+  // Pins, unpins or moves one name in a list of the sidebar, or drops the manual order of the list.
   rpc UpdateSidebarLayout(UpdateSidebarLayoutRequest) returns (UpdateSidebarLayoutResponse) {}
 
   // Lists the nats CLI contexts on the host running Natscope, or in uploaded context files, without their secrets.
@@ -309,6 +309,30 @@ message TestConnectionResponse {
 
   // Required. The diagnosis, step by step.
   repeated ConnectionCheck checks = 12;
+
+  // Required. The outcome for every tested server URL, in the order of the request.
+  repeated ServerTestResult servers = 13;
+}
+
+// What one server URL of a connection answered to the test.
+message ServerTestResult {
+  // Required. The tested URL, without credentials.
+  string url = 1;
+
+  // Required. Whether the server accepted the connection.
+  bool success = 2;
+
+  // Optional. Why it did not.
+  string error = 3;
+
+  // Optional. NATS server ID.
+  string server_id = 4;
+
+  // Optional. NATS server name.
+  string server_name = 5;
+
+  // Optional. Name of the cluster the server is part of.
+  string cluster_name = 6;
 }
 
 // Defines the request message for duplicating a saved connection.
@@ -334,10 +358,10 @@ message DuplicateConnectionResponse {
 // Arranges one sidebar list: pinned names first, then the manual order; names in neither follow by name.
 message SectionLayout {
   // Optional. Pinned names, in display order.
-  repeated string pinned = 1 [(buf.validate.field).repeated = {max_items: 10000, items: {string: {min_len: 1, max_len: 256}}}];
+  repeated string pinned = 1;
 
   // Optional. Manually ordered names that are not pinned, in display order.
-  repeated string order = 2 [(buf.validate.field).repeated = {max_items: 10000, items: {string: {min_len: 1, max_len: 256}}}];
+  repeated string order = 2;
 }
 
 // The sidebar arrangement saved for a connection.
@@ -364,19 +388,61 @@ message GetSidebarLayoutResponse {
   SidebarLayout layout = 1;
 }
 
-// Defines the request message for updating a connection's sidebar layout (partial update, unset sections are kept).
+// A list of the sidebar.
+enum SidebarSection {
+  // Unknown list.
+  SIDEBAR_SECTION_UNSPECIFIED = 0;
+
+  // Streams.
+  SIDEBAR_SECTION_STREAMS = 1;
+
+  // KV buckets.
+  SIDEBAR_SECTION_KV = 2;
+
+  // Object buckets.
+  SIDEBAR_SECTION_OBJECTS = 3;
+}
+
+// A move of one name within its group, the pinned or the other names.
+message SidebarMove {
+  // Required. The name that moves.
+  string name = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).string = {min_len: 1, max_len: 256}];
+
+  // Optional. The name it lands after; empty puts it first.
+  string after = 2 [(buf.validate.field).string.max_len = 256];
+
+  // Required. The names of the group as the user saw them, at least down to the lower end of the move. Those without a
+  // saved place get one in this order.
+  repeated string shown = 3 [(buf.validate.field).repeated = {max_items: 10000, items: {string: {min_len: 1, max_len: 256}}}];
+}
+
+// Defines the request message for changing one list of a connection's sidebar.
 message UpdateSidebarLayoutRequest {
   // Required. Identifier of the saved connection.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
 
-  // Optional. Replaces the Streams section when set.
-  optional SectionLayout streams = 2;
+  // Required. The list to change.
+  SidebarSection section = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (buf.validate.field).enum = {defined_only: true, not_in: [0]}
+  ];
 
-  // Optional. Replaces the KV Stores section when set.
-  optional SectionLayout kv = 3;
+  // Required. The change. It applies to the saved layout, so changes made elsewhere stay.
+  oneof change {
+    option (buf.validate.oneof).required = true;
 
-  // Optional. Replaces the Object Store section when set.
-  optional SectionLayout objects = 4;
+    // Pins the name below the pinned ones.
+    string pin = 3 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
+
+    // Unpins the name.
+    string unpin = 4 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
+
+    // Moves a name within its group.
+    SidebarMove move = 5;
+
+    // Drops the manual order and keeps the pins.
+    bool reset_order = 6 [(buf.validate.field).bool.const = true];
+  }
 }
 
 // Defines the response message for updating a connection's sidebar layout.

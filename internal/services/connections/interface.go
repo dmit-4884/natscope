@@ -50,8 +50,8 @@ type Service interface {
 	// was saved; errs.ErrSavedConnectionNotFound for an unknown connection.
 	GetSidebarLayout(ctx context.Context, connectionID string) (*entities.SidebarLayout, error)
 
-	// UpdateSidebarLayout replaces the sections set in `in` and keeps the others;
-	// errs.ErrSavedConnectionNotFound for an unknown connection.
+	// UpdateSidebarLayout applies one change to the saved layout;
+	// errs.ErrSavedConnectionNotFound if the connection does not exist.
 	UpdateSidebarLayout(ctx context.Context, in *entities.SidebarLayoutUpdate) (*entities.SidebarLayout, error)
 
 	// ListCliContexts reads the nats CLI contexts on this host, or the uploaded files when any are given.

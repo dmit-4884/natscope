@@ -124,7 +124,7 @@ func (h *Handler) TestConnection(
 	}
 	resp := convert.Convert(result, &connectionspb.TestConnectionResponse{})
 	if !result.Success {
-		return connect.NewResponse(&connectionspb.TestConnectionResponse{Error: &result.Error, Checks: resp.Checks}), nil
+		return connect.NewResponse(&connectionspb.TestConnectionResponse{Error: &result.Error, Checks: resp.Checks, Servers: resp.Servers}), nil
 	}
 	resp.Error = nil
 	return connect.NewResponse(resp), nil
@@ -160,12 +160,23 @@ func (h *Handler) GetSidebarLayout(
 	}), nil
 }
 
-// UpdateSidebarLayout replaces the sidebar sections set in the request.
+// UpdateSidebarLayout applies one change to a list of the sidebar.
 func (h *Handler) UpdateSidebarLayout(
 	ctx context.Context,
 	req *connect.Request[connectionspb.UpdateSidebarLayoutRequest],
 ) (*connect.Response[connectionspb.UpdateSidebarLayoutResponse], error) {
-	layout, err := h.connService.UpdateSidebarLayout(ctx, convert.Convert(req.Msg, &entities.SidebarLayoutUpdate{}))
+	in := &entities.SidebarLayoutUpdate{ConnectionID: req.Msg.GetConnectionId(), Section: entities.SidebarSection(req.Msg.GetSection())}
+	switch change := req.Msg.GetChange().(type) {
+	case *connectionspb.UpdateSidebarLayoutRequest_Pin:
+		in.Pin = change.Pin
+	case *connectionspb.UpdateSidebarLayoutRequest_Unpin:
+		in.Unpin = change.Unpin
+	case *connectionspb.UpdateSidebarLayoutRequest_Move:
+		in.Move = &entities.SidebarMove{Name: change.Move.GetName(), After: change.Move.GetAfter(), Shown: change.Move.GetShown()}
+	case *connectionspb.UpdateSidebarLayoutRequest_ResetOrder:
+		in.ResetOrder = change.ResetOrder
+	}
+	layout, err := h.connService.UpdateSidebarLayout(ctx, in)
 	if err != nil {
 		return nil, err
 	}

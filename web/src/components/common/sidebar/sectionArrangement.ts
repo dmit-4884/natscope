@@ -1,4 +1,4 @@
-import type { SectionLayout } from '@/contexts/connection'
+import type { SectionLayout, SidebarChange } from '@/contexts/connection'
 
 export interface ArrangedSection {
   pinned: string[]
@@ -24,21 +24,13 @@ export function arrangeSection(names: string[], layout: SectionLayout, query = '
   return { pinned: pinned.filter(matches), rest: [...ordered, ...unordered].filter(matches) }
 }
 
-export function togglePin(layout: SectionLayout, name: string): SectionLayout {
-  if (layout.pinned.includes(name)) {
-    return { pinned: layout.pinned.filter((n) => n !== name), order: layout.order }
-  }
-  return { pinned: [...layout.pinned, name], order: layout.order.filter((n) => n !== name) }
-}
-
-export function moveItem<T>(items: T[], from: number, to: number): T[] {
-  const next = [...items]
-  const [item] = next.splice(from, 1)
-  next.splice(to, 0, item)
-  return next
-}
-
 export function dropIndex(from: number, over: number, after: boolean): number {
   const target = after ? over + 1 : over
   return from < target ? target - 1 : target
+}
+
+/** The change that moves an item of a group from one place to another. Names below both keep following by name, so they stay out. */
+export function moveChange(names: string[], from: number, to: number): SidebarChange {
+  const after = names[to > from ? to : to - 1]
+  return { move: { name: names[from], after, shown: names.slice(0, Math.max(from, to) + 1) } }
 }

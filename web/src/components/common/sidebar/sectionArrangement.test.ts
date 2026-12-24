@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { arrangeSection, dropIndex, moveItem, togglePin } from './sectionArrangement'
+import { arrangeSection, dropIndex, moveChange } from './sectionArrangement'
 
 const names = ['orders', 'Audit', 'events', 'billing', 'zeta']
 
@@ -33,20 +33,12 @@ describe('arrangeSection', () => {
   })
 })
 
-describe('togglePin', () => {
-  it('pins at the end and removes the name from the manual order', () => {
-    expect(togglePin({ pinned: ['a'], order: ['b', 'c'] }, 'b')).toEqual({ pinned: ['a', 'b'], order: ['c'] })
-  })
-
-  it('unpins', () => {
-    expect(togglePin({ pinned: ['a', 'b'], order: ['c'] }, 'a')).toEqual({ pinned: ['b'], order: ['c'] })
-  })
-})
-
-describe('moveItem', () => {
-  it('moves an item to the target index', () => {
-    expect(moveItem(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd'])
-    expect(moveItem(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c'])
+describe('moveChange', () => {
+  it('names the place and the items down to the lower end of the move', () => {
+    const items = ['a', 'b', 'c', 'd']
+    expect(moveChange(items, 0, 2)).toEqual({ move: { name: 'a', after: 'c', shown: ['a', 'b', 'c'] } })
+    expect(moveChange(items, 2, 1)).toEqual({ move: { name: 'c', after: 'a', shown: ['a', 'b', 'c'] } })
+    expect(moveChange(items, 3, 0)).toEqual({ move: { name: 'd', after: undefined, shown: items } })
   })
 })
 

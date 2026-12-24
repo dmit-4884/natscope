@@ -2,8 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { updateConnection } from '@/api/connections'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { createConnection } from '@/api/connections'
 import { shouldToastMutationError } from '@/utils/mutationErrorPolicy'
 import { connectionKeys } from '../queries/connectionKeys'
 import { useCreateConnection, useImportCliContexts, useTestConnection, useUpdateConnection } from './useConnectionMutations'
@@ -56,20 +55,19 @@ describe('connection save mutations', () => {
   })
 })
 
-describe('useUpdateConnection', () => {
-  it('drops what was read through the connection, which may point at another server now', async () => {
-    vi.mocked(updateConnection).mockResolvedValueOnce({ id: 'c1' } as Awaited<ReturnType<typeof updateConnection>>)
+describe('useCreateConnection', () => {
+  it('has the new connection in the list at once, for its page to find it', async () => {
+    const created = { id: 'new', name: 'local', urls: ['nats://x'], readOnly: false, createdAt: 0, updatedAt: 0 }
+    vi.mocked(createConnection).mockResolvedValueOnce(created)
     const { wrapper, client } = setup()
-    client.setQueryData([CONNECTION_QUERY_PREFIX, 'c1', 'messages', 'ORDERS'], ['from the old server'])
-    client.setQueryData([CONNECTION_QUERY_PREFIX, 'c2', 'messages', 'ORDERS'], ['other connection'])
-    const { result } = renderHook(() => useUpdateConnection(), { wrapper })
+    client.setQueryData(connectionKeys.all, [])
+    const { result } = renderHook(() => useCreateConnection(), { wrapper })
 
     await act(async () => {
-      await result.current.mutateAsync({ id: 'c1', connection: { urls: ['nats://new'] } })
+      await result.current.mutateAsync({ name: 'local', urls: ['nats://x'] })
     })
 
-    expect(client.getQueryData([CONNECTION_QUERY_PREFIX, 'c1', 'messages', 'ORDERS'])).toBeUndefined()
-    expect(client.getQueryData([CONNECTION_QUERY_PREFIX, 'c2', 'messages', 'ORDERS'])).toEqual(['other connection'])
+    expect(client.getQueryData(connectionKeys.all)).toEqual([created])
   })
 })
 
