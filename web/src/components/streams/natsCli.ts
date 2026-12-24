@@ -6,7 +6,7 @@ import { shellQuote as sq } from '@/utils/shell'
 import { STREAM_FIELDS } from './config/streamFields'
 import { cleanStream } from './config/streamRules'
 import { CONSUMER_FIELDS } from './consumers/consumerFields'
-import { consumerSettings, isIdle, KNOWN_KEYS, storedConsumer } from './consumers/consumerRules'
+import { consumerSettings, idleReason, KNOWN_KEYS, storedConsumer } from './consumers/consumerRules'
 
 /** The flags for one setting; null when the CLI has none for its value. */
 function flagsFor<T>(def: FieldDef<T>, value: unknown): string[] | null {
@@ -68,7 +68,7 @@ export function consumerConfigToNatsCli(consumer: ConsumerInfo, streamName: stri
   const raw = (consumer.raw?.config ?? {}) as Record<string, unknown>
   const unknown = Object.keys(raw).filter((key) => !KNOWN_KEYS.has(key))
   const flags = fieldKeys(CONSUMER_FIELDS)
-    .filter((key) => key !== 'name' && key !== 'priority_groups' && !isIdle(settings, key))
+    .filter((key) => key !== 'name' && key !== 'priority_groups' && (key === 'ack_wait' || !idleReason(settings, key)))
     .map((key) => flagsFor(CONSUMER_FIELDS[key], settings[key]))
   const groupFlag = PRIORITY_GROUP_FLAG[settings.priority_policy ?? '']
   if (groupFlag) flags.push((settings.priority_groups ?? []).map((group) => `--${groupFlag}=${sq(group)}`))

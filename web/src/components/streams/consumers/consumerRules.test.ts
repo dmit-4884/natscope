@@ -116,6 +116,25 @@ describe('consumerIssuesOf', () => {
   })
 })
 
+describe('settings that mean nothing next to the others', () => {
+  it.each([
+    [{ backoff: [S, 5 * S], ack_wait: 60 * S }, 'ack_wait: Backoff takes its place'],
+    [{ opt_start_seq: 40 }, 'opt_start_seq: Needs the Deliver Policy By Start Sequence.'],
+    [{ deliver_group: 'g' }, 'deliver_group: Applies to push consumers only'],
+    [{ deliver_subject: 'to.me', max_batch: 5 }, 'max_batch: Applies to pull consumers only'],
+    [{ priority_groups: ['jobs'] }, 'priority_groups: Needs a Priority Policy.'],
+  ] as [Partial<ConsumerCreateRequest>, string][])('are named instead of dropped without a word: %j', (config, expected) => {
+    expect(problems(config)).toHaveLength(1)
+    expect(problems(config)[0]).toContain(expected)
+  })
+
+  it('are no fault of a consumer NATS filled in itself', () => {
+    const stored = consumerSettings(info({ ...PLAIN, backoff: [S, 5 * S], ack_wait: S }))
+    expect(problems(stored, stored)).toEqual([])
+    expect(consumerPatch(stored, { ...stored, max_deliver: 5 })).toEqual({ max_deliver: 5 })
+  })
+})
+
 describe('consumerWarnings', () => {
   const stream = {
     name: 'PAYMENTS', subjects: ['payments.>'], config: { name: 'PAYMENTS' }, state: { first_seq: 1, last_seq: 1200 },
@@ -127,6 +146,8 @@ describe('consumerWarnings', () => {
     ])
     expect(consumerWarnings({ name: 'w', filter_subjects: ['payments.created'] }, stream, true)).toEqual([])
     expect(consumerWarnings({ name: 'w', filter_subjects: ['x'] }, { ...stream, config: { ...stream.config, sources: [{ name: 'X' }] } }, true)).toEqual([])
+    const transformed = { ...stream, config: { ...stream.config, subject_transform: { src: 'payments.>', dest: 'x.>' } } }
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['x.a'] }, transformed, true)).toEqual([])
   })
 
   it('says what a start beyond the end leaves out', () => {

@@ -3,7 +3,6 @@ export type Int = number | bigint
 
 export const INT32_MIN = -2147483648
 export const INT32_MAX = 2147483647
-export const INT64_MIN = -(2n ** 63n)
 export const INT64_MAX = 2n ** 63n - 1n
 export const UINT64_MAX = 2n ** 64n - 1n
 

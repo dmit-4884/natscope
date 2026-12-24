@@ -113,7 +113,7 @@ export default function StreamConsumersTab() {
   const showConsumer = (name: string | null) =>
     setEditorState({ selectedName: name, isCreating: false, isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
   const startCreating = () =>
-    setEditorState({ isCreating: true, selectedName: null, formDraft: null, formBase: null })
+    setEditorState({ isCreating: true, isEditing: false, editorMode: 'form', selectedName: null, formDraft: null, formBase: null })
 
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()

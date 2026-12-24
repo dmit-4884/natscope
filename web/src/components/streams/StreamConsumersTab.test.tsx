@@ -221,4 +221,12 @@ describe('StreamConsumersTab with an edited draft', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create it again' }))
     expect(screen.getByLabelText('Create New Consumer')).toHaveValue('mine')
   })
+
+  it('does not carry an open edit over to a new consumer', () => {
+    renderEdited(false)
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    fireEvent.click(screen.getByRole('link', { name: /audit/ }))
+    expect(screen.getByRole('heading', { name: 'audit' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('audit')).not.toBeInTheDocument()
+  })
 })

@@ -1,4 +1,4 @@
-import { fieldKeys, forbiddenChanges, onlySet, settingChanges, type FieldIssue, type FieldKey } from '@/components/common/forms/fields'
+import { fieldKeys, forbiddenChanges, isSet, onlySet, settingChanges, type FieldIssue, type FieldKey } from '@/components/common/forms/fields'
 import { subjectsOverlap } from '@/shared/domain/subjectMatch'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
@@ -19,45 +19,53 @@ const PRIORITY_GROUP = /^[a-zA-Z0-9/_=-]{1,16}$/
 
 export function consumerSettings({ name, config = {} }: ConsumerInfo): Settings {
   const { durable_name: durable, filter_subject: _one, filter_subjects: _many, ...rest } = config
-  return {
+  return withoutIdle({
     ...(rest as Omit<Settings, 'name'>),
     name,
     ephemeral: !durable,
     filter_subjects: getFilterSubjectsArray({ config }),
     metadata: ownMetadata(config.metadata),
-  }
+  })
 }
 
-/** Whether a setting has no meaning next to the others: the form hides it and nobody sends it. */
-export function isIdle(config: Settings, key: FieldKey<Settings>): boolean {
+const hasBackoff = (config: Settings) => (config.backoff?.length ?? 0) > 0
+
+/** Why a setting has no meaning next to the others, so that nobody sends it; undefined when it has one. */
+export function idleReason(config: Settings, key: FieldKey<Settings>): string | undefined {
   const isPush = !!config.deliver_subject?.trim()
   const policy = config.priority_policy ?? 'none'
+  const pullOnly = isPush ? 'Applies to pull consumers only, and a Deliver Subject makes a push consumer.' : undefined
   switch (key) {
+    case 'ack_wait':
+      return hasBackoff(config) ? 'Backoff takes its place: NATS uses the first interval.' : undefined
     case 'opt_start_seq':
-      return config.deliver_policy !== 'by_start_sequence'
+      return config.deliver_policy === 'by_start_sequence' ? undefined : 'Needs the Deliver Policy By Start Sequence.'
     case 'opt_start_time':
-      return config.deliver_policy !== 'by_start_time'
+      return config.deliver_policy === 'by_start_time' ? undefined : 'Needs the Deliver Policy By Start Time.'
     case 'deliver_group':
     case 'idle_heartbeat':
     case 'flow_control':
     case 'rate_limit_bps':
-      return !isPush
+      return isPush ? undefined : 'Applies to push consumers only, which have a Deliver Subject.'
     case 'max_waiting':
     case 'max_batch':
     case 'max_bytes':
     case 'max_expires':
     case 'priority_policy':
-      return isPush
+      return pullOnly
     case 'priority_groups':
-      return isPush || policy === 'none'
+      return pullOnly ?? (policy === 'none' ? 'Needs a Priority Policy.' : undefined)
     case 'priority_timeout':
-      return isPush || policy !== 'pinned_client'
+      return pullOnly ?? (policy === 'pinned_client' ? undefined : 'Needs the Priority Policy Pinned client.')
     default:
-      return false
+      return undefined
   }
 }
 
-const hasBackoff = (config: Settings) => (config.backoff?.length ?? 0) > 0
+/** The settings without those that mean nothing next to the others. */
+export function withoutIdle(config: Settings): Settings {
+  return Object.fromEntries(Object.entries(config).filter(([key]) => !idleReason(config, key as FieldKey<Settings>))) as unknown as Settings
+}
 
 /** The settings to send: without blank rows and those that mean nothing next to the others. */
 export function cleanConsumer(config: Settings): Settings {
@@ -70,11 +78,10 @@ export function cleanConsumer(config: Settings): Settings {
     deliver_group: config.deliver_group?.trim(),
     sample_freq: config.sample_freq?.trim(),
     priority_groups: normalizeSubjects(config.priority_groups),
-    // NATS takes the first interval for it and drops any other value.
-    ack_wait: hasBackoff(config) ? undefined : config.ack_wait || undefined,
+    ack_wait: config.ack_wait || undefined,
     priority_timeout: config.priority_timeout || undefined,
   }
-  return Object.fromEntries(Object.entries(trimmed).filter(([key, value]) => value !== undefined && !isIdle(config, key as FieldKey<Settings>))) as unknown as Settings
+  return Object.fromEntries(Object.entries(withoutIdle(trimmed)).filter(([, value]) => value !== undefined)) as unknown as Settings
 }
 
 /** What NATS stores for the settings, without those at their default. */
@@ -109,6 +116,11 @@ export function consumerIssuesOf(config: Settings, { stored, taken = [], priorit
   const c = cleanConsumer(config)
   const issues: ConsumerConfigIssue[] = []
   const add = (field: FieldKey<Settings>, message: string, missing = false) => issues.push({ field, message, missing })
+
+  for (const key of fieldKeys(CONSUMER_FIELDS)) {
+    const reason = isSet(CONSUMER_FIELDS[key], config[key]) ? idleReason(config, key) : undefined
+    if (reason) add(key, `${reason} Remove it.`)
+  }
 
   if (stored) {
     issues.push(...forbiddenChanges(CONSUMER_FIELDS, storedConsumer(stored), storedConsumer(config)))

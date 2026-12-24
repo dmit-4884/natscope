@@ -8,7 +8,7 @@ import { fieldKeys, fieldLabel, lockReason } from '@/components/common/forms/fie
 import type { EditorMode } from '@/stores/drafts/editorDrafts'
 import type { ConsumerCreateRequest } from '@/types/management'
 import { CONSUMER_FIELDS, CONSUMER_SECTIONS, consumerConfigSchema } from './consumerFields'
-import { isIdle, type ConsumerConfigIssue } from './consumerRules'
+import { idleReason, withoutIdle, type ConsumerConfigIssue } from './consumerRules'
 
 const EDITOR_TABS_PREFIX = 'consumer-editor'
 
@@ -150,13 +150,13 @@ export function ConsumerEditor({
           fields={CONSUMER_FIELDS}
           sections={CONSUMER_SECTIONS}
           value={value}
-          onChange={(next) => onChange(startingSomewhere(next))}
+          onChange={(next) => onChange(withoutIdle(startingSomewhere(next)))}
           stored={stored}
           issues={[...issues, ...refusals]}
           open={['basic', 'delivery', 'ack']}
           refused={refusals[0]?.field}
-          isHidden={(key) => isIdle(value, key)}
-          lockedReason={(key) => (key === 'ack_wait' && value.backoff?.length ? 'Backoff takes its place: NATS uses the first interval.' : undefined)}
+          isHidden={(key) => key !== 'ack_wait' && idleReason(value, key) !== undefined}
+          lockedReason={(key) => (key === 'ack_wait' ? idleReason(value, key) : undefined)}
         />
       </ConfigEditor>
       </div>

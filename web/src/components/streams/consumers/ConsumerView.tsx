@@ -10,7 +10,7 @@ import { formatDateTime } from '@/utils/formatters'
 import { consumerConfigToNatsCli } from '../natsCli'
 import { StatCard, ConfigRow } from './consumerHelpers'
 import { CONSUMER_FIELDS } from './consumerFields'
-import { consumerSettings, isIdle, storedConsumer } from './consumerRules'
+import { consumerSettings, idleReason, storedConsumer } from './consumerRules'
 import { getFilterSubjectsArray } from './consumerUtils'
 import { ConsumerPriority } from './ConsumerPriority'
 import { consumerKind, type ConsumerIssue } from './consumerHealth'
@@ -77,7 +77,7 @@ export function ConsumerView({
   const filterSubjects = getFilterSubjectsArray(consumer)
   const settings = storedConsumer(consumerSettings(consumer))
   const shown = fieldKeys(CONSUMER_FIELDS).filter(
-    (key) => !SHOWN_ELSEWHERE.has(key) && !isIdle(settings, key) && (ALWAYS_SHOWN.has(key) || isSet(CONSUMER_FIELDS[key], settings[key])),
+    (key) => !SHOWN_ELSEWHERE.has(key) && (key === 'ack_wait' || !idleReason(settings, key)) && (ALWAYS_SHOWN.has(key) || isSet(CONSUMER_FIELDS[key], settings[key])),
   )
 
   return (

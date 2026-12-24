@@ -15,7 +15,7 @@ export function seesWholeStream(consumer: ConsumerInfo, streamSubjects: string[]
 
 /** Whether no new message of a stream can match any of the filters. */
 export function isOutOfReach(filters: string[], { subjects, config }: Pick<StreamInfo, 'subjects' | 'config'>): boolean {
-  // A stream takes the subjects of its sources too, and those are not known here.
-  if (filters.length === 0 || subjects.length === 0 || config.mirror || config.sources?.length) return false
+  // A stream takes the subjects of its sources too, and stores what its transform makes of them: neither is known here.
+  if (filters.length === 0 || subjects.length === 0 || config.mirror || config.sources?.length || config.subject_transform?.dest) return false
   return !filters.some((filter) => subjects.some((subject) => subjectsOverlap(filter, subject)))
 }
