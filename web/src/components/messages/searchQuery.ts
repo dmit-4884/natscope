@@ -59,7 +59,8 @@ export function tidyFilters(filters: FilterValues): FilterValues {
   return {
     ...filters,
     subject: filters.subject.trim(),
-    header: filters.header.trim(),
+    // "Name=" asks for any value, which is what the name alone does.
+    header: filters.header.trim().replace(/^([^=]+?)\s*=$/, '$1'),
     contentFilter: filters.contentRegex && text.trim() ? text : text.trim(),
     contentRegex: filters.contentRegex && text.trim() !== '',
   }

@@ -99,6 +99,7 @@ describe('filterErrors', () => {
 describe('tidyFilters', () => {
   it('drops what would do nothing', () => {
     expect(tidyFilters(filters({ subject: ' a.> ', contentFilter: '  ', contentRegex: true, header: ' ' }))).toEqual(filters({ subject: 'a.>' }))
+    expect(tidyFilters(filters({ header: 'X-Trace = ' })).header).toBe('X-Trace')
     expect(tidyFilters(filters({ contentFilter: ' a+ ', contentRegex: true })).contentFilter).toBe(' a+ ')
   })
 })
