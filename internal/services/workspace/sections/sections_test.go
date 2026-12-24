@@ -678,6 +678,41 @@ func TestImport_RefusesAnotherPlanThanThePreview(t *testing.T) {
 	assert.Len(t, all, 1)
 }
 
+// TestImport_RefusesAnotherVersionThanThePreview covers the edits the names in the preview do not show.
+func TestImport_RefusesAnotherVersionThanThePreview(t *testing.T) {
+	t.Parallel()
+	for name, strategy := range map[string]entities.WorkspaceStrategy{"an entry to change": merge, "an entry to delete": replace} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorkspace(t)
+			stored := w.connect(&entities.SavedConnectionCreate{Name: "prod", URLs: []string{"nats://h:4222"}})
+			items := []connectionItem{}
+			if strategy == merge {
+				items = append(items, connectionItem{Name: "prod", URLs: []string{"nats://h:4222"}, Description: new("of the file")})
+			}
+			in := entities.WorkspaceImport{Payload: file(t, map[string]any{"connections": items}), Strategy: strategy}
+			preview, err := w.Validate(t.Context(), in)
+			require.NoError(t, err)
+
+			_, err = w.connections.Update(t.Context(), &entities.SavedConnectionUpdate{Id: stored.Id, Description: new("of a colleague")})
+			require.NoError(t, err)
+			in.PlanID = preview.PlanID
+			_, err = w.Import(t.Context(), in)
+			require.ErrorIs(t, err, errs.ErrWorkspacePlanChanged)
+			all, err := w.connections.ListAll(t.Context())
+			require.NoError(t, err)
+			require.Len(t, all, 1)
+			assert.Equal(t, "of a colleague", *all[0].Description)
+
+			preview, err = w.Validate(t.Context(), in)
+			require.NoError(t, err)
+			in.PlanID = preview.PlanID
+			_, err = w.Import(t.Context(), in)
+			require.NoError(t, err, "the next preview shows the edit, and the user may agree to lose it")
+		})
+	}
+}
+
 func TestExport_ListsMoreThanOnePage(t *testing.T) {
 	t.Parallel()
 	w := newWorkspace(t)

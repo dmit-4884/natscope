@@ -90,17 +90,17 @@ func (s *ConnectionsSection) Plan(ctx context.Context, in workspacesvc.SectionIm
 		return workspacesvc.Plan{}, err
 	}
 	name := func(it connectionItem) string { return strings.TrimSpace(it.Name) }
-	changes, report := matching[connectionItem, *entities.SavedConnection]{
+	changes, report, basis := matching[connectionItem, *entities.SavedConnection]{
 		key:       name,
 		storedKey: func(c *entities.SavedConnection) string { return c.Name },
 		name:      name,
-		stored:    func(c *entities.SavedConnection) (string, string) { return c.Id, c.Name },
+		stored:    func(c *entities.SavedConnection) (entities.BaseEntity, string) { return c.BaseEntity, c.Name },
 		merge:     s.merge,
 	}.plan(items, all, in.Strategy)
 	if len(report.Deleted) > 0 {
 		report.Warnings = append(report.Warnings, entities.WorkspaceNote{Text: "deleted connections go with their stored credentials"})
 	}
-	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+	return workspacesvc.Plan{Report: report, Basis: basis, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
 		finish, err := s.svc.Import(ctx, changes)
 		if err != nil {
 			return nil, err

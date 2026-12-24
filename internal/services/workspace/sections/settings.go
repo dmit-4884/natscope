@@ -97,7 +97,7 @@ func (s *SettingsSection) Plan(ctx context.Context, in workspacesvc.SectionImpor
 	if len(report.Added)+len(report.Changed)+len(report.Deleted) == 0 {
 		return workspacesvc.Plan{Report: report}, nil
 	}
-	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+	return workspacesvc.Plan{Report: report, Basis: []string{versionOf(current.BaseEntity)}, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
 		finish, err := s.svc.Import(ctx, next)
 		if err != nil {
 			return nil, err

@@ -125,11 +125,13 @@ func (s *ProtoSourcesSection) Plan(ctx context.Context, in workspacesvc.SectionI
 		}
 	}
 	name := func(it protoSourceItem) string { return strings.TrimSpace(it.Name) }
-	changes, report := matching[protoSourceItem, *entities.ProtoSource]{
+	changes, report, basis := matching[protoSourceItem, *entities.ProtoSource]{
 		key:       name,
 		storedKey: func(source *entities.ProtoSource) string { return source.Name },
 		name:      name,
-		stored:    func(source *entities.ProtoSource) (string, string) { return source.Id, source.Name },
+		stored: func(source *entities.ProtoSource) (entities.BaseEntity, string) {
+			return source.BaseEntity, source.Name
+		},
 		merge: func(it protoSourceItem, stored *entities.ProtoSource, found bool) (merged[*entities.ProtoSource], error) {
 			return importer.merge(ctx, it, stored, found)
 		},
@@ -140,6 +142,7 @@ func (s *ProtoSourcesSection) Plan(ctx context.Context, in workspacesvc.SectionI
 	save := atlasslices.To(changes.Save, func(source *entities.ProtoSource) entities.ProtoSourceImport { return importer.imports[source.Id] })
 	return workspacesvc.Plan{
 		Report:  report,
+		Basis:   basis,
 		Sources: importer.sources(all, changes),
 		Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
 			return s.svc.Import(ctx, save, changes.Delete)

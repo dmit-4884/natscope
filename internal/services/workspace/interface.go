@@ -49,6 +49,9 @@ type Source struct {
 // Plan is what an import does to one section.
 type Plan struct {
 	Report entities.WorkspaceSectionReport
+	// Basis names the version of every stored entry the import changes or deletes. Another basis means that somebody
+	// edited one of them, whatever the report says.
+	Basis []string
 	// Apply saves the changes in the transaction on ctx, which all sections share, and nothing else. It returns what is to
 	// run after the commit, nil for nothing; that returns what did not work out.
 	Apply func(ctx context.Context) (Finish, error)

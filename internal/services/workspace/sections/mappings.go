@@ -126,7 +126,7 @@ func (s *MappingsSection) Plan(ctx context.Context, in workspacesvc.SectionImpor
 	for _, source := range sources {
 		importer.byName[source.Name], importer.byID[source.ID] = source, source
 	}
-	changes, report := matching[mappingItem, *entities.SubjectMapping]{
+	changes, report, basis := matching[mappingItem, *entities.SubjectMapping]{
 		key: func(it mappingItem) string {
 			if source, ok := importer.source(it); ok {
 				return mappingKey(it.Pattern, source.ID)
@@ -135,13 +135,13 @@ func (s *MappingsSection) Plan(ctx context.Context, in workspacesvc.SectionImpor
 		},
 		storedKey: func(m *entities.SubjectMapping) string { return mappingKey(m.Pattern, m.SourceID) },
 		name:      func(it mappingItem) string { return strings.TrimSpace(it.Pattern) },
-		stored:    func(m *entities.SubjectMapping) (string, string) { return m.Id, m.Pattern },
+		stored:    func(m *entities.SubjectMapping) (entities.BaseEntity, string) { return m.BaseEntity, m.Pattern },
 		merge:     importer.merge,
 	}.plan(items, all, in.Strategy)
 	if in.Strategy == entities.WorkspaceStrategyReplace {
 		changes = importer.inFileOrder(items, all, changes)
 	}
-	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+	return workspacesvc.Plan{Report: report, Basis: basis, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
 		finish, err := s.svc.Import(ctx, changes)
 		if err != nil {
 			return nil, err

@@ -111,7 +111,7 @@ func (s *Service) Validate(ctx context.Context, in entities.WorkspaceImport) (*e
 		return nil, err
 	}
 	reports := slices.To(plans, func(p workspacesvc.Plan) entities.WorkspaceSectionReport { return p.Report })
-	id, err := planID(reports)
+	id, err := planID(plans)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +141,7 @@ func (s *Service) Import(ctx context.Context, in entities.WorkspaceImport) ([]en
 	if problems := problemsOf(reports); len(problems) > 0 {
 		return nil, &errs.WorkspaceProblemsError{Problems: problems}
 	}
-	id, err := planID(reports)
+	id, err := planID(plans)
 	if err != nil {
 		return nil, err
 	}
@@ -203,9 +203,13 @@ func (s *Service) plan(
 	return plans, nil
 }
 
-// planID stands for what reports say.
-func planID(reports []entities.WorkspaceSectionReport) (string, error) {
-	data, err := json.Marshal(reports)
+// planID stands for what plans do and to which versions of the stored entries.
+func planID(plans []workspacesvc.Plan) (string, error) {
+	type planned struct {
+		Report entities.WorkspaceSectionReport
+		Basis  []string
+	}
+	data, err := json.Marshal(slices.To(plans, func(p workspacesvc.Plan) planned { return planned{p.Report, p.Basis} }))
 	if err != nil {
 		return "", err
 	}

@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"time"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 
@@ -72,7 +73,7 @@ type matching[T, E any] struct {
 	key       func(T) string
 	storedKey func(E) string
 	name      func(T) string
-	stored    func(E) (id, name string)
+	stored    func(E) (entry entities.BaseEntity, name string)
 	// repeats allows several items of one key, paired in the order of both lists.
 	repeats bool
 	// merge makes the entity to save for item. found says that stored stands for it already. An error refuses the item.
@@ -89,10 +90,9 @@ type merged[E any] struct {
 	warnings []string
 }
 
-// plan compares the file with what is stored and returns the changes with their report. Nothing is saved.
-func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStrategy) (entities.Changes[E], entities.WorkspaceSectionReport) {
-	var changes entities.Changes[E]
-	var report entities.WorkspaceSectionReport
+// plan compares the file with what is stored and returns the changes with their report and basis, see workspacesvc.Plan.
+// Nothing is saved.
+func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStrategy) (changes entities.Changes[E], report entities.WorkspaceSectionReport, basis []string) {
 	left := slices.GroupBy(all, m.storedKey)
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -125,6 +125,8 @@ func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStra
 			changes.Save = append(changes.Save, out.entity)
 		case out.changed:
 			report.Changed = append(report.Changed, name)
+			entry, _ := m.stored(stored)
+			basis = append(basis, versionOf(entry))
 			changes.Save = append(changes.Save, out.entity)
 		default:
 			report.Unchanged = append(report.Unchanged, name)
@@ -133,14 +135,20 @@ func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStra
 	if strategy == entities.WorkspaceStrategyReplace {
 		for _, stored := range all {
 			key := m.storedKey(stored)
-			id, name := m.stored(stored)
-			if slicesx.ContainsFunc(left[key], func(e E) bool { other, _ := m.stored(e); return other == id }) {
+			entry, name := m.stored(stored)
+			if slicesx.ContainsFunc(left[key], func(e E) bool { other, _ := m.stored(e); return other.Id == entry.Id }) {
 				report.Deleted = append(report.Deleted, name)
-				changes.Delete = append(changes.Delete, id)
+				basis = append(basis, versionOf(entry))
+				changes.Delete = append(changes.Delete, entry.Id)
 			}
 		}
 	}
-	return changes, report
+	return changes, report, basis
+}
+
+// versionOf changes with every edit of a stored entry.
+func versionOf(entry entities.BaseEntity) string {
+	return entry.Id + "@" + entry.UpdatedAt.UTC().Format(time.RFC3339Nano)
 }
 
 // same tells whether two export shapes write the same file.

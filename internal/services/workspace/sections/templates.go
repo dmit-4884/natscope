@@ -68,15 +68,15 @@ func (s *TemplatesSection) Plan(ctx context.Context, in workspacesvc.SectionImpo
 		return workspacesvc.Plan{}, err
 	}
 	name := func(it templateItem) string { return strings.TrimSpace(it.Name) }
-	changes, report := matching[templateItem, *entities.MessageTemplate]{
+	changes, report, basis := matching[templateItem, *entities.MessageTemplate]{
 		key:       name,
 		storedKey: func(t *entities.MessageTemplate) string { return t.Name },
 		name:      name,
-		stored:    func(t *entities.MessageTemplate) (string, string) { return t.Id, t.Name },
+		stored:    func(t *entities.MessageTemplate) (entities.BaseEntity, string) { return t.BaseEntity, t.Name },
 		repeats:   true,
 		merge:     s.merge,
 	}.plan(items, all, in.Strategy)
-	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+	return workspacesvc.Plan{Report: report, Basis: basis, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
 		return nil, s.svc.Import(ctx, changes)
 	}}, nil
 }
