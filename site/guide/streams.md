@@ -35,9 +35,16 @@ page offers two editing modes:
 - **Form View**: every config field as a form control
 - **JSON View**: paste or edit the raw stream config
 
-The form covers the name and subjects, retention policy, storage backend, limits, replicas, discard
-policy, compression and the advanced flags (deny delete/purge, allow direct, rollup, per-message TTL).
-The JSON view accepts a full JetStream config document. Click **Create Stream** when you are done.
+The form covers every setting of a stream, from its subjects and limits to sources, placement and metadata.
+The JSON view uses the names of the NATS config. Paste what `nats stream info --json` or **Copy JSON** gives you, as a whole or
+only its `config`. Click **Create Stream** when you are done.
+
+A stream needs subjects, sources or a mirror. To enter several subjects at once, paste the list into an empty subject field: each
+one gets a field of its own. Limits take a number from 1, or `-1` for no limit.
+
+Natscope checks the rules of NATS while you type. The button stays off and names the first setting to change, such as a duplicate
+window longer than Max Age. If NATS still refuses the stream, its answer appears at the field it is about, and an overlap of
+subjects names the stream that already has them.
 
 Number fields read `1000000`, `1,000,000` and `1e6` alike. Durations are written like `30s`, `5m`, `1h30m` or `7d`, in the JSON
 view too; a plain number there counts as nanoseconds, as in the NATS config. Natscope points out what it cannot read and keeps
@@ -62,11 +69,25 @@ header lists what the connected server supports.
 ## Inspect and edit config
 
 The **Config** tab shows the current stream configuration and lets you edit it in place. Saving opens a
-diff first: **Confirm Stream Configuration Changes** lists exactly which fields change before anything
-reaches the server.
+diff first: **Confirm Stream Configuration Changes** shows what the stream will hold, including what NATS sets by itself.
+
+A lower limit deletes the messages above it as soon as you save, and so does Interest retention for messages no consumer waits
+for. The dialog counts them and asks for the name of the stream.
+
+| What an existing stream takes                                                         | Settings                                                              |
+|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
+| Never changes                                                                         | Name, Storage, First Sequence, Counter Stream, Persist Mode, Mirror   |
+| Can be turned on, never off                                                           | Deny Delete, Deny Purge, Allow Per-Message TTL, Allow Message Schedules |
+| Changes between Limits and Interest only                                              | Retention                                                             |
+| Changes in a cluster                                                                  | Replicas                                                              |
+
+Everything else can change at any time. Settings of a newer NATS that Natscope does not know stay as they are when you save.
+
+**Duplicate Window** cannot be turned off: `0` means the default of the server, 2 minutes or Max Age if that is shorter. The least
+is 100ms.
 
 An edit you leave unfinished waits for you, and the form says so when you return. If somebody changed the
-stream in the meantime, the form names the fields. Those you did not touch show the new values. When the change
+stream in the meantime, the form names the fields. Those you did not touch show the new values, and a list such as the subjects keeps the entries of both. When the change
 comes in right before you confirm, Natscope saves nothing, names the changed fields and lets you check again.
 
 ## Relations
@@ -105,11 +126,18 @@ The **Config** tab holds the destructive actions:
 - **Seal**: make the stream read-only for good
 - **Delete**: remove the stream
 
-Each one asks for confirmation. Irreversible operations keep type-to-confirm even after you disable the
-other prompts. See [Settings](/guide/settings).
+Each one asks for the name of the stream. The dialog names the connection and says what is lost: how many messages a purge with
+these options removes, or how many messages and consumers go with the stream and which other streams copy from it. Irreversible
+operations keep type-to-confirm even after you disable the other prompts. See [Settings](/guide/settings).
 
 ## Copy as `nats` CLI
 
 The **Config** tab has a **Copy as nats CLI** action that turns the current stream configuration into a
-ready-to-paste `nats stream add` command. Use it to script the same stream elsewhere, or to file the
-config in a repo.
+ready-to-paste `nats stream add` command. It runs without questions and creates the same stream, so it works in a script.
+A setting that has no flag, such as the filter of a source, makes the command send the whole configuration as JSON. A `# NOTE`
+line names what the command leaves to you.
+
+## When messages do not stay
+
+A yellow line under the tabs says why a stream keeps nothing although it looks healthy: it is full and refuses new messages
+(Discard Policy New), or it has Interest retention and no consumers.

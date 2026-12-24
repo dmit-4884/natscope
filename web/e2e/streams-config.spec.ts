@@ -37,7 +37,7 @@ test.describe('Streams — create & config', () => {
     await expect(page).toHaveURL(new RegExp(`/streams/${name}/messages`))
 
     await page.goto(env.at(`/streams/${name}/config`))
-    await expect(page.getByText('Workqueue', { exact: true })).toBeVisible()
+    await expect(page.getByText('Work Queue', { exact: true })).toBeVisible()
     await expect(page.getByText('Memory', { exact: true })).toBeVisible()
     await expect(page.getByText('500', { exact: true })).toBeVisible()
 

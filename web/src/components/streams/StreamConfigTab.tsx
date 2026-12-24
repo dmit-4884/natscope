@@ -21,7 +21,7 @@ import { StreamConfigView } from './config/StreamConfigView'
 import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConfirmDialog'
 import { StreamUpdateReview } from './config/StreamUpdateReview'
 import { STREAM_FIELDS } from './config/streamFields'
-import { applyStreamPatch, asStored, streamIssues, streamPatch } from './config/streamRules'
+import { applyStreamPatch, asStored, streamIssues, streamPatch, withoutServerMetadata } from './config/streamRules'
 
 interface Review {
   patch: StreamConfigPatch
@@ -55,7 +55,7 @@ export default function StreamConfigTab() {
   const sealStream = useSealStream(connectionId)
 
   // Seed the form draft on entering edit mode if no draft exists yet.
-  const current = useMemo(() => streamDetail?.config ?? null, [streamDetail])
+  const current = useMemo(() => (streamDetail ? withoutServerMetadata(streamDetail.config) : null), [streamDetail])
   const [isTextBroken, setIsTextBroken] = useState(jsonText !== null)
   const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState, isTextBroken })
 

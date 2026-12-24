@@ -7,11 +7,10 @@ test.describe('Copy as nats CLI', () => {
 
     await page.getByRole('button', { name: 'Copy as nats CLI' }).click()
 
-    await expect.poll(clipboard.text).toContain(`nats stream add ${STREAM} `)
+    await expect.poll(clipboard.text).toContain(`nats stream add '${STREAM}' `)
     const text = await clipboard.text()
-    expect(text).toContain("--subjects='e2e.publish.*.*,e2e.plain,e2e.proto.*'")
-    expect(text).toContain('--retention=limits')
-    expect(text).toContain('--storage=file')
+    expect(text).toContain("--subjects='e2e.publish.*.*' --subjects='e2e.plain' --subjects='e2e.proto.*'")
+    expect(text).toMatch(/ --defaults$/)
     expect(text).toContain('--max-msgs=10000')
     expect(text).toContain('--max-msg-size=1024')
   })

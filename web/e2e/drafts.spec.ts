@@ -68,7 +68,7 @@ test.describe('drafts', () => {
     await page.getByLabel('Value for wildcard 1').fill('one')
     await editor(page).fill('{"kept":true}')
 
-    await updateStream(env.connectionId, DRAFTY, { subjects: ['other.>'] })
+    await updateStream(env.connectionId, DRAFTY, { subjects: { values: ['other.>'] } })
 
     await expect(page.getByTestId('subject-error')).toHaveText('This stream does not take drafty.one. It takes other.>', { timeout: 15_000 })
     await expect(editor(page)).toContainText('"kept"')
@@ -131,7 +131,7 @@ test.describe('drafts', () => {
     await page.getByRole('button', { name: 'Edit' }).click()
     await page.getByText('JSON View').click()
     const text = page.getByLabel('Configuration as JSON')
-    const broken = (await text.inputValue()).replace('"description": ""', '"description": "mine"').replace(/"max_msgs": 100/, '"max_msgs": ')
+    const broken = (await text.inputValue()).replace(/"max_msgs": 100/, '"description": "mine", "max_msgs": ')
     await text.fill(broken)
     await updateStream(env.connectionId, DRAFTY, { maxMsgs: '80' })
 

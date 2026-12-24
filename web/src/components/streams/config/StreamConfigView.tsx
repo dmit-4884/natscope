@@ -142,7 +142,7 @@ export function StreamConfigView({
                 {streamDetail.description && (
                   <div className="py-2">
                     <div className="text-sm text-content-tertiary">Description</div>
-                    <p className="mt-1 text-sm text-content-primary whitespace-pre-wrap break-words" data-testid="stream-description">{streamDetail.description}</p>
+                    <p tabIndex={0} className="mt-1 max-h-40 overflow-auto text-sm text-content-primary whitespace-pre-wrap break-words" data-testid="stream-description">{streamDetail.description}</p>
                   </div>
                 )}
               </div>

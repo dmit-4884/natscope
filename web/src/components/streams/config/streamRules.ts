@@ -17,12 +17,17 @@ function cleanPlacement({ cluster, tags }: StreamPlacement): StreamPlacement | u
   return name || named.length > 0 ? { cluster: name, tags: named.length > 0 ? named : undefined } : undefined
 }
 
+/** A configuration as the user edits it: the metadata NATS writes itself is not theirs to change. */
+export function withoutServerMetadata(config: StreamConfig): StreamConfig {
+  const own = Object.entries(config.metadata ?? {}).filter(([key]) => !key.startsWith(SERVER_METADATA))
+  return { ...config, metadata: own.length > 0 ? Object.fromEntries(own) : undefined }
+}
+
 /** The configuration to send: without blank rows, half-named sources and settings at their default. */
 export function cleanStream(config: StreamConfig): StreamConfig {
   const mirror = isMirrorConfigured(config) ? config.mirror : undefined
-  const metadata = Object.entries(config.metadata ?? {}).filter(([key]) => !key.startsWith(SERVER_METADATA))
   return onlySet(STREAM_FIELDS, {
-    ...config,
+    ...withoutServerMetadata(config),
     name: config.name.trim(),
     description: config.description?.trim(),
     // The form keeps the subjects while a mirror is filled in, in case the user changes their mind.
@@ -30,7 +35,6 @@ export function cleanStream(config: StreamConfig): StreamConfig {
     mirror,
     sources: namedSources(config.sources),
     placement: config.placement && cleanPlacement(config.placement),
-    metadata: metadata.length > 0 ? Object.fromEntries(metadata) : undefined,
   })
 }
 
