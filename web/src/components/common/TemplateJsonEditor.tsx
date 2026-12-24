@@ -1,15 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
 import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from '@/components/common/editor/protoSchema'
+import { LazyJsonCodeMirror } from '@/components/common/editor/LazyJsonCodeMirror'
 import { CopyIcon, RefreshIcon } from '@/components/ui'
 import HelpersDropdown from './HelpersDropdown'
 import Tooltip from './Tooltip'
-
-// Lazy-load the heavy CodeMirror chunk.
-const JsonCodeMirror = lazy(() => import('@/components/common/editor/JsonCodeMirror'))
 
 interface JsonEditorProps {
   value: string
@@ -279,7 +277,7 @@ export default function TemplateJsonEditor({
             </div>
           }
         >
-          <JsonCodeMirror
+          <LazyJsonCodeMirror
             value={value}
             onChange={onChange}
             heightPx={editorHeight}

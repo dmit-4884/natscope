@@ -4,6 +4,7 @@ import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
 import { formatBytes, formatTimeWithMs, formatTimestamp } from '@/utils/formatters'
+import { scrollBehavior } from '@/utils/motion'
 import { plural } from '@/utils/plural'
 import { getSubjectColor } from '@/utils/subjectColors'
 import { CheckIcon, ReplyIcon } from '@/components/ui'
@@ -351,7 +352,7 @@ export function MessageVirtualTable({
     rowVirtualizer.scrollToIndex(index, { align: 'auto' })
   }, [selectedMessageId, messages, idOf, rowVirtualizer])
 
-  const scrollToTop = () => parentRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  const scrollToTop = () => parentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })
 
   const activate = useCallback(
     (msg: AnyMessage) => {

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, Suspense } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/errors'
@@ -24,10 +24,9 @@ import { Badge, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/compo
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { isPlainClick } from '@/utils/clicks'
 import { connectionPaths, HOME_PATH, isSettingsPath, settingsPaths } from '@/utils/paths'
+import { LazyServerInfo } from '../streams/LazyServerInfo'
 import { SIDEBAR_PANEL_ID } from './Sidebar'
 import Tooltip from './Tooltip'
-
-const ServerInfo = lazy(() => import('../streams/ServerInfo'))
 
 const CONNECTING_DELAY_MS = 300
 
@@ -353,7 +352,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
       {/* Server Info Modal */}
       {showServerInfo && connectionId && (
         <Suspense fallback={null}>
-          <ServerInfo connectionId={connectionId} onClose={() => setShowServerInfo(false)} />
+          <LazyServerInfo connectionId={connectionId} onClose={() => setShowServerInfo(false)} />
         </Suspense>
       )}
     </header>

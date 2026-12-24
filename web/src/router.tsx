@@ -2,12 +2,15 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import RootLayout from './components/common/RootLayout'
 import ConnectedLayout from './components/common/ConnectedLayout'
 import NotFoundPage from './components/common/NotFoundPage'
+import RouteErrorPage from './components/common/RouteErrorPage'
 import { MainContent } from './components/common/MainContent'
 import { LazyRoute } from './components/common/LazyRoute'
 import { KeyedByParam } from './components/common/KeyedByParam'
 import { lazyPage } from './components/common/lazyPage'
 import type { PageHandle } from './components/common/useDocumentTitle'
 import StreamView from './components/streams/StreamView'
+import { LazyJsonCodeMirror } from './components/common/editor/LazyJsonCodeMirror'
+import { LazyServerInfo } from './components/streams/LazyServerInfo'
 import ConnectionSelector from './components/connections/ConnectionSelector'
 import { ReadOnlyGate } from './components/connections/ReadOnlyGate'
 
@@ -50,6 +53,8 @@ export function preloadRoutes() {
     SubscribePage,
     ServicesPage,
     ConsumersPage,
+    LazyJsonCodeMirror,
+    LazyServerInfo,
   ]) {
     void page.preload().catch(() => undefined)
   }
@@ -75,6 +80,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <ConnectionSelector /> },
 

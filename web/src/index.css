@@ -28,8 +28,6 @@
     --z-tooltip: 110;
 
     /* Focus ring */
-    --focus-ring: 0 0 0 2px theme('colors.blue.500');
-    --focus-ring-offset: 0 0 0 2px white, 0 0 0 4px theme('colors.blue.500');
 
     /* Density: comfortable (default) */
     --density-padding-xs: 0.25rem;
@@ -70,10 +68,15 @@
     font-family: theme('fontFamily.mono');
   }
 
-  /* Focus visible styles for keyboard navigation */
+  /* The keyboard focus. An outline, as a shadow class on a button would replace a ring made of a shadow. */
   *:focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
+    outline: 2px solid theme('colors.blue.500');
+    outline-offset: 1px;
+  }
+
+  /* A group that clips its corners would clip the ring too, so there it goes inside. */
+  .overflow-hidden > *:focus-visible {
+    outline-offset: -2px;
   }
 
   /*
