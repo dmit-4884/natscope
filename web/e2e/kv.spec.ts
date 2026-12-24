@@ -18,8 +18,7 @@ test.describe('KV store', () => {
     await page.getByLabel('TTL', { exact: true }).fill('1h')
 
     await page.getByRole('button', { name: 'Storage Options' }).click()
-    await page.getByLabel('Storage Type').click()
-    await page.getByRole('option', { name: 'Memory' }).click()
+    await page.getByLabel('Storage Type').selectOption({ label: 'Memory' })
 
     await page.getByRole('button', { name: 'Create KV Store' }).click()
     await expect(page).toHaveURL(new RegExp(`/kv/${bucket}`))
@@ -46,7 +45,7 @@ test.describe('KV store', () => {
 
     // Purge (all revisions), then delete the key outright.
     await page.getByRole('button', { name: 'Purge', exact: true }).click()
-    await page.getByRole('button', { name: 'Purge Key' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Purge Key' }).click()
     await expect(page.getByText('Select a key to view/edit')).toBeVisible({ timeout: 10_000 })
 
     // Recreate + delete to cover the Delete-key path too.
@@ -58,7 +57,9 @@ test.describe('KV store', () => {
     await page.getByText('to-delete', { exact: true }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Delete Key' }).click()
-    await expect(page.getByText('to-delete', { exact: true })).toHaveCount(0)
+    // The key leaves the list and stays open with its history.
+    await expect(page.getByRole('button', { name: 'to-delete', exact: true })).toHaveCount(0)
+    await expect(page.getByTestId('kv-key-gone')).toBeVisible()
 
     // Delete the bucket (type-to-confirm).
     await page.getByRole('button', { name: 'Bucket actions' }).click()

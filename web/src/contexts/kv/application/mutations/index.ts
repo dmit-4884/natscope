@@ -3,8 +3,8 @@ export {
   useUpdateKVBucket,
   usePurgeKVBucket,
   useDeleteKVBucket,
-  usePutKVKey,
   useDeleteKVKey,
   usePurgeKVKey,
   isKeyChanged,
 } from './useKVMutations'
+export { useSaveKVKey, type KeyWrite } from './useSaveKVKey'

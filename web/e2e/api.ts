@@ -394,8 +394,14 @@ export async function deleteTemplatesByPrefix(prefix: string): Promise<void> {
 const MANAGEMENT_SERVICE = 'natscope.nats.management.v1.ManagementService'
 
 /** Create a Key/Value bucket. */
-export async function createKVBucket(connectionId: string, bucket: string): Promise<void> {
-  await call(MANAGEMENT_SERVICE, 'CreateKVBucket', { connectionId, config: { bucket, history: 5 } })
+export async function createKVBucket(connectionId: string, bucket: string, config: Record<string, unknown> = {}): Promise<void> {
+  await call(MANAGEMENT_SERVICE, 'CreateKVBucket', { connectionId, config: { bucket, history: 5, ...config } })
+}
+
+/** Create an object store, replacing one with the same name. */
+export async function recreateObjectBucket(connectionId: string, bucket: string): Promise<void> {
+  await call(MANAGEMENT_SERVICE, 'DeleteObjectBucket', { connectionId, bucket }).catch(() => undefined)
+  await call(MANAGEMENT_SERVICE, 'CreateObjectBucket', { connectionId, config: { bucket } })
 }
 
 /** Delete a Key/Value bucket, ignoring a missing one. */

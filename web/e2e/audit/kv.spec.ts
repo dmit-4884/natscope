@@ -41,7 +41,7 @@ test.describe('kv: bucket + key basics', () => {
   })
 
   test('CHK list keys includes stored keys', async () => {
-    const keys = (await A.listKVKeys(cid, BUCKET)).keys ?? []
+    const keys = ((await A.listKVKeys(cid, BUCKET)).keys ?? []).map((key) => key.name)
     expect(keys).toContain('greeting')
   })
 })

@@ -5,13 +5,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
-import type { KVChange, KVKeyList } from '@/types/management'
+import type { KVChange, KVKeyList, KVKeysQuery } from '@/types/management'
 import { kvKeys } from './kvKeys'
-import { useKVWatch } from './useKVWatch'
+import { isGap, useKVWatch, type WatchedChange } from './useKVWatch'
 
 const watch = vi.hoisted(() => ({
   push: null as null | ((batch: KVChange[]) => void),
   offline: null as null | ((on: boolean) => void),
+  reread: null as null | (() => void),
   fail: null as null | ((err: Error) => void),
   end: null as null | (() => void),
   calls: [] as Array<{ bucket: string; filter: string }>,
@@ -23,7 +24,7 @@ vi.mock('@/api/management', async (importOriginal) => ({
   watchKV: (_conn: string, bucket: string, filter: string, signal: AbortSignal, browser?: { takeOver: boolean }) => {
     watch.calls.push({ bucket, filter })
     watch.takeOvers.push(!!browser?.takeOver)
-    const queue: Array<{ changes: KVChange[]; offline: boolean }> = []
+    const queue: Array<{ changes: KVChange[]; offline: boolean; reread: boolean }> = []
     let wake: (() => void) | null = null
     let error: Error | null = null
     let done = false
@@ -32,11 +33,15 @@ vi.mock('@/api/management', async (importOriginal) => ({
       wake = null
     }
     watch.push = (batch) => {
-      queue.push({ changes: batch, offline: false })
+      queue.push({ changes: batch, offline: false, reread: false })
       notify()
     }
     watch.offline = (on) => {
-      queue.push({ changes: [], offline: on })
+      queue.push({ changes: [], offline: on, reread: false })
+      notify()
+    }
+    watch.reread = () => {
+      queue.push({ changes: [], offline: false, reread: true })
       notify()
     }
     watch.fail = (err) => {
@@ -71,12 +76,18 @@ function change(key: string, operation: KVChange['operation'], revision: number)
   return { key, operation, revision, created: 0, value: btoa('v'), size: 1 }
 }
 
-function setup(enabled = true, filter = '', list: KVKeyList = { keys: ['a', 'b'], truncated: false }) {
+const ALL: KVKeysQuery = { filter: '', contains: '', deleted: false, limit: 1000 }
+const listOf = (names: string[], total = names.length): KVKeyList => ({ keys: names.map((name) => ({ name, operation: 'put' })), total, incomplete: false })
+const keysOf = (changes: WatchedChange[]) => changes.map((change) => (isGap(change) ? 'gap' : change.key))
+
+function setup(enabled = true, filter = '', list = listOf(['a', 'b'])) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', filter), list)
+  const listKey = kvKeys.list('conn-1', 'CONFIG', { ...ALL, filter })
+  client.setQueryData<KVKeyList>(listKey, list)
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   const hook = renderHook(({ on }) => useKVWatch('conn-1', 'CONFIG', filter, on), { wrapper, initialProps: { on: enabled } })
-  return { client, hook }
+  const names = () => client.getQueryData<KVKeyList>(listKey)?.keys.map((key) => key.name)
+  return { client, hook, listKey, names }
 }
 
 describe('useKVWatch', () => {
@@ -105,45 +116,68 @@ describe('useKVWatch', () => {
     await waitFor(() => expect(hook.result.current.status).toBe('live'))
   })
 
-  it('reloads the key list each time a watch starts, since changes made while it was off are not replayed', async () => {
-    const { client, hook } = setup()
-    const listState = () => client.getQueryState(kvKeys.keyList('conn-1', 'CONFIG', ''))
-    expect(listState()?.isInvalidated).toBe(false)
+  it('reads the open key and the list again each time a watch starts, or when keys left unseen', async () => {
+    const { client, hook, listKey } = setup()
+    const shown = [listKey, kvKeys.key('conn-1', 'CONFIG', 'a'), kvKeys.history('conn-1', 'CONFIG', 'a'), kvKeys.bucket('conn-1', 'CONFIG')]
+    const areOld = () => shown.map((key) => client.getQueryState(key)?.isInvalidated)
+    const refresh = () => shown.forEach((key) => client.setQueryData(key, (old: unknown) => ({ ...(old as object) })))
 
+    refresh()
+    expect(areOld()).toEqual([false, false, false, false])
     act(() => watch.push!([]))
-    await waitFor(() => expect(listState()?.isInvalidated).toBe(true))
+    await waitFor(() => expect(areOld()).toEqual([true, true, true, true]))
 
-    client.setQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', ''), { keys: ['a'], truncated: false })
+    refresh()
+    act(() => watch.reread!())
+    await waitFor(() => expect(areOld()).toEqual([true, true, true, true]))
+
+    refresh()
     act(() => hook.result.current.restart())
     act(() => watch.push!([]))
-    await waitFor(() => expect(listState()?.isInvalidated).toBe(true))
+    await waitFor(() => expect(areOld()).toEqual([true, true, true, true]))
+
+    refresh()
+    act(() => watch.offline!(true))
+    act(() => watch.offline!(false))
+    await waitFor(() => expect(areOld()).toEqual([true, true, true, true]))
   })
 
-  it('lists the newest change first and patches the key list', async () => {
-    const { client, hook } = setup()
+  it('lists the newest change first and puts the keys in their place', async () => {
+    const { hook, names } = setup()
     act(() => watch.push!([]))
-    act(() => watch.push!([change('c', 'put', 3), change('a', 'delete', 4)]))
+    act(() => watch.push!([change('aa', 'put', 3), change('a', 'delete', 4)]))
 
-    await waitFor(() => expect(hook.result.current.changes.map((c) => c.key)).toEqual(['a', 'c']))
-    expect(client.getQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', ''))?.keys).toEqual(['b', 'c'])
+    await waitFor(() => expect(keysOf(hook.result.current.changes)).toEqual(['a', 'aa']))
+    expect(names()).toEqual(['aa', 'b'])
   })
 
-  it('adds no key to a list the server cut, only drops deleted ones', async () => {
-    const { client } = setup(true, '', { keys: ['a', 'b'], truncated: true })
-    act(() => watch.push!([]))
-    act(() => watch.push!([change('c', 'put', 3), change('a', 'delete', 4)]))
-
-    await waitFor(() => expect(client.getQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', ''))?.keys).toEqual(['b']))
+  it('reads a cut list again, but not at once, when it cannot tell how many keys match now', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const { client, listKey, names } = setup(true, '', listOf(['a', 'b'], 9))
+      act(() => watch.push!([]))
+      act(() => watch.push!([change('c', 'put', 3), change('a', 'delete', 4)]))
+      await waitFor(() => expect(names()).toEqual(['b']))
+      expect(client.getQueryState(listKey)?.isInvalidated).toBe(false)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+      expect(client.getQueryState(listKey)?.isInvalidated).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('stops a growing list at the key limit and marks it cut', async () => {
-    const full = Array.from({ length: 1000 }, (_, i) => `k${i}`)
-    const { client } = setup(true, '', { keys: full, truncated: false })
+  it('keeps the changes through a pause and marks where some may be missing', async () => {
+    const { hook } = setup()
     act(() => watch.push!([]))
-    act(() => watch.push!([change('new', 'put', 1001)]))
+    act(() => watch.push!([change('a', 'put', 3)]))
+    await waitFor(() => expect(keysOf(hook.result.current.changes)).toEqual(['a']))
 
-    await waitFor(() => expect(client.getQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', ''))?.truncated).toBe(true))
-    expect(client.getQueryData<KVKeyList>(kvKeys.keyList('conn-1', 'CONFIG', ''))?.keys).toHaveLength(1000)
+    act(() => hook.result.current.restart())
+    act(() => watch.push!([]))
+    act(() => watch.push!([change('b', 'put', 9)]))
+    await waitFor(() => expect(keysOf(hook.result.current.changes)).toEqual(['b', 'gap', 'a']))
   })
 
   it('reconnects by itself when the watch drops or ends', async () => {

@@ -12,7 +12,7 @@ describe('invalidateDecodedValues', () => {
       kvKeys.key('conn-2', 'CONFIG', 'limits'),
       kvKeys.history('conn-1', 'CONFIG', 'limits'),
     ]
-    const others = [kvKeys.buckets('conn-1'), kvKeys.keys('conn-1', 'CONFIG'), streamKeys.detail('conn-1', 'ORDERS')]
+    const others = [kvKeys.buckets('conn-1'), kvKeys.lists('conn-1', 'CONFIG'), streamKeys.detail('conn-1', 'ORDERS')]
     for (const key of [...decoded, ...others]) client.setQueryData(key, {})
 
     invalidateDecodedValues(client)

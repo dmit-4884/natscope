@@ -61,7 +61,7 @@ Five collapsible sections.
 - Confirm before deleting a message
 - Confirm before deleting a KV key
 - Confirm before deleting an object
-- Confirm before purging KV key history
+- Confirm before purging a KV key, which removes the key along with its history
 
 Each confirmation dialog also has a **Don't ask again** checkbox, and **Reset all confirmations** brings
 every prompt back. Operations that cannot be undone keep type-to-confirm whatever you set here.

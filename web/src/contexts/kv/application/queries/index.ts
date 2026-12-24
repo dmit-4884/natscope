@@ -1,3 +1,5 @@
 export { kvKeys } from './kvKeys'
-export { useKVBuckets, useKVKeys, useKVKey, useReadKVKey, useKVKeyHistory } from './useKVBuckets'
-export { useKVWatch, type KVWatchStatus } from './useKVWatch'
+export { useKVBuckets, useKVBucket } from './useKVBuckets'
+export { useKVKeys } from './useKVKeys'
+export { useKVKey, useReadKVKey, useKVKeyHistory } from './useKVKey'
+export { useKVWatch, isGap, type KVWatchStatus, type WatchedChange } from './useKVWatch'

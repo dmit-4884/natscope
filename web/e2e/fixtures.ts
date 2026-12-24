@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test as base, type Download, type Locator } from '@playwright/test'
+import { test as base, type Download, type Locator, type Page } from '@playwright/test'
 import { findConnectionByName, ensureStream, ensureProtoMapping } from './api'
 
 // Worker setup: local connection, E2E stream (max_msg_size small on purpose
@@ -60,6 +60,14 @@ export const pageOf = (connectionId: string, page: string) => `/c/${connectionId
 /** Clicks a switch the way a user does: the input itself is a hidden pixel. */
 export async function flip(toggle: Locator): Promise<void> {
   await toggle.locator('xpath=..').click()
+}
+
+/** Sends the page to the background and back; a headless browser shows every tab. */
+export async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
 }
 
 /** Returns the text of a downloaded file; a copy works with a browser on another machine too. */

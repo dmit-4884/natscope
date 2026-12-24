@@ -1,17 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { act, fireEvent, render, screen, waitFor, within } from '@/test/utils'
-import type { KVDecodedValue } from '@/types/management'
+import type { KVDecodedValue, KVEntry, KVKeysQuery, KVOperation } from '@/types/management'
 import KVStorePage from './KVStorePage'
 
 const keys = vi.hoisted(() => ({
-  list: { keys: ['alpha', 'beta'], truncated: false },
-  filters: [] as Array<string | undefined>,
-  lookups: {} as Record<string, string[]>,
-  lookupFilters: [] as string[],
-  buckets: [] as Array<{ bucket: string; values: number; bytes: number; history?: number; limit_marker_ttl?: number; mirror_of?: string }>,
+  names: ['alpha', 'beta'] as Array<string | { name: string; operation: KVOperation }>,
+  total: undefined as number | undefined,
+  incomplete: false,
+  listError: null as Error | null,
+  queries: [] as Array<KVKeysQuery | null>,
+  bucket: { bucket: 'CONFIG', values: 2, bytes: 10, history: 5 } as Record<string, unknown> | undefined,
+  bucketError: null as Error | null,
+  history: undefined as KVEntry[] | undefined,
   watch: {
     status: 'off' as string,
     error: undefined as string | undefined,
@@ -67,15 +70,15 @@ vi.mock('@/contexts/connection', async (importOriginal) => ({
 
 vi.mock('@/contexts/kv', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/kv')>()),
-  useKVBuckets: () => ({ data: keys.buckets }),
-  useKVKeys: (_conn: string, _bucket: string, filter?: string, enabled = true) => {
-    keys.filters.push(filter)
-    if (!enabled) return { data: undefined, isLoading: false, error: null, refetch: vi.fn() }
-    if (filter && filter in keys.lookups) {
-      keys.lookupFilters.push(filter)
-      return { data: { keys: keys.lookups[filter], truncated: false }, isLoading: false, error: null, refetch: vi.fn() }
-    }
-    return { data: keys.list, isLoading: false, error: null, refetch: vi.fn() }
+  useKVBucket: () => ({ data: keys.bucket, error: keys.bucketError, isLoading: false }),
+  useKVKeys: (_conn: string, _bucket: string, query: KVKeysQuery | null) => {
+    keys.queries.push(query)
+    const shared = { error: keys.listError, refetch: vi.fn(), isPlaceholderData: false }
+    if (!query || keys.listError) return { ...shared, data: undefined }
+    const listed = keys.names
+      .map((key) => (typeof key === 'string' ? { name: key, operation: 'put' } : key))
+      .filter((key) => key.name.includes(query.contains) && (query.deleted || key.operation === 'put'))
+    return { ...shared, data: { keys: listed, total: keys.total ?? listed.length, incomplete: keys.incomplete } }
   },
   useKVKey: (_conn: string, _bucket: string, key?: string) => ({
     data: key && (!keys.keyError || keys.keepsLastValue) ? { ...entries[key], revision: keys.revisions[key] ?? entries[key].revision } : undefined,
@@ -88,8 +91,8 @@ vi.mock('@/contexts/kv', async (importOriginal) => ({
     return enabled ? keys.watch : { ...keys.watch, status: 'off', changes: [] }
   },
   useReadKVKey: () => keys.readKey,
-  useKVKeyHistory: () => ({ data: undefined, isLoading: false, error: null }),
-  usePutKVKey: () => mutation,
+  useKVKeyHistory: () => ({ data: keys.history, isFetching: false, error: null, refetch: vi.fn() }),
+  useSaveKVKey: () => mutation,
   useDeleteKVKey: () => mutation,
   usePurgeKVKey: () => mutation,
   useDeleteKVBucket: () => mutation,
@@ -100,9 +103,14 @@ vi.mock('./useKVProtoTarget', () => ({
   useKVProtoTarget: () => ({ target: keys.target, lookup: keys.lookup, lookupError: null, retryLookup: vi.fn() }),
 }))
 
-function renderPage() {
+function Address() {
+  return <output data-testid="address">{useLocation().search}</output>
+}
+
+function renderPage(query = '') {
   render(
-    <MemoryRouter initialEntries={['/c/conn-1/kv/CONFIG']}>
+    <MemoryRouter initialEntries={[`/c/conn-1/kv/CONFIG${query}`]}>
+      <Address />
       <Routes>
         <Route path="/c/:connectionId/kv/:bucketName" element={<KVStorePage />} />
         <Route path="/c/:connectionId/kv/:bucketName/edit" element={<p>edit page</p>} />
@@ -113,11 +121,14 @@ function renderPage() {
 
 describe('KVStorePage', () => {
   beforeEach(() => {
-    keys.list = { keys: ['alpha', 'beta'], truncated: false }
-    keys.filters = []
-    keys.lookups = {}
-    keys.lookupFilters = []
-    keys.buckets = []
+    keys.names = ['alpha', 'beta']
+    keys.total = undefined
+    keys.incomplete = false
+    keys.listError = null
+    keys.queries = []
+    keys.bucket = { bucket: 'CONFIG', values: 2, bytes: 10, history: 5 }
+    keys.bucketError = null
+    keys.history = undefined
     keys.watch = { status: 'live', error: undefined, changes: [], restart: vi.fn() }
     keys.watchEnabled = []
     keys.revisions = {}
@@ -130,13 +141,12 @@ describe('KVStorePage', () => {
   })
 
   it('sends a mirror to the bucket it mirrors instead of listing no keys', () => {
-    keys.buckets = [{ bucket: 'CONFIG', values: 190, bytes: 1, mirror_of: 'CONFIG_US' }]
-    keys.list = { keys: [], truncated: false }
+    keys.bucket = { bucket: 'CONFIG', values: 190, bytes: 1, mirror_of: 'CONFIG_US' }
 
     renderPage()
 
     expect(screen.getByRole('link', { name: 'CONFIG_US' })).toHaveAttribute('href', '/c/conn-1/kv/CONFIG_US')
-    expect(screen.queryByPlaceholderText(/search keys/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Search keys')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /bucket actions/i }))
     expect(screen.queryByText('Edit bucket…')).not.toBeInTheDocument()
     expect(screen.queryByText('Clear bucket…')).not.toBeInTheDocument()
@@ -249,7 +259,7 @@ describe('KVStorePage', () => {
   })
 
   it('shows a binary value read-only', () => {
-    keys.list = { keys: ['blob'], truncated: false }
+    keys.names = ['blob']
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'blob' }))
@@ -261,7 +271,7 @@ describe('KVStorePage', () => {
   })
 
   it('creates a key with a TTL when the bucket allows one', async () => {
-    keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 1_000_000_000 }]
+    keys.bucket = { bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 1_000_000_000 }
     mutation.mutateAsync.mockResolvedValue({ revision: 1 })
     renderPage()
 
@@ -275,7 +285,7 @@ describe('KVStorePage', () => {
   })
 
   it('warns when the TTL is below the bucket marker TTL', () => {
-    keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, history: 5, limit_marker_ttl: 60_000_000_000 }]
+    keys.bucket = { bucket: 'CONFIG', values: 0, bytes: 0, history: 5, limit_marker_ttl: 60_000_000_000 }
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'New key' }))
@@ -310,12 +320,12 @@ describe('KVStorePage', () => {
   it('reads a key of the list before it asks to purge it', async () => {
     keys.readKey.mockResolvedValue({ ...entries.beta, revision: 12 })
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: 'Purge all revisions of beta' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Purge key beta' }))
     expect(await screen.findByTestId('kv-lost-value')).toHaveTextContent(/Revision 12.*second value/)
   })
 
   it('shows a key whose name NATS clients refuse, without writing it', () => {
-    keys.list = { keys: ['ключ'], truncated: false }
+    keys.names = ['ключ']
     entries['ключ'] = { ...entries.alpha, key: 'ключ' }
     renderPage()
     fireEvent.click(screen.getByText('ключ'))
@@ -326,7 +336,7 @@ describe('KVStorePage', () => {
   })
 
   it('refuses a TTL it cannot read', () => {
-    keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 1_000_000_000 }]
+    keys.bucket = { bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 1_000_000_000 }
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'New key' }))
@@ -347,7 +357,7 @@ describe('KVStorePage', () => {
   })
 
   it('warns that saving a key with a TTL drops the TTL', () => {
-    keys.list = { keys: ['session', 'alpha'], truncated: false }
+    keys.names = ['session', 'alpha']
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'alpha' }))
@@ -358,7 +368,7 @@ describe('KVStorePage', () => {
   })
 
   it('shows when a key with a TTL expires', () => {
-    keys.list = { keys: ['session'], truncated: false }
+    keys.names = ['session']
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'session' }))
@@ -367,31 +377,137 @@ describe('KVStorePage', () => {
     expect(screen.getByText(/1m 30s|1m30s|90s/i)).toBeInTheDocument()
   })
 
-  it('sends a wildcard pattern to the server', async () => {
+  const lastQuery = () => keys.queries[keys.queries.length - 1]
+  const search = (text: string) => fireEvent.change(screen.getByLabelText('Search keys'), { target: { value: text } })
+
+  it('lets NATS apply a pattern, and looks for any other text in all names', async () => {
     renderPage()
-
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'orders.*' } })
-
-    await waitFor(() => expect(keys.filters).toContain('orders.*'))
+    search('orders.*')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ filter: 'orders.*', contains: '' }))
+    search('s.12')
+    await waitFor(() => expect(lastQuery()).toMatchObject({ filter: '', contains: 's.12' }))
+    expect(screen.getByTestId('address')).toHaveTextContent('?q=s.12')
   })
 
-  it('keeps a wildcard that is not a whole token off the server and says how to write it', async () => {
+  it('asks nothing for a pattern NATS does not know, and says how to write it', async () => {
     renderPage()
-
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'ord*' } })
-
-    expect(await screen.findByText(/whole part of the key/i)).toBeInTheDocument()
-    expect(keys.filters.every((f) => !f)).toBe(true)
+    search('ord*')
+    expect(await screen.findByText(/whole part of the key/)).toHaveTextContent('To search for a part of a name, leave them out')
+    expect(lastQuery()).toBeNull()
+    expect(screen.queryByText(/^\d+ keys?$/)).not.toBeInTheDocument()
   })
 
-  it('filters loaded keys by plain text without asking the server', async () => {
+  it('grows a cut list until every key is in it', () => {
+    keys.total = 1500
     renderPage()
+    expect(screen.getByTestId('kv-key-count')).toHaveTextContent('2 of 1,500 keys')
+    fireEvent.click(screen.getByRole('button', { name: 'Load more keys' }))
+    expect(lastQuery()?.limit).toBe(2000)
+  })
 
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'alp' } })
+  it('says when other keys may match too', () => {
+    keys.incomplete = true
+    renderPage()
+    expect(screen.getByTestId('kv-keys-incomplete')).toHaveTextContent('too many keys to read them all')
+  })
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'beta' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'alpha' })).toHaveAttribute('title', 'alpha')
-    expect(keys.filters.every((f) => !f)).toBe(true)
+  it('does not pass an unknown number of keys off as none', () => {
+    keys.listError = new Error('The connection to NATS is down')
+    keys.bucket = undefined
+    keys.bucketError = new Error('down')
+    renderPage()
+    expect(screen.getByTestId('kv-key-count')).toBeEmptyDOMElement()
+    expect(screen.getByText('The connection to NATS is down')).toBeInTheDocument()
+  })
+
+  it('opens the key, the search and the deleted keys its address names', () => {
+    keys.names = ['alpha', 'beta', { name: 'beta.old', operation: 'delete' }]
+    renderPage('?key=beta&q=beta&deleted=1')
+    expect(screen.getByLabelText('Key value')).toHaveValue('second value')
+    expect(screen.getByLabelText('Search keys')).toHaveValue('beta')
+    expect(lastQuery()).toMatchObject({ contains: 'beta', deleted: true })
+    expect(screen.getByText('deleted')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show deleted keys' }))
+    expect(screen.getByTestId('address')).toHaveTextContent('?key=beta&q=beta')
+    expect(screen.queryByText('beta.old')).not.toBeInTheDocument()
+  })
+
+  const notFound = (reason: string) => new ConnectError('gone', Code.NotFound, undefined, [{ desc: ErrorInfoSchema, value: { reason } }])
+
+  it.each([
+    [undefined, 'KV bucket "CONFIG" not found'],
+    [{ bucket: 'CONFIG', values: 2, bytes: 10 }, 'This KV bucket was deleted'],
+  ])('offers nothing to do with a bucket that is not there (seen: %j)', (seen, title) => {
+    keys.bucket = seen
+    keys.bucketError = notFound('NATS_BUCKET_NOT_FOUND')
+    renderPage()
+    expect(screen.getByText(title)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to KV buckets' })).toHaveAttribute('href', '/c/conn-1/kv')
+    expect(screen.queryByRole('button', { name: /key|bucket actions/i })).not.toBeInTheDocument()
+  })
+
+  it('shows what is left of a deleted key and brings a value back as it was', async () => {
+    mutation.mutateAsync.mockResolvedValue({ revision: 10 })
+    keys.keyError = notFound('NATS_KEY_NOT_FOUND')
+    keys.history = [
+      { ...entries.blob, bucket: 'CONFIG', operation: 'put' } as KVEntry,
+      { ...entries.blob, bucket: 'CONFIG', operation: 'delete', value: '', revision: 9 } as KVEntry,
+    ]
+    renderPage('?key=blob')
+    expect(screen.getByTestId('kv-key-gone')).toHaveTextContent('still has its earlier values')
+    expect(screen.getByText(/^Binary, 5 B: 08 96 01 ff fe$/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore revision 4' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ key: 'blob', value: new Uint8Array([8, 0x96, 1, 0xff, 0xfe]), expectedRevision: 9 }))
+  })
+
+  it('keeps the text of an edit whose key is gone, and creates the key again', async () => {
+    mutation.mutateAsync.mockResolvedValue({ revision: 12 })
+    renderPage('?key=alpha')
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'mine' } })
+    keys.keyError = notFound('NATS_KEY_NOT_FOUND')
+    search('x')
+    expect(await screen.findByText(/no longer in the bucket/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Key value')).toHaveValue('mine')
+    fireEvent.click(screen.getByRole('button', { name: 'Create Key' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ key: 'alpha', value: 'mine', createOnly: true }))
+  })
+
+  it('saves the line breaks a textarea does not show', async () => {
+    mutation.mutateAsync.mockResolvedValue({ revision: 9 })
+    entries.crlf = { key: 'crlf', value: btoa('one\r\ntwo\r\n'), revision: 8, created: 0, operation: 'put' }
+    renderPage('?key=crlf')
+    expect(screen.getByTestId('kv-line-breaks')).toHaveTextContent('Windows line breaks (CRLF)')
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'one\ntwo\nthree' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Value' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ key: 'crlf', value: 'one\r\ntwo\r\nthree', expectedRevision: 8 }))
+  })
+
+  it('takes an edit for saved once the server holds its text', async () => {
+    renderPage('?key=alpha')
+    fireEvent.change(screen.getByLabelText('Key value'), { target: { value: 'my text' } })
+    entries.alpha = { ...entries.alpha, value: btoa('my text') }
+    keys.revisions.alpha = 28
+    search('x')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save Value' })).toBeDisabled())
+    expect(screen.queryByText(/changed on the server/)).not.toBeInTheDocument()
+    entries.alpha = { ...entries.alpha, value: btoa('first value') }
+  })
+
+  it.each([
+    [1, 'its value cannot be restored'],
+    [5, 'you can restore the value from there'],
+  ])('says what a delete leaves in a bucket with a history of %i', async (history, text) => {
+    keys.bucket = { bucket: 'CONFIG', values: 2, bytes: 10, history }
+    renderPage('?key=alpha')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent(text)
+  })
+
+  it('says that a purge removes the key itself', async () => {
+    renderPage('?key=alpha')
+    fireEvent.click(screen.getByRole('button', { name: 'Purge' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/removes the key alpha for good: its current value and every older revision.*use Delete/)
   })
 
   it('opens the bucket editor from the bucket menu', async () => {
@@ -417,48 +533,6 @@ describe('KVStorePage', () => {
     fireEvent.click(confirm)
 
     await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith('CONFIG'))
-  })
-
-  it('says when the server cut the list at the limit', () => {
-    keys.list = { keys: ['alpha', 'beta'], truncated: true }
-
-    renderPage()
-
-    expect(screen.getByText(/first 2 keys/i)).toBeInTheDocument()
-    expect(screen.getByText(/narrow/i)).toBeInTheDocument()
-  })
-
-  it('marks the count partial and says the text filter only covers loaded keys when truncated', () => {
-    keys.list = { keys: ['alpha', 'beta'], truncated: true }
-
-    renderPage()
-
-    expect(screen.getByText('2 keys loaded')).toBeInTheDocument()
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'zeta' } })
-    return waitFor(() => {
-      expect(screen.getByText(/only searched the 2 loaded keys/i)).toBeInTheDocument()
-      expect(screen.getByText(/no keys match your search among the loaded keys/i)).toBeInTheDocument()
-    })
-  })
-
-  it('looks up the typed key on the server when the list is truncated and shows it when it exists', async () => {
-    keys.list = { keys: ['alpha', 'beta'], truncated: true }
-    keys.lookups = { 'user.eu.319536': ['user.eu.319536'] }
-    entries['user.eu.319536'] = { key: 'user.eu.319536', value: btoa('v'), revision: 9, created: 0, operation: 'PUT' }
-
-    renderPage()
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'user.eu.319536' } })
-
-    expect(await screen.findByRole('button', { name: 'user.eu.319536' })).toBeInTheDocument()
-    expect(keys.lookupFilters).toContain('user.eu.319536')
-  })
-
-  it('does not look keys up on the server when the list is complete', async () => {
-    renderPage()
-    fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'alpha' } })
-
-    await screen.findByRole('button', { name: 'alpha' })
-    expect(keys.lookupFilters).toEqual([])
   })
 
   it('shows each picked key with its own value, also one already loaded before', () => {
@@ -505,7 +579,7 @@ describe('KVStorePage', () => {
   })
 
   it('shows a value it cannot keep whole read-only and says why', () => {
-    keys.list = { keys: ['proto'], truncated: false }
+    keys.names = ['proto']
     keys.target = { messageType: 'shop.Order', sourceId: 'src-1', pattern: '$KV.CONFIG.>' }
     renderPage()
     fireEvent.click(screen.getByRole('button', { name: 'proto' }))

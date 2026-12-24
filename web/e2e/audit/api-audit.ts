@@ -266,7 +266,7 @@ export const getKVKey = (connectionId: string, bucket: string, key: string) =>
 /** Decode a base64 KV entry value to a UTF-8 string. */
 export const kvText = (entry?: { value?: string }): string => (entry?.value ? unb64(entry.value).toString('utf8') : '')
 export const listKVKeys = (connectionId: string, bucket: string) =>
-  call<{ keys?: string[] }>(SVC.management, 'ListKVKeys', { connectionId, bucket })
+  call<{ keys?: { name: string; operation: string }[] }>(SVC.management, 'ListKVKeys', { connectionId, bucket })
 export const getKVKeyHistory = (connectionId: string, bucket: string, key: string) =>
   call<{ entries?: Array<{ value?: string; revision?: string; operation?: string }> }>(SVC.management, 'GetKVKeyHistory', { connectionId, bucket, key })
 export const deleteKVKey = (connectionId: string, bucket: string, key: string) =>

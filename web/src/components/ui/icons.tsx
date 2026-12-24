@@ -54,6 +54,18 @@ export function TrashIcon({ className }: IconProps) {
   )
 }
 
+export function EraserIcon({ className }: IconProps) {
+  return (
+    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" strokeWidth={1.75} className={className ?? 'w-4 h-4'}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M7 21l-4.3-4.3a1.5 1.5 0 010-2.1l10-10a1.5 1.5 0 012.1 0l5.6 5.6a1.5 1.5 0 010 2.1L13 19.7M22 21H7M5 11l9 9"
+      />
+    </svg>
+  )
+}
+
 export function PencilIcon({ className }: IconProps) {
   return (
     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true" strokeWidth={1.75} className={className ?? 'w-4 h-4'}>

@@ -93,7 +93,7 @@ export function BehaviorSettingsSection({ value, onChange, isOpen, onToggle }: P
         />
         <ToggleRow
           label="Confirm before deleting a KV key"
-          description="Ask before deleting a key from a KV bucket."
+          description="Ask before deleting a key from a KV bucket, which keeps its history."
           checked={value.confirmDeleteKvKey ?? true}
           onChange={(v) => onChange({ confirmDeleteKvKey: v })}
           testId="confirm-delete-kv-key"
@@ -106,8 +106,8 @@ export function BehaviorSettingsSection({ value, onChange, isOpen, onToggle }: P
           testId="confirm-delete-object"
         />
         <ToggleRow
-          label="Confirm before purging KV key history"
-          description="Ask before purging the revision history of a KV key."
+          label="Confirm before purging a KV key"
+          description="Ask before removing a KV key together with its value and its whole history."
           checked={value.confirmPurgeKvHistory ?? true}
           onChange={(v) => onChange({ confirmPurgeKvHistory: v })}
           testId="confirm-purge-kv-history"

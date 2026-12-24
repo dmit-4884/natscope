@@ -279,6 +279,14 @@ export function isLinkError(error: unknown): boolean {
   return noAnswerOf(error) !== null || isErrorCode(error, Code.Unavailable) || isErrorCode(error, Code.DeadlineExceeded)
 }
 
+export function isBucketNotFound(error: unknown): boolean {
+  return getErrorReason(error) === 'NATS_BUCKET_NOT_FOUND'
+}
+
+export function isKeyNotFound(error: unknown): boolean {
+  return getErrorReason(error) === 'NATS_KEY_NOT_FOUND'
+}
+
 /** What to say about a write that failed; `action` completes "failed to", such as `delete stream`. */
 export function describeFailure(action: string, error: unknown): string {
   if (!isOutcomeUnknown(error)) return `Failed to ${action}: ${getErrorMessage(error)}`

@@ -1,6 +1,4 @@
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt'
-import { ConnectError } from '@connectrpc/connect'
-import { getErrorReason } from '@/api/errors'
 import { durToNanos, nanosToDur, tsToMillis } from '@/utils/timestamp'
 import { encodeBytesToBase64 } from '@/utils/base64'
 import { toInt, type Int } from '@/utils/numbers'
@@ -26,10 +24,11 @@ import type {
   KVBucketConfig,
   KVBucketInfo,
   KVBucketUpdate,
-  KVChange,
   KVDecodedValue,
   KVEntry,
   KVKeyList,
+  KVKeysQuery,
+  KVOperation,
   KVWatchFrame,
   ObjectBucketConfig,
   ObjectBucketInfo,
@@ -477,6 +476,11 @@ export async function listKVBuckets(
   return response.buckets.map(toKVBucketInfo)
 }
 
+export async function getKVBucket(connectionId: string, bucket: string, signal?: AbortSignal): Promise<KVBucketInfo> {
+  const response = await managementClient.getKVBucket({ connectionId, bucket }, { signal })
+  return toKVBucketInfo(response.bucket!)
+}
+
 export async function createKVBucket(
   connectionId: string,
   config: KVBucketConfig
@@ -515,27 +519,14 @@ export async function deleteKVBucket(
   await managementClient.deleteKVBucket({ connectionId, bucket })
 }
 
-// Empty JetStream lists come back as NotFound; treated as success so react-query
-function emptyOn<T>(reason: string, messageSubstring: string, fallback: T) {
-  return (err: unknown): T => {
-    if (err instanceof ConnectError) {
-      if (getErrorReason(err) === reason) return fallback
-      if (err.message.toLowerCase().includes(messageSubstring)) return fallback
-    }
-    throw err
+export async function listKVKeys(connectionId: string, bucket: string, query: KVKeysQuery, signal?: AbortSignal): Promise<KVKeyList> {
+  const { filter, contains, deleted, limit } = query
+  const response = await managementClient.listKVKeys({ connectionId, bucket, filter, contains, includeDeleted: deleted, limit }, { signal })
+  return {
+    keys: response.keys.map((key) => ({ name: key.name, operation: key.operation as KVOperation })),
+    total: Number(response.total),
+    incomplete: response.incomplete,
   }
-}
-
-export async function listKVKeys(
-  connectionId: string,
-  bucket: string,
-  filter: string,
-  signal?: AbortSignal,
-): Promise<KVKeyList> {
-  const response = await managementClient
-    .listKVKeys({ connectionId, bucket, filter }, { signal })
-    .catch(emptyOn('NATS_NO_KEYS', 'no keys found', { keys: [], truncated: false }))
-  return { keys: response.keys || [], truncated: !!response.truncated }
 }
 
 export async function* watchKV(
@@ -549,13 +540,14 @@ export async function* watchKV(
     yield {
       changes: event.changes.map((c) => ({
         key: c.key,
-        operation: c.operation as KVChange['operation'],
+        operation: c.operation as KVOperation,
         revision: Number(c.revision),
         created: tsToMillis(c.created),
         value: c.value,
         size: c.size,
       })),
       offline: event.offline,
+      reread: event.reread,
     }
   }
 }
@@ -577,7 +569,7 @@ function toKVEntry(entry: PbKVEntry, bucket: string): KVEntry {
     value: entry.value,
     revision: Number(entry.revision),
     created: tsToMillis(entry.created),
-    operation: entry.operation as 'put' | 'delete' | 'purge',
+    operation: entry.operation as KVOperation,
     decoded: toKVDecodedValue(entry.decoded),
     ttl: durToNanos(entry.ttl) || undefined,
   }
@@ -619,6 +611,15 @@ export interface KVProtoValue {
   fingerprint?: string
 }
 
+export function isProtoValue(value: string | Uint8Array | KVProtoValue): value is KVProtoValue {
+  return typeof value === 'object' && 'messageType' in value
+}
+
+/** Text or bytes the way an entry holds them. */
+export function encodeKVValue(value: string | Uint8Array): string {
+  return encodeBytesToBase64(typeof value === 'string' ? new TextEncoder().encode(value) : value)
+}
+
 /** Stores text, bytes, or JSON the server encodes as a Protobuf message. */
 export async function putKVKey(
   connectionId: string,
@@ -630,10 +631,10 @@ export async function putKVKey(
   createOnly = false,
 ): Promise<RevisionResponse> {
   const payload =
-    typeof value === 'string' || value instanceof Uint8Array
+    !isProtoValue(value)
       ? {
           case: 'value' as const,
-          value: encodeBytesToBase64(typeof value === 'string' ? new TextEncoder().encode(value) : value),
+          value: encodeKVValue(value),
         }
       : {
           case: 'proto' as const,
@@ -714,6 +715,11 @@ export async function listObjectBuckets(
   return response.buckets.map(toObjectBucketInfo)
 }
 
+export async function getObjectBucket(connectionId: string, bucket: string, signal?: AbortSignal): Promise<ObjectBucketInfo> {
+  const response = await managementClient.getObjectBucket({ connectionId, bucket }, { signal })
+  return toObjectBucketInfo(response.bucket!)
+}
+
 export async function createObjectBucket(
   connectionId: string,
   config: ObjectBucketConfig
@@ -755,9 +761,7 @@ export async function listObjects(
   bucket: string,
   signal?: AbortSignal,
 ): Promise<ObjectInfo[]> {
-  const response = await managementClient
-    .listObjects({ connectionId, bucket }, { signal })
-    .catch(emptyOn('NATS_NO_OBJECTS', 'no objects found', { objects: [] }))
+  const response = await managementClient.listObjects({ connectionId, bucket }, { signal })
   return response.objects.map(toObjectInfo)
 }
 

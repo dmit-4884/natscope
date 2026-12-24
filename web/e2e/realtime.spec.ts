@@ -1,17 +1,9 @@
 import type { Page } from '@playwright/test'
 import { call, ensureStream, publishCore, publishRaw } from './api'
-import { test, expect, type Env } from './fixtures'
+import { test, expect, type Env, setHidden } from './fixtures'
 
 const STREAM = 'E2E_TAIL'
 const MANAGEMENT = 'natscope.nats.management.v1.ManagementService'
-
-/** What a tab goes through when another one covers it: headless pages are always visible. */
-async function setHidden(page: Page, hidden: boolean) {
-  await page.evaluate((value) => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (value ? 'hidden' : 'visible') })
-    document.dispatchEvent(new Event('visibilitychange'))
-  }, hidden)
-}
 
 const publish = (env: Env, from: number, to: number) =>
   Promise.all(

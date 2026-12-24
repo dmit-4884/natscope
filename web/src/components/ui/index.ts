@@ -64,6 +64,7 @@ export {
   CloseIcon,
   PlusIcon,
   TrashIcon,
+  EraserIcon,
   PencilIcon,
   RefreshIcon,
   CheckIcon,

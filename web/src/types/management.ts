@@ -134,14 +134,36 @@ export interface KVBucketInfo {
   raw_json: string
 }
 
+/** What a revision of a key did; the last one of a key that is gone is a delete or a purge. */
+export type KVOperation = 'put' | 'delete' | 'purge'
+
+export interface KVKey {
+  name: string
+  operation: KVOperation
+}
+
+export interface KVKeysQuery {
+  /** A NATS pattern over the names; empty for every key. */
+  filter: string
+  /** Text the names contain, in any case. */
+  contains: string
+  /** Lists the keys that are gone and still have a marker in the bucket. */
+  deleted: boolean
+  limit: number
+}
+
+/** The first keys that match a query, by name. */
 export interface KVKeyList {
-  keys: string[]
-  truncated: boolean
+  keys: KVKey[]
+  /** How many match, those past the limit included. */
+  total: number
+  /** The bucket has too many keys to read them all, so others may match too. */
+  incomplete: boolean
 }
 
 export interface KVChange {
   key: string
-  operation: 'put' | 'delete' | 'purge'
+  operation: KVOperation
   revision: number
   created: number
   value: string
@@ -151,6 +173,8 @@ export interface KVChange {
 export interface KVWatchFrame {
   changes: KVChange[]
   offline: boolean
+  /** Revisions left the bucket without a change that says so; the keys have to be read again. */
+  reread: boolean
 }
 
 export interface KVEntry {
@@ -159,7 +183,7 @@ export interface KVEntry {
   value: string // base64 encoded
   revision: number
   created: number // Unix milliseconds
-  operation: 'put' | 'delete' | 'purge'
+  operation: KVOperation
   /** Set when the $KV.<bucket>.<key> mapping or a detected type applies. */
   decoded?: KVDecodedValue
   ttl?: number
