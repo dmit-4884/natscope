@@ -49,16 +49,36 @@ func (h *headerValues) UnmarshalJSON(data []byte) error {
 	}
 	*h = make(headerValues, len(raw))
 	for name, text := range raw {
-		var one string
-		values := []string{}
-		if string(text) != "null" && json.Unmarshal(text, &one) == nil {
-			values = []string{one}
-		} else if json.Unmarshal(text, &values) != nil || values == nil {
+		values, ok := readHeaderValues(text)
+		if !ok {
 			return errs.InvalidRequest("the value of the header %q is neither a text nor a list of texts", name)
 		}
 		(*h)[name] = values
 	}
 	return nil
+}
+
+// readHeaderValues reads through pointers, because encoding/json turns a null into an empty text.
+func readHeaderValues(text json.RawMessage) ([]string, bool) {
+	var one *string
+	if json.Unmarshal(text, &one) == nil {
+		if one == nil {
+			return nil, false
+		}
+		return []string{*one}, true
+	}
+	var several []*string
+	if json.Unmarshal(text, &several) != nil {
+		return nil, false
+	}
+	values := make([]string, len(several))
+	for i, value := range several {
+		if value == nil {
+			return nil, false
+		}
+		values[i] = *value
+	}
+	return values, true
 }
 
 // TemplatesSection exports/imports publish templates, keyed by name. No
