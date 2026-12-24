@@ -47,11 +47,14 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)
 }
 
-// StatusErrorConvert names a refused workspace item and maps the other errors to Connect codes via the shared
+// StatusErrorConvert passes on what is wrong with a file and maps the other errors to Connect codes via the shared
 // converter.
 func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
-	if itemErr, ok := errors.AsType[*errs.WorkspaceItemError](err); ok {
-		return grpchelpers.NewStatus(codes.InvalidArgument, itemErr.Error(), "WORKSPACE_ITEM_INVALID")
+	if fileErr, ok := errors.AsType[*errs.WorkspaceFileError](err); ok {
+		return grpchelpers.NewStatus(codes.InvalidArgument, fileErr.Error(), "WORKSPACE_FILE_UNUSABLE")
+	}
+	if problems, ok := errors.AsType[*errs.WorkspaceProblemsError](err); ok {
+		return grpchelpers.NewStatus(codes.InvalidArgument, problems.Error(), "WORKSPACE_ENTRIES_REFUSED")
 	}
 	return grpchelpers.StatusErrorConvert(ctx, err)
 }
@@ -82,22 +85,21 @@ func (h *Handler) ExportWorkspace(
 	return connect.NewResponse(&workspacepb.ExportWorkspaceResponse{Payload: payload}), nil
 }
 
-// ValidateWorkspace dry-runs an import.
+// ValidateWorkspace tells what an import would do.
 func (h *Handler) ValidateWorkspace(
 	ctx context.Context,
 	req *connect.Request[workspacepb.ValidateWorkspaceRequest],
 ) (*connect.Response[workspacepb.ValidateWorkspaceResponse], error) {
-	reports, err := h.service.Validate(
-		ctx,
-		req.Msg.GetPayload(),
-		req.Msg.GetSectionKeys(),
-		strategyFromProto(req.Msg.GetStrategy()),
-	)
+	preview, err := h.service.Validate(ctx, entities.WorkspaceImport{
+		Payload: req.Msg.GetPayload(), Keys: req.Msg.GetSectionKeys(), Strategy: strategyFromProto(req.Msg.GetStrategy()),
+	})
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&workspacepb.ValidateWorkspaceResponse{
-		Reports: *convert.Convert(reports, &[]*workspacepb.SectionReport{}),
+		Reports:      reportsToProto(preview.Reports),
+		FileSections: preview.FileSections,
+		PlanId:       preview.PlanID,
 	}), nil
 }
 
@@ -106,18 +108,18 @@ func (h *Handler) ImportWorkspace(
 	ctx context.Context,
 	req *connect.Request[workspacepb.ImportWorkspaceRequest],
 ) (*connect.Response[workspacepb.ImportWorkspaceResponse], error) {
-	results, err := h.service.Import(
-		ctx,
-		req.Msg.GetPayload(),
-		req.Msg.GetSectionKeys(),
-		strategyFromProto(req.Msg.GetStrategy()),
-	)
+	reports, err := h.service.Import(ctx, entities.WorkspaceImport{
+		Payload: req.Msg.GetPayload(), Keys: req.Msg.GetSectionKeys(), Strategy: strategyFromProto(req.Msg.GetStrategy()),
+		PlanID: req.Msg.GetPlanId(),
+	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&workspacepb.ImportWorkspaceResponse{
-		Results: *convert.Convert(results, &[]*workspacepb.SectionResult{}),
-	}), nil
+	return connect.NewResponse(&workspacepb.ImportWorkspaceResponse{Reports: reportsToProto(reports)}), nil
+}
+
+func reportsToProto(reports []entities.WorkspaceSectionReport) []*workspacepb.SectionReport {
+	return *convert.Convert(reports, &[]*workspacepb.SectionReport{})
 }
 
 func strategyFromProto(s workspacepb.Strategy) entities.WorkspaceStrategy {

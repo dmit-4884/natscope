@@ -110,12 +110,12 @@ func (s *Service) SaveAll(ctx context.Context, templates entities.MessageTemplat
 	return s.storage.Save(ctx, templates...)
 }
 
-// ReplaceAll makes templates the only ones and returns how many there were before.
-func (s *Service) ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error) {
-	if err := checkAll(templates); err != nil {
-		return 0, err
+// Import makes changes in the transaction on ctx.
+func (s *Service) Import(ctx context.Context, changes entities.Changes[*entities.MessageTemplate]) error {
+	if err := checkAll(changes.Save); err != nil {
+		return err
 	}
-	return s.storage.ReplaceAll(ctx, templates)
+	return s.storage.Apply(ctx, changes)
 }
 
 // checkAll normalizes templates and refuses one without a name; the contract checks the name before it is trimmed.

@@ -1,4 +1,7 @@
-import { Strategy } from '@/gen/services/grpc/workspace/v1/workspace/workspace_service_pb'
+import {
+  Strategy,
+  type SectionReport as SectionReportMessage,
+} from '@/gen/services/grpc/workspace/v1/workspace/workspace_service_pb'
 import { workspaceClient } from './grpc/clients'
 
 export type WorkspaceStrategy = 'merge' | 'replace'
@@ -9,22 +12,35 @@ export interface SectionInfo {
   count: number
 }
 
+/** A remark about one item of a section, or about the section when `item` is empty. */
+export interface Note {
+  item: string
+  text: string
+}
+
+/** What an import does, or did, to one section; items go by their name or pattern. */
 export interface SectionReport {
   key: string
-  created: number
-  updated: number
-  deleted: number
-  conflicts: string[]
-  warnings: string[]
+  added: string[]
+  changed: string[]
+  unchanged: string[]
+  deleted: string[]
+  skipped: Note[]
+  warnings: Note[]
+  /** Why the file cannot be imported as it is. */
+  problems: Note[]
+  /** What did not work out after everything was saved; only an import has it. */
+  unfinished: Note[]
+  /** The file has a section this natscope does not know. */
   unknown: boolean
 }
 
-export interface SectionResult {
-  key: string
-  created: number
-  updated: number
-  deleted: number
-  warnings: string[]
+export interface ImportPreview {
+  reports: SectionReport[]
+  /** Every section in the file, the ones left out of the preview included. */
+  fileSections: string[]
+  /** Stands for exactly these reports; an import that names it does what they say or nothing. */
+  planId: string
 }
 
 function toStrategy(s: WorkspaceStrategy): Strategy {
@@ -44,56 +60,39 @@ export async function exportWorkspace(keys: string[]): Promise<Uint8Array<ArrayB
   return new Uint8Array(res.payload)
 }
 
-/** Dry-run an import, returning per-section reports. */
+/** Tells what an import of the sections would do; no keys stand for every section in the file. */
 export async function validateWorkspace(
   payload: Uint8Array<ArrayBuffer>,
   keys: string[],
   strategy: WorkspaceStrategy,
-): Promise<SectionReport[]> {
-  const res = await workspaceClient.validateWorkspace({
-    payload,
-    sectionKeys: keys,
-    strategy: toStrategy(strategy),
-  })
-  return res.reports.map(reportFromProto)
+): Promise<ImportPreview> {
+  const res = await workspaceClient.validateWorkspace({ payload, sectionKeys: keys, strategy: toStrategy(strategy) })
+  return { reports: res.reports.map(reportFromProto), fileSections: res.fileSections, planId: res.planId }
 }
 
-/** Apply an import, returning per-section results. */
+/** Imports the sections as the preview `planId` says, all of them or nothing. */
 export async function importWorkspace(
   payload: Uint8Array<ArrayBuffer>,
   keys: string[],
   strategy: WorkspaceStrategy,
-): Promise<SectionResult[]> {
-  const res = await workspaceClient.importWorkspace({
-    payload,
-    sectionKeys: keys,
-    strategy: toStrategy(strategy),
-  })
-  return res.results.map((r) => ({
-    key: r.key,
-    created: r.created,
-    updated: r.updated,
-    deleted: r.deleted,
-    warnings: r.warnings,
-  }))
+  planId: string,
+): Promise<SectionReport[]> {
+  const res = await workspaceClient.importWorkspace({ payload, sectionKeys: keys, strategy: toStrategy(strategy), planId })
+  return res.reports.map(reportFromProto)
 }
 
-function reportFromProto(r: {
-  key: string
-  created: number
-  updated: number
-  deleted: number
-  conflicts: string[]
-  warnings: string[]
-  unknown: boolean
-}): SectionReport {
+function reportFromProto(r: SectionReportMessage): SectionReport {
+  const notes = (list: Note[]) => list.map(({ item, text }) => ({ item, text }))
   return {
     key: r.key,
-    created: r.created,
-    updated: r.updated,
+    added: r.added,
+    changed: r.changed,
+    unchanged: r.unchanged,
     deleted: r.deleted,
-    conflicts: r.conflicts,
-    warnings: r.warnings,
+    skipped: notes(r.skipped),
+    warnings: notes(r.warnings),
+    problems: notes(r.problems),
+    unfinished: notes(r.unfinished),
     unknown: r.unknown,
   }
 }

@@ -34,38 +34,6 @@ func (q *Queries) DeleteSource(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
-const deleteSources = `-- name: DeleteSources :many
-DELETE FROM proto_sources RETURNING id, secrets_key
-`
-
-type DeleteSourcesRow struct {
-	ID         string
-	SecretsKey *string
-}
-
-func (q *Queries) DeleteSources(ctx context.Context) ([]DeleteSourcesRow, error) {
-	rows, err := q.db.QueryContext(ctx, deleteSources)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DeleteSourcesRow
-	for rows.Next() {
-		var i DeleteSourcesRow
-		if err := rows.Scan(&i.ID, &i.SecretsKey); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getSource = `-- name: GetSource :one
 SELECT id, secrets_key, name, source_type, enabled, repository, local_path, watcher_enabled, import_roots, exclude_prefixes, ref_name, ref_kind, ref_revision, active_revision, active_fingerprint, active_compiled_at, active_message_count, compiled_at, compile_ok, compile_error, compile_message_count, compile_file_count, compile_diagnostics, compile_roots, compile_roots_origin, created_at, updated_at FROM proto_sources WHERE id = ?
 `

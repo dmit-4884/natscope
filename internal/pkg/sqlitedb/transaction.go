@@ -6,6 +6,7 @@ package sqlitedb
 import (
 	"context"
 	"database/sql"
+	"errors"
 )
 
 // Queryer runs statements, inside a transaction or on their own.
@@ -18,6 +19,12 @@ type Queryer interface {
 
 // txKey is the context key of the transaction open on db.
 type txKey struct{ db *DB }
+
+// transaction is an open transaction with what is to follow its end.
+type transaction struct {
+	*sql.Tx
+	after []func(ctx context.Context, err error) error
+}
 
 // writer refuses to change a database whose file is gone.
 type writer struct {
@@ -34,8 +41,8 @@ func (w writer) ExecContext(ctx context.Context, query string, args ...any) (sql
 
 // Queryer returns the transaction WithTransaction put on ctx, or the database itself outside one.
 func (db *DB) Queryer(ctx context.Context) Queryer {
-	if tx, ok := ctx.Value(txKey{db}).(*sql.Tx); ok {
-		return tx
+	if tx, ok := ctx.Value(txKey{db}).(*transaction); ok {
+		return tx.Tx
 	}
 	return writer{DB: db.pool, db: db}
 }
@@ -45,9 +52,26 @@ func (db *DB) Queryer(ctx context.Context) Queryer {
 // the outer transaction. Statements stop when ctx ends, but the commit goes through: fn may have changed the vault, and
 // the database has to follow.
 func (db *DB) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, nested := ctx.Value(txKey{db}).(*sql.Tx); nested {
+	if _, nested := ctx.Value(txKey{db}).(*transaction); nested {
 		return fn(ctx)
 	}
+	tx := &transaction{}
+	err := db.transact(ctx, tx, fn)
+	for _, after := range tx.after {
+		err = errors.Join(err, after(context.WithoutCancel(ctx), err))
+	}
+	return err
+}
+
+// AfterTransaction has fn run once the outermost transaction on ctx has ended, with nil after its commit and with the
+// reason after a rollback. It is for what a transaction cannot take back itself, such as a change of the vault.
+func (db *DB) AfterTransaction(ctx context.Context, fn func(ctx context.Context, err error) error) {
+	if tx, ok := ctx.Value(txKey{db}).(*transaction); ok {
+		tx.after = append(tx.after, fn)
+	}
+}
+
+func (db *DB) transact(ctx context.Context, open *transaction, fn func(ctx context.Context) error) error {
 	if err := db.checkFile(); err != nil {
 		return err
 	}
@@ -61,7 +85,8 @@ func (db *DB) WithTransaction(ctx context.Context, fn func(ctx context.Context) 
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // a rollback after the commit reports sql.ErrTxDone
-	if err := fn(context.WithValue(ctx, txKey{db}, tx)); err != nil {
+	open.Tx = tx
+	if err := fn(context.WithValue(ctx, txKey{db}, open)); err != nil {
 		return err
 	}
 	return tx.Commit()

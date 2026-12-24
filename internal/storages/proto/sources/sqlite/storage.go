@@ -38,23 +38,42 @@ func (s *Storage) Save(ctx context.Context, sources ...*entities.ProtoSource) er
 	return s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error { return s.add(ctx, change, sources) })
 }
 
-func (s *Storage) ReplaceAll(ctx context.Context, sources entities.ProtoSources) ([]string, error) {
-	var gone []string
+func (s *Storage) Apply(ctx context.Context, changes entities.Changes[*entities.ProtoSource]) (entities.ProtoSources, error) {
+	var before entities.ProtoSources
 	err := s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
-		deleted, err := s.queries(ctx).DeleteSources(ctx)
-		if err != nil {
-			return err
+		// The removed ones go first, because a new one may take over the name.
+		for _, id := range changes.Delete {
+			stored, set, err := s.read(ctx, id)
+			if errors.Is(err, dbErrors.NotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := s.queries(ctx).DeleteSource(ctx, id); err != nil {
+				return err
+			}
+			change.Replace(set.Key)
+			before = append(before, stored)
 		}
-		for _, row := range deleted {
-			gone = append(gone, row.ID)
-			change.Replace(row.SecretsKey)
+		for _, item := range changes.Save {
+			stored, set, err := s.read(ctx, item.Id)
+			if err != nil && !errors.Is(err, dbErrors.NotFound) {
+				return err
+			}
+			if err == nil {
+				before = append(before, stored)
+			}
+			if err := s.put(ctx, change, set, item); err != nil {
+				return err
+			}
 		}
-		return s.add(ctx, change, sources)
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return gone, nil
+	return before, nil
 }
 
 func (s *Storage) Get(ctx context.Context, id string) (*entities.ProtoSource, error) {

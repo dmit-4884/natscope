@@ -108,16 +108,14 @@ func (s *Storage) Merge(ctx context.Context, mappings entities.SubjectMappings) 
 	})
 }
 
-func (s *Storage) ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error) {
-	if err := checkTargets(mappings); err != nil {
-		return 0, err
-	}
-	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (int64, error) {
-		removed, err := s.queries(ctx).DeleteMappings(ctx)
-		if err != nil {
-			return 0, err
+func (s *Storage) Apply(ctx context.Context, changes entities.Changes[*entities.SubjectMapping]) error {
+	return s.db.WithTransaction(ctx, func(ctx context.Context) error {
+		for _, id := range changes.Delete {
+			if _, err := s.queries(ctx).DeleteMapping(ctx, id); err != nil {
+				return err
+			}
 		}
-		return removed, s.put(ctx, slices.To(mappings, fromMapping)...)
+		return s.put(ctx, slices.To(changes.Save, fromMapping)...)
 	})
 }
 

@@ -63,18 +63,33 @@ func (s *Service) UploadSchema(
 	return updated, b.outcome(), err
 }
 
-// ValidateUpload builds the schema of upload as UploadSchema would for the source of in, without storing anything, and
-// returns why it cannot be used.
-func (s *Service) ValidateUpload(ctx context.Context, in *entities.ProtoSourceCreate, upload entities.SchemaUpload) error {
-	src := &entities.ProtoSource{ImportRoots: in.ImportRoots, ExcludePrefixes: in.ExcludePrefixes}
-	b, _, err := s.buildUpload(ctx, src, upload)
+// BuildUpload builds the schema of upload as UploadSchema would for source, without storing anything.
+func (s *Service) BuildUpload(
+	ctx context.Context,
+	source *entities.ProtoSource,
+	upload entities.SchemaUpload,
+) (*entities.BuiltSchema, error) {
+	b, fileSet, err := s.buildUpload(ctx, source, upload)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if b.schema == nil {
-		return errs.InvalidRequest("%s", b.problem)
+		return nil, errs.InvalidRequest("%s", b.problem)
 	}
-	return nil
+	return &entities.BuiltSchema{Descriptor: b.schema, Files: fileSet, Result: b.result()}, nil
+}
+
+// UploadRevision is the revision the schema of upload gets.
+func (s *Service) UploadRevision(upload entities.SchemaUpload) (string, error) {
+	if len(upload.DescriptorSet) == 0 {
+		files, configs, _ := sortUpload(upload.Files)
+		return uploadRevision(files, configs), nil
+	}
+	set, _, err := protoutils.NormalizeDescriptorSet(upload.DescriptorSet)
+	if err != nil {
+		return "", errs.InvalidRequest("not a valid descriptor set: %v", err)
+	}
+	return hash.SHA256HexBytes(set)[:uploadRevisionChars], nil
 }
 
 // UploadedSchema returns what was uploaded for the active schema of an upload source.

@@ -12,7 +12,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
@@ -54,95 +53,56 @@ func (s *TemplatesSection) Export(ctx context.Context) (json.RawMessage, error) 
 	if err != nil {
 		return nil, err
 	}
-	items := slices.To(all, func(t *entities.MessageTemplate) templateItem {
-		return *convert.Convert(t, &templateItem{})
-	})
-	return json.Marshal(newItemsPayload(items))
+	return json.Marshal(newItemsPayload(slices.To(all, exportTemplate)))
 }
 
-func (s *TemplatesSection) Validate(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionReport, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	return entities.WorkspaceSectionReport{
-		Created: plan.created(), Updated: plan.updated, Deleted: plan.removed, Conflicts: plan.conflicts,
-	}, nil
-}
-
-func (s *TemplatesSection) Import(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionResult, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	if strategy == entities.WorkspaceStrategyReplace {
-		_, err = s.svc.ReplaceAll(ctx, plan.templates)
-	} else {
-		err = s.svc.SaveAll(ctx, plan.templates)
-	}
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	return entities.WorkspaceSectionResult{Created: plan.created(), Updated: plan.updated, Deleted: plan.removed}, nil
-}
-
-// templatesPlan is what an import of a file changes.
-type templatesPlan struct {
-	templates entities.MessageTemplates
-	updated   int32
-	removed   int32
-	conflicts []string
-}
-
-func (p templatesPlan) created() int32 { return int32(len(p.templates)) - p.updated }
-
-// plan checks the file against the stored templates. Names repeat among templates, so on merge each stored one stands
-// for a single item of the same name, in the order of both lists.
-func (s *TemplatesSection) plan(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (templatesPlan, error) {
-	items, err := decodeItems[templateItem](raw)
-	if err != nil {
-		return templatesPlan{}, err
+// Plan works out what an import of in does. Names repeat among templates, so each stored one stands for a single item of
+// the same name, in the order of both lists.
+func (s *TemplatesSection) Plan(ctx context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	items, problem := decodeItems[templateItem](in.Payload)
+	if problem != "" {
+		return refused(problem), nil
 	}
 	all, err := s.svc.ListAll(ctx)
 	if err != nil {
-		return templatesPlan{}, err
+		return workspacesvc.Plan{}, err
 	}
-	stored := slices.GroupBy(all, func(t *entities.MessageTemplate) string { return t.Name })
+	name := func(it templateItem) string { return strings.TrimSpace(it.Name) }
+	changes, report := matching[templateItem, *entities.MessageTemplate]{
+		key:       name,
+		storedKey: func(t *entities.MessageTemplate) string { return t.Name },
+		name:      name,
+		stored:    func(t *entities.MessageTemplate) (string, string) { return t.Id, t.Name },
+		repeats:   true,
+		merge:     s.merge,
+	}.plan(items, all, in.Strategy)
+	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+		return nil, s.svc.Import(ctx, changes)
+	}}, nil
+}
 
-	var plan templatesPlan
-	replace := strategy == entities.WorkspaceStrategyReplace
-	if replace {
-		plan.removed = int32(len(all))
+func (s *TemplatesSection) merge(
+	it templateItem,
+	stored *entities.MessageTemplate,
+	found bool,
+) (merged[*entities.MessageTemplate], error) {
+	it.Name = strings.TrimSpace(it.Name)
+	if err := s.rules.Template(convert.Convert(it, &entities.MessageTemplateCreate{})); err != nil {
+		return merged[*entities.MessageTemplate]{}, err
 	}
-	for _, it := range items {
-		it.Name = strings.TrimSpace(it.Name)
-		if err := s.rules.Template(convert.Convert(it, &entities.MessageTemplateCreate{})); err != nil {
-			return templatesPlan{}, &errs.WorkspaceItemError{Item: it.Name, Cause: err}
-		}
-		same := stored[it.Name]
-		if len(same) > 0 {
-			plan.conflicts = append(plan.conflicts, it.Name)
-		}
-		template := entities.MessageTemplateNew()
-		if len(same) > 0 && !replace {
-			template, stored[it.Name] = same[0], same[1:]
-			plan.updated++
-		}
-		template.ApplyUpdate(convert.Convert(it, &entities.MessageTemplateUpdate{}))
-		template.Headers, template.Wildcards = it.Headers, it.Wildcards
-		plan.templates = append(plan.templates, template)
+	next := entities.MessageTemplateNew()
+	if found {
+		next = new(*stored)
 	}
-	return plan, nil
+	changed := !found || !same(exportTemplate(stored), it)
+	next.Name, next.Subject, next.MessageType, next.Data = it.Name, it.Subject, it.MessageType, it.Data
+	next.Headers, next.Wildcards = it.Headers, it.Wildcards
+	if found && changed {
+		next.Touch()
+	}
+	return merged[*entities.MessageTemplate]{entity: next, changed: changed}, nil
+}
+
+func exportTemplate(t *entities.MessageTemplate) templateItem {
+	return *convert.Convert(t, &templateItem{})
 }

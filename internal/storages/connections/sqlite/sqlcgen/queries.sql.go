@@ -46,38 +46,6 @@ func (q *Queries) DeleteConnection(ctx context.Context, id string) (int64, error
 	return result.RowsAffected()
 }
 
-const deleteConnections = `-- name: DeleteConnections :many
-DELETE FROM connections RETURNING id, secrets_key
-`
-
-type DeleteConnectionsRow struct {
-	ID         string
-	SecretsKey *string
-}
-
-func (q *Queries) DeleteConnections(ctx context.Context) ([]DeleteConnectionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, deleteConnections)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DeleteConnectionsRow
-	for rows.Next() {
-		var i DeleteConnectionsRow
-		if err := rows.Scan(&i.ID, &i.SecretsKey); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getConnection = `-- name: GetConnection :one
 SELECT id, secrets_key, name, description, urls, read_only, label_text, label_color, auth_method, auth_username, tls_ca_cert, tls_client_cert, tls_skip_verify, tls_first, connect_timeout, client_name, inbox_prefix, no_echo, no_randomize, ignore_discovered_servers, jetstream_domain, jetstream_api_prefix, max_reconnects, reconnect_wait, reconnect_buf_size, retry_on_failed_connect, ping_interval, max_pings_outstanding, created_at, updated_at, probed_at, probe_success, probe_rtt_ms, probe_server_version, probe_server_name, probe_server_id, probe_cluster_name, probe_max_payload, probe_jetstream_enabled, probe_connected_url, probe_error FROM connections WHERE id = ?
 `

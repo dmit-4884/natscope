@@ -75,6 +75,3 @@ SELECT count(*) FROM connections;
 
 -- name: DeleteConnection :execrows
 DELETE FROM connections WHERE id = ?;
-
--- name: DeleteConnections :many
-DELETE FROM connections RETURNING id, secrets_key;

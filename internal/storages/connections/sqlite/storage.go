@@ -38,23 +38,42 @@ func (s *Storage) Save(ctx context.Context, connections ...*entities.SavedConnec
 	return s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error { return s.add(ctx, change, connections) })
 }
 
-func (s *Storage) ReplaceAll(ctx context.Context, connections entities.SavedConnections) ([]string, error) {
-	var gone []string
+func (s *Storage) Apply(ctx context.Context, changes entities.Changes[*entities.SavedConnection]) (entities.SavedConnections, error) {
+	var before entities.SavedConnections
 	err := s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
-		deleted, err := s.queries(ctx).DeleteConnections(ctx)
-		if err != nil {
-			return err
+		// The removed ones go first, because a new one may take over the name.
+		for _, id := range changes.Delete {
+			stored, set, err := s.read(ctx, id)
+			if errors.Is(err, dbErrors.NotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if _, err := s.queries(ctx).DeleteConnection(ctx, id); err != nil {
+				return err
+			}
+			change.Replace(set.Key)
+			before = append(before, stored)
 		}
-		for _, row := range deleted {
-			gone = append(gone, row.ID)
-			change.Replace(row.SecretsKey)
+		for _, item := range changes.Save {
+			stored, set, err := s.read(ctx, item.Id)
+			if err != nil && !errors.Is(err, dbErrors.NotFound) {
+				return err
+			}
+			if err == nil {
+				before = append(before, stored)
+			}
+			if err := s.put(ctx, change, set, item); err != nil {
+				return err
+			}
 		}
-		return s.add(ctx, change, connections)
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return gone, nil
+	return before, nil
 }
 
 func (s *Storage) Get(ctx context.Context, id string) (*entities.SavedConnection, error) {

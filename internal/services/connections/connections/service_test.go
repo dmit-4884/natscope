@@ -41,8 +41,8 @@ type mockStorage struct {
 	deleteID     string
 	exists       bool
 	names        []string
-	replacement  entities.SavedConnections
-	replaced     []string
+	applied      entities.Changes[*entities.SavedConnection]
+	before       entities.SavedConnections
 }
 
 func (m *mockStorage) Save(_ context.Context, in ...*entities.SavedConnection) error {
@@ -50,9 +50,9 @@ func (m *mockStorage) Save(_ context.Context, in ...*entities.SavedConnection) e
 	m.saveInput = in[0]
 	return m.saveErr
 }
-func (m *mockStorage) ReplaceAll(_ context.Context, in entities.SavedConnections) ([]string, error) {
-	m.replacement = in
-	return m.replaced, m.saveErr
+func (m *mockStorage) Apply(_ context.Context, in entities.Changes[*entities.SavedConnection]) (entities.SavedConnections, error) {
+	m.applied = in
+	return m.before, m.saveErr
 }
 func (m *mockStorage) Get(_ context.Context, id string) (*entities.SavedConnection, error) {
 	m.getCalled = true
@@ -393,31 +393,28 @@ func TestService_Delete(t *testing.T) {
 
 }
 
-func TestService_ReplaceAll(t *testing.T) {
+func TestService_Import(t *testing.T) {
 	t.Parallel()
-	next := func() []*entities.SavedConnectionCreate {
-		return []*entities.SavedConnectionCreate{{Name: "next", URLs: []string{"nats://user:s3cr3t@h:4222"}}}
+	saved := func(name string) *entities.SavedConnection {
+		return entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name, c.URLs = name, []string{"nats://h:4222"} })
 	}
+	renamed, moved, deleted := saved("renamed"), saved("moved"), saved("deleted")
+	store, nats := &mockStorage{before: entities.SavedConnections{renamed, moved, deleted}}, &mockNATSService{}
+	svc := New(store, &mockLayouts{}, nats, true)
+	label, urls := *renamed, *moved
+	label.Description, urls.URLs = new("new"), []string{"nats://elsewhere:4222"}
+	changes := entities.Changes[*entities.SavedConnection]{Save: []*entities.SavedConnection{&label, &urls}, Delete: []string{deleted.Id}}
 
-	t.Run("closes the replaced connections", func(t *testing.T) {
-		t.Parallel()
-		store, nats := &mockStorage{replaced: []string{"a", "b"}}, &mockNATSService{}
-		require.NoError(t, New(store, &mockLayouts{}, nats, true).ReplaceAll(t.Context(), next()))
-		assert.Equal(t, []string{"a", "b"}, nats.disconnected)
-		require.Len(t, store.replacement, 1)
-		assert.Equal(t, []string{"nats://h:4222"}, store.replacement[0].URLs)
-		assert.Equal(t, new("s3cr3t"), store.replacement[0].Auth.Password)
-	})
+	finish, err := svc.Import(t.Context(), changes)
+	require.NoError(t, err)
+	assert.Equal(t, changes, store.applied)
+	assert.Empty(t, nats.disconnected, "nothing is closed before the commit")
+	finish()
+	assert.Equal(t, []string{moved.Id, deleted.Id}, nats.disconnected)
 
-	t.Run("keeps them open when nothing changes", func(t *testing.T) {
-		t.Parallel()
-		store, nats := &mockStorage{saveErr: errors.New("disk full")}, &mockNATSService{}
-		svc := New(store, &mockLayouts{}, nats, true)
-		require.Error(t, svc.ReplaceAll(t.Context(), next()))
-		store.saveErr = nil
-		require.ErrorIs(t, svc.ReplaceAll(t.Context(), append(next(), &entities.SavedConnectionCreate{Name: " "})), errs.ErrConnectionNameRequired)
-		assert.Empty(t, nats.disconnected)
-	})
+	store.saveErr = errors.New("disk full")
+	_, err = svc.Import(t.Context(), changes)
+	require.ErrorIs(t, err, store.saveErr)
 }
 
 // TestService_CountsTheServersOfAList checks the limit of the contract on entries that hold several servers.
@@ -432,18 +429,6 @@ func TestService_CountsTheServersOfAList(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrInvalidRequest)
 	_, err = svc.Update(t.Context(), &entities.SavedConnectionUpdate{Id: "c", URLs: entry(maxServers + 1)})
 	require.ErrorIs(t, err, errs.ErrInvalidRequest)
-}
-
-func TestService_CreateAll_RefusesTheWholeSetForOneConnection(t *testing.T) {
-	t.Parallel()
-	store := &mockStorage{}
-	svc := New(store, &mockLayouts{}, nil, true)
-	good := &entities.SavedConnectionCreate{Name: "good", URLs: []string{"nats://h:4222"}}
-
-	require.ErrorIs(t, svc.CreateAll(t.Context(), []*entities.SavedConnectionCreate{good, {Name: " "}}), errs.ErrConnectionNameRequired)
-	assert.False(t, store.saveCalled)
-	require.NoError(t, svc.CreateAll(t.Context(), []*entities.SavedConnectionCreate{good}))
-	assert.True(t, store.saveCalled)
 }
 
 func TestService_Duplicate(t *testing.T) {

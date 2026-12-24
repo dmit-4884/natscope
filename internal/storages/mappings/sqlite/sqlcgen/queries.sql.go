@@ -32,18 +32,6 @@ func (q *Queries) DeleteMapping(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
-const deleteMappings = `-- name: DeleteMappings :execrows
-DELETE FROM mappings
-`
-
-func (q *Queries) DeleteMappings(ctx context.Context) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteMappings)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const getMapping = `-- name: GetMapping :one
 SELECT id, pattern, source_id, message_type, pinned_fingerprint, framing_kind, framing_schema_id, framing_prefix, framing_suffix, created_at, updated_at FROM mappings WHERE id = ?
 `

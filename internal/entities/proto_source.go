@@ -135,6 +135,23 @@ func (s *ProtoSource) SharesServer(repository string) bool {
 	return repository == s.Repository || server != "" && server == repositoryServer(s.SourceType, repository)
 }
 
+// Replaced returns s with all the settings of in. The version stays, and so does the token as long as it goes to the
+// server it went to before; dropped tells that it does not.
+func (s *ProtoSource) Replaced(in *ProtoSourceCreate) (next *ProtoSource, dropped bool) {
+	next = new(*s)
+	sameType := in.SourceType == s.SourceType
+	if next.Token = in.Token; next.Token == nil && sameType && s.SharesServer(in.Repository) {
+		next.Token = s.Token
+	}
+	if !sameType {
+		next.SelectedRef, next.ActiveSchema, next.LastCompile = nil, nil, nil
+	}
+	next.SourceType, next.Repository, next.LocalPath = in.SourceType, in.Repository, in.LocalPath
+	next.WatcherEnabled, next.Enabled = in.WatcherEnabled != nil && *in.WatcherEnabled, !in.Disabled
+	next.ImportRoots, next.ExcludePrefixes = in.ImportRoots, in.ExcludePrefixes
+	return next, s.Token != nil && next.Token == nil
+}
+
 // defaultPorts are the ports a repository URL can leave out.
 var defaultPorts = map[string]string{"http": "80", "https": "443", "ssh": "22"}
 

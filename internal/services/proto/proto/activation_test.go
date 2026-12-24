@@ -149,7 +149,7 @@ func TestCatchUp_ActivatesASchemaThatWasOnlyStored(t *testing.T) {
 	assert.EqualValues(t, 2, got.ActiveSchema.MessageCount)
 }
 
-func TestValidateUpload(t *testing.T) {
+func TestBuildUpload(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
 	src := env.createUpload(t)
@@ -160,24 +160,24 @@ func TestValidateUpload(t *testing.T) {
 	schema, err := env.descriptors.Get(t.Context(), src.Id, stored.ActiveSchema.Revision)
 	require.NoError(t, err)
 
-	excluding := &entities.ProtoSourceCreate{ExcludePrefixes: []string{"old"}}
+	excluding := &entities.ProtoSource{ExcludePrefixes: []string{"old"}}
 	mixed := uploadFiles(map[string]string{"shop.proto": orderV1, "old/shop.proto": brokenProto})
 	tests := []struct {
 		name   string
-		in     *entities.ProtoSourceCreate
+		in     *entities.ProtoSource
 		upload entities.SchemaUpload
 		want   string
 	}{
-		{"files", &entities.ProtoSourceCreate{}, uploadFiles(map[string]string{"shop.proto": orderV2}), ""},
-		{"a descriptor set", &entities.ProtoSourceCreate{}, entities.SchemaUpload{DescriptorSet: schema.DescriptorSet}, ""},
+		{"files", &entities.ProtoSource{}, uploadFiles(map[string]string{"shop.proto": orderV2}), ""},
+		{"a descriptor set", &entities.ProtoSource{}, entities.SchemaUpload{DescriptorSet: schema.DescriptorSet}, ""},
 		{"a broken file that is excluded", excluding, mixed, ""},
-		{"a broken file", &entities.ProtoSourceCreate{}, mixed, "old/shop.proto"},
-		{"a broken descriptor set", &entities.ProtoSourceCreate{}, entities.SchemaUpload{DescriptorSet: []byte("nope")}, "not a valid descriptor set"},
-		{"nothing", &entities.ProtoSourceCreate{}, entities.SchemaUpload{}, "no files uploaded"},
+		{"a broken file", &entities.ProtoSource{}, mixed, "old/shop.proto"},
+		{"a broken descriptor set", &entities.ProtoSource{}, entities.SchemaUpload{DescriptorSet: []byte("nope")}, "not a valid descriptor set"},
+		{"nothing", &entities.ProtoSource{}, entities.SchemaUpload{}, "no files uploaded"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := env.svc.ValidateUpload(t.Context(), tt.in, tt.upload)
+			_, err := env.svc.BuildUpload(t.Context(), tt.in, tt.upload)
 			if tt.want == "" {
 				require.NoError(t, err)
 				return

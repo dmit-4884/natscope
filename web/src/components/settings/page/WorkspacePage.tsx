@@ -1,23 +1,25 @@
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { describeFailure, getErrorMessage } from '@/api/errors'
-import { Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
+import { getErrorMessage, isOutcomeUnknown } from '@/api/errors'
+import { Alert, Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { SettingsSection } from '@/components/settings/SettingsSection'
-import { connectionMoved, useConnections } from '@/contexts/connection'
+import { forgetMovedConnections, useConnections } from '@/contexts/connection'
 import { sharedDataChanged } from '@/hooks/sharedData'
 import {
   listSections,
   exportWorkspace,
   validateWorkspace,
   importWorkspace,
+  type SectionReport,
   type WorkspaceStrategy,
 } from '@/api/workspace'
 import { SettingsPage } from './SettingsPage'
+import { NameList, WorkspaceReport } from './WorkspaceReport'
 
 const SECTIONS_QUERY_KEY = ['workspace', 'sections'] as const
 const REPLACE_CONFIRM_WORD = 'REPLACE'
@@ -25,16 +27,22 @@ const REPLACE_CONFIRM_WORD = 'REPLACE'
 /** The largest file the server reads. */
 const MAX_FILE_BYTES = 64 * 1024 * 1024
 
-function describeFileError(error: unknown): string {
-  const reason = getErrorMessage(error)
-  return /^invalid workspace file/i.test(reason) ? reason : `Invalid workspace file: ${reason}`
-}
+const STRATEGIES: { value: WorkspaceStrategy; label: string; effect: string }[] = [
+  { value: 'merge', label: 'Merge', effect: 'adds and updates what the file has, keeps the rest' },
+  { value: 'replace', label: 'Replace', effect: 'adds and updates what the file has, deletes the rest' },
+]
 
 interface WorkspaceFile {
   id: number
   name: string
   bytes: Uint8Array<ArrayBuffer>
 }
+
+/** What came of the last import, on the page until the next file. */
+type Outcome =
+  | { status: 'done'; file: string; reports: SectionReport[] }
+  | { status: 'refused'; reason: string }
+  | { status: 'unknown'; reason: string }
 
 let filesOpened = 0
 
@@ -52,7 +60,9 @@ export default function WorkspacePage() {
   // --- Sections (server state via React Query: handles StrictMode double-mount,
   // loading, and error without a hand-rolled useEffect) ---
   const sectionsQuery = useQuery({ queryKey: SECTIONS_QUERY_KEY, queryFn: listSections })
-  const sections = useMemo(() => sectionsQuery.data ?? [], [sectionsQuery.data])
+  const sections = sectionsQuery.data ?? []
+  // Without what the title says of an export, such as "(no credentials)".
+  const titleOf = (key: string) => (sections.find((s) => s.key === key)?.title ?? key).replace(/ \(.*\)$/, '')
 
   // --- Export selection (defaults to all once sections load) ---
   const [exportSel, setExportSel] = useState<Set<string> | null>(null)
@@ -65,21 +75,30 @@ export default function WorkspacePage() {
   const [skipped, setSkipped] = useState<Set<string>>(new Set())
   const [confirmText, setConfirmText] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
 
   const closeConfirm = () => {
     setConfirmOpen(false)
     setConfirmText('')
   }
 
-  // The key holds the file and the strategy, so a report counts for that pair only. The hash leaves the bytes out.
+  // No keys stand for every section of the file. A key the file lacks does no harm. With no section picked the preview
+  // is of all, to list what can be picked again.
+  const keys = skipped.size === 0 ? [] : sections.map((s) => s.key).filter((key) => !skipped.has(key))
+  const nothingPicked = skipped.size > 0 && keys.length === 0
+
+  // A preview counts for this file, strategy and choice of sections alone. The hash leaves the bytes out.
   const validation = useQuery({
-    queryKey: ['workspace', 'validation', file, strategy],
-    queryKeyHashFn: () => `workspace-validation-${file?.id}-${strategy}`,
-    queryFn: file ? () => validateWorkspace(file.bytes, [], strategy) : skipToken,
+    queryKey: ['workspace', 'validation', file, strategy, keys],
+    queryKeyHashFn: () => `workspace-validation-${file?.id}-${strategy}-${keys.join()}`,
+    queryFn: file ? () => validateWorkspace(file.bytes, keys, strategy) : skipToken,
+    // The rows stay in place while a choice of sections is checked; a new file or strategy starts over.
+    placeholderData: (previous, query) =>
+      query?.queryKey[2] === file && query.queryKey[3] === strategy ? previous : undefined,
     staleTime: 0,
     gcTime: 0,
   })
-  const reports = validation.data
+  const preview = validation.data
   const validating = validation.isFetching
 
   const exportMut = useMutation({
@@ -92,22 +111,20 @@ export default function WorkspacePage() {
   })
 
   const importMut = useMutation({
-    mutationFn: (vars: { bytes: Uint8Array<ArrayBuffer>; keys: string[]; strat: WorkspaceStrategy }) =>
-      importWorkspace(vars.bytes, vars.keys, vars.strat),
-    onSuccess: (results) => {
-      const total = results.reduce((acc, r) => acc + r.created + r.updated + r.deleted, 0)
-      toast.success(`Import applied: ${plural(total, 'change')}`)
-      const warnings = results.flatMap((r) => r.warnings)
-      warnings.forEach((w) => toast.warning(w))
-      if (results.some((r) => r.key === 'connections' && r.updated + r.deleted > 0)) {
-        for (const { id } of connections) connectionMoved(queryClient, id)
-      }
-      closeConfirm()
+    mutationFn: (vars: { file: WorkspaceFile; keys: string[]; strat: WorkspaceStrategy; planId: string }) =>
+      importWorkspace(vars.file.bytes, vars.keys, vars.strat, vars.planId),
+    onSuccess: (reports, vars) => {
+      setOutcome({ status: 'done', file: vars.file.name, reports })
+      setFile(null)
     },
-    onError: (e) => toast.error(describeFailure('import the workspace', e)),
+    onError: (e) => setOutcome({ status: isOutcomeUnknown(e) ? 'unknown' : 'refused', reason: getErrorMessage(e) }),
     // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
-    // The report of the open file goes stale the same way.
-    onSettled: () => sharedDataChanged(queryClient, 'everything'),
+    // The preview of the open file goes stale the same way.
+    onSettled: () => {
+      closeConfirm()
+      sharedDataChanged(queryClient, 'everything')
+      void forgetMovedConnections(queryClient, connections)
+    },
   })
   const { mutateAsync: runImport } = importMut
 
@@ -124,6 +141,7 @@ export default function WorkspacePage() {
     filesOpened += 1
     setFile({ id: filesOpened, name: picked.name, bytes })
     setSkipped(new Set())
+    setOutcome(null)
     closeConfirm()
   }
 
@@ -137,24 +155,27 @@ export default function WorkspacePage() {
     closeConfirm()
   }
 
-  const selected = (reports ?? []).filter((r) => !r.unknown && !skipped.has(r.key))
-  const deletions = selected.reduce((total, r) => total + r.deleted, 0)
-  const needsConfirm = strategy === 'replace' && deletions > 0
-  const canImport = validation.isSuccess && !validating && !importMut.isPending && selected.length > 0
+  const selected = nothingPicked ? [] : (preview?.fileSections ?? []).flatMap((key) =>
+    skipped.has(key) ? [] : (preview?.reports ?? []).filter((r) => r.key === key && !r.unknown))
+  const problems = selected.reduce((total, r) => total + r.problems.length, 0)
+  const deletions = selected.filter((r) => r.deleted.length > 0)
+  const deleted = deletions.reduce((total, r) => total + r.deleted.length, 0)
+  const changes = selected.reduce((total, r) => total + r.added.length + r.changed.length + r.deleted.length, 0)
+  const canImport = validation.isSuccess && !validating && !importMut.isPending && changes > 0 && problems === 0
 
-  // The API reads an empty list as every section of the file.
   const doImport = async () => {
-    if (!file || !canImport) return
+    if (!file || !preview || !canImport) return
+    setOutcome(null)
     try {
-      await runImport({ bytes: file.bytes, keys: selected.map((r) => r.key), strat: strategy })
+      await runImport({ file, keys, strat: strategy, planId: preview.planId })
     } catch {
-      /* toasted by the mutation */
+      /* the page shows it */
     }
   }
 
   // A replacement deletes saved connections and proto sources with their credentials, so the user types a word first.
   const handleApply = () => {
-    if (!needsConfirm) return doImport()
+    if (deleted === 0) return doImport()
     setConfirmOpen(true)
   }
 
@@ -233,78 +254,64 @@ export default function WorkspacePage() {
           {file && (
             <div className="flex flex-wrap items-center gap-4">
               <span className="text-sm font-medium text-gray-700">Strategy</span>
-              {(['merge', 'replace'] as WorkspaceStrategy[]).map((s) => (
-                <label key={s} className="flex items-center gap-1.5 text-sm text-gray-700">
+              {STRATEGIES.map(({ value, label, effect }) => (
+                <label key={value} className="flex items-center gap-1.5 text-sm text-gray-700">
                   <input
                     type="radio"
                     name="strategy"
-                    checked={strategy === s}
-                    onChange={() => handleStrategyChange(s)}
-                    data-testid={`strategy-${s}`}
+                    checked={strategy === value}
+                    onChange={() => handleStrategyChange(value)}
+                    data-testid={`strategy-${value}`}
                   />
-                  <span className="capitalize">{s}</span>
+                  <span>
+                    {label} <span className="text-content-muted">{effect}</span>
+                  </span>
                 </label>
               ))}
             </div>
           )}
 
+          {outcome && <ImportOutcome outcome={outcome} titleOf={titleOf} onDismiss={() => setOutcome(null)} />}
+
           {validating && <p className="text-sm text-content-muted">Validating…</p>}
           {validation.isError && !validating && (
             <p role="alert" className="text-sm text-status-error-text" data-testid="workspace-file-error">
-              {describeFileError(validation.error)}
+              {getErrorMessage(validation.error)}
             </p>
           )}
 
-          {reports && (
+          {preview && (
             <div className="space-y-2" data-testid="import-reports">
-              {reports.length === 0 && <p className="text-sm text-content-muted">File has no sections.</p>}
-              {reports.map((r) => (
-                <div
-                  key={r.key}
-                  data-testid={`import-report-${r.key}`}
-                  className={`flex items-start gap-2 p-2 rounded-md border ${r.unknown ? 'border-amber-200 bg-status-warning-bg' : 'border-border'}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded text-accent focus:ring-border-focus"
-                    disabled={r.unknown}
-                    checked={!r.unknown && !skipped.has(r.key)}
-                    onChange={() => handleSectionToggle(r.key)}
-                    data-testid={`import-section-${r.key}`}
-                  />
-                  <div className="text-sm">
-                    <div className="font-medium text-gray-800">{r.key}</div>
-                    {r.unknown ? (
-                      <div className="text-xs text-amber-700">Unknown section — not supported, will be skipped.</div>
-                    ) : (
-                      <div className="text-xs text-content-tertiary">
-                        <span className="text-green-700">{r.created} new</span>
-                        {' · '}
-                        <span className="text-accent-text">{r.updated} updated</span>
-                        {r.deleted > 0 && (
-                          <>
-                            {' · '}
-                            <span className="text-red-700" data-testid={`import-report-${r.key}-deleted`}>
-                              {r.deleted} deleted
-                            </span>
-                          </>
-                        )}
-                        {r.conflicts.length > 0 && (
-                          <>
-                            {' · '}
-                            <span className="text-amber-700">{plural(r.conflicts.length, 'conflict')}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {r.warnings.map((w, i) => (
-                      <div key={i} className="text-xs text-status-warning-text mt-0.5">
-                        ⚠ {w}
-                      </div>
-                    ))}
+              {preview.fileSections.length === 0 && <p className="text-sm text-content-muted">The file has no sections.</p>}
+              {preview.fileSections.map((key) => {
+                const report = preview.reports.find((r) => r.key === key)
+                const picked = !skipped.has(key) && !report?.unknown
+                return (
+                  <div
+                    key={key}
+                    data-testid={`import-report-${key}`}
+                    className={`flex items-start gap-2 p-2 rounded-md border ${report?.unknown ? 'border-amber-200 bg-status-warning-bg' : 'border-border'}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded text-accent focus:ring-border-focus"
+                      aria-label={titleOf(key)}
+                      disabled={report?.unknown}
+                      checked={picked}
+                      onChange={() => handleSectionToggle(key)}
+                      data-testid={`import-section-${key}`}
+                    />
+                    <div className="min-w-0 text-sm">
+                      <div className="font-medium text-gray-800">{titleOf(key)}</div>
+                      {skipped.has(key) ? (
+                        <p className="text-xs text-content-muted">Not imported.</p>
+                      ) : (
+                        report && <WorkspaceReport report={report} />
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
 
@@ -314,11 +321,16 @@ export default function WorkspacePage() {
               data-testid="replace-confirm"
             >
               <p className="text-sm text-red-800">
-                This <strong>replace</strong> import will permanently delete{' '}
-                <strong>{deletions}</strong> existing item{deletions === 1 ? '' : 's'} (including
-                saved connections and their credentials, and proto sources and their git tokens). This cannot be
-                undone.
+                This import deletes {plural(deleted, 'entry', 'entries')} for good, with the credentials, tokens and
+                schemas they have:
               </p>
+              <ul className="text-xs text-red-800" data-testid="replace-confirm-names">
+                {deletions.map((r) => (
+                  <li key={r.key}>
+                    <span className="font-medium">{titleOf(r.key)}:</span> <NameList names={r.deleted} />
+                  </li>
+                ))}
+              </ul>
               <p className="text-xs text-red-700">
                 Type <code className="font-mono font-semibold">{REPLACE_CONFIRM_WORD}</code> to confirm.
               </p>
@@ -338,7 +350,7 @@ export default function WorkspacePage() {
                   disabled={confirmText !== REPLACE_CONFIRM_WORD || !canImport}
                   data-testid="replace-confirm-btn"
                 >
-                  {`Delete ${deletions} & apply`}
+                  {`Delete ${deleted} & apply`}
                 </SubmitButton>
                 <Button
                   variant="secondary"
@@ -349,19 +361,66 @@ export default function WorkspacePage() {
               </div>
             </div>
           ) : (
-            <div className="mt-2">
+            <div className="mt-2 flex flex-wrap items-center gap-3">
               <SubmitButton
-                variant={needsConfirm ? 'danger' : 'primary'}
+                variant={deleted > 0 ? 'danger' : 'primary'}
                 onSubmit={handleApply}
                 disabled={!canImport}
                 data-testid="workspace-import-btn"
               >
                 {`Apply ${strategy} import`}
               </SubmitButton>
+              {problems > 0 && (
+                <p className="text-sm text-status-error-text">
+                  Correct the file, or clear the sections that cannot be imported.
+                </p>
+              )}
+              {preview && !validating && selected.length > 0 && problems === 0 && changes === 0 && (
+                <p className="text-sm text-content-muted">There is nothing to import: your workspace has all of it already.</p>
+              )}
             </div>
           )}
         </SettingsSection>
       </div>
     </SettingsPage>
+  )
+}
+
+function ImportOutcome({ outcome, titleOf, onDismiss }: { outcome: Outcome; titleOf: (key: string) => string; onDismiss: () => void }) {
+  if (outcome.status === 'unknown') {
+    return (
+      <Alert variant="warning" title="The answer was lost, so the import may have gone through" data-testid="import-outcome">
+        {outcome.reason}. The preview below compares the file with your workspace as it is now: what it still lists was
+        not imported.
+      </Alert>
+    )
+  }
+  if (outcome.status === 'refused') {
+    return (
+      <Alert variant="error" title="Nothing was imported" data-testid="import-outcome">
+        {outcome.reason}
+      </Alert>
+    )
+  }
+  const { reports, file } = outcome
+  const unfinished = reports.some((r) => r.unfinished.length > 0)
+  return (
+    <Alert
+      variant={unfinished ? 'warning' : 'success'}
+      title={unfinished ? `${file} was imported, but some of it needs your attention` : `${file} was imported`}
+      dismissible
+      onDismiss={onDismiss}
+      data-testid="import-outcome"
+    >
+      <div className="space-y-2">
+        {unfinished && <p>Once the reason is gone, import the file again or refresh the source in Proto Files.</p>}
+        {reports.map((report) => (
+          <div key={report.key} data-testid={`import-result-${report.key}`}>
+            <div className="font-medium">{titleOf(report.key)}</div>
+            <WorkspaceReport report={report} done />
+          </div>
+        ))}
+      </div>
+    </Alert>
   )
 }

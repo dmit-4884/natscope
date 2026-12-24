@@ -137,5 +137,5 @@ Passwords, tokens, NKey seeds, credentials files and TLS private keys go to the 
 keychain, or an AES-256-GCM file vault on hosts without one. The SQLite database stores the rest
 of the connection and no secret. See [Secrets](/reference/secrets).
 
-Workspace exports skip secrets entirely. Imported connections are flagged so you know to re-enter
-credentials. See [Workspace](/guide/workspace).
+Workspace exports skip secrets. The import names the new connections that need their credentials, and keeps
+the stored ones of a connection you already have. See [Workspace](/guide/workspace).

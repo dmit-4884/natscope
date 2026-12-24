@@ -96,7 +96,8 @@ The form covers the JetStream consumer surface:
 ## Edit a consumer
 
 Select a consumer, change the fields, and save. Natscope shows **Confirm Consumer Configuration
-Changes** with a field-level diff before it sends anything to the server.
+Changes** with a field-level diff before it sends anything to the server. If somebody changed the consumer
+since you opened the form, Natscope saves nothing and names the changed fields.
 
 ## Pause and resume
 

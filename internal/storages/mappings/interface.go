@@ -37,7 +37,6 @@ type Storage interface {
 	// mappings stay. errs.ErrMappingDuplicateInBatch when the set repeats a pattern and source.
 	Merge(ctx context.Context, mappings entities.SubjectMappings) (*entities.SubjectMappingMergeResult, error)
 
-	// ReplaceAll makes mappings the only ones in one transaction and returns how many there were before.
-	// errs.ErrMappingDuplicateInBatch when the set repeats a pattern and source.
-	ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error)
+	// Apply makes changes, all of them or none; errs.ErrMappingPatternAlreadyInUse when a source maps a pattern twice.
+	Apply(ctx context.Context, changes entities.Changes[*entities.SubjectMapping]) error
 }

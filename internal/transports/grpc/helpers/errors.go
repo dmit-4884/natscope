@@ -33,7 +33,10 @@ type errorMapping struct {
 	reason string
 }
 
-const diskFullMessage = "no space left on the disk with the data directory, the change was not saved"
+const (
+	diskFullMessage    = "no space left on the disk with the data directory, the change was not saved"
+	planChangedMessage = "the workspace changed since the preview: look at the new one and import again"
+)
 
 // commonDomainErrors maps shared domain sentinels (2+ handlers) to gRPC status;
 // the cross-cutting fallback for per-handler converters.
@@ -115,8 +118,7 @@ var commonDomainErrors = []struct {
 	{errs.ErrSchemaConflict, errorMapping{codes.FailedPrecondition, "schema conflict", "SCHEMA_CONFLICT"}},
 
 	// Workspace import/export.
-	{errs.ErrWorkspaceInvalidFile, errorMapping{codes.InvalidArgument, "invalid workspace file", "WORKSPACE_INVALID_FILE"}},
-	{errs.ErrWorkspaceSectionInvalid, errorMapping{codes.InvalidArgument, "invalid workspace section payload", "WORKSPACE_SECTION_INVALID"}},
+	{errs.ErrWorkspacePlanChanged, errorMapping{codes.Aborted, planChangedMessage, "WORKSPACE_PLAN_CHANGED"}},
 	{errs.ErrWorkspaceUnknownSection, errorMapping{codes.InvalidArgument, "unknown workspace section key", "WORKSPACE_UNKNOWN_SECTION"}},
 
 	// KV/Object store.

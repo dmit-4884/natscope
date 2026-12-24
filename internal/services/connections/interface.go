@@ -17,11 +17,9 @@ type Service interface {
 	// ValidateCreate checks in as Create would, without saving it; a taken name is not checked.
 	ValidateCreate(in *entities.SavedConnectionCreate) error
 
-	// CreateAll creates every connection of in, or none when one of them is refused.
-	CreateAll(ctx context.Context, in []*entities.SavedConnectionCreate) error
-
-	// ReplaceAll makes in the only connections, all at once; the previous ones go with their credentials.
-	ReplaceAll(ctx context.Context, in []*entities.SavedConnectionCreate) error
+	// Import makes changes in the transaction on ctx. finish ends the NATS connections whose settings changed; call it
+	// after the commit.
+	Import(ctx context.Context, changes entities.Changes[*entities.SavedConnection]) (finish func(), err error)
 
 	// Get returns errs.ErrSavedConnectionNotFound if not found.
 	Get(ctx context.Context, id string) (*entities.SavedConnection, error)

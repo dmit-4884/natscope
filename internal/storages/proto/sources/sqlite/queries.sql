@@ -51,6 +51,3 @@ SELECT count(*) FROM proto_sources;
 
 -- name: DeleteSource :execrows
 DELETE FROM proto_sources WHERE id = ?;
-
--- name: DeleteSources :many
-DELETE FROM proto_sources RETURNING id, secrets_key;

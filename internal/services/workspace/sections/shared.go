@@ -9,10 +9,16 @@
 package sections
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
+
+	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
+	slicesx "slices"
 )
 
 // sectionVersion is the per-section payload version; bump on incompatible
@@ -30,59 +36,116 @@ func newItemsPayload[T any](items []T) itemsPayload[T] {
 	return itemsPayload[T]{Version: sectionVersion, Items: append([]T{}, items...)}
 }
 
-// decodeItems parses the envelope. A section without a version or a list, such as null or {"version": 1}, is refused:
-// on replace it would read as "delete everything". An empty list says so, and so does "items": null, which files of
-// version 1 hold for a section without entries.
-func decodeItems[T any](raw json.RawMessage) ([]T, error) {
+// decodeItems parses the envelope; problem tells why it cannot. A section without a version or a list, such as null or
+// {"version": 1}, is refused: on replace it would read as "delete everything". An empty list says so, and so does
+// "items": null, which files of version 1 hold for a section without entries.
+func decodeItems[T any](raw json.RawMessage) (items []T, problem string) {
 	var p struct {
 		Version int             `json:"version"`
 		Items   json.RawMessage `json:"items"`
 	}
-	if err := json.Unmarshal(raw, &p); err != nil || !supported(p.Version) || p.Items == nil {
-		return nil, errs.ErrWorkspaceSectionInvalid
+	if err := json.Unmarshal(raw, &p); err != nil || p.Version < 1 {
+		return nil, sectionDamaged
 	}
-	var items []T
-	if err := json.Unmarshal(p.Items, &items); err != nil {
-		return nil, errs.ErrWorkspaceSectionInvalid
+	if p.Version > sectionVersion {
+		return nil, sectionNewer
 	}
-	return items, nil
+	if p.Items == nil || json.Unmarshal(p.Items, &items) != nil {
+		return nil, sectionDamaged
+	}
+	return items, ""
 }
 
-func supported(version int) bool {
-	return version >= 1 && version <= sectionVersion
+const (
+	sectionDamaged = "this section of the file is damaged"
+	sectionNewer   = "this section comes from a newer version of natscope: update natscope to import it"
+)
+
+// refused is the plan of a section that cannot be imported at all.
+func refused(problem string) workspacesvc.Plan {
+	return workspacesvc.Plan{Report: entities.WorkspaceSectionReport{Problems: []entities.WorkspaceNote{{Text: problem}}}}
 }
 
-// newcomers returns the items an import has to create. Merge leaves out those whose name exists, replace none; both
-// report the names that do.
-func newcomers[T any](
-	items []T,
-	name func(T) string,
-	existing map[string]struct{},
-	strategy entities.WorkspaceStrategy,
-) (create []T, conflicts []string) {
+// matching pairs the items T of a file with the stored ones E and makes what an import saves of them.
+type matching[T, E any] struct {
+	// key and storedKey are equal for an item and the stored one it stands for.
+	key       func(T) string
+	storedKey func(E) string
+	name      func(T) string
+	stored    func(E) (id, name string)
+	// repeats allows several items of one key, paired in the order of both lists.
+	repeats bool
+	// merge makes the entity to save for item. found says that stored stands for it already. An error refuses the item.
+	merge func(item T, stored E, found bool) (merged[E], error)
+}
+
+// merged is what comes of one item of the file.
+type merged[E any] struct {
+	entity E
+	// changed tells whether entity differs from the stored one.
+	changed bool
+	// skip is why the item cannot be imported while the others can.
+	skip     string
+	warnings []string
+}
+
+// plan compares the file with what is stored and returns the changes with their report. Nothing is saved.
+func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStrategy) (entities.Changes[E], entities.WorkspaceSectionReport) {
+	var changes entities.Changes[E]
+	var report entities.WorkspaceSectionReport
+	left := slices.GroupBy(all, m.storedKey)
+	seen := make(map[string]bool, len(items))
 	for _, item := range items {
-		_, exists := existing[name(item)]
-		if exists {
-			conflicts = append(conflicts, name(item))
+		key, name := m.key(item), cmp.Or(m.name(item), "(no name)")
+		if seen[key] && !m.repeats {
+			report.Problems = append(report.Problems, entities.WorkspaceNote{Item: name, Text: "the file has it twice"})
+			continue
 		}
-		if !exists || strategy == entities.WorkspaceStrategyReplace {
-			create = append(create, item)
+		seen[key] = true
+
+		var stored E
+		same := left[key]
+		found := len(same) > 0
+		if found {
+			stored, left[key] = same[0], same[1:]
+		}
+		out, err := m.merge(item, stored, found)
+		if err != nil {
+			report.Problems = append(report.Problems, entities.WorkspaceNote{Item: name, Text: err.Error()})
+			continue
+		}
+		for _, warning := range out.warnings {
+			report.Warnings = append(report.Warnings, entities.WorkspaceNote{Item: name, Text: warning})
+		}
+		switch {
+		case out.skip != "":
+			report.Skipped = append(report.Skipped, entities.WorkspaceNote{Item: name, Text: out.skip})
+		case !found:
+			report.Added = append(report.Added, name)
+			changes.Save = append(changes.Save, out.entity)
+		case out.changed:
+			report.Changed = append(report.Changed, name)
+			changes.Save = append(changes.Save, out.entity)
+		default:
+			report.Unchanged = append(report.Unchanged, name)
 		}
 	}
-	return create, conflicts
+	if strategy == entities.WorkspaceStrategyReplace {
+		for _, stored := range all {
+			key := m.storedKey(stored)
+			id, name := m.stored(stored)
+			if slicesx.ContainsFunc(left[key], func(e E) bool { other, _ := m.stored(e); return other == id }) {
+				report.Deleted = append(report.Deleted, name)
+				changes.Delete = append(changes.Delete, id)
+			}
+		}
+	}
+	return changes, report
 }
 
-// checkEach runs check on every item and refuses a name used twice; it runs before an import changes anything.
-func checkEach[T any](items []T, name func(T) string, taken error, check func(T) error) error {
-	seen := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		if err := check(item); err != nil {
-			return &errs.WorkspaceItemError{Item: name(item), Cause: err}
-		}
-		if _, twice := seen[name(item)]; twice {
-			return &errs.WorkspaceItemError{Item: name(item), Cause: taken}
-		}
-		seen[name(item)] = struct{}{}
-	}
-	return nil
+// same tells whether two export shapes write the same file.
+func same(a, b any) bool {
+	left, leftErr := json.Marshal(a)
+	right, rightErr := json.Marshal(b)
+	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
 }

@@ -45,17 +45,13 @@ test.describe('workspace: validate (dry-run, non-mutating)', () => {
     expect(after, 'validate must not change data').toBe(before)
   })
 
-  test('CHK [P2] ValidateWorkspace REPLACE surfaces a deleted count without deleting', async () => {
-    // REPLACE clears the section first; the dry-run surfaces `deleted` so the UI
-    // can warn before a destructive import. Nothing is actually deleted by validate.
-    const exp = (await A.exportWorkspace({ sectionKeys: ['connections'] })) as { payload?: string }
-    const before = (await A.listConnections()).length
-    const rep = (await A.validateWorkspace({ payload: exp.payload, strategy: 'STRATEGY_REPLACE' })) as { reports?: Array<{ key?: string; deleted?: number }> }
+  test('CHK [P2] ValidateWorkspace REPLACE names what goes without deleting it', async () => {
+    const before = await A.listConnections()
+    const payload = A.b64(JSON.stringify({ version: 1, sections: { connections: { version: 1, items: [] } } }))
+    const rep = (await A.validateWorkspace({ payload, strategy: 'STRATEGY_REPLACE' })) as { reports?: Array<{ key?: string; deleted?: string[] }> }
     const connReport = (rep.reports ?? []).find((r) => r.key === 'connections')
-    expect(connReport).toBeTruthy()
-    // Replacing the connections section would delete the existing connection(s).
-    expect(Number(connReport?.deleted ?? 0)).toBeGreaterThanOrEqual(1)
-    expect((await A.listConnections()).length, 'validate REPLACE must not actually delete').toBe(before)
+    expect([...(connReport?.deleted ?? [])].sort()).toEqual(before.map((c) => c.name).sort())
+    expect((await A.listConnections()).length, 'validate REPLACE must not actually delete').toBe(before.length)
   })
 
   test('CHK corrupted payload is rejected/reported, not silently accepted', async () => {
@@ -82,10 +78,10 @@ test.describe('workspace: import (real path, MERGE, non-destructive)', () => {
     const connBefore = (await A.listConnections()).length
     const mapBefore = ((await A.listMappings()).mappings ?? []).length
     const exp = (await A.exportWorkspace({})) as { payload?: string }
-    const res = (await A.importWorkspace({ payload: exp.payload, strategy: 'STRATEGY_MERGE' })) as { results?: Array<{ key?: string; deleted?: number }> }
-    expect(Array.isArray(res.results)).toBe(true)
-    // No section should report deletions under MERGE.
-    expect((res.results ?? []).every((r) => Number(r.deleted ?? 0) === 0)).toBe(true)
+    const res = (await A.importWorkspace({ payload: exp.payload, strategy: 'STRATEGY_MERGE' })) as { reports?: Array<Record<'added' | 'changed' | 'deleted', string[] | undefined>> }
+    expect(Array.isArray(res.reports)).toBe(true)
+    // The file is what is stored already.
+    expect((res.reports ?? []).flatMap((r) => [...(r.added ?? []), ...(r.changed ?? []), ...(r.deleted ?? [])])).toEqual([])
     expect((await A.listConnections()).some((c) => c.name === 'local')).toBe(true)
     expect((await A.listConnections()).length).toBe(connBefore)
     expect(((await A.listMappings()).mappings ?? []).length).toBe(mapBefore)

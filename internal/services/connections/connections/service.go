@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/altessa-s/go-atlas-core/collections/maps"
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
@@ -67,40 +68,20 @@ func (s *Service) Create(
 	return conn, nil
 }
 
-// CreateAll creates every connection of in, or none when one of them is refused.
-func (s *Service) CreateAll(ctx context.Context, in []*entities.SavedConnectionCreate) error {
-	connections, err := newConnections(in)
+// Import makes changes in the transaction on ctx; finish ends the NATS connections whose settings changed.
+func (s *Service) Import(ctx context.Context, changes entities.Changes[*entities.SavedConnection]) (finish func(), err error) {
+	before, err := s.storage.Apply(ctx, changes)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.storage.Save(ctx, connections...)
-}
-
-// ReplaceAll makes in the only connections; the previous ones go with their credentials.
-func (s *Service) ReplaceAll(ctx context.Context, in []*entities.SavedConnectionCreate) error {
-	connections, err := newConnections(in)
-	if err != nil {
-		return err
-	}
-	gone, err := s.storage.ReplaceAll(ctx, connections)
-	if err != nil {
-		return err
-	}
-	for _, id := range gone {
-		s.natService.DisconnectFromPool(id)
-	}
-	return nil
-}
-
-func newConnections(in []*entities.SavedConnectionCreate) (entities.SavedConnections, error) {
-	connections := make(entities.SavedConnections, len(in))
-	for i, item := range in {
-		if err := prepareCreate(item); err != nil {
-			return nil, err
+	now := maps.FromSliceWith(changes.Save, func(c *entities.SavedConnection) (string, *entities.SavedConnection) { return c.Id, c })
+	return func() {
+		for _, old := range before {
+			if c, ok := now[old.Id]; !ok || !old.SameLink(c) {
+				s.natService.DisconnectFromPool(old.Id)
+			}
 		}
-		connections[i] = newConnection(item)
-	}
-	return connections, nil
+	}, nil
 }
 
 func newConnection(in *entities.SavedConnectionCreate) *entities.SavedConnection {

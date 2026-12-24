@@ -6,6 +6,7 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -24,11 +25,11 @@ type fakeSection struct {
 	count    int32
 	exported json.RawMessage
 	report   entities.WorkspaceSectionReport
-	result   entities.WorkspaceSectionResult
+	sources  []workspacesvc.Source
 
-	lastStrategy entities.WorkspaceStrategy
-	importCalls  int
-	onImport     func()
+	got     workspacesvc.SectionImport
+	onApply func(ctx context.Context) error
+	notes   []entities.WorkspaceNote
 }
 
 func (f *fakeSection) Key() string { return f.key }
@@ -36,20 +37,26 @@ func (f *fakeSection) Describe(context.Context) (entities.WorkspaceSectionInfo, 
 	return entities.WorkspaceSectionInfo{Key: f.key, Title: f.title, Count: f.count}, nil
 }
 func (f *fakeSection) Export(context.Context) (json.RawMessage, error) { return f.exported, nil }
-func (f *fakeSection) Validate(_ context.Context, _ json.RawMessage, s entities.WorkspaceStrategy) (entities.WorkspaceSectionReport, error) {
-	f.lastStrategy = s
-	return f.report, nil
-}
-func (f *fakeSection) Import(ctx context.Context, _ json.RawMessage, s entities.WorkspaceStrategy) (entities.WorkspaceSectionResult, error) {
-	f.lastStrategy = s
-	f.importCalls++
-	if f.onImport != nil {
-		f.onImport()
-	}
-	return f.result, ctx.Err()
+func (f *fakeSection) Plan(_ context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	f.got = in
+	return workspacesvc.Plan{Report: f.report, Sources: f.sources, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+		if f.onApply != nil {
+			if err := f.onApply(ctx); err != nil {
+				return nil, err
+			}
+		}
+		return func(context.Context) []entities.WorkspaceNote { return f.notes }, nil
+	}}, nil
 }
 
-func newSvc(secs ...workspacesvc.Section) *Service { return New(secs) }
+// fakeDB runs a transaction without a database.
+type fakeDB struct{}
+
+func (fakeDB) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	return fn(ctx)
+}
+
+func newSvc(secs ...workspacesvc.Section) *Service { return New(secs, fakeDB{}) }
 
 func TestListSections_SortedAndComplete(t *testing.T) {
 	t.Parallel()
@@ -103,7 +110,8 @@ func TestExport_RefusesWhatAnImportWouldNotRead(t *testing.T) {
 
 	svc.maxBytes = len(payload) - 1
 	_, err = svc.Export(t.Context(), nil)
-	require.ErrorIs(t, err, errs.ErrInvalidRequest)
+	_, ok := errors.AsType[*errs.WorkspaceFileError](err)
+	assert.True(t, ok, "%v", err)
 }
 
 func buildFile(t *testing.T, sections map[string]any) []byte {
@@ -119,71 +127,73 @@ func buildFile(t *testing.T, sections map[string]any) []byte {
 	return payload
 }
 
-func TestImport_PassesStrategyAndSkipsUnknown(t *testing.T) {
+func TestImport_TellsWhatEverySectionDid(t *testing.T) {
 	t.Parallel()
-	mappings := &fakeSection{key: "mappings", result: entities.WorkspaceSectionResult{Created: 3}}
-	svc := newSvc(mappings)
+	sources := &fakeSection{key: "proto_sources", sources: []workspacesvc.Source{{ID: "s", Name: "shop"}}, notes: []entities.WorkspaceNote{{Item: "shop", Text: "not fetched"}}}
+	mappings := &fakeSection{key: "mappings", report: entities.WorkspaceSectionReport{Added: []string{"a"}}}
+	svc := newSvc(mappings, sources)
 
 	payload := buildFile(t, map[string]any{
-		"mappings": map[string]any{"version": 1, "items": []any{}},
-		"unknownX": map[string]any{"version": 9},
+		"proto_sources": map[string]any{"version": 1}, "mappings": map[string]any{"version": 1}, "unknownX": map[string]any{"version": 9},
 	})
-
-	results, err := svc.Import(t.Context(), payload, nil, entities.WorkspaceStrategyReplace)
+	reports, err := svc.Import(t.Context(), entities.WorkspaceImport{Payload: payload, Strategy: entities.WorkspaceStrategyReplace})
 	require.NoError(t, err)
-	require.Len(t, results, 2)
-
-	byKey := map[string]entities.WorkspaceSectionResult{}
-	for _, r := range results {
-		byKey[r.Key] = r
-	}
-	assert.Equal(t, int32(3), byKey["mappings"].Created)
-	assert.Equal(t, entities.WorkspaceStrategyReplace, mappings.lastStrategy)
-	assert.Equal(t, 1, mappings.importCalls)
-
-	// Unknown section is reported with a warning, not applied.
-	require.Contains(t, byKey, "unknownX")
-	assert.NotEmpty(t, byKey["unknownX"].Warnings)
+	assert.Equal(t, []entities.WorkspaceSectionReport{
+		{Key: "proto_sources", Unfinished: sources.notes},
+		{Key: "unknownX", Unknown: true},
+		{Key: "mappings", Added: []string{"a"}},
+	}, reports)
+	assert.Equal(t, entities.WorkspaceStrategyReplace, mappings.got.Strategy)
+	assert.Equal(t, sources.sources, mappings.got.Sources, "the mappings learn which sources there will be")
+	assert.JSONEq(t, `{"version":1}`, string(mappings.got.Payload))
 }
 
 // TestImport_FinishesWhenTheClientHasGone checks that the sections after the first follow it.
 func TestImport_FinishesWhenTheClientHasGone(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
-	connections := &fakeSection{key: "connections", onImport: cancel}
-	templates := &fakeSection{key: "templates"}
-	svc := newSvc(connections, templates)
+	connections := &fakeSection{key: "connections", onApply: func(context.Context) error { cancel(); return nil }}
+	templates := &fakeSection{key: "templates", onApply: func(ctx context.Context) error { return ctx.Err() }}
 
-	results, err := svc.Import(ctx, buildFile(t, map[string]any{"connections": nil, "templates": nil}), nil, entities.WorkspaceStrategyReplace)
-
+	_, err := newSvc(connections, templates).Import(ctx, entities.WorkspaceImport{Payload: buildFile(t, map[string]any{"connections": nil, "templates": nil})})
 	require.NoError(t, err)
-	assert.Equal(t, 1, templates.importCalls)
-	for _, r := range results {
-		assert.Empty(t, r.Warnings, r.Key)
+}
+
+func TestValidate_NamesAllSectionsOfTheFile(t *testing.T) {
+	t.Parallel()
+	svc := newSvc(&fakeSection{key: "mappings"}, &fakeSection{key: "templates"})
+	payload := buildFile(t, map[string]any{"futureThing": map[string]any{"version": 2}, "mappings": nil, "templates": nil})
+
+	preview, err := svc.Validate(t.Context(), entities.WorkspaceImport{Payload: payload})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"futureThing", "mappings", "templates"}, preview.FileSections)
+	require.Len(t, preview.Reports, 3)
+
+	picked, err := svc.Validate(t.Context(), entities.WorkspaceImport{Payload: payload, Keys: []string{"mappings"}})
+	require.NoError(t, err)
+	assert.Equal(t, preview.FileSections, picked.FileSections)
+	require.Len(t, picked.Reports, 1)
+	assert.NotEqual(t, preview.PlanID, picked.PlanID)
+}
+
+func TestValidate_TellsWhatIsWrongWithTheFile(t *testing.T) {
+	t.Parallel()
+	svc := newSvc(&fakeSection{key: "mappings"})
+	for payload, want := range map[string]string{
+		`{`:                               "not valid JSON",
+		"\x89PNG":                         "not valid JSON",
+		`{"a":1}`:                         "not a workspace file",
+		`[]`:                              "not a workspace file",
+		`{"version":-1,"sections":{}}`:    "not a workspace file",
+		`{"version":99,"sections":{}}`:    "newer version of natscope",
+		`{"version":1,"sections":"none"}`: "not a workspace file",
+	} {
+		in := entities.WorkspaceImport{Payload: []byte(payload)}
+		_, err := svc.Validate(t.Context(), in)
+		require.ErrorContains(t, err, want, payload)
+		_, err = svc.Import(t.Context(), in)
+		require.ErrorContains(t, err, want, payload)
 	}
-}
-
-func TestValidate_UnknownSectionFlagged(t *testing.T) {
-	t.Parallel()
-	svc := newSvc(&fakeSection{key: "mappings"})
-	payload := buildFile(t, map[string]any{"futureThing": map[string]any{"version": 2}})
-
-	reports, err := svc.Validate(t.Context(), payload, nil, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	require.Len(t, reports, 1)
-	assert.True(t, reports[0].Unknown)
-	assert.Equal(t, "futureThing", reports[0].Key)
-}
-
-func TestImport_InvalidFileRejected(t *testing.T) {
-	t.Parallel()
-	svc := newSvc(&fakeSection{key: "mappings"})
-	_, err := svc.Import(t.Context(), []byte("not json"), nil, entities.WorkspaceStrategyMerge)
-	require.Error(t, err)
-
-	// A JSON object without a sections envelope is also rejected.
-	_, err = svc.Validate(t.Context(), []byte(`{"foo":1}`), nil, entities.WorkspaceStrategyMerge)
-	require.Error(t, err)
 }
 
 func TestNew_DeduplicatesKeysAndKeepsOrderStable(t *testing.T) {

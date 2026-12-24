@@ -6,11 +6,14 @@ package sections
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
@@ -63,48 +66,86 @@ func (s *SettingsSection) Export(ctx context.Context) (json.RawMessage, error) {
 	return json.Marshal(settingsPayload{Version: sectionVersion, Settings: upd})
 }
 
-func (s *SettingsSection) Validate(
-	_ context.Context,
-	raw json.RawMessage,
-	_ entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionReport, error) {
-	settings, err := s.decode(raw)
-	if err != nil || settings == nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	return entities.WorkspaceSectionReport{Updated: 1}, nil
-}
-
-func (s *SettingsSection) Import(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionResult, error) {
-	settings, err := s.decode(raw)
-	if err != nil || settings == nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	save := s.svc.Update
-	if strategy == entities.WorkspaceStrategyReplace {
-		save = s.svc.Replace
-	}
-	if _, err := save(ctx, settings); err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	return entities.WorkspaceSectionResult{Updated: 1}, nil
-}
-
-// decode returns the settings of the file, nil when it has none.
-func (s *SettingsSection) decode(raw json.RawMessage) (*entities.UserSettingsUpdate, error) {
+// Plan works out what an import of in does; its report names the settings.
+func (s *SettingsSection) Plan(ctx context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
 	var p settingsPayload
-	if err := json.Unmarshal(raw, &p); err != nil || !supported(p.Version) {
-		return nil, errs.ErrWorkspaceSectionInvalid
+	if err := json.Unmarshal(in.Payload, &p); err != nil || p.Version < 1 {
+		return refused(sectionDamaged), nil
+	}
+	if p.Version > sectionVersion {
+		return refused(sectionNewer), nil
 	}
 	if p.Settings == nil {
-		return nil, nil //nolint:nilnil // the file has no settings
+		return workspacesvc.Plan{}, nil
 	}
 	if err := s.rules.Settings(p.Settings); err != nil {
-		return nil, &errs.WorkspaceItemError{Item: s.Key(), Cause: err}
+		return refused(err.Error()), nil
 	}
-	return p.Settings, nil
+
+	current, err := s.svc.Get(ctx)
+	if err != nil {
+		return workspacesvc.Plan{}, err
+	}
+	next := entities.UserSettingsNew()
+	next.BaseEntity = current.BaseEntity
+	if in.Strategy == entities.WorkspaceStrategyMerge {
+		next.ApplyUpdate(settingsUpdate(current))
+	}
+	next.ApplyUpdate(p.Settings)
+
+	report := compareSettings(settingsUpdate(current), settingsUpdate(next))
+	if len(report.Added)+len(report.Changed)+len(report.Deleted) == 0 {
+		return workspacesvc.Plan{Report: report}, nil
+	}
+	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+		finish, err := s.svc.Import(ctx, next)
+		if err != nil {
+			return nil, err
+		}
+		return func(context.Context) []entities.WorkspaceNote { finish(); return nil }, nil
+	}}, nil
+}
+
+func settingsUpdate(settings *entities.UserSettings) *entities.UserSettingsUpdate {
+	return convert.Convert(settings, &entities.UserSettingsUpdate{})
+}
+
+// compareSettings names the settings by group and name. One that goes back to its default counts as deleted.
+func compareSettings(before, after *entities.UserSettingsUpdate) entities.WorkspaceSectionReport {
+	var report entities.WorkspaceSectionReport
+	old, now := settingValues(before), settingValues(after)
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		value, had := old[name]
+		switch {
+		case !had:
+			report.Added = append(report.Added, name)
+		case value != now[name]:
+			report.Changed = append(report.Changed, name)
+		default:
+			report.Unchanged = append(report.Unchanged, name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(old)) {
+		if _, has := now[name]; !has {
+			report.Deleted = append(report.Deleted, name)
+		}
+	}
+	return report
+}
+
+// settingValues maps the name of every setting that is set, such as Display.Density, to its value.
+func settingValues(settings *entities.UserSettingsUpdate) map[string]string {
+	values := make(map[string]string)
+	groups := reflect.ValueOf(settings).Elem()
+	for group, section := range groups.Fields() {
+		if section.IsNil() {
+			continue
+		}
+		for field, value := range section.Elem().Fields() {
+			if !value.IsNil() {
+				values[group.Name+"."+field.Name] = fmt.Sprint(value.Elem())
+			}
+		}
+	}
+	return values
 }

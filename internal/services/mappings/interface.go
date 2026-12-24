@@ -40,8 +40,8 @@ type Service interface {
 	// unless it brings its own; the other stored mappings stay.
 	Merge(ctx context.Context, items []*entities.SubjectMappingCreate) (*entities.SubjectMappingMergeResult, error)
 
-	// ReplaceAll makes items the only mappings, all at once, and returns how many there were before.
-	ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate) (int64, error)
+	// Import makes changes in the transaction on ctx. finish makes them take effect; call it after the commit.
+	Import(ctx context.Context, changes entities.Changes[*entities.SubjectMapping]) (finish func(ctx context.Context), err error)
 
 	// ListAll returns every mapping, oldest first.
 	ListAll(ctx context.Context) (entities.SubjectMappings, error)

@@ -6,15 +6,23 @@
 package workspace
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"sort"
+	"sync"
 	"time"
+
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/encoding/hash"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
+	slicesx "slices"
 )
 
 const mebibyte = 1 << 20
@@ -24,11 +32,15 @@ type Service struct {
 	sections map[string]workspacesvc.Section
 	order    []string // section keys, sorted for stable output
 	maxBytes int      // size limit of an exported file
+	db       workspacesvc.Transactor
+
+	// importing lets one import run at a time.
+	importing sync.Mutex
 }
 
-// New builds the service from registered sections; duplicate keys resolve
-// last-wins, keys sorted for deterministic output.
-func New(sections []workspacesvc.Section) *Service {
+// New builds the service from registered sections, which save to db; duplicate
+// keys resolve last-wins, keys sorted for deterministic output.
+func New(sections []workspacesvc.Section, db workspacesvc.Transactor) *Service {
 	m := make(map[string]workspacesvc.Section, len(sections))
 	for _, s := range sections {
 		if s == nil {
@@ -41,7 +53,7 @@ func New(sections []workspacesvc.Section) *Service {
 		order = append(order, k)
 	}
 	sort.Strings(order)
-	return &Service{sections: m, order: order, maxBytes: entities.WorkspaceFileMaxBytes}
+	return &Service{sections: m, order: order, maxBytes: entities.WorkspaceFileMaxBytes, db: db}
 }
 
 // ListSections returns each section's self-description in key order; a failed
@@ -81,74 +93,133 @@ func (s *Service) Export(ctx context.Context, keys []string) ([]byte, error) {
 		return nil, err
 	}
 	if len(payload) > s.maxBytes {
-		return nil, errs.InvalidRequest("the file would take %d MiB, and an import reads %d MiB at most: export fewer sections at a time",
-			(len(payload)+mebibyte-1)/mebibyte, s.maxBytes/mebibyte)
+		return nil, &errs.WorkspaceFileError{Reason: fmt.Sprintf(
+			"the file would take %d MiB, and an import reads %d MiB at most: export fewer sections at a time",
+			(len(payload)+mebibyte-1)/mebibyte, s.maxBytes/mebibyte)}
 	}
 	return payload, nil
 }
 
-// Validate dry-runs an import.
-func (s *Service) Validate(
-	ctx context.Context,
-	payload []byte,
-	keys []string,
-	strategy entities.WorkspaceStrategy,
-) ([]entities.WorkspaceSectionReport, error) {
-	file, selected, err := s.parseAndSelect(payload, keys)
+// Validate tells what Import would do, without changing anything.
+func (s *Service) Validate(ctx context.Context, in entities.WorkspaceImport) (*entities.WorkspacePreview, error) {
+	file, selected, err := s.parseAndSelect(in.Payload, in.Keys)
 	if err != nil {
 		return nil, err
 	}
-	selected = orderForApply(selected)
-	reports := make([]entities.WorkspaceSectionReport, 0, len(selected))
-	for _, k := range selected {
-		sec, ok := s.sections[k]
-		if !ok {
-			reports = append(reports, unknownReport(k))
-			continue
-		}
-		rep, vErr := sec.Validate(ctx, file.Sections[k], normalizeStrategy(strategy))
-		if vErr != nil {
-			return nil, vErr
-		}
-		rep.Key = k
-		reports = append(reports, rep)
+	plans, err := s.plan(ctx, file, selected, in.Strategy)
+	if err != nil {
+		return nil, err
 	}
-	return reports, nil
+	reports := slices.To(plans, func(p workspacesvc.Plan) entities.WorkspaceSectionReport { return p.Report })
+	id, err := planID(reports)
+	if err != nil {
+		return nil, err
+	}
+	return &entities.WorkspacePreview{
+		Reports:      reports,
+		FileSections: slicesx.Sorted(maps.Keys(file.Sections)),
+		PlanID:       id,
+	}, nil
 }
 
-// Import applies the requested keys and records a section failure as a
-// warning. It runs to the end even when the caller goes away, so that the
-// sections of one file do not part.
-func (s *Service) Import(
-	ctx context.Context,
-	payload []byte,
-	keys []string,
-	strategy entities.WorkspaceStrategy,
-) ([]entities.WorkspaceSectionResult, error) {
-	file, selected, err := s.parseAndSelect(payload, keys)
+// Import saves everything the file names in one transaction, so that a failure or a crash leaves the workspace as it
+// was. It runs to the end even when the caller goes away.
+func (s *Service) Import(ctx context.Context, in entities.WorkspaceImport) ([]entities.WorkspaceSectionReport, error) {
+	file, selected, err := s.parseAndSelect(in.Payload, in.Keys)
 	if err != nil {
 		return nil, err
 	}
 	ctx = context.WithoutCancel(ctx)
-	selected = orderForApply(selected)
-	results := make([]entities.WorkspaceSectionResult, 0, len(selected))
-	for _, k := range selected {
-		sec, ok := s.sections[k]
+	s.importing.Lock()
+	defer s.importing.Unlock()
+
+	plans, err := s.plan(ctx, file, selected, in.Strategy)
+	if err != nil {
+		return nil, err
+	}
+	reports := slices.To(plans, func(p workspacesvc.Plan) entities.WorkspaceSectionReport { return p.Report })
+	if problems := problemsOf(reports); len(problems) > 0 {
+		return nil, &errs.WorkspaceProblemsError{Problems: problems}
+	}
+	id, err := planID(reports)
+	if err != nil {
+		return nil, err
+	}
+	if in.PlanID != "" && in.PlanID != id {
+		return nil, errs.ErrWorkspacePlanChanged
+	}
+
+	finishers := make([]workspacesvc.Finish, len(plans))
+	err = s.db.WithTransaction(ctx, func(ctx context.Context) error {
+		for i, plan := range plans {
+			if plan.Apply == nil {
+				continue
+			}
+			if finishers[i], err = plan.Apply(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// The mappings before the sources: a reload of the schemas looks at them. The rest in the order they were saved.
+	for i, finish := range slicesx.Backward(finishers) {
+		if finish != nil {
+			reports[i].Unfinished = finish(ctx)
+		}
+	}
+	return reports, nil
+}
+
+// plan works out what the import of the selected sections does. A section learns what the ones before it leave behind.
+func (s *Service) plan(
+	ctx context.Context,
+	file entities.WorkspaceFile,
+	selected []string,
+	strategy entities.WorkspaceStrategy,
+) ([]workspacesvc.Plan, error) {
+	plans := make([]workspacesvc.Plan, 0, len(selected))
+	var sources []workspacesvc.Source
+	for _, key := range orderForApply(selected) {
+		section, ok := s.sections[key]
 		if !ok {
-			results = append(results, entities.WorkspaceSectionResult{
-				Key:      k,
-				Warnings: []string{"unknown section, skipped"},
-			})
+			plans = append(plans, workspacesvc.Plan{Report: entities.WorkspaceSectionReport{Key: key, Unknown: true}})
 			continue
 		}
-		res, iErr := sec.Import(ctx, file.Sections[k], normalizeStrategy(strategy))
-		res.Key = k
-		if iErr != nil {
-			res.Warnings = append(res.Warnings, "import failed: "+iErr.Error())
+		plan, err := section.Plan(ctx, workspacesvc.SectionImport{
+			Payload: file.Sections[key], Strategy: normalizeStrategy(strategy), Sources: sources,
+		})
+		if err != nil {
+			return nil, err
 		}
-		results = append(results, res)
+		if plan.Sources != nil {
+			sources = plan.Sources
+		}
+		plan.Report.Key = key
+		plans = append(plans, plan)
 	}
-	return results, nil
+	return plans, nil
+}
+
+// planID stands for what reports say.
+func planID(reports []entities.WorkspaceSectionReport) (string, error) {
+	data, err := json.Marshal(reports)
+	if err != nil {
+		return "", err
+	}
+	return hash.SHA256HexBytes(data), nil
+}
+
+func problemsOf(reports []entities.WorkspaceSectionReport) []string {
+	var out []string
+	for _, report := range reports {
+		for _, problem := range report.Problems {
+			out = append(out, fmt.Sprintf("%s: %s", cmp.Or(problem.Item, report.Key), problem.Text))
+		}
+	}
+	return out
 }
 
 // selectExportKeys returns the requested registered keys sorted (empty = all);
@@ -171,12 +242,9 @@ func (s *Service) selectExportKeys(keys []string) ([]string, error) {
 // parseAndSelect parses the file and returns the requested keys intersected
 // with its sections (empty = all), sorted.
 func (s *Service) parseAndSelect(payload []byte, keys []string) (entities.WorkspaceFile, []string, error) {
-	var file entities.WorkspaceFile
-	if err := json.Unmarshal(payload, &file); err != nil || file.Sections == nil {
-		return entities.WorkspaceFile{}, nil, errs.ErrWorkspaceInvalidFile
-	}
-	if file.Version < 1 || file.Version > entities.WorkspaceFileVersion {
-		return entities.WorkspaceFile{}, nil, errs.ErrWorkspaceInvalidFile
+	file, err := readFile(payload)
+	if err != nil {
+		return entities.WorkspaceFile{}, nil, err
 	}
 
 	var selected []string
@@ -199,19 +267,26 @@ func (s *Service) parseAndSelect(payload []byte, keys []string) (entities.Worksp
 	return file, selected, nil
 }
 
+// readFile tells apart what is no JSON, JSON of something else and the file of a newer natscope.
+func readFile(payload []byte) (entities.WorkspaceFile, error) {
+	var file entities.WorkspaceFile
+	if !json.Valid(payload) {
+		return file, &errs.WorkspaceFileError{Reason: "this is not a workspace file: it is not valid JSON, or a part of it is missing"}
+	}
+	if err := json.Unmarshal(payload, &file); err != nil || file.Sections == nil || file.Version < 1 {
+		return file, &errs.WorkspaceFileError{Reason: "this JSON is not a workspace file: choose one that Download workspace wrote"}
+	}
+	if file.Version > entities.WorkspaceFileVersion {
+		return file, &errs.WorkspaceFileError{Reason: "this file comes from a newer version of natscope: update natscope to import it"}
+	}
+	return file, nil
+}
+
 func normalizeStrategy(s entities.WorkspaceStrategy) entities.WorkspaceStrategy {
 	if s == entities.WorkspaceStrategyReplace {
 		return entities.WorkspaceStrategyReplace
 	}
 	return entities.WorkspaceStrategyMerge
-}
-
-func unknownReport(key string) entities.WorkspaceSectionReport {
-	return entities.WorkspaceSectionReport{
-		Key:      key,
-		Unknown:  true,
-		Warnings: []string{"unknown section, skipped"},
-	}
 }
 
 // orderForApply sorts keys into dependency-safe order then by key:

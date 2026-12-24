@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -80,17 +80,12 @@ func TestWorkspaceRoundtrip(t *testing.T) {
 		require.NoError(t, err)
 		require.NotEmpty(t, valResp.Msg.GetReports())
 
-		// Connections import is deliberately create-only: merge keeps existing
-		// names (with local credentials) untouched, so re-importing reports no create/update.
-		found := false
 		for _, r := range valResp.Msg.GetReports() {
+			assert.Empty(t, slices.Concat(r.GetAdded(), r.GetChanged(), r.GetDeleted()), r.GetKey())
 			if r.GetKey() == "connections" {
-				found = true
-				assert.EqualValues(t, 0, r.GetCreated(), "connection already exists by name — must not be recreated")
-				assert.EqualValues(t, 0, r.GetUpdated(), "connections import never updates existing rows by design")
+				assert.Equal(t, []string{"ws-conn"}, r.GetUnchanged())
 			}
 		}
-		assert.True(t, found, "validate report must include the connections section")
 
 		listResp, err := env.connections.ListConnections(ctx, connect.NewRequest(&connectionspb.ListConnectionsRequest{}))
 		require.NoError(t, err)
@@ -113,9 +108,9 @@ func TestWorkspaceRoundtrip(t *testing.T) {
 		assert.Len(t, mapResp.Msg.GetMappings(), 1, "merge-importing the same export must not duplicate the mapping")
 	})
 
-	t.Run("import replace clears sections not in the file", func(t *testing.T) {
+	t.Run("import replace deletes items not in the file", func(t *testing.T) {
 		// Add a template outside the exported payload, then replace-import
-		// just "templates": it must be cleared and rebuilt, dropping the extra.
+		// just "templates": only the extra one goes.
 		_, err := env.templates.CreateTemplate(ctx, connect.NewRequest(&templatespb.CreateTemplateRequest{
 			Name: "extra-not-in-export", Subject: "x", Data: "{}",
 		}))
@@ -127,7 +122,8 @@ func TestWorkspaceRoundtrip(t *testing.T) {
 			Strategy:    workspacepb.Strategy_STRATEGY_REPLACE,
 		}))
 		require.NoError(t, err)
-		require.NotEmpty(t, importResp.Msg.GetResults())
+		require.Len(t, importResp.Msg.GetReports(), 1)
+		assert.Equal(t, []string{"extra-not-in-export"}, importResp.Msg.GetReports()[0].GetDeleted())
 
 		listResp, err := env.templates.ListTemplates(ctx, connect.NewRequest(&templatespb.ListTemplatesRequest{PageSize: 500}))
 		require.NoError(t, err)
@@ -229,33 +225,32 @@ func TestWorkspaceReplace_ABadItemKeepsWhatIsSaved(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 	createTestConnection(t, env, "kept", env.natsURL, nil)
-	createLocalSource(t, env, "kept", map[string]string{"flow.proto": testProtoContent})
-	_, err := env.mappings.CreateMapping(ctx, connect.NewRequest(&mappingspb.CreateMappingRequest{Pattern: "kept.>", MessageType: "x.Y", SourceId: "s"}))
+	sourceID := createLocalSource(t, env, "kept", map[string]string{"flow.proto": testProtoContent})
+	_, err := env.mappings.CreateMapping(ctx, connect.NewRequest(&mappingspb.CreateMappingRequest{Pattern: "kept.>", MessageType: "x.Y", SourceId: sourceID}))
 	require.NoError(t, err)
 
 	tests := map[string]struct{ items, item string }{
 		"connections":   {items: `[{"name":"ok","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]},{"name":"twice","urls":["nats://h"]}]`, item: "twice"},
 		"proto_sources": {items: `[{"name":"ok","sourceType":"git","repository":"https://example.com/shop.git"},{"name":"broken","sourceType":"bsr","repository":"buf.build/acme"}]`, item: "broken"},
-		"mappings":      {items: `[{"pattern":"ok","messageType":"x.Y","sourceId":"s"},{"pattern":"a..b","messageType":"x.Y","sourceId":"s"}]`, item: "a..b"},
+		"mappings":      {items: `[{"pattern":"ok","messageType":"x.Y","sourceName":"kept"},{"pattern":"a..b","messageType":"x.Y","sourceName":"kept"}]`, item: "a..b"},
 	}
 	for section, tt := range tests {
 		t.Run(section, func(t *testing.T) {
 			payload := fmt.Appendf(nil, `{"version":1,"sections":{%q:{"version":1,"items":%s}}}`, section, tt.items)
 
-			_, err := env.workspace.ValidateWorkspace(ctx, connect.NewRequest(&workspacepb.ValidateWorkspaceRequest{
-				Payload: payload, Strategy: workspacepb.Strategy_STRATEGY_REPLACE,
-			}))
-			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
-			assert.ErrorContains(t, err, strconv.Quote(tt.item))
-
-			resp, err := env.workspace.ImportWorkspace(ctx, connect.NewRequest(&workspacepb.ImportWorkspaceRequest{
+			preview, err := env.workspace.ValidateWorkspace(ctx, connect.NewRequest(&workspacepb.ValidateWorkspaceRequest{
 				Payload: payload, Strategy: workspacepb.Strategy_STRATEGY_REPLACE,
 			}))
 			require.NoError(t, err)
-			require.Len(t, resp.Msg.GetResults(), 1)
-			assert.Zero(t, resp.Msg.GetResults()[0].GetDeleted())
-			require.Len(t, resp.Msg.GetResults()[0].GetWarnings(), 1)
-			assert.Contains(t, resp.Msg.GetResults()[0].GetWarnings()[0], strconv.Quote(tt.item))
+			require.Len(t, preview.Msg.GetReports(), 1)
+			require.Len(t, preview.Msg.GetReports()[0].GetProblems(), 1)
+			assert.Equal(t, tt.item, preview.Msg.GetReports()[0].GetProblems()[0].GetItem())
+
+			_, err = env.workspace.ImportWorkspace(ctx, connect.NewRequest(&workspacepb.ImportWorkspaceRequest{
+				Payload: payload, Strategy: workspacepb.Strategy_STRATEGY_REPLACE,
+			}))
+			assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
+			assert.ErrorContains(t, err, tt.item)
 		})
 	}
 

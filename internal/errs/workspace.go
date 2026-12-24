@@ -6,36 +6,35 @@ package errs
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
-// Workspace export/import domain errors.
-var (
-	// ErrWorkspaceInvalidFile means the import payload is not a valid workspace
-	// file (bad JSON or missing envelope).
-	ErrWorkspaceInvalidFile = errors.New("workspace: invalid workspace file")
+// ErrWorkspaceUnknownSection means a request names a section natscope does not have.
+var ErrWorkspaceUnknownSection = errors.New("workspace: unknown section key")
 
-	// ErrWorkspaceSectionInvalid means a section payload could not be parsed into
-	// the expected shape.
-	ErrWorkspaceSectionInvalid = errors.New("workspace: invalid section payload")
+// ErrWorkspacePlanChanged means that an import would do something else than the preview the user agreed to.
+var ErrWorkspacePlanChanged = errors.New("workspace: the plan changed")
 
-	// ErrWorkspaceUnknownSection means export requested an unregistered section
-	// key, surfaced instead of silently omitting it.
-	ErrWorkspaceUnknownSection = errors.New("workspace: unknown section key")
-)
-
-// WorkspaceItemError is an item an import would refuse to create, found before the import changes anything.
-type WorkspaceItemError struct {
-	// Item is the name or pattern of the item.
-	Item  string
-	Cause error
+// WorkspaceFileError tells a user why a workspace file cannot be read or written.
+type WorkspaceFileError struct {
+	Reason string
 }
 
 // Error implements the error interface.
-func (e *WorkspaceItemError) Error() string {
-	return fmt.Sprintf("%q: %v", e.Item, e.Cause)
+func (e *WorkspaceFileError) Error() string { return e.Reason }
+
+// WorkspaceProblemsError refuses an import of a file with items natscope cannot accept.
+type WorkspaceProblemsError struct {
+	// Problems are the refused items, each with the reason.
+	Problems []string
 }
 
-// Unwrap returns why the item is refused.
-func (e *WorkspaceItemError) Unwrap() error {
-	return e.Cause
+// Error implements the error interface.
+func (e *WorkspaceProblemsError) Error() string {
+	const shown = 3
+	text := strings.Join(e.Problems[:min(len(e.Problems), shown)], "; ")
+	if more := len(e.Problems) - shown; more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	return "nothing was imported, the file has entries natscope cannot accept: " + text
 }

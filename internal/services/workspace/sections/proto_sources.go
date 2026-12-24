@@ -12,11 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/altessa-s/go-atlas-core/collections/maps"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 
 	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -37,6 +35,16 @@ type protoSourceItem struct {
 	Ref             string      `json:"ref,omitempty"`
 	Upload          *uploadItem `json:"upload,omitempty"`
 	Disabled        bool        `json:"disabled,omitempty"`
+	// Versions are the schemas mappings are pinned to.
+	Versions []versionItem `json:"versions,omitempty"`
+}
+
+type versionItem struct {
+	Revision      string   `json:"revision"`
+	Fingerprint   string   `json:"fingerprint"`
+	DescriptorSet []byte   `json:"descriptorSet"`
+	TargetFiles   []string `json:"targetFiles,omitempty"`
+	CompiledAt    int64    `json:"compiledAt,omitempty"`
 }
 
 type uploadItem struct {
@@ -49,8 +57,7 @@ type uploadFileItem struct {
 	Content string `json:"content"`
 }
 
-// ProtoSourcesSection exports/imports proto sources WITHOUT git tokens; merge
-// keeps existing names, creates new ones.
+// ProtoSourcesSection exports/imports proto sources WITHOUT git tokens; the token of a source the file names too stays.
 type ProtoSourcesSection struct {
 	svc   protosvc.SourceManager
 	rules workspacesvc.Rules
@@ -91,139 +98,209 @@ func (s *ProtoSourcesSection) Export(ctx context.Context) (json.RawMessage, erro
 				}),
 			}
 		}
+		pinned, err := s.svc.PinnedVersions(ctx, src.Id)
+		if err != nil {
+			return nil, err
+		}
+		item.Versions = atlasslices.To(pinned, func(d *entities.ProtoDescriptor) versionItem { return *convert.Convert(d, &versionItem{}) })
 		items = append(items, item)
 	}
 	return json.Marshal(newItemsPayload(items))
 }
 
-func (s *ProtoSourcesSection) Validate(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionReport, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	rep := entities.WorkspaceSectionReport{Created: int32(len(plan.create)), Deleted: plan.remove, Conflicts: plan.conflicts}
-	if plan.needsToken() {
-		rep.Warnings = append(rep.Warnings, "Git and BSR sources are imported without tokens — set them after import")
-	}
-	if rep.Deleted > 0 {
-		rep.Warnings = append(rep.Warnings,
-			"REPLACE will permanently delete the existing proto sources AND their stored git tokens")
-	}
-	return rep, nil
-}
-
-func (s *ProtoSourcesSection) Import(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionResult, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	save := s.svc.CreateSources
-	if strategy == entities.WorkspaceStrategyReplace {
-		save = s.svc.ReplaceSources
-	}
-	sources, err := save(ctx, atlasslices.To(plan.create, func(p plannedSource) *entities.ProtoSourceCreate { return p.in }))
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-
-	res := entities.WorkspaceSectionResult{Created: int32(len(sources)), Deleted: plan.remove}
-	for i, source := range sources {
-		if problem := s.loadSchema(ctx, source, plan.create[i].item); problem != "" {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("source %q: %s", source.Name, problem))
-		}
-	}
-	if plan.needsToken() {
-		res.Warnings = append(res.Warnings, "Git and BSR sources imported without tokens — set them before fetching")
-	}
-	return res, nil
-}
-
-// plannedSource is a source to create and the item of the file it comes from.
-type plannedSource struct {
-	in   *entities.ProtoSourceCreate
-	item protoSourceItem
-}
-
-// sourcesPlan is what an import of a file changes.
-type sourcesPlan struct {
-	create    []plannedSource
-	remove    int32
-	conflicts []string
-}
-
-func (p sourcesPlan) needsToken() bool {
-	return slices.ContainsFunc(p.create, func(source plannedSource) bool {
-		return source.in.SourceType == entities.SourceTypeGit || source.in.SourceType == entities.SourceTypeBSR
-	})
-}
-
-// plan checks the file against the stored sources. Merge keeps those with a name from the file, and so their tokens.
-func (s *ProtoSourcesSection) plan(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (sourcesPlan, error) {
-	items, err := decodeItems[protoSourceItem](raw)
-	if err != nil {
-		return sourcesPlan{}, err
+// Plan works out what an import of in does.
+func (s *ProtoSourcesSection) Plan(ctx context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	items, problem := decodeItems[protoSourceItem](in.Payload)
+	if problem != "" {
+		return refused(problem), nil
 	}
 	all, err := s.svc.ListAllSources(ctx)
 	if err != nil {
-		return sourcesPlan{}, err
+		return workspacesvc.Plan{}, err
 	}
-	existing := maps.FromSliceWith(all, func(src *entities.ProtoSource) (string, struct{}) { return src.Name, struct{}{} })
-	incoming := atlasslices.To(items, func(it protoSourceItem) plannedSource {
-		in := convert.Convert(it, &entities.ProtoSourceCreate{})
-		in.Name = strings.TrimSpace(in.Name)
-		return plannedSource{in: in, item: it}
-	})
-
-	name := func(p plannedSource) string { return p.in.Name }
-	var plan sourcesPlan
-	plan.create, plan.conflicts = newcomers(incoming, name, existing, strategy)
-	if strategy == entities.WorkspaceStrategyReplace {
-		plan.remove = int32(len(all))
-	}
-	err = checkEach(plan.create, name, errs.ErrProtoSourceNameAlreadyInUse, func(p plannedSource) error {
-		if refused := cmp.Or(s.rules.Source(p.in), s.svc.ValidateCreateSource(p.in)); refused != nil || p.item.Upload == nil {
-			return refused
+	importer := sourceImport{ProtoSourcesSection: s, imports: map[string]entities.ProtoSourceImport{}, versions: map[string][]entities.SchemaRevision{}}
+	for _, source := range all {
+		if importer.versions[source.Id], err = s.svc.ListRevisions(ctx, source.Id); err != nil {
+			return workspacesvc.Plan{}, err
 		}
-		return s.svc.ValidateUpload(ctx, p.in, p.item.Upload.schema())
-	})
-	return plan, err
+	}
+	name := func(it protoSourceItem) string { return strings.TrimSpace(it.Name) }
+	changes, report := matching[protoSourceItem, *entities.ProtoSource]{
+		key:       name,
+		storedKey: func(source *entities.ProtoSource) string { return source.Name },
+		name:      name,
+		stored:    func(source *entities.ProtoSource) (string, string) { return source.Id, source.Name },
+		merge: func(it protoSourceItem, stored *entities.ProtoSource, found bool) (merged[*entities.ProtoSource], error) {
+			return importer.merge(ctx, it, stored, found)
+		},
+	}.plan(items, all, in.Strategy)
+	if len(report.Deleted) > 0 {
+		report.Warnings = append(report.Warnings, entities.WorkspaceNote{Text: "deleted proto sources go with their tokens and schemas"})
+	}
+	save := atlasslices.To(changes.Save, func(source *entities.ProtoSource) entities.ProtoSourceImport { return importer.imports[source.Id] })
+	return workspacesvc.Plan{
+		Report:  report,
+		Sources: importer.sources(all, changes),
+		Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+			return s.svc.Import(ctx, save, changes.Delete)
+		},
+	}, nil
 }
 
-// loadSchema gives an imported source the schema it had and returns what went wrong, if anything. A watched directory
-// compiles on its own.
-func (s *ProtoSourcesSection) loadSchema(ctx context.Context, source *entities.ProtoSource, it protoSourceItem) string {
-	var outcome *entities.CompileOutcome
+// sourceImport makes sources of the items of a file.
+type sourceImport struct {
+	*ProtoSourcesSection
+	// imports are what is saved with each source, by its id.
+	imports map[string]entities.ProtoSourceImport
+	// versions are the stored schemas of each source, by its id.
+	versions map[string][]entities.SchemaRevision
+}
+
+func (s sourceImport) merge(
+	ctx context.Context,
+	it protoSourceItem,
+	stored *entities.ProtoSource,
+	found bool,
+) (merged[*entities.ProtoSource], error) {
+	var out merged[*entities.ProtoSource]
+	in := convert.Convert(it, &entities.ProtoSourceCreate{})
+	if err := cmp.Or(s.rules.Source(in), s.svc.ValidateCreateSource(in)); err != nil {
+		return out, err
+	}
+	remote := in.SourceType == entities.SourceTypeGit || in.SourceType == entities.SourceTypeBSR
+	if found {
+		var dropped bool
+		if out.entity, dropped = stored.Replaced(in); dropped {
+			out.warnings = append(out.warnings, "the file points it at another server, so its token is deleted: enter a new one")
+		}
+		out.changed = !same(redactProtoSource(stored), redactProtoSource(out.entity))
+	} else {
+		stored = &entities.ProtoSource{}
+		out.entity = convert.Convert(in, entities.ProtoSourceNew())
+		out.entity.Enabled = !in.Disabled
+		if remote && in.Token == nil {
+			out.warnings = append(out.warnings, "comes without a token: set one if the repository is private")
+		}
+	}
+
+	save := entities.ProtoSourceImport{Source: out.entity}
+	sameBuild := slices.Equal(stored.ImportRoots, in.ImportRoots) && slices.Equal(stored.ExcludePrefixes, in.ExcludePrefixes)
 	var err error
 	switch {
-	case it.Ref != "":
-		if _, outcome, err = s.svc.SelectRef(ctx, source.Id, it.Ref); err != nil {
-			return fmt.Sprintf("ref %q not selected: %v", it.Ref, err)
+	case in.SourceType == entities.SourceTypeUpload && it.Upload != nil:
+		save.Upload, err = s.upload(ctx, out.entity, it.Upload.schema(), sameBuild)
+	case remote && it.Ref != "":
+		if out.entity.ActiveSchema == nil || out.entity.FullRef() != it.Ref || out.entity.Repository != stored.Repository || !sameBuild {
+			save.Ref = it.Ref
 		}
-	case it.Upload != nil:
-		if _, outcome, err = s.svc.UploadSchema(ctx, source.Id, it.Upload.schema()); err != nil {
-			return fmt.Sprintf("upload not restored: %v", err)
-		}
-	case source.SourceType == entities.SourceTypeLocal && source.Enabled && !source.WatcherEnabled:
-		if _, outcome, err = s.svc.RefreshSource(ctx, source.Id); err != nil {
-			return fmt.Sprintf("directory not compiled: %v", err)
+	case in.SourceType == entities.SourceTypeLocal:
+		if checked, pathErr := s.svc.ValidateLocalPath(ctx, *in.LocalPath); pathErr != nil || !checked.Valid {
+			out.warnings = append(out.warnings, fmt.Sprintf(
+				"the directory %s is not on this machine or has no .proto files: the source decodes nothing until it does", *in.LocalPath))
 		}
 	}
-	if outcome != nil && !outcome.Valid {
-		return "the schema does not compile"
+	if err != nil {
+		return out, err
 	}
-	return ""
+	if save.Versions, err = s.missingVersions(it, save, s.versions[stored.Id]); err != nil {
+		return out, err
+	}
+	out.changed = out.changed || save.Upload != nil || save.Ref != "" || len(save.Versions) > 0
+	if found && out.changed {
+		out.entity.Touch()
+	}
+	s.imports[out.entity.Id] = save
+	return out, nil
+}
+
+// upload builds what the file brings, unless source has that schema already.
+func (s sourceImport) upload(
+	ctx context.Context,
+	source *entities.ProtoSource,
+	upload entities.SchemaUpload,
+	sameBuild bool,
+) (*entities.BuiltSchema, error) {
+	if source.ActiveSchema != nil && sameBuild {
+		revision, err := s.svc.UploadRevision(upload)
+		if err != nil || revision == source.ActiveSchema.Revision {
+			return nil, err
+		}
+	}
+	return s.svc.BuildUpload(ctx, source, upload)
+}
+
+// missingVersions returns the schemas of the file that are not stored. One whose revision is taken by another schema, as
+// that of a directory always is, goes by its fingerprint.
+func (s sourceImport) missingVersions(
+	it protoSourceItem,
+	save entities.ProtoSourceImport,
+	stored []entities.SchemaRevision,
+) ([]*entities.ProtoDescriptor, error) {
+	if save.Upload != nil {
+		d := save.Upload.Descriptor
+		stored = append(slices.Clone(stored), entities.SchemaRevision{Revision: d.Revision, Fingerprint: d.Fingerprint})
+	}
+	var missing []*entities.ProtoDescriptor
+	for _, item := range it.Versions {
+		if slices.ContainsFunc(stored, func(r entities.SchemaRevision) bool { return r.Fingerprint == item.Fingerprint }) {
+			continue
+		}
+		version := convert.Convert(item, &entities.ProtoDescriptor{})
+		if err := s.svc.CheckVersion(version); err != nil {
+			return nil, err
+		}
+		if save.Source.SourceType == entities.SourceTypeLocal ||
+			slices.ContainsFunc(stored, func(r entities.SchemaRevision) bool { return r.Revision == version.Revision }) {
+			version.Revision = version.Fingerprint
+		}
+		stored = append(slices.Clone(stored), entities.SchemaRevision{Revision: version.Revision, Fingerprint: version.Fingerprint})
+		missing = append(missing, version)
+	}
+	return missing, nil
+}
+
+// sources are the proto sources as the import leaves them.
+func (s sourceImport) sources(all entities.ProtoSources, changes entities.Changes[*entities.ProtoSource]) []workspacesvc.Source {
+	out := []workspacesvc.Source{}
+	for _, source := range all {
+		if !slices.Contains(changes.Delete, source.Id) {
+			out = append(out, toSource(source, s.versions[source.Id], s.imports[source.Id]))
+		}
+	}
+	for _, source := range changes.Save {
+		if _, stored := s.versions[source.Id]; !stored {
+			out = append(out, toSource(source, nil, s.imports[source.Id]))
+		}
+	}
+	return out
+}
+
+func toSource(source *entities.ProtoSource, stored []entities.SchemaRevision, save entities.ProtoSourceImport) workspacesvc.Source {
+	fingerprints := atlasslices.To(stored, func(r entities.SchemaRevision) string { return r.Fingerprint })
+	if save.Upload != nil {
+		fingerprints = append(fingerprints, save.Upload.Descriptor.Fingerprint)
+	}
+	for _, version := range save.Versions {
+		fingerprints = append(fingerprints, version.Fingerprint)
+	}
+	return workspacesvc.Source{ID: source.Id, Name: source.Name, Fingerprints: fingerprints}
+}
+
+// storedSources are the proto sources as they are now.
+func storedSources(ctx context.Context, svc protosvc.SourceManager) ([]workspacesvc.Source, error) {
+	all, err := svc.ListAllSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]workspacesvc.Source, len(all))
+	for i, source := range all {
+		versions, err := svc.ListRevisions(ctx, source.Id)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = toSource(source, versions, entities.ProtoSourceImport{})
+	}
+	return out, nil
 }
 
 func (u *uploadItem) schema() entities.SchemaUpload {

@@ -144,10 +144,7 @@ func TestStatusErrorConvert(t *testing.T) {
 		},
 
 		// Workspace import/export shared
-		{name: "ErrWorkspaceInvalidFile", err: errs.ErrWorkspaceInvalidFile, wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_INVALID_FILE"},
-		{name: "WrappedErrWorkspaceInvalidFile", err: fmt.Errorf("import: %w", errs.ErrWorkspaceInvalidFile), wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_INVALID_FILE"},
-		{name: "ErrWorkspaceSectionInvalid", err: errs.ErrWorkspaceSectionInvalid, wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_SECTION_INVALID"},
-		{name: "WrappedErrWorkspaceSectionInvalid", err: fmt.Errorf("section %q: %w", "mappings", errs.ErrWorkspaceSectionInvalid), wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_SECTION_INVALID"},
+		{name: "ErrWorkspacePlanChanged", err: errs.ErrWorkspacePlanChanged, wantCode: codes.Aborted, wantReason: "WORKSPACE_PLAN_CHANGED"},
 		{name: "ErrWorkspaceUnknownSection", err: errs.ErrWorkspaceUnknownSection, wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_UNKNOWN_SECTION"},
 		{name: "WrappedErrWorkspaceUnknownSection", err: fmt.Errorf("export: %w", errs.ErrWorkspaceUnknownSection), wantCode: codes.InvalidArgument, wantReason: "WORKSPACE_UNKNOWN_SECTION"},
 

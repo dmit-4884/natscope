@@ -18,73 +18,27 @@ import (
 
 // CreateSource creates a proto source.
 func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error) {
-	sources, err := s.CreateSources(ctx, []*entities.ProtoSourceCreate{in})
-	if err != nil {
+	if err := s.ValidateCreateSource(in); err != nil {
 		return nil, err
 	}
-	return sources[0], nil
-}
-
-// CreateSources creates every source of in, or none when one of them is refused.
-func (s *Service) CreateSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
-	sources, err := s.newSources(in)
-	if err != nil {
+	source := convert.Convert(in, entities.ProtoSourceNew())
+	source.Enabled = !in.Disabled
+	if err := s.sourcesStorage.Save(ctx, source); err != nil {
 		return nil, err
 	}
-	if err := s.sourcesStorage.Save(ctx, sources...); err != nil {
-		return nil, err
+	if watchable(source) {
+		s.watchAndBuild(ctx, source.Id)
 	}
-	s.sourcesCreated(ctx, sources)
-	return sources, nil
+	s.logger.InfoContext(ctx, "created proto source",
+		slog.String("id", source.Id),
+		slog.String("name", source.Name),
+		slog.String("type", string(source.SourceType)))
+	return source, nil
 }
 
-// ReplaceSources makes in the only sources; the previous ones go with their tokens, schemas and files.
-func (s *Service) ReplaceSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
-	sources, err := s.newSources(in)
-	if err != nil {
-		return nil, err
-	}
-	gone, err := s.sourcesStorage.ReplaceAll(ctx, sources)
-	if err != nil {
-		return nil, err
-	}
-	for _, id := range gone {
-		s.forgetSource(ctx, id)
-	}
-	if len(gone) > 0 {
-		s.notifyReload(ctx)
-	}
-	s.sourcesCreated(ctx, sources)
-	return sources, nil
-}
-
-func (s *Service) newSources(in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
-	sources := make(entities.ProtoSources, len(in))
-	for i, item := range in {
-		if err := s.ValidateCreateSource(item); err != nil {
-			return nil, err
-		}
-		sources[i] = convert.Convert(item, entities.ProtoSourceNew())
-		sources[i].Enabled = !item.Disabled
-	}
-	return sources, nil
-}
-
-func (s *Service) sourcesCreated(ctx context.Context, sources entities.ProtoSources) {
-	for _, source := range sources {
-		if watchable(source) {
-			s.watchAndBuild(ctx, source.Id)
-		}
-		s.logger.InfoContext(ctx, "created proto source",
-			slog.String("id", source.Id),
-			slog.String("name", source.Name),
-			slog.String("type", string(source.SourceType)))
-	}
-}
-
-// forgetSource drops what the service holds in memory for a deleted source.
+// forgetSource drops what the service holds in memory for a source that was deleted or changed as a whole.
 func (s *Service) forgetSource(ctx context.Context, id string) {
-	s.watchAndBuild(ctx, id) // ends the watch: the source is not stored anymore
+	s.watchAndBuild(ctx, id) // ends the watch of a source that is not stored anymore
 	s.registryCache.InvalidateSource(id)
 }
 

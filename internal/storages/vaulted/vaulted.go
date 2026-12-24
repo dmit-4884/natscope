@@ -118,19 +118,25 @@ type Change struct {
 	replaced []string
 }
 
-// Change runs write in a transaction. When it fails, the vault is as it was: the sets write stored are gone, and those
-// it removed are back.
+// Change runs write in a transaction, or in the one on ctx. When that fails, the vault is as it was: the sets write
+// stored are gone, and those it removed are back.
 func (r Rows) Change(ctx context.Context, write func(ctx context.Context, change *Change) error) error {
-	change := &Change{rows: r}
-	err := r.DB.WithTransaction(ctx, func(ctx context.Context) error { return write(ctx, change) })
-	ctx = context.WithoutCancel(ctx)
+	return r.DB.WithTransaction(ctx, func(ctx context.Context) error {
+		change := &Change{rows: r}
+		r.DB.AfterTransaction(ctx, change.finish)
+		return write(ctx, change)
+	})
+}
+
+// finish follows the end of the transaction, which err says it was rolled back for.
+func (c *Change) finish(ctx context.Context, err error) error {
 	if err != nil {
-		return errors.Join(err, change.undo(ctx))
+		return c.undo(ctx)
 	}
-	for _, key := range change.replaced {
-		if err := r.Vault.Delete(ctx, r.Namespace, key); err != nil {
+	for _, key := range c.replaced {
+		if err := c.rows.Vault.Delete(ctx, c.rows.Namespace, key); err != nil {
 			slog.Default().With(slogx.Module("storage:vaulted")).WarnContext(ctx, "replaced secrets stay in the vault",
-				slog.String("namespace", r.Namespace), slog.String("key", key), slogx.Error(err))
+				slog.String("namespace", c.rows.Namespace), slog.String("key", key), slogx.Error(err))
 		}
 	}
 	return nil

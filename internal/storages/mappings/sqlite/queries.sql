@@ -32,6 +32,3 @@ SELECT count(*) FROM mappings;
 
 -- name: DeleteMapping :execrows
 DELETE FROM mappings WHERE id = ?;
-
--- name: DeleteMappings :execrows
-DELETE FROM mappings;

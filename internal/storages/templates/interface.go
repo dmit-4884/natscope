@@ -15,8 +15,8 @@ type Storage interface {
 	// Save stores templates in place of the ones with the same ids, all of them or none.
 	Save(ctx context.Context, templates ...*entities.MessageTemplate) error
 
-	// ReplaceAll makes templates the only ones, all at once, and returns how many there were before.
-	ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error)
+	// Apply makes changes, all of them or none.
+	Apply(ctx context.Context, changes entities.Changes[*entities.MessageTemplate]) error
 
 	// Get returns a template; errs.ErrMessageTemplateNotFound when there is none.
 	Get(ctx context.Context, id string) (*entities.MessageTemplate, error)

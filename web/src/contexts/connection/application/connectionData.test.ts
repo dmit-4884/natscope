@@ -1,12 +1,16 @@
 import { MutationObserver, QueryClient } from '@tanstack/react-query'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@/test/utils'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import { useMessagesView } from '@/stores/drafts/messagesView'
 import { getPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
-import { connectionMoved } from './connectionData'
+import * as connectionsApi from '@/api/connections'
+import type { SavedConnection } from '@/api/connections'
+import { connectionMoved, forgetMovedConnections } from './connectionData'
+
+vi.mock('@/api/connections', async (original) => ({ ...(await original<object>()), getConnections: vi.fn() }))
 
 async function usedConnection(client: QueryClient, connectionId: string) {
   const scope = { connectionId, streamName: 'ORDERS' }
@@ -44,5 +48,21 @@ describe('a connection that leads elsewhere now', () => {
     })
     expect(before).toEqual({ requests: 1, data: ['read'], limit: 25, isEditing: true, message: '{"typed":1}', request: 'svc.echo' })
     expect(other()).toEqual(before)
+  })
+
+  it('is told from the ones that an import only renamed or left alone', async () => {
+    const client = new QueryClient()
+    const saved = (id: string, more: Partial<SavedConnection> = {}): SavedConnection => ({
+      id, name: id, urls: ['nats://h:4222'], readOnly: false, createdAt: 0, updatedAt: 0, ...more,
+    })
+    const [moved, other] = [await usedConnection(client, 'c1'), await usedConnection(client, 'c2')]
+    vi.mocked(connectionsApi.getConnections).mockResolvedValue([
+      saved('c1', { urls: ['nats://elsewhere:4222'] }), saved('c2', { description: 'new', updatedAt: 1 }),
+    ])
+
+    await act(() => forgetMovedConnections(client, [saved('c1'), saved('c2'), saved('deleted')]))
+
+    expect(moved().isEditing).toBe(false)
+    expect(other().isEditing).toBe(true)
   })
 })

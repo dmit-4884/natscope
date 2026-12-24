@@ -66,7 +66,8 @@ diff first: **Confirm Stream Configuration Changes** lists exactly which fields 
 reaches the server.
 
 An edit you leave unfinished waits for you, and the form says so when you return. If somebody changed the
-stream in the meantime, the form names the fields. Those you did not touch show the new values.
+stream in the meantime, the form names the fields. Those you did not touch show the new values. When the change
+comes in right before you confirm, Natscope saves nothing, names the changed fields and lets you check again.
 
 ## Relations
 

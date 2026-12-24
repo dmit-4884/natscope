@@ -127,3 +127,30 @@ func TestWithTransaction_CanceledRequest(t *testing.T) {
 		require.ErrorIs(t, err, context.Canceled)
 	})
 }
+
+// TestAfterTransaction checks that what a nested transaction leaves for later waits for the outer one and learns its end.
+func TestAfterTransaction(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]error{"a commit": nil, "a rollback": errRefused} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			db := openItems(t)
+			var ends []error
+			err := db.WithTransaction(t.Context(), func(ctx context.Context) error {
+				nested := db.WithTransaction(ctx, func(ctx context.Context) error {
+					db.AfterTransaction(ctx, func(ctx context.Context, err error) error {
+						ends = append(ends, err)
+						_ = countItems(t, db) // the only connection is free again
+						return nil
+					})
+					return insertIn(ctx, db, "a")
+				})
+				assert.Empty(t, ends, "the outer transaction goes on")
+				return errors.Join(nested, want)
+			})
+			require.ErrorIs(t, err, want)
+			require.Len(t, ends, 1)
+			require.ErrorIs(t, ends[0], want)
+		})
+	}
+}

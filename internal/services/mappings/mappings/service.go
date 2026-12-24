@@ -144,19 +144,12 @@ func (s *Service) Merge(ctx context.Context, items []*entities.SubjectMappingCre
 	return result, nil
 }
 
-// ReplaceAll makes items the only mappings and returns how many there were before.
-func (s *Service) ReplaceAll(ctx context.Context, items []*entities.SubjectMappingCreate) (int64, error) {
-	mappings, err := s.newMappings(items)
-	if err != nil {
-		return 0, err
+// Import makes changes in the transaction on ctx; finish makes them take effect.
+func (s *Service) Import(ctx context.Context, changes entities.Changes[*entities.SubjectMapping]) (finish func(ctx context.Context), err error) {
+	if err := s.storage.Apply(ctx, changes); err != nil {
+		return nil, err
 	}
-	removed, err := s.storage.ReplaceAll(ctx, mappings)
-	if err != nil {
-		return 0, err
-	}
-	s.logger.InfoContext(ctx, "mappings replaced", slog.Int("created", len(mappings)), slog.Int64("deleted", removed))
-	s.afterMutation(ctx)
-	return removed, nil
+	return s.afterMutation, nil
 }
 
 func (s *Service) newMappings(items []*entities.SubjectMappingCreate) (entities.SubjectMappings, error) {

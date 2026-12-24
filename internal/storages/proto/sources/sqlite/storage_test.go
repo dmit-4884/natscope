@@ -103,30 +103,38 @@ func TestSave_StoresAllOrNone(t *testing.T) {
 	assert.ElementsMatch(t, entities.ProtoSources{a, b}, all)
 }
 
-func TestReplaceAll(t *testing.T) {
+func TestApply(t *testing.T) {
 	t.Parallel()
 	db, vault := storagetest.Open(t), secrets.NewMemory()
 	storage, schemas := sqlite.New(db, vault), descriptorssqlite.New(db)
-	old := source("shop")
-	require.NoError(t, storage.Save(t.Context(), old))
-	require.NoError(t, schemas.Save(t.Context(), &entities.ProtoDescriptor{SourceID: old.Id, Revision: "r", DescriptorSet: []byte{1}}))
+	kept, gone := source("kept"), source("shop")
+	require.NoError(t, storage.Save(t.Context(), kept, gone))
+	for _, s := range []*entities.ProtoSource{kept, gone} {
+		require.NoError(t, schemas.Save(t.Context(), &entities.ProtoDescriptor{SourceID: s.Id, Revision: "r", DescriptorSet: []byte{1}}))
+	}
+	was := *kept
 
-	next := entities.ProtoSources{source("shop"), source("warehouse")}
-	gone, err := storage.ReplaceAll(t.Context(), next)
+	kept.Repository, kept.Token = "https://elsewhere.example.com/shop.git", nil
+	next := source("shop")
+	before, err := storage.Apply(t.Context(), entities.Changes[*entities.ProtoSource]{
+		Save: []*entities.ProtoSource{kept, next}, Delete: []string{gone.Id},
+	})
 	require.NoError(t, err)
-	assert.Equal(t, []string{old.Id}, gone)
+	assert.Equal(t, entities.ProtoSources{gone, &was}, before)
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
-	assert.ElementsMatch(t, next, all)
-	assert.Equal(t, []map[string]string{tokenSet, tokenSet}, vault.Sets(), "the tokens of the new sources alone")
-	_, err = schemas.Get(t.Context(), old.Id, "r")
+	assert.ElementsMatch(t, entities.ProtoSources{kept, next}, all)
+	assert.Equal(t, []map[string]string{tokenSet}, vault.Sets(), "the token of the new source alone")
+	_, err = schemas.Get(t.Context(), kept.Id, "r")
+	require.NoError(t, err, "a changed source keeps its schemas")
+	_, err = schemas.Get(t.Context(), gone.Id, "r")
 	require.ErrorIs(t, err, errs.ErrProtoDescriptorNotFound)
 
-	_, err = storage.ReplaceAll(t.Context(), entities.ProtoSources{source("twice"), source("twice")})
+	_, err = storage.Apply(t.Context(), entities.Changes[*entities.ProtoSource]{Save: []*entities.ProtoSource{source("twice"), source("twice")}})
 	require.ErrorIs(t, err, errs.ErrProtoSourceNameAlreadyInUse)
-	kept, err := storage.ListAll(t.Context())
+	left, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, all, kept, "a refused set changes nothing")
+	assert.Equal(t, all, left, "a refused set changes nothing")
 }
 
 func TestUpdate(t *testing.T) {

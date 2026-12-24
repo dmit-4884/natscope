@@ -16,9 +16,9 @@ type Storage interface {
 	// result is not saved.
 	Save(ctx context.Context, connections ...*entities.SavedConnection) error
 
-	// ReplaceAll makes connections the only ones, all at once, and returns the ids of those that went with their
-	// secrets and sidebar layouts.
-	ReplaceAll(ctx context.Context, connections entities.SavedConnections) ([]string, error)
+	// Apply makes changes, all of them or none, and returns the connections it replaced or removed as they were.
+	// errs.ErrConnectionNameAlreadyInUse when a name is taken. The probe results stay.
+	Apply(ctx context.Context, changes entities.Changes[*entities.SavedConnection]) (entities.SavedConnections, error)
 
 	// Get returns a connection; errs.ErrSavedConnectionNotFound when it is not saved.
 	Get(ctx context.Context, id string) (*entities.SavedConnection, error)

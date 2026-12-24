@@ -185,24 +185,25 @@ func TestUpdate_BehaviorPartialUpdate(t *testing.T) {
 	assert.Nil(t, result.Behavior.ConfirmPurgeKvHistory)
 }
 
-func TestReplace_LeavesNothingOfThePreviousSettings(t *testing.T) {
+func TestImport_LeavesNothingOfThePreviousSettings(t *testing.T) {
 	t.Parallel()
 	svc := setupService(t)
-	_, err := svc.Update(t.Context(), &entities.UserSettingsUpdate{
-		Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))},
-		Behavior: &entities.BehaviorSettings{ConfirmDeleteMessage: new(false)},
-	})
+	_, err := svc.Update(t.Context(), &entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))}})
 	require.NoError(t, err)
+	next := entities.UserSettingsNew()
+	next.Behavior = &entities.BehaviorSettings{ConfirmDeleteObject: new(false)}
 
-	_, err = svc.Replace(t.Context(), &entities.UserSettingsUpdate{
-		Behavior: &entities.BehaviorSettings{ConfirmDeleteObject: new(false)},
-	})
+	finish, err := svc.Import(t.Context(), next)
 	require.NoError(t, err)
+	before, err := svc.Get(t.Context())
+	require.NoError(t, err)
+	assert.NotNil(t, before.Messages, "the settings take effect after the commit")
 
+	finish()
 	got, err := svc.Get(t.Context())
 	require.NoError(t, err)
 	assert.Nil(t, got.Messages)
-	assert.Equal(t, &entities.BehaviorSettings{ConfirmDeleteObject: new(false)}, got.Behavior)
+	assert.Equal(t, next.Behavior, got.Behavior)
 }
 
 func TestReset(t *testing.T) {

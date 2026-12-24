@@ -85,9 +85,9 @@ func (m *mockStorage) Merge(_ context.Context, mappings entities.SubjectMappings
 	return &entities.SubjectMappingMergeResult{Created: len(mappings)}, nil
 }
 
-func (m *mockStorage) ReplaceAll(ctx context.Context, mappings entities.SubjectMappings) (int64, error) {
-	_, err := m.Merge(ctx, mappings)
-	return 0, err
+func (m *mockStorage) Apply(_ context.Context, changes entities.Changes[*entities.SubjectMapping]) error {
+	m.setItems = changes.Save
+	return m.setErr
 }
 
 // --- Tests ---
@@ -290,41 +290,48 @@ func TestService_Delete(t *testing.T) {
 	})
 }
 
-// TestService_Sets checks what Merge and ReplaceAll do with a set before they store it.
-func TestService_Sets(t *testing.T) {
+// TestService_Merge checks what a merge does with a set before it stores it.
+func TestService_Merge(t *testing.T) {
 	t.Parallel()
-	calls := map[string]func(*Service, []*entities.SubjectMappingCreate) error{
-		"Merge": func(s *Service, items []*entities.SubjectMappingCreate) error {
-			_, err := s.Merge(context.Background(), items)
-			return err
-		},
-		"ReplaceAll": func(s *Service, items []*entities.SubjectMappingCreate) error {
-			_, err := s.ReplaceAll(context.Background(), items)
-			return err
-		},
-	}
-	for name, call := range calls {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			store := &mockStorage{}
-			require.NoError(t, call(New(store), []*entities.SubjectMappingCreate{{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "}}))
-			require.Len(t, store.setItems, 1)
-			assert.NotEmpty(t, store.setItems[0].Id)
-			assert.Equal(t, "sp.x", store.setItems[0].Pattern)
-			assert.Equal(t, "api.v1.Order", store.setItems[0].MessageType)
-			assert.Equal(t, "src-1", store.setItems[0].SourceID)
+	store := &mockStorage{}
+	_, err := New(store).Merge(t.Context(), []*entities.SubjectMappingCreate{{Pattern: " sp.x ", MessageType: " api.v1.Order ", SourceID: " src-1 "}})
+	require.NoError(t, err)
+	require.Len(t, store.setItems, 1)
+	assert.NotEmpty(t, store.setItems[0].Id)
+	assert.Equal(t, "sp.x", store.setItems[0].Pattern)
+	assert.Equal(t, "api.v1.Order", store.setItems[0].MessageType)
+	assert.Equal(t, "src-1", store.setItems[0].SourceID)
 
-			for want, bad := range map[error]*entities.SubjectMappingCreate{
-				errs.ErrMappingSourceIDRequired: {Pattern: "a.*", MessageType: "TypeA", SourceID: "  "},
-				errs.ErrMappingPatternRequired:  {Pattern: "   ", MessageType: "TypeA", SourceID: "src-1"},
-			} {
-				store := &mockStorage{}
-				require.ErrorIs(t, call(New(store), []*entities.SubjectMappingCreate{bad}), want)
-				assert.False(t, store.setCalled)
-			}
-			require.Error(t, call(New(&mockStorage{setErr: errors.New("db error")}), nil))
-		})
+	for want, bad := range map[error]*entities.SubjectMappingCreate{
+		errs.ErrMappingSourceIDRequired: {Pattern: "a.*", MessageType: "TypeA", SourceID: "  "},
+		errs.ErrMappingPatternRequired:  {Pattern: "   ", MessageType: "TypeA", SourceID: "src-1"},
+	} {
+		store := &mockStorage{}
+		_, err := New(store).Merge(t.Context(), []*entities.SubjectMappingCreate{bad})
+		require.ErrorIs(t, err, want)
+		assert.False(t, store.setCalled)
 	}
+	_, err = New(&mockStorage{setErr: errors.New("db error")}).Merge(t.Context(), nil)
+	require.Error(t, err)
+}
+
+// TestService_Import checks that imported mappings decode once finish has run, and not before the commit.
+func TestService_Import(t *testing.T) {
+	t.Parallel()
+	storage := &slowList{}
+	svc := New(storage)
+	var changed int
+	svc.SetOnChangeCallback(func() { changed++ })
+	mapping := entities.SubjectMappingNew(func(m *entities.SubjectMapping) { m.Pattern, m.MessageType, m.SourceID = "a", "A", "s" })
+
+	finish, err := svc.Import(t.Context(), entities.Changes[*entities.SubjectMapping]{Save: []*entities.SubjectMapping{mapping}})
+	require.NoError(t, err)
+	storage.stored = entities.SubjectMappings{mapping}
+	assert.Nil(t, svc.Resolver(t.Context()).Resolve("a"))
+	assert.Zero(t, changed)
+	finish(t.Context())
+	assert.Equal(t, mapping, svc.Resolver(t.Context()).Resolve("a"))
+	assert.Equal(t, 1, changed)
 }
 
 // slowList is a storage whose first listing after hold starts waits, as a slow disk would make it.

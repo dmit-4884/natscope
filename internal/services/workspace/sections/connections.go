@@ -9,12 +9,10 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/altessa-s/go-atlas-core/collections/maps"
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
@@ -48,8 +46,7 @@ type connTLSItem struct {
 	TlsFirst   bool    `json:"tlsFirst,omitempty"`
 }
 
-// ConnectionsSection exports/imports saved connections WITHOUT credentials;
-// merge keeps existing names (local secrets intact), creates new ones.
+// ConnectionsSection exports/imports saved connections WITHOUT credentials; those of a connection the file names too stay.
 type ConnectionsSection struct {
 	svc   connectionssvc.Service
 	rules workspacesvc.Rules
@@ -79,88 +76,65 @@ func (s *ConnectionsSection) Export(ctx context.Context) (json.RawMessage, error
 	return json.Marshal(newItemsPayload(items))
 }
 
-func (s *ConnectionsSection) Validate(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionReport, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	rep := entities.WorkspaceSectionReport{Created: int32(len(plan.create)), Deleted: plan.remove, Conflicts: plan.conflicts}
-	if rep.Created > 0 {
-		rep.Warnings = append(rep.Warnings, "imported connections have no credentials — set them after import")
-	}
-	if rep.Deleted > 0 {
-		rep.Warnings = append(rep.Warnings,
-			"REPLACE will permanently delete the existing saved connections AND their stored credentials")
-	}
-	return rep, nil
-}
-
-func (s *ConnectionsSection) Import(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionResult, error) {
-	plan, err := s.plan(ctx, raw, strategy)
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	save := s.svc.CreateAll
-	if strategy == entities.WorkspaceStrategyReplace {
-		save = s.svc.ReplaceAll
-	}
-	if err := save(ctx, plan.create); err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	res := entities.WorkspaceSectionResult{Created: int32(len(plan.create)), Deleted: plan.remove}
-	if res.Created > 0 {
-		res.Warnings = append(res.Warnings, "imported connections have no credentials — set them before connecting")
-	}
-	return res, nil
-}
-
-// connectionsPlan is what an import of a file changes.
-type connectionsPlan struct {
-	create    []*entities.SavedConnectionCreate
-	remove    int32
-	conflicts []string
-}
-
-// plan checks the file against the saved connections. Merge keeps those with a name from the file, and so their
-// credentials.
-func (s *ConnectionsSection) plan(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (connectionsPlan, error) {
-	items, err := decodeItems[connectionItem](raw)
-	if err != nil {
-		return connectionsPlan{}, err
+// Plan works out what an import of in does.
+func (s *ConnectionsSection) Plan(ctx context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	items, problem := decodeItems[connectionItem](in.Payload)
+	if problem != "" {
+		return refused(problem), nil
 	}
 	all, err := s.svc.ListAll(ctx)
 	if err != nil {
-		return connectionsPlan{}, err
+		return workspacesvc.Plan{}, err
 	}
-	existing := maps.FromSliceWith(all, func(c *entities.SavedConnection) (string, struct{}) { return c.Name, struct{}{} })
-	incoming := slices.To(items, func(it connectionItem) *entities.SavedConnectionCreate {
-		in := convert.Convert(it, &entities.SavedConnectionCreate{})
-		in.Name = strings.TrimSpace(in.Name)
-		return in
-	})
+	name := func(it connectionItem) string { return strings.TrimSpace(it.Name) }
+	changes, report := matching[connectionItem, *entities.SavedConnection]{
+		key:       name,
+		storedKey: func(c *entities.SavedConnection) string { return c.Name },
+		name:      name,
+		stored:    func(c *entities.SavedConnection) (string, string) { return c.Id, c.Name },
+		merge:     s.merge,
+	}.plan(items, all, in.Strategy)
+	if len(report.Deleted) > 0 {
+		report.Warnings = append(report.Warnings, entities.WorkspaceNote{Text: "deleted connections go with their stored credentials"})
+	}
+	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+		finish, err := s.svc.Import(ctx, changes)
+		if err != nil {
+			return nil, err
+		}
+		return func(context.Context) []entities.WorkspaceNote { finish(); return nil }, nil
+	}}, nil
+}
 
-	name := func(in *entities.SavedConnectionCreate) string { return in.Name }
-	var plan connectionsPlan
-	plan.create, plan.conflicts = newcomers(incoming, name, existing, strategy)
-	if strategy == entities.WorkspaceStrategyReplace {
-		plan.remove = int32(len(all))
+func (s *ConnectionsSection) merge(
+	it connectionItem,
+	stored *entities.SavedConnection,
+	found bool,
+) (merged[*entities.SavedConnection], error) {
+	var out merged[*entities.SavedConnection]
+	in := convert.Convert(it, &entities.SavedConnectionCreate{})
+	in.Name = strings.TrimSpace(in.Name)
+	if err := cmp.Or(s.rules.Connection(in), s.svc.ValidateCreate(in)); err != nil {
+		return out, err
 	}
-	err = checkEach(plan.create, name, errs.ErrConnectionNameAlreadyInUse, func(in *entities.SavedConnectionCreate) error {
-		return cmp.Or(s.rules.Connection(in), s.svc.ValidateCreate(in))
-	})
-	return plan, err
+	if !found {
+		out.entity = convert.Convert(in, entities.SavedConnectionNew())
+		out.entity.DropEmptyGroups()
+		if out.entity.TakesSecrets() && !out.entity.HasSecrets() {
+			out.warnings = append(out.warnings, "comes without its credentials: enter them before you connect")
+		}
+		return out, nil
+	}
+	next, dropped := stored.Replaced(in)
+	if dropped {
+		out.warnings = append(out.warnings,
+			"the file gives it another server or user, so its stored credentials are deleted: enter them again")
+	}
+	if out.changed = !same(redactConnection(stored), redactConnection(next)); out.changed {
+		next.Touch()
+	}
+	out.entity = next
+	return out, nil
 }
 
 // redactConnection projects only the non-secret fields of a saved connection.

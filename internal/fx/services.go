@@ -12,6 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
+	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionsService "github.com/dmit-4884/natscope/internal/services/connections/connections"
@@ -81,6 +82,7 @@ func ServicesModule() fx.Option {
 		fx.Provide(AsWorkspaceSection(workspaceSections.NewMappingsSection)),
 		fx.Provide(AsWorkspaceSection(workspaceSections.NewTemplatesSection)),
 		fx.Provide(AsWorkspaceSection(workspaceSections.NewSettingsSection)),
+		fx.Provide(func(db *sqlitedb.DB) workspacesvc.Transactor { return db }),
 		fx.Provide(fx.Annotate(
 			workspaceService.New,
 			fx.ParamTags(`group:"workspace-sections"`),

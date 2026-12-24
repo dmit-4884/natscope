@@ -176,24 +176,20 @@ func TestMerge(t *testing.T) {
 	assert.Equal(t, new("new pin"), got.PinnedFingerprint, "a pin of its own wins")
 }
 
-func TestReplaceAll(t *testing.T) {
+func TestApply(t *testing.T) {
 	t.Parallel()
 	storage := sqlite.New(storagetest.Open(t))
-	stored := mapping("kept", "Kept")
-	stored.PinnedFingerprint = new("pin")
-	save(t, storage, stored, mapping("dropped", "Dropped"))
+	kept, dropped := mapping("kept", "Kept"), mapping("dropped", "Dropped")
+	save(t, storage, kept, dropped)
 
-	next := entities.SubjectMappings{mapping("b", "B"), mapping("kept", "Kept"), mapping("a", "A")}
-	removed, err := storage.ReplaceAll(t.Context(), next)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), removed)
+	kept.MessageType = "Changed"
+	next := mapping("dropped", "New")
+	require.NoError(t, storage.Apply(t.Context(), entities.Changes[*entities.SubjectMapping]{
+		Save: []*entities.SubjectMapping{kept, next}, Delete: []string{dropped.Id},
+	}))
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, next, all, "nothing of the stored ones, in the order of the set")
-
-	removed, err = storage.ReplaceAll(t.Context(), nil)
-	require.NoError(t, err)
-	assert.Equal(t, int64(3), removed)
+	assert.Equal(t, entities.SubjectMappings{kept, next}, all)
 }
 
 func TestSets_RefuseARepeatedPattern(t *testing.T) {
@@ -205,8 +201,8 @@ func TestSets_RefuseARepeatedPattern(t *testing.T) {
 
 	_, err := storage.Merge(t.Context(), twice)
 	require.ErrorIs(t, err, errs.ErrMappingDuplicateInBatch)
-	_, err = storage.ReplaceAll(t.Context(), twice)
-	require.ErrorIs(t, err, errs.ErrMappingDuplicateInBatch)
+	err = storage.Apply(t.Context(), entities.Changes[*entities.SubjectMapping]{Save: twice, Delete: []string{stored.Id}})
+	require.ErrorIs(t, err, errs.ErrMappingPatternAlreadyInUse)
 
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)

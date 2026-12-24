@@ -35,9 +35,8 @@ type Service interface {
 	// or none.
 	SaveAll(ctx context.Context, templates entities.MessageTemplates) error
 
-	// ReplaceAll makes templates the only ones, all at once, and returns how many
-	// there were before.
-	ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error)
+	// Import makes changes in the transaction on ctx.
+	Import(ctx context.Context, changes entities.Changes[*entities.MessageTemplate]) error
 
 	// DeleteAll removes every stored template; returns deleted count.
 	DeleteAll(ctx context.Context) (int64, error)

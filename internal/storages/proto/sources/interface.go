@@ -15,9 +15,9 @@ type Storage interface {
 	// Save adds sources, all of them or none; errs.ErrProtoSourceNameAlreadyInUse when a name is taken.
 	Save(ctx context.Context, sources ...*entities.ProtoSource) error
 
-	// ReplaceAll makes sources the only ones, all at once, and returns the ids of those that went with their tokens,
-	// schemas, files and conflicts.
-	ReplaceAll(ctx context.Context, sources entities.ProtoSources) ([]string, error)
+	// Apply makes changes, all of them or none, and returns the sources it replaced or removed as they were; the removed
+	// ones go with their tokens, schemas, files and conflicts. errs.ErrProtoSourceNameAlreadyInUse when a name is taken.
+	Apply(ctx context.Context, changes entities.Changes[*entities.ProtoSource]) (entities.ProtoSources, error)
 
 	// Get returns a source; errs.ErrProtoSourceNotFound when there is none.
 	Get(ctx context.Context, id string) (*entities.ProtoSource, error)

@@ -324,6 +324,36 @@ func SavedConnectionNew(init ...func(*SavedConnection)) *SavedConnection {
 	return c
 }
 
+// secrets lists every secret the connection can have, nil for one it does not.
+func (c *SavedConnection) secrets() []*string {
+	auth, tls := cmp.Or(c.Auth, &AuthConfig{}), cmp.Or(c.TLS, &TlsConfig{})
+	return []*string{auth.Password, auth.Token, auth.NkeySeed, auth.Credentials, auth.JWT, tls.ClientKey}
+}
+
+// HasSecrets reports whether the connection has any secret.
+func (c *SavedConnection) HasSecrets() bool {
+	return slices.ContainsFunc(c.secrets(), func(s *string) bool { return s != nil })
+}
+
+// Replaced returns c with all the settings of in, which knows of no secret c has. The secrets stay as long as they go to
+// the same user on servers they went to before; dropped tells that some do not.
+func (c *SavedConnection) Replaced(in *SavedConnectionCreate) (next *SavedConnection, dropped bool) {
+	next = convert.Convert(in, &SavedConnection{BaseEntity: c.BaseEntity, Meta: c.Meta, SecretsMissing: c.SecretsMissing})
+	trusted := !slices.ContainsFunc(next.URLs, func(u string) bool { return !slices.Contains(c.URLs, u) })
+	if trusted && next.Auth != nil && c.Auth != nil && ptr.Unwrap(next.Auth.Username) == ptr.Unwrap(c.Auth.Username) {
+		next.Auth.keepSecrets(c.Auth)
+	}
+	if trusted && next.TLS != nil && c.TLS != nil && next.TLS.ClientCert == nil {
+		next.TLS.ClientCert, next.TLS.ClientKey = c.TLS.ClientCert, c.TLS.ClientKey
+	}
+	next.DropEmptyGroups()
+	now := next.secrets()
+	for i, secret := range c.secrets() {
+		dropped = dropped || secret != nil && now[i] == nil
+	}
+	return next, dropped
+}
+
 // SameLink reports whether c and other open the same connection to NATS: the servers, the credentials, every setting of the
 // client and the read-only mode.
 func (c *SavedConnection) SameLink(other *SavedConnection) bool {

@@ -59,12 +59,17 @@ func (s *Service) Update(ctx context.Context, in *entities.UserSettingsUpdate) (
 	return s.save(ctx, func(existing *entities.UserSettings) { existing.ApplyUpdate(in) })
 }
 
-// Replace makes in the only settings; what it leaves unset follows the defaults.
-func (s *Service) Replace(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error) {
-	return s.save(ctx, func(existing *entities.UserSettings) {
-		*existing = *entities.UserSettingsNew()
-		existing.ApplyUpdate(in)
-	})
+// Import makes in the settings, in the transaction on ctx; finish makes them take effect.
+func (s *Service) Import(ctx context.Context, in *entities.UserSettings) (finish func(), err error) {
+	// Without the lock: a reader that holds it may wait for the end of the transaction.
+	if _, err := s.storage.Update(ctx, func(existing *entities.UserSettings) { *existing = *in }); err != nil {
+		return nil, err
+	}
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.cached = nil
+	}, nil
 }
 
 func (s *Service) save(ctx context.Context, mutate func(existing *entities.UserSettings)) (*entities.UserSettings, error) {

@@ -41,13 +41,14 @@ func (s *Storage) Save(ctx context.Context, templates ...*entities.MessageTempla
 	})
 }
 
-func (s *Storage) ReplaceAll(ctx context.Context, templates entities.MessageTemplates) (int64, error) {
-	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (int64, error) {
-		removed, err := s.DeleteAll(ctx)
-		if err != nil {
-			return 0, err
+func (s *Storage) Apply(ctx context.Context, changes entities.Changes[*entities.MessageTemplate]) error {
+	return s.db.WithTransaction(ctx, func(ctx context.Context) error {
+		for _, id := range changes.Delete {
+			if _, err := s.queries(ctx).DeleteTemplate(ctx, id); err != nil {
+				return err
+			}
 		}
-		return removed, s.Save(ctx, templates...)
+		return s.Save(ctx, changes.Save...)
 	})
 }
 

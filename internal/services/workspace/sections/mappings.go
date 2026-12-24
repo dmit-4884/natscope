@@ -7,13 +7,14 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/altessa-s/go-atlas-core/collections/maps"
-	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -24,7 +25,7 @@ type mappingItem struct {
 	Pattern     string `json:"pattern"`
 	MessageType string `json:"messageType"`
 	// SourceName is the portable export-time key, resolved back to the local id on
-	// import; SourceID is only a same-machine fallback.
+	// import; SourceID only finds the source of an entry without a name.
 	SourceName        string       `json:"sourceName,omitempty"`
 	SourceID          string       `json:"sourceId,omitempty"`
 	PinnedFingerprint *string      `json:"pinnedFingerprint,omitempty"`
@@ -36,6 +37,18 @@ type framingItem struct {
 	SchemaID int32  `json:"schemaId,omitempty"`
 	Prefix   []byte `json:"prefix,omitempty"`
 	Suffix   []byte `json:"suffix,omitempty"`
+}
+
+// exportMapping is m in the file; sourceName is empty for a source that is gone.
+func exportMapping(m *entities.SubjectMapping, sourceName string) mappingItem {
+	return mappingItem{
+		Pattern:           m.Pattern,
+		MessageType:       m.MessageType,
+		SourceName:        sourceName,
+		SourceID:          m.SourceID,
+		PinnedFingerprint: m.PinnedFingerprint,
+		Framing:           exportFraming(m.Framing),
+	}
 }
 
 func exportFraming(f entities.Framing) *framingItem {
@@ -87,197 +100,157 @@ func (s *MappingsSection) Export(ctx context.Context) (json.RawMessage, error) {
 	}
 	items := make([]mappingItem, 0, len(all))
 	for _, m := range all {
-		items = append(items, mappingItem{
-			Pattern:           m.Pattern,
-			MessageType:       m.MessageType,
-			SourceName:        idToName[m.SourceID], // "" when unresolved — falls back to SourceID on import
-			SourceID:          m.SourceID,
-			PinnedFingerprint: m.PinnedFingerprint,
-			Framing:           exportFraming(m.Framing),
-		})
+		items = append(items, exportMapping(m, idToName[m.SourceID]))
 	}
 	return json.Marshal(newItemsPayload(items))
 }
 
-func (s *MappingsSection) Validate(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionReport, error) {
-	items, err := decodeItems[mappingItem](raw)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	plan, all, err := s.plan(ctx, items)
-	if err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-	// The file's own sources are imported before its mappings, so a source missing now may exist by then.
-	if err := s.checkItems(plan, strategy, func(m plannedMapping) string { return cmp.Or(m.sourceID, m.item.SourceName) }); err != nil {
-		return entities.WorkspaceSectionReport{}, err
-	}
-
-	var rep entities.WorkspaceSectionReport
-	for _, m := range plan {
-		if m.existing != nil {
-			rep.Conflicts = append(rep.Conflicts, m.item.Pattern)
-		}
-	}
-	if strategy == entities.WorkspaceStrategyReplace {
-		rep.Created, rep.Deleted = int32(len(items)), int32(len(all))
-		return rep, nil
-	}
-	rep.Updated = int32(len(rep.Conflicts))
-	rep.Created = int32(len(items)) - rep.Updated
-	return rep, nil
-}
-
-func (s *MappingsSection) Import(
-	ctx context.Context,
-	raw json.RawMessage,
-	strategy entities.WorkspaceStrategy,
-) (entities.WorkspaceSectionResult, error) {
-	items, err := decodeItems[mappingItem](raw)
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	plan, _, err := s.plan(ctx, items)
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	if err = s.checkItems(plan, strategy, func(m plannedMapping) string { return m.sourceID }); err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-
-	if strategy == entities.WorkspaceStrategyReplace {
-		set := slices.To(plan, func(m plannedMapping) *entities.SubjectMappingCreate { return m.item.create(m.sourceID) })
-		var removed int64
-		if removed, err = s.svc.ReplaceAll(ctx, set); err != nil {
-			return entities.WorkspaceSectionResult{}, err
-		}
-		return entities.WorkspaceSectionResult{Created: int32(len(set)), Deleted: int32(removed)}, nil
-	}
-	result, err := s.svc.Merge(ctx, slices.To(plan, plannedMapping.merged))
-	if err != nil {
-		return entities.WorkspaceSectionResult{}, err
-	}
-	return entities.WorkspaceSectionResult{Created: int32(result.Created), Updated: int32(result.Updated)}, nil
-}
-
-// plannedMapping is a file's mapping with its source resolved to a local id and the local mapping it stands for, if any.
-type plannedMapping struct {
-	item     mappingItem
-	sourceID string
-	existing *entities.SubjectMapping
-}
-
-// merged is the mapping a merge saves: with the source of the local one it stands for. A pin names a schema of the file's
-// source, which the local mapping may not use.
-func (m plannedMapping) merged() *entities.SubjectMappingCreate {
-	if m.existing == nil || m.existing.SourceID == m.sourceID {
-		return m.item.create(m.sourceID)
-	}
-	in := m.item.create(m.existing.SourceID)
-	in.PinnedFingerprint = nil
-	return in
-}
-
-// plan pairs the file's mappings with the local ones, which it returns too. A mapping is its pattern and source; one
-// whose source is unknown here stands for the only local mapping of its pattern, which keeps its own source.
-func (s *MappingsSection) plan(ctx context.Context, items []mappingItem) ([]plannedMapping, entities.SubjectMappings, error) {
-	sources, err := s.listSources(ctx)
-	if err != nil {
-		return nil, nil, err
+// Plan works out what an import of in does. A mapping is its pattern and source; one whose source is neither here nor
+// brought by this import is left out, because it could decode nothing.
+func (s *MappingsSection) Plan(ctx context.Context, in workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	items, problem := decodeItems[mappingItem](in.Payload)
+	if problem != "" {
+		return refused(problem), nil
 	}
 	all, err := s.svc.ListAll(ctx)
 	if err != nil {
-		return nil, nil, err
+		return workspacesvc.Plan{}, err
 	}
-	nameToID := maps.FromSliceWith(sources, func(src *entities.ProtoSource) (string, string) { return src.Name, src.Id })
-	known := maps.FromSliceWith(sources, func(src *entities.ProtoSource) (string, struct{}) { return src.Id, struct{}{} })
-	type key struct{ pattern, sourceID string }
-	byKey := maps.FromSliceWith(all, func(m *entities.SubjectMapping) (key, *entities.SubjectMapping) {
-		return key{m.Pattern, m.SourceID}, m
-	})
-	byPattern := make(map[string][]*entities.SubjectMapping, len(all))
-	for _, m := range all {
-		byPattern[m.Pattern] = append(byPattern[m.Pattern], m)
-	}
-
-	plan := make([]plannedMapping, len(items))
-	taken := make(map[*entities.SubjectMapping]bool, len(items))
-	for i, it := range items {
-		sourceID := s.resolveSourceID(it, nameToID)
-		plan[i] = plannedMapping{item: it, sourceID: sourceID, existing: byKey[key{it.Pattern, sourceID}]}
-		taken[plan[i].existing] = true
-	}
-	for i, m := range plan {
-		_, isKnown := known[m.sourceID]
-		if same := byPattern[m.item.Pattern]; m.existing == nil && !isKnown && len(same) == 1 && !taken[same[0]] {
-			plan[i].existing = same[0]
-			taken[same[0]] = true
+	sources := in.Sources
+	if sources == nil {
+		if sources, err = storedSources(ctx, s.protoSvc); err != nil {
+			return workspacesvc.Plan{}, err
 		}
 	}
-	return plan, all, nil
+	importer := mappingImport{svc: s.svc, rules: s.rules, strategy: in.Strategy, byName: map[string]workspacesvc.Source{}, byID: map[string]workspacesvc.Source{}}
+	for _, source := range sources {
+		importer.byName[source.Name], importer.byID[source.ID] = source, source
+	}
+	changes, report := matching[mappingItem, *entities.SubjectMapping]{
+		key: func(it mappingItem) string {
+			if source, ok := importer.source(it); ok {
+				return mappingKey(it.Pattern, source.ID)
+			}
+			return mappingKey(it.Pattern, it.SourceID) + it.SourceName
+		},
+		storedKey: func(m *entities.SubjectMapping) string { return mappingKey(m.Pattern, m.SourceID) },
+		name:      func(it mappingItem) string { return strings.TrimSpace(it.Pattern) },
+		stored:    func(m *entities.SubjectMapping) (string, string) { return m.Id, m.Pattern },
+		merge:     importer.merge,
+	}.plan(items, all, in.Strategy)
+	if in.Strategy == entities.WorkspaceStrategyReplace {
+		changes = importer.inFileOrder(items, all, changes)
+	}
+	return workspacesvc.Plan{Report: report, Apply: func(ctx context.Context) (workspacesvc.Finish, error) {
+		finish, err := s.svc.Import(ctx, changes)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context) []entities.WorkspaceNote { finish(ctx); return nil }, nil
+	}}, nil
 }
 
-// checkItems refuses a file with a malformed mapping or one listed twice, before anything changes.
-func (s *MappingsSection) checkItems(plan []plannedMapping, strategy entities.WorkspaceStrategy, sourceOf func(plannedMapping) string) error {
-	type key struct{ pattern, sourceID string }
-	seen := make(map[key]bool, len(plan))
-	for _, m := range plan {
-		sourceID := sourceOf(m)
-		if m.existing != nil && strategy != entities.WorkspaceStrategyReplace {
-			sourceID = m.existing.SourceID
-		}
-		in := m.item.create(sourceID)
-		if err := cmp.Or(s.rules.Mapping(in), s.svc.ValidateCreate(in)); err != nil {
-			return &errs.WorkspaceItemError{Item: m.item.Pattern, Cause: err}
-		}
-		if seen[key{in.Pattern, in.SourceID}] {
-			return &errs.WorkspaceItemError{Item: m.item.Pattern, Cause: errs.ErrMappingDuplicateInBatch}
-		}
-		seen[key{in.Pattern, in.SourceID}] = true
-	}
-	return nil
+func mappingKey(pattern, sourceID string) string {
+	return strings.TrimSpace(pattern) + "\x00" + sourceID
 }
 
-func (it mappingItem) create(sourceID string) *entities.SubjectMappingCreate {
-	return &entities.SubjectMappingCreate{
+// mappingImport makes mappings of the items of a file, for the sources as the import leaves them.
+type mappingImport struct {
+	svc          mappingssvc.Service
+	rules        workspacesvc.Rules
+	strategy     entities.WorkspaceStrategy
+	byName, byID map[string]workspacesvc.Source
+}
+
+// source prefers the name, which holds on every machine, to the id.
+func (m mappingImport) source(it mappingItem) (workspacesvc.Source, bool) {
+	if source, ok := m.byName[it.SourceName]; ok && it.SourceName != "" {
+		return source, true
+	}
+	source, ok := m.byID[it.SourceID]
+	return source, ok && it.SourceName == ""
+}
+
+func (m mappingImport) merge(it mappingItem, stored *entities.SubjectMapping, found bool) (merged[*entities.SubjectMapping], error) {
+	var out merged[*entities.SubjectMapping]
+	source, known := m.source(it)
+	if !known && !found {
+		out.skip = "its proto source is neither here nor in the file"
+		if it.SourceName != "" {
+			out.skip = fmt.Sprintf("its proto source %q is not here: import that source too", it.SourceName)
+		}
+		return out, nil
+	}
+	in := &entities.SubjectMappingCreate{
 		Pattern:           it.Pattern,
 		MessageType:       it.MessageType,
-		SourceID:          sourceID,
+		SourceID:          cmp.Or(source.ID, it.SourceID),
 		PinnedFingerprint: it.PinnedFingerprint,
 		Framing:           it.framing(),
 	}
-}
-
-// resolveSourceID prefers the portable SourceName resolved against local
-// sources, falling back to the raw SourceID.
-func (s *MappingsSection) resolveSourceID(it mappingItem, nameToID map[string]string) string {
-	if it.SourceName != "" {
-		if id, ok := nameToID[it.SourceName]; ok {
-			return id
+	if err := cmp.Or(m.rules.Mapping(in), m.svc.ValidateCreate(in)); err != nil {
+		return out, err
+	}
+	if !found {
+		out.entity = convert.Convert(in, entities.SubjectMappingNew())
+	} else {
+		out.entity = new(*stored)
+		out.entity.MessageType, out.entity.Framing = in.MessageType, in.Framing
+		if in.PinnedFingerprint != nil || m.strategy == entities.WorkspaceStrategyReplace {
+			out.entity.PinnedFingerprint = in.PinnedFingerprint
+		}
+		if out.changed = !same(exportMapping(stored, ""), exportMapping(out.entity, "")); out.changed {
+			out.entity.Touch()
 		}
 	}
-	return it.SourceID
+	if pin := out.entity.PinnedFingerprint; known && pin != nil && !slices.Contains(source.Fingerprints, *pin) {
+		out.warnings = append(out.warnings, fmt.Sprintf(
+			"is pinned to the schema version %.12s, which is neither here nor in the file: its messages are not decoded until you choose another", *pin))
+	}
+	return out, nil
+}
+
+// inFileOrder creates mappings of one pattern anew when the file has them in another order, which decides between them.
+func (m mappingImport) inFileOrder(
+	items []mappingItem,
+	all entities.SubjectMappings,
+	changes entities.Changes[*entities.SubjectMapping],
+) entities.Changes[*entities.SubjectMapping] {
+	result := make(map[string]*entities.SubjectMapping, len(all))
+	for _, stored := range slices.Concat(all, changes.Save) {
+		result[mappingKey(stored.Pattern, stored.SourceID)] = stored
+	}
+	last := make(map[string]*entities.SubjectMapping)
+	for _, it := range items {
+		source, known := m.source(it)
+		if !known {
+			continue
+		}
+		mapping, ok := result[mappingKey(it.Pattern, source.ID)]
+		if !ok {
+			continue
+		}
+		if previous := last[mapping.Pattern]; previous != nil && !previous.CreatedAt.Before(mapping.CreatedAt) {
+			anew := *mapping
+			anew.BaseEntity = *entities.New()
+			changes.Save = append(slices.DeleteFunc(changes.Save, func(saved *entities.SubjectMapping) bool { return saved == mapping }), &anew)
+			changes.Delete = append(changes.Delete, mapping.Id)
+			mapping = &anew
+		}
+		last[mapping.Pattern] = mapping
+	}
+	return changes
 }
 
 func (s *MappingsSection) sourceIDToName(ctx context.Context) (map[string]string, error) {
-	srcs, err := s.listSources(ctx)
+	if s.protoSvc == nil {
+		return nil, nil //nolint:nilnil // tests export without sources
+	}
+	srcs, err := s.protoSvc.ListAllSources(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return maps.FromSliceWith(srcs, func(src *entities.ProtoSource) (string, string) {
 		return src.Id, src.Name
 	}), nil
-}
-
-// listSources returns local proto sources, or empty when no proto service is
-// wired (tests).
-func (s *MappingsSection) listSources(ctx context.Context) (entities.ProtoSources, error) {
-	if s.protoSvc == nil {
-		return nil, nil
-	}
-	return s.protoSvc.ListAllSources(ctx)
 }

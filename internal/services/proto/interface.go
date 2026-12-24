@@ -85,11 +85,21 @@ type SourceManager interface {
 	// is taken.
 	CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error)
 
-	// CreateSources creates every source of in, or none when one of them is refused.
-	CreateSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error)
+	// Import saves sources with their schemas and deletes others, in the transaction on ctx. finish makes the changes take
+	// effect, fetches the versions of Git and BSR sources and returns what did not work out; call it after the commit.
+	Import(ctx context.Context, save []entities.ProtoSourceImport, remove []string) (finish func(ctx context.Context) []entities.WorkspaceNote, err error)
 
-	// ReplaceSources makes in the only sources, all at once; the previous ones go with their tokens, schemas and files.
-	ReplaceSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error)
+	// BuildUpload builds the schema of upload as UploadSchema would for source, without storing anything.
+	BuildUpload(ctx context.Context, source *entities.ProtoSource, upload entities.SchemaUpload) (*entities.BuiltSchema, error)
+
+	// UploadRevision is the revision the schema of upload gets.
+	UploadRevision(upload entities.SchemaUpload) (string, error)
+
+	// PinnedVersions returns the stored schemas of a source that mappings are pinned to.
+	PinnedVersions(ctx context.Context, sourceID string) ([]*entities.ProtoDescriptor, error)
+
+	// CheckVersion completes a schema that comes from elsewhere and refuses one that is not what its fingerprint says.
+	CheckVersion(version *entities.ProtoDescriptor) error
 
 	// ValidateCreateSource checks in as CreateSource would, without saving it; a taken name is not checked.
 	ValidateCreateSource(in *entities.ProtoSourceCreate) error
@@ -138,10 +148,6 @@ type SourceManager interface {
 	// UploadSchema makes uploaded .proto files, or a compiled descriptor set, the active schema of an upload source;
 	// compile errors come back in the outcome.
 	UploadSchema(ctx context.Context, sourceID string, upload entities.SchemaUpload) (*entities.ProtoSource, *entities.CompileOutcome, error)
-
-	// ValidateUpload builds the schema of upload as UploadSchema would for the source of in, whose import roots and
-	// excluded paths it takes, without storing anything; an error tells why the upload cannot be used.
-	ValidateUpload(ctx context.Context, in *entities.ProtoSourceCreate, upload entities.SchemaUpload) error
 
 	// UploadedSchema returns what was uploaded for the active schema of an upload source.
 	UploadedSchema(ctx context.Context, sourceID string) (*entities.SchemaUpload, error)

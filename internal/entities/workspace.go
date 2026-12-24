@@ -12,13 +12,14 @@ const WorkspaceFileVersion = 1
 // WorkspaceService repeats it.
 const WorkspaceFileMaxBytes = 64 << 20
 
-// WorkspaceStrategy selects how an import resolves collisions.
+// WorkspaceStrategy selects what an import does with the items the file lacks. Items are matched by name: a matching one
+// takes the settings of the file and keeps its secrets and schemas, a new one is added.
 type WorkspaceStrategy string
 
 const (
-	// WorkspaceStrategyMerge upserts items by name (update existing, create new).
+	// WorkspaceStrategyMerge keeps the items the file lacks.
 	WorkspaceStrategyMerge WorkspaceStrategy = "merge"
-	// WorkspaceStrategyReplace clears the section, then creates from the file.
+	// WorkspaceStrategyReplace deletes the items the file lacks.
 	WorkspaceStrategyReplace WorkspaceStrategy = "replace"
 )
 
@@ -37,26 +38,46 @@ type WorkspaceSectionInfo struct {
 	Count int32
 }
 
-// WorkspaceSectionReport is the dry-run outcome for one section.
+// WorkspaceNote is a remark about one item of a section, or about the section when Item is empty.
+type WorkspaceNote struct {
+	Item string
+	Text string
+}
+
+// WorkspaceSectionReport is what an import does to one section. Items are named by their name or pattern.
 type WorkspaceSectionReport struct {
-	Key     string
-	Created int32
-	Updated int32
-	// Deleted counts existing items a REPLACE import would remove before
-	// recreating (0 under MERGE); surfaced for a pre-import destructive warning.
-	Deleted   int32
-	Conflicts []string
-	Warnings  []string
-	// Unknown is set when the file has this section but the server has no
-	// matching registered Section (forward-compatibility).
+	Key       string
+	Added     []string
+	Changed   []string
+	Unchanged []string
+	Deleted   []string
+	// Skipped are the items the import leaves out, with the reason.
+	Skipped []WorkspaceNote
+	// Warnings are what the user has to know about items that are imported.
+	Warnings []WorkspaceNote
+	// Problems are why the file cannot be imported as it is.
+	Problems []WorkspaceNote
+	// Unfinished is what did not work out after everything was saved, such as fetching a Git version. Only an import has it.
+	Unfinished []WorkspaceNote
+	// Unknown is set for a section this version of natscope does not have.
 	Unknown bool
 }
 
-// WorkspaceSectionResult is the applied outcome for one section.
-type WorkspaceSectionResult struct {
-	Key      string
-	Created  int32
-	Updated  int32
-	Deleted  int32
-	Warnings []string
+// WorkspacePreview is what an import would do.
+type WorkspacePreview struct {
+	Reports []WorkspaceSectionReport
+	// FileSections are the keys of all sections in the file, those that were not asked for included.
+	FileSections []string
+	// PlanID stands for exactly these reports. An import that names it is refused once it would do something else.
+	PlanID string
+}
+
+// WorkspaceImport is a request to import a file.
+type WorkspaceImport struct {
+	Payload []byte
+	// Keys are the sections to import; empty for all in the file.
+	Keys     []string
+	Strategy WorkspaceStrategy
+	// PlanID is the preview the user agreed to; empty skips the comparison.
+	PlanID string
 }

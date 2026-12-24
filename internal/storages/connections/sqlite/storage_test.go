@@ -132,26 +132,29 @@ func TestSave_StoresAllOrNone(t *testing.T) {
 	assert.Equal(t, []map[string]string{passwordSet, passwordSet}, vault.Sets())
 }
 
-func TestReplaceAll(t *testing.T) {
+func TestApply(t *testing.T) {
 	t.Parallel()
 	storage, vault := newStorage(t)
 	a, b := connection("a"), connection("b")
 	require.NoError(t, storage.Save(t.Context(), a, b))
+	was := *a
 
-	// The new "a" is another connection: it has no password.
-	next := entities.SavedConnections{
-		entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name, c.URLs = "a", []string{"nats://h:4222"} }),
-		connection("c"),
-	}
-	gone, err := storage.ReplaceAll(t.Context(), next)
+	// The new "b" is another connection than the one it takes the name from.
+	next, c := connection("b"), *a
+	c.Auth = nil
+	before, err := storage.Apply(t.Context(), entities.Changes[*entities.SavedConnection]{
+		Save: []*entities.SavedConnection{&c, next}, Delete: []string{b.Id, "gone already"},
+	})
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{a.Id, b.Id}, gone)
+	assert.Equal(t, entities.SavedConnections{b, &was}, before)
 	all, err := storage.ListAll(t.Context())
 	require.NoError(t, err)
-	assert.ElementsMatch(t, next, all)
+	assert.ElementsMatch(t, entities.SavedConnections{&c, next}, all)
 	assert.Equal(t, []map[string]string{passwordSet}, vault.Sets(), "the secrets of the new connection alone")
 
-	_, err = storage.ReplaceAll(t.Context(), entities.SavedConnections{connection("twice"), connection("twice")})
+	_, err = storage.Apply(t.Context(), entities.Changes[*entities.SavedConnection]{
+		Save: []*entities.SavedConnection{connection("twice"), connection("twice")}, Delete: []string{next.Id},
+	})
 	require.ErrorIs(t, err, errs.ErrConnectionNameAlreadyInUse)
 	kept, err := storage.ListAll(t.Context())
 	require.NoError(t, err)

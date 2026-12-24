@@ -17,8 +17,8 @@ type Service interface {
 	// Update partially updates settings (creates if not exists).
 	Update(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error)
 
-	// Replace makes in the only settings; what it leaves unset follows the defaults.
-	Replace(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error)
+	// Import makes in the settings, in the transaction on ctx. finish makes them take effect; call it after the commit.
+	Import(ctx context.Context, in *entities.UserSettings) (finish func(), err error)
 
 	// Reset deletes settings, returning default (empty) settings.
 	Reset(ctx context.Context) (*entities.UserSettings, error)

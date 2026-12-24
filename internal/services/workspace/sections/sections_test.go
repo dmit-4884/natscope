@@ -4,1128 +4,694 @@
 package sections
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/altessa-s/go-convert"
-
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/importrules"
 
-	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
-	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
+	connectionsService "github.com/dmit-4884/natscope/internal/services/connections/connections"
+	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
+	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
 	mappingsService "github.com/dmit-4884/natscope/internal/services/mappings/mappings"
-	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
+	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	protoService "github.com/dmit-4884/natscope/internal/services/proto/proto"
 	settingsService "github.com/dmit-4884/natscope/internal/services/settings/settings"
 	templatesService "github.com/dmit-4884/natscope/internal/services/templates/templates"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
+	workspaceService "github.com/dmit-4884/natscope/internal/services/workspace/workspace"
+	connectionssqlite "github.com/dmit-4884/natscope/internal/storages/connections/sqlite"
+	layoutssqlite "github.com/dmit-4884/natscope/internal/storages/layouts/sqlite"
 	mappingssqlite "github.com/dmit-4884/natscope/internal/storages/mappings/sqlite"
+	conflictssqlite "github.com/dmit-4884/natscope/internal/storages/proto/conflicts/sqlite"
+	descriptorssqlite "github.com/dmit-4884/natscope/internal/storages/proto/descriptors/sqlite"
+	filesetssqlite "github.com/dmit-4884/natscope/internal/storages/proto/filesets/sqlite"
+	sourcessqlite "github.com/dmit-4884/natscope/internal/storages/proto/sources/sqlite"
 	settingssqlite "github.com/dmit-4884/natscope/internal/storages/settings/sqlite"
 	templatessqlite "github.com/dmit-4884/natscope/internal/storages/templates/sqlite"
 )
 
-var rules = importrules.New()
+const (
+	merge   = entities.WorkspaceStrategyMerge
+	replace = entities.WorkspaceStrategyReplace
 
-const secretSubstrings = "password token nkey credentials jwt clientKey clientCert privatekey"
+	orderV1 = "syntax = \"proto3\"; package shop; message Order { string id = 1; }"
+	orderV2 = "syntax = \"proto3\"; package shop; message Order { string id = 1; int64 total = 2; }"
+)
 
-// assertNoSecrets fails if the payload contains any secret-looking key or supplied secret value.
-func assertNoSecrets(t *testing.T, payload []byte, values ...string) {
+var strategies = []entities.WorkspaceStrategy{merge, replace}
+
+// pool records which connections to NATS were closed.
+type pool struct {
+	natssvc.ConnectionManager
+	closed []string
+}
+
+func (p *pool) DisconnectFromPool(id string) { p.closed = append(p.closed, id) }
+
+// git is a server with one repository, whose branch main holds orderV2.
+type git struct{ gitfetchersvc.Service }
+
+func (git) ResolveRef(_ context.Context, _, ref string) (entities.ProtoRef, error) {
+	if ref != "refs/heads/main" {
+		return entities.ProtoRef{}, errs.ErrProtoRefNotFound
+	}
+	return entities.ProtoRef{Name: "main", Kind: entities.RefKindBranch, Revision: "abc"}, nil
+}
+
+func (git) Fetch(context.Context, string, entities.ProtoRef) (*gitfetchersvc.FetchResult, error) {
+	return &gitfetchersvc.FetchResult{Revision: "abc", Files: []entities.ProtoFileEntry{{Path: "shop.proto", Content: orderV2}}}, nil
+}
+
+type noWatcher struct{ fwsvc.Service }
+
+func (noWatcher) Watch(string, string) error       { return nil }
+func (noWatcher) Unwatch(string)                   {}
+func (noWatcher) SetCallback(fwsvc.ChangeCallback) {}
+
+// workspace is a natscope of its own with all sections.
+type workspace struct {
+	t           *testing.T
+	db          *sqlitedb.DB
+	vault       *secrets.Memory
+	pool        *pool
+	connections *connectionsService.Service
+	sources     *protoService.Service
+	descriptors *descriptorssqlite.Storage
+	mappings    *mappingsService.Service
+	templates   *templatesService.Service
+	settings    *settingsService.Service
+	workspacesvc.Service
+}
+
+func newWorkspace(t *testing.T, more ...workspacesvc.Section) *workspace {
 	t.Helper()
-	lower := strings.ToLower(string(payload))
-	for kw := range strings.FieldsSeq(secretSubstrings) {
-		assert.NotContainsf(t, lower, kw, "export must not contain %q", kw)
-	}
-	for _, v := range values {
-		assert.NotContainsf(t, string(payload), v, "export must not contain secret value %q", v)
-	}
+	db, vault, natsPool := storagetest.Open(t), secrets.NewMemory(), &pool{}
+	w := &workspace{t: t, db: db, vault: vault, pool: natsPool, descriptors: descriptorssqlite.New(db)}
+	w.connections = connectionsService.New(connectionssqlite.New(db, vault), layoutssqlite.New(db), natsPool, false)
+	w.mappings = mappingsService.New(mappingssqlite.New(db))
+	w.sources = protoService.New(sourcessqlite.New(db, vault), filesetssqlite.New(db), w.descriptors, conflictssqlite.New(db),
+		git{}, nil, w.mappings, noWatcher{})
+	w.templates = templatesService.New(templatessqlite.New(db))
+	w.settings = settingsService.New(settingssqlite.New(db))
+	rules := importrules.New()
+	w.Service = workspaceService.New(append([]workspacesvc.Section{
+		NewConnectionsSection(w.connections, rules),
+		NewProtoSourcesSection(w.sources, rules),
+		NewMappingsSection(w.mappings, w.sources, rules),
+		NewTemplatesSection(w.templates, rules),
+		NewSettingsSection(w.settings, rules),
+	}, more...), db)
+	return w
 }
 
-func TestConnectionsExport_HasNoSecrets(t *testing.T) {
-	t.Parallel()
-	conn := &entities.SavedConnection{
-		Name: "prod",
-		URLs: []string{"nats://prod:4222"},
-		Auth: &entities.AuthConfig{
-			Method:      entities.AuthMethodUserPass,
-			Username:    new("admin"),
-			Password:    new("super-secret-pw"),
-			Token:       new("tok-123"),
-			NkeySeed:    new("SU-nkey"),
-			Credentials: new("creds-blob"),
-			JWT:         new("jwt-blob"),
-		},
-		TLS: &entities.TlsConfig{
-			CaCert:     new("-----CA-----"),
-			ClientCert: new("-----CLIENT-CERT-----"),
-			ClientKey:  new("-----PRIVATEKEY-----"),
-			SkipVerify: true,
-		},
-	}
-	payload, err := json.Marshal(newItemsPayload([]connectionItem{redactConnection(conn)}))
-	require.NoError(t, err)
-
-	assertNoSecrets(t, payload,
-		"super-secret-pw", "tok-123", "SU-nkey", "creds-blob", "jwt-blob", "-----CLIENT-CERT-----", "-----PRIVATEKEY-----")
-
-	// Non-secret fields survive.
-	s := string(payload)
-	assert.Contains(t, s, "prod")
-	assert.Contains(t, s, "admin")        // username is not secret
-	assert.Contains(t, s, "-----CA-----") // public CA cert is shareable
+func (w *workspace) connect(in *entities.SavedConnectionCreate) *entities.SavedConnection {
+	w.t.Helper()
+	c, err := w.connections.Create(w.t.Context(), in)
+	require.NoError(w.t, err)
+	return c
 }
 
-func TestProtoSourcesExport_HasNoToken(t *testing.T) {
-	t.Parallel()
-	src := &entities.ProtoSource{
-		Name:       "git-src",
-		SourceType: entities.SourceTypeGit,
-		Repository: "https://github.com/acme/proto.git",
-		Token:      new("ghp_supersecret"),
-	}
-	payload, err := json.Marshal(newItemsPayload([]protoSourceItem{redactProtoSource(src)}))
-	require.NoError(t, err)
-	assertNoSecrets(t, payload, "ghp_supersecret")
-	assert.Contains(t, string(payload), "git-src")
-	assert.Contains(t, string(payload), "acme/proto.git")
+func (w *workspace) upload(source *entities.ProtoSource, content string) *entities.ProtoSource {
+	w.t.Helper()
+	updated, outcome, err := w.sources.UploadSchema(w.t.Context(), source.Id,
+		entities.SchemaUpload{Files: []entities.ProtoFileEntry{{Path: "shop.proto", Content: content}}})
+	require.NoError(w.t, err)
+	require.True(w.t, outcome.Valid)
+	return updated
 }
 
-type fakeSources struct {
-	protosvc.SourceManager
-	items     entities.ProtoSources
-	created   []*entities.ProtoSourceCreate
-	replaced  bool
-	selected  map[string]string
-	failRef   string
-	stored    map[string]*entities.SchemaUpload
-	uploads   []entities.SchemaUpload
-	refreshed []string
-	outcome   entities.CompileOutcome
+func (w *workspace) source(in *entities.ProtoSourceCreate) *entities.ProtoSource {
+	w.t.Helper()
+	source, err := w.sources.CreateSource(w.t.Context(), in)
+	require.NoError(w.t, err)
+	return source
 }
 
-func (f *fakeSources) ListAllSources(context.Context) (entities.ProtoSources, error) {
-	return f.items, nil
+func (w *workspace) uploadSource(name string) *entities.ProtoSource {
+	return w.source(&entities.ProtoSourceCreate{Name: name, SourceType: entities.SourceTypeUpload})
 }
 
-func (f *fakeSources) UploadedSchema(_ context.Context, sourceID string) (*entities.SchemaUpload, error) {
-	return f.stored[sourceID], nil
-}
-
-func (f *fakeSources) UploadSchema(
-	_ context.Context,
-	_ string,
-	upload entities.SchemaUpload,
-) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	f.uploads = append(f.uploads, upload)
-	return nil, &entities.CompileOutcome{Valid: true}, nil
-}
-
-func (f *fakeSources) CreateSources(_ context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
-	f.created = in
-	sources := make(entities.ProtoSources, len(in))
-	for i, item := range in {
-		sources[i] = convert.Convert(item, entities.ProtoSourceNew())
-		sources[i].Enabled = !item.Disabled
-	}
-	return sources, nil
-}
-
-func (f *fakeSources) ReplaceSources(ctx context.Context, in []*entities.ProtoSourceCreate) (entities.ProtoSources, error) {
-	f.replaced = true
-	return f.CreateSources(ctx, in)
-}
-
-func (f *fakeSources) RefreshSource(_ context.Context, sourceID string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	f.refreshed = append(f.refreshed, sourceID)
-	return nil, &f.outcome, nil
-}
-
-func (f *fakeSources) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
-	if in.SourceType == "" {
-		return errs.ErrInvalidRequest
-	}
-	return nil
-}
-
-func (f *fakeSources) ValidateUpload(_ context.Context, _ *entities.ProtoSourceCreate, upload entities.SchemaUpload) error {
-	if bytes.Equal(upload.DescriptorSet, []byte("broken")) {
-		return errs.ErrInvalidRequest
-	}
-	return nil
-}
-
-func (f *fakeSources) SelectRef(_ context.Context, sourceID, ref string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
-	if ref == f.failRef {
-		return nil, nil, errs.ErrProtoRefNotFound
-	}
-	f.selected[sourceID] = ref
-	return nil, &entities.CompileOutcome{Valid: true}, nil
-}
-
-func TestProtoSourcesSection_RoundTripsSelectedRef(t *testing.T) {
-	t.Parallel()
-	src := &entities.ProtoSource{
-		Name: "git-src", SourceType: entities.SourceTypeGit, Repository: "https://github.com/acme/proto.git",
-		SelectedRef: &entities.ProtoRef{Name: "main", Kind: entities.RefKindBranch, Revision: "abc"},
-	}
-	broken := &entities.ProtoSource{
-		Name: "broken", SourceType: entities.SourceTypeGit, Repository: "https://github.com/acme/other.git",
-		SelectedRef: &entities.ProtoRef{Name: "gone", Kind: entities.RefKindTag, Revision: "def"},
-	}
-	payload, err := json.Marshal(newItemsPayload([]protoSourceItem{redactProtoSource(src), redactProtoSource(broken)}))
-	require.NoError(t, err)
-	assert.Contains(t, string(payload), `"ref":"refs/heads/main"`)
-	assert.NotContains(t, string(payload), "abc", "revisions are not exported")
-
-	fake := &fakeSources{selected: map[string]string{}, failRef: "refs/tags/gone"}
-	res, err := NewProtoSourcesSection(fake, rules).Import(t.Context(), payload, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(2), res.Created)
-	require.Len(t, fake.created, 2)
-	var picked []string
-	for _, ref := range fake.selected {
-		picked = append(picked, ref)
-	}
-	assert.Equal(t, []string{"refs/heads/main"}, picked)
-	require.NotEmpty(t, res.Warnings)
-	assert.Contains(t, strings.Join(res.Warnings, "\n"), `source "broken": ref "refs/tags/gone" not selected`)
-}
-
-func TestProtoSourcesSection_RoundTripsUploads(t *testing.T) {
-	t.Parallel()
-	files := entities.ProtoSourceNew(func(s *entities.ProtoSource) {
-		s.Name, s.SourceType = "uploaded files", entities.SourceTypeUpload
-		s.ActiveSchema = &entities.SchemaRevision{Revision: "aaa"}
+func (w *workspace) mapTo(pattern, messageType, sourceID string, pin *string) *entities.SubjectMapping {
+	w.t.Helper()
+	m, err := w.mappings.Create(w.t.Context(), &entities.SubjectMappingCreate{
+		Pattern: pattern, MessageType: messageType, SourceID: sourceID, PinnedFingerprint: pin,
 	})
-	set := entities.ProtoSourceNew(func(s *entities.ProtoSource) {
-		s.Name, s.SourceType = "uploaded set", entities.SourceTypeUpload
-		s.ActiveSchema = &entities.SchemaRevision{Revision: "bbb"}
-	})
-	empty := entities.ProtoSourceNew(func(s *entities.ProtoSource) { s.Name, s.SourceType = "nothing yet", entities.SourceTypeUpload })
-	exporter := &fakeSources{
-		items: entities.ProtoSources{files, set, empty},
-		stored: map[string]*entities.SchemaUpload{
-			files.Id: {Files: []entities.ProtoFileEntry{{Path: "shop/order.proto", Content: "syntax = \"proto3\";"}}},
-			set.Id:   {DescriptorSet: []byte{1, 2, 3}},
-		},
-	}
-	payload, err := NewProtoSourcesSection(exporter, rules).Export(t.Context())
-	require.NoError(t, err)
-
-	importer := &fakeSources{selected: map[string]string{}}
-	res, err := NewProtoSourcesSection(importer, rules).Import(t.Context(), payload, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(3), res.Created)
-	assert.Empty(t, res.Warnings)
-	require.Len(t, importer.uploads, 2)
-	assert.Equal(t, []entities.ProtoFileEntry{{Path: "shop/order.proto", Content: "syntax = \"proto3\";"}}, importer.uploads[0].Files)
-	assert.Equal(t, []byte{1, 2, 3}, importer.uploads[1].DescriptorSet)
+	require.NoError(w.t, err)
+	return m
 }
 
-// --- mappings section roundtrip (real SQLite-backed service) ---
-
-func newMappingsSvc(t *testing.T) mappingssvc.Service {
-	t.Helper()
-	return mappingsService.New(mappingssqlite.New(storagetest.Open(t)))
+func (w *workspace) export() []byte {
+	w.t.Helper()
+	payload, err := w.Export(w.t.Context(), nil)
+	require.NoError(w.t, err)
+	return payload
 }
 
-func TestMappingsSection_ExportThenImportMerge(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	src := newMappingsSvc(t)
-	confluent := entities.Framing{Kind: entities.FramingConfluent, SchemaID: 12}
-	custom := entities.Framing{Kind: entities.FramingCustom, Prefix: []byte{0xca, 0xfe}}
-	_, err := src.Create(ctx, &entities.SubjectMappingCreate{Pattern: "a.*", MessageType: "pkg.A", SourceID: "s1", Framing: confluent})
-	require.NoError(t, err)
-	_, err = src.Create(ctx, &entities.SubjectMappingCreate{Pattern: "b.*", MessageType: "pkg.B", SourceID: "s1", Framing: custom})
-	require.NoError(t, err)
-
-	raw, err := NewMappingsSection(src, nil, rules).Export(ctx)
-	require.NoError(t, err)
-
-	// Fresh target with one overlapping pattern (a.*) and one unique (c.*).
-	dst := newMappingsSvc(t)
-	_, err = dst.Create(ctx, &entities.SubjectMappingCreate{Pattern: "a.*", MessageType: "old.A", SourceID: "s1"})
-	require.NoError(t, err)
-	_, err = dst.Create(ctx, &entities.SubjectMappingCreate{Pattern: "c.*", MessageType: "pkg.C", SourceID: "s1"})
-	require.NoError(t, err)
-
-	section := NewMappingsSection(dst, nil, rules)
-
-	rep, err := section.Validate(ctx, raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), rep.Created, "b.* is new")
-	assert.Equal(t, int32(1), rep.Updated, "a.* overlaps")
-	assert.Equal(t, []string{"a.*"}, rep.Conflicts)
-
-	res, err := section.Import(ctx, raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), res.Created)
-	assert.Equal(t, int32(1), res.Updated)
-
-	all, err := dst.ListAll(ctx)
-	require.NoError(t, err)
-	got := map[string]string{}
-	framings := map[string]entities.Framing{}
-	for _, m := range all {
-		got[m.Pattern] = m.MessageType
-		framings[m.Pattern] = m.Framing
-	}
-	assert.Equal(t, confluent, framings["a.*"], "the update carries the framing")
-	assert.Equal(t, custom, framings["b.*"])
-	assert.Equal(t, entities.Framing{}, framings["c.*"])
-	assert.Equal(t, "pkg.A", got["a.*"], "a.* updated from import")
-	assert.Equal(t, "pkg.B", got["b.*"], "b.* created")
-	assert.Equal(t, "pkg.C", got["c.*"], "c.* untouched by merge")
-}
-
-func TestMappingsSection_ImportReplace(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	src := newMappingsSvc(t)
-	_, _ = src.Create(ctx, &entities.SubjectMappingCreate{Pattern: "x.*", MessageType: "pkg.X", SourceID: "s1"})
-	raw, err := NewMappingsSection(src, nil, rules).Export(ctx)
-	require.NoError(t, err)
-
-	dst := newMappingsSvc(t)
-	_, _ = dst.Create(ctx, &entities.SubjectMappingCreate{Pattern: "old.*", MessageType: "old", SourceID: "s1"})
-	_, _ = dst.Create(ctx, &entities.SubjectMappingCreate{Pattern: "stale.*", MessageType: "stale", SourceID: "s1"})
-
-	section := NewMappingsSection(dst, nil, rules)
-	res, err := section.Import(ctx, raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	assert.Equal(t, int32(2), res.Deleted)
-	assert.Equal(t, int32(1), res.Created)
-
-	all, err := dst.ListAll(ctx)
-	require.NoError(t, err)
-	require.Len(t, all, 1)
-	assert.Equal(t, "x.*", all[0].Pattern)
-}
-
-func mappingKeys(t *testing.T, svc mappingssvc.Service) []string {
-	t.Helper()
-	all, err := svc.ListAll(t.Context())
-	require.NoError(t, err)
-	out := make([]string, 0, len(all))
-	for _, m := range all {
-		out = append(out, m.Pattern+" "+m.MessageType+" "+m.SourceID)
+// load previews and imports payload, checks that both say the same, and returns the reports by section.
+func (w *workspace) load(payload []byte, strategy entities.WorkspaceStrategy) map[string]entities.WorkspaceSectionReport {
+	w.t.Helper()
+	in := entities.WorkspaceImport{Payload: payload, Strategy: strategy}
+	preview, err := w.Validate(w.t.Context(), in)
+	require.NoError(w.t, err)
+	in.PlanID = preview.PlanID
+	reports, err := w.Import(w.t.Context(), in)
+	require.NoError(w.t, err)
+	require.Len(w.t, reports, len(preview.Reports))
+	out := make(map[string]entities.WorkspaceSectionReport, len(reports))
+	for i, report := range reports {
+		out[report.Key] = report
+		report.Unfinished = nil
+		assert.Equal(w.t, preview.Reports[i], report)
 	}
 	return out
 }
 
-func namedSource(id, name string) *entities.ProtoSource {
-	return entities.ProtoSourceNew(func(s *entities.ProtoSource) { s.Id, s.Name = id, name })
+// snapshot is all that is stored, secrets included.
+func (w *workspace) snapshot() any {
+	w.t.Helper()
+	ctx := w.t.Context()
+	connections, err := w.connections.ListAll(ctx)
+	require.NoError(w.t, err)
+	sources, err := w.sources.ListAllSources(ctx)
+	require.NoError(w.t, err)
+	mappings, err := w.mappings.ListAll(ctx)
+	require.NoError(w.t, err)
+	templates, err := w.templates.ListAll(ctx)
+	require.NoError(w.t, err)
+	settings, err := w.settings.Get(ctx)
+	require.NoError(w.t, err)
+	return []any{connections, sources, mappings, templates, *settings}
 }
 
-// TestMappingsSection_MergeTellsMappingsOfOnePatternApart merges into a workspace that knows the sources "orders" (o) and "refunds" (r).
-func TestMappingsSection_MergeTellsMappingsOfOnePatternApart(t *testing.T) {
-	t.Parallel()
-	sources := &fakeSources{items: entities.ProtoSources{namedSource("o", "orders"), namedSource("r", "refunds")}}
-
-	tests := []struct {
-		name             string
-		local            []*entities.SubjectMappingCreate
-		items            []mappingItem
-		want             []string
-		created, updated int32
-	}{
-		{
-			name: "both are here",
-			local: []*entities.SubjectMappingCreate{
-				{Pattern: "x.>", MessageType: "old", SourceID: "o"}, {Pattern: "x.>", MessageType: "old", SourceID: "r"},
-			},
-			items: []mappingItem{
-				{Pattern: "x.>", MessageType: "A", SourceName: "orders"}, {Pattern: "x.>", MessageType: "B", SourceName: "refunds"},
-			},
-			want:    []string{"x.> A o", "x.> B r"},
-			updated: 2,
-		},
-		{
-			name:  "one is here",
-			local: []*entities.SubjectMappingCreate{{Pattern: "x.>", MessageType: "old", SourceID: "o"}},
-			items: []mappingItem{
-				{Pattern: "x.>", MessageType: "B", SourceName: "refunds"}, {Pattern: "x.>", MessageType: "A", SourceName: "orders"},
-			},
-			want:    []string{"x.> A o", "x.> B r"},
-			created: 1, updated: 1,
-		},
-		{
-			name:    "an unknown source falls back to the only mapping of the pattern",
-			local:   []*entities.SubjectMappingCreate{{Pattern: "x.>", MessageType: "old", SourceID: "o"}},
-			items:   []mappingItem{{Pattern: "x.>", MessageType: "A", SourceName: "elsewhere", SourceID: "e", PinnedFingerprint: new("fp")}},
-			want:    []string{"x.> A o"},
-			updated: 1,
-		},
-		{
-			name: "an unknown source does not choose between two mappings",
-			local: []*entities.SubjectMappingCreate{
-				{Pattern: "x.>", MessageType: "old", SourceID: "o"}, {Pattern: "x.>", MessageType: "old", SourceID: "r"},
-			},
-			items:   []mappingItem{{Pattern: "x.>", MessageType: "A", SourceName: "elsewhere", SourceID: "e"}},
-			want:    []string{"x.> old o", "x.> old r", "x.> A e"},
-			created: 1,
-		},
+// file is a workspace file with items as the entries of the sections.
+func file(t *testing.T, sections map[string]any) []byte {
+	t.Helper()
+	raw := make(map[string]json.RawMessage, len(sections))
+	for key, items := range sections {
+		data, err := json.Marshal(map[string]any{"version": sectionVersion, "items": items})
+		require.NoError(t, err)
+		raw[key] = data
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			svc := newMappingsSvc(t)
-			for _, in := range tt.local {
-				_, err := svc.Create(t.Context(), in)
-				require.NoError(t, err)
-			}
-			section := NewMappingsSection(svc, sources, rules)
-			raw, err := json.Marshal(newItemsPayload(tt.items))
-			require.NoError(t, err)
-
-			rep, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
-			require.NoError(t, err)
-			assert.Equal(t, [2]int32{tt.created, tt.updated}, [2]int32{rep.Created, rep.Updated})
-			res, err := section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-			require.NoError(t, err)
-			assert.Equal(t, [2]int32{tt.created, tt.updated}, [2]int32{res.Created, res.Updated})
-			assert.ElementsMatch(t, tt.want, mappingKeys(t, svc))
-
-			all, err := svc.ListAll(t.Context())
-			require.NoError(t, err)
-			for _, m := range all {
-				assert.Nil(t, m.PinnedFingerprint, "a pin of another source is not taken over")
-			}
-		})
-	}
+	payload, err := json.Marshal(entities.WorkspaceFile{Version: 1, Sections: raw})
+	require.NoError(t, err)
+	return payload
 }
 
-func TestMappingsSection_RefusesABadFileBeforeChangingAnything(t *testing.T) {
-	t.Parallel()
-	ok := mappingItem{Pattern: "ok", MessageType: "T", SourceID: "s"}
-	tests := map[string]struct {
-		items []mappingItem
-		want  error
-	}{
-		"a malformed pattern":     {items: []mappingItem{ok, {Pattern: "a..b", MessageType: "T", SourceID: "s"}}, want: errs.ErrNATSInvalidArgument},
-		"no message type":         {items: []mappingItem{ok, {Pattern: "a.b", SourceID: "s"}}, want: errs.ErrInvalidRequest},
-		"no source":               {items: []mappingItem{ok, {Pattern: "a.b", MessageType: "T"}}, want: errs.ErrInvalidRequest},
-		"a mapping listed twice":  {items: []mappingItem{ok, ok}, want: errs.ErrMappingDuplicateInBatch},
-		"twice but for the space": {items: []mappingItem{ok, {Pattern: " ok ", MessageType: "T", SourceID: "s"}}, want: errs.ErrMappingDuplicateInBatch},
-	}
-	for name, tt := range tests {
-		for _, strategy := range []entities.WorkspaceStrategy{entities.WorkspaceStrategyReplace, entities.WorkspaceStrategyMerge} {
-			t.Run(name+" "+string(strategy), func(t *testing.T) {
-				t.Parallel()
-				svc := newMappingsSvc(t)
-				_, err := svc.Create(t.Context(), &entities.SubjectMappingCreate{Pattern: "old", MessageType: "T", SourceID: "s"})
-				require.NoError(t, err)
-				section := NewMappingsSection(svc, nil, rules)
-				raw, err := json.Marshal(newItemsPayload(tt.items))
-				require.NoError(t, err)
-
-				_, err = section.Validate(t.Context(), raw, strategy)
-				require.ErrorIs(t, err, tt.want)
-				_, err = section.Import(t.Context(), raw, strategy)
-				require.ErrorIs(t, err, tt.want)
-				assert.Equal(t, []string{"old T s"}, mappingKeys(t, svc))
-			})
+func item(name string, notes []entities.WorkspaceNote) string {
+	for _, note := range notes {
+		if note.Item == name {
+			return note.Text
 		}
 	}
+	return ""
 }
 
-// TestMappingsSection_ValidateLeavesAMissingSourceToTheImport covers a file that brings the source along with its mappings.
-func TestMappingsSection_ValidateLeavesAMissingSourceToTheImport(t *testing.T) {
-	t.Parallel()
-	section := NewMappingsSection(newMappingsSvc(t), &fakeSources{}, rules)
-	raw, err := json.Marshal(newItemsPayload([]mappingItem{{Pattern: "a.b", MessageType: "T", SourceName: "imported first"}}))
-	require.NoError(t, err)
-
-	rep, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), rep.Created)
-
-	_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-	require.ErrorIs(t, err, errs.ErrInvalidRequest)
-}
-
-func TestProtoSourcesSection_RefusesABadFileBeforeChangingAnything(t *testing.T) {
-	t.Parallel()
-	ok := protoSourceItem{Name: "ok", SourceType: "local"}
-	tests := map[string]struct {
-		items []protoSourceItem
-		want  error
-	}{
-		"a malformed source": {items: []protoSourceItem{ok, {Name: "bad"}}, want: errs.ErrInvalidRequest},
-		"a name used twice":  {items: []protoSourceItem{ok, ok}, want: errs.ErrProtoSourceNameAlreadyInUse},
-		"an unusable upload": {
-			items: []protoSourceItem{ok, {Name: "up", SourceType: "upload", Upload: &uploadItem{DescriptorSet: []byte("broken")}}},
-			want:  errs.ErrInvalidRequest,
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			svc := &fakeSources{items: entities.ProtoSources{namedSource("1", "old")}}
-			section := NewProtoSourcesSection(svc, rules)
-			raw, err := json.Marshal(newItemsPayload(tt.items))
-			require.NoError(t, err)
-
-			_, err = section.Validate(t.Context(), raw, entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, tt.want)
-			_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, tt.want)
-			assert.False(t, svc.replaced)
-			assert.Empty(t, svc.created)
-		})
-	}
-}
-
-// --- templates section roundtrip ---
-
-func TestTemplatesSection_Roundtrip(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	src := templatesService.New(templatessqlite.New(storagetest.Open(t)))
-	_, err := src.Create(ctx, &entities.MessageTemplateCreate{Name: "t1", Subject: "a.b", Data: "{}"})
-	require.NoError(t, err)
-
-	raw, err := NewTemplatesSection(src, rules).Export(ctx)
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "t1")
-
-	dst := templatesService.New(templatessqlite.New(storagetest.Open(t)))
-	res, err := NewTemplatesSection(dst, rules).Import(ctx, raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), res.Created)
-
-	listed, err := dst.List(ctx, &entities.MessageTemplatesList{Limit: new(int64(100))})
-	require.NoError(t, err)
-	require.Len(t, listed.Items, 1)
-	assert.Equal(t, "t1", listed.Items[0].Name)
-}
-
-func TestTemplatesSection_ExportsMoreThanOnePage(t *testing.T) {
-	t.Parallel()
-	db := storagetest.Open(t)
-	store := templatessqlite.New(db)
-	const count = entities.MaxListLimit + 1
-	require.NoError(t, db.WithTransaction(t.Context(), func(ctx context.Context) error {
-		for range count {
-			if err := store.Save(ctx, entities.MessageTemplateNew()); err != nil {
-				return err
-			}
-		}
-		return nil
-	}))
-	section := NewTemplatesSection(templatesService.New(store), rules)
-
-	raw, err := section.Export(t.Context())
-	require.NoError(t, err)
-	items, err := decodeItems[templateItem](raw)
-	require.NoError(t, err)
-	assert.Len(t, items, int(count))
-	info, err := section.Describe(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, int32(count), info.Count)
-}
-
-// --- settings section roundtrip ---
-
-func TestSettingsSection_Roundtrip(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	src := settingsService.New(settingssqlite.New(storagetest.Open(t)))
-	_, err := src.Update(ctx, &entities.UserSettingsUpdate{
-		Behavior: &entities.BehaviorSettings{ConfirmDeleteMessage: new(false)},
+// fill gives w one entry of every kind that is easy to lose: secrets, two versions of a schema and a pin.
+func fill(w *workspace) (old, current *entities.ProtoSource) {
+	w.connect(&entities.SavedConnectionCreate{
+		Name: "password", URLs: []string{"nats://h:4222"},
+		Auth: &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: new("ann"), Password: new("pw")},
 	})
-	require.NoError(t, err)
-
-	raw, err := NewSettingsSection(src, rules).Export(ctx)
-	require.NoError(t, err)
-
-	dst := settingsService.New(settingssqlite.New(storagetest.Open(t)))
-	res, err := NewSettingsSection(dst, rules).Import(ctx, raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), res.Updated)
-
-	got, err := dst.Get(ctx)
-	require.NoError(t, err)
-	require.NotNil(t, got.Behavior)
-	require.NotNil(t, got.Behavior.ConfirmDeleteMessage)
-	assert.False(t, *got.Behavior.ConfirmDeleteMessage)
-}
-
-func TestNewcomers(t *testing.T) {
-	t.Parallel()
-	existing := map[string]struct{}{"a": {}, "b": {}}
-	itself := func(name string) string { return name }
-
-	create, conflicts := newcomers([]string{"a", "x"}, itself, existing, entities.WorkspaceStrategyMerge)
-	assert.Equal(t, []string{"x"}, create)
-	assert.Equal(t, []string{"a"}, conflicts)
-
-	create, conflicts = newcomers([]string{"a", "x"}, itself, existing, entities.WorkspaceStrategyReplace)
-	assert.Equal(t, []string{"a", "x"}, create)
-	assert.Equal(t, []string{"a"}, conflicts)
-}
-
-// TestMappingsResolveSourceID checks that the name of a source wins over its id, which another machine has given it.
-func TestMappingsResolveSourceID(t *testing.T) {
-	t.Parallel()
-	s := &MappingsSection{}
-	nameToID := map[string]string{"prod-src": "local-id-123"}
-
-	// Name resolves locally → use the LOCAL id, not the file's remote id.
-	assert.Equal(t, "local-id-123",
-		s.resolveSourceID(mappingItem{SourceName: "prod-src", SourceID: "old-remote-id"}, nameToID))
-	// Name present but unknown locally → fall back to the file's raw id.
-	assert.Equal(t, "old-remote-id",
-		s.resolveSourceID(mappingItem{SourceName: "missing", SourceID: "old-remote-id"}, nameToID))
-	// A mapping of a deleted source has only the id.
-	assert.Equal(t, "raw-id",
-		s.resolveSourceID(mappingItem{SourceID: "raw-id"}, nameToID))
-}
-
-// TestConnectionsExport_KeepsNonSecretConfig checks that the connection, reconnect and ping settings go into the file.
-func TestConnectionsExport_KeepsNonSecretConfig(t *testing.T) {
-	t.Parallel()
-	conn := &entities.SavedConnection{
-		Name: "tuned",
-		URLs: []string{"nats://h:4222"},
-		Auth: &entities.AuthConfig{Method: entities.AuthMethodToken, Token: new("tok-secret")},
-		Connection: &entities.ConnectionConfig{
-			ConnectionName: new("my-client"),
-			NoEcho:         true,
-		},
-		Reconnect: &entities.ReconnectConfig{MaxReconnects: new(int32(7))},
-		Ping:      &entities.PingConfig{MaxPingsOutstanding: new(int32(3))},
-	}
-	item := redactConnection(conn)
-	require.NotNil(t, item.Connection)
-	assert.Equal(t, "my-client", *item.Connection.ConnectionName)
-	assert.True(t, item.Connection.NoEcho)
-	require.NotNil(t, item.Reconnect)
-	assert.Equal(t, int32(7), *item.Reconnect.MaxReconnects)
-	require.NotNil(t, item.Ping)
-	assert.Equal(t, int32(3), *item.Ping.MaxPingsOutstanding)
-
-	payload, err := json.Marshal(newItemsPayload([]connectionItem{item}))
-	require.NoError(t, err)
-	assertNoSecrets(t, payload, "tok-secret")
-}
-
-func TestConnectionsExport_KeepsReadOnlyAndLabel(t *testing.T) {
-	t.Parallel()
-	item := redactConnection(&entities.SavedConnection{
-		Name:     "prod",
-		URLs:     []string{"nats://h:4222"},
-		ReadOnly: true,
-		Label:    &entities.ConnectionLabel{Text: "PROD", Color: entities.LabelColorRed},
+	w.connect(&entities.SavedConnectionCreate{
+		Name: "certificate", URLs: []string{"tls://h:4222"},
+		TLS: &entities.TlsConfig{CaCert: new("ca"), ClientCert: new("cert"), ClientKey: new("key")},
 	})
-
-	create := convert.Convert(item, &entities.SavedConnectionCreate{})
-	assert.True(t, create.ReadOnly)
-	require.NotNil(t, create.Label)
-	assert.Equal(t, entities.ConnectionLabel{Text: "PROD", Color: entities.LabelColorRed}, *create.Label)
-}
-
-// TestRedactConnection_ConverterRoundTrip pins what the converter actually
-// copies. Structural redaction only holds if the non-secret fields survive and
-// the secret ones do not, and a silent field-name mismatch would break either
-// half without failing to compile.
-func TestRedactConnection_ConverterRoundTrip(t *testing.T) {
-	t.Parallel()
-
-	conn := &entities.SavedConnection{
-		Name:        "full",
-		Description: new("desc"),
-		URLs:        []string{"nats://bob:url-secret@h1:4222", "nats://h2:4222"},
-		Auth: &entities.AuthConfig{
-			Method:      entities.AuthMethodUserPass,
-			Username:    new("bob"),
-			Password:    new("pw-secret"),
-			Token:       new("tok-secret"),
-			NkeySeed:    new("seed-secret"),
-			Credentials: new("creds-secret"),
-			JWT:         new("jwt-secret"),
-		},
-		TLS: &entities.TlsConfig{
-			CaCert:     new("ca-public"),
-			ClientCert: new("clientcert-secret"),
-			ClientKey:  new("clientkey-secret"),
-			SkipVerify: true,
-			TlsFirst:   true,
-		},
-	}
-
-	item := redactConnection(conn)
-
-	assert.Equal(t, "full", item.Name)
-	require.NotNil(t, item.Description)
-	assert.Equal(t, "desc", *item.Description)
-
-	require.NotNil(t, item.Auth, "auth projection must be populated")
-	assert.Equal(t, entities.AuthMethodUserPass, item.Auth.Method)
-	require.NotNil(t, item.Auth.Username)
-	assert.Equal(t, "bob", *item.Auth.Username)
-
-	require.NotNil(t, item.TLS, "tls projection must be populated")
-	require.NotNil(t, item.TLS.CaCert)
-	assert.Equal(t, "ca-public", *item.TLS.CaCert)
-	assert.True(t, item.TLS.SkipVerify)
-	assert.True(t, item.TLS.TlsFirst)
-
-	assert.Equal(t, []string{"nats://h1:4222", "nats://h2:4222"}, item.URLs)
-
-	payload, err := json.Marshal(newItemsPayload([]connectionItem{item}))
-	require.NoError(t, err)
-	assertNoSecrets(t, payload,
-		"url-secret", "pw-secret", "tok-secret", "seed-secret",
-		"creds-secret", "jwt-secret", "clientcert-secret", "clientkey-secret")
-
-	// Import side: the same shape must rebuild the create DTO without inventing
-	// credentials the export never carried.
-	create := convert.Convert(item, &entities.SavedConnectionCreate{})
-	assert.Equal(t, "full", create.Name)
-	assert.Equal(t, []string{"nats://h1:4222", "nats://h2:4222"}, create.URLs)
-	require.NotNil(t, create.Auth)
-	assert.Equal(t, entities.AuthMethodUserPass, create.Auth.Method)
-	require.NotNil(t, create.Auth.Username)
-	assert.Equal(t, "bob", *create.Auth.Username)
-	assert.Nil(t, create.Auth.Password)
-	assert.Nil(t, create.Auth.Token)
-	assert.Nil(t, create.Auth.NkeySeed)
-	assert.Nil(t, create.Auth.Credentials)
-	assert.Nil(t, create.Auth.JWT)
-	require.NotNil(t, create.TLS)
-	assert.Nil(t, create.TLS.ClientCert)
-	assert.Nil(t, create.TLS.ClientKey)
-	assert.True(t, create.TLS.SkipVerify)
-}
-
-func TestRedactConnection_NoAuthOrTLS(t *testing.T) {
-	t.Parallel()
-
-	item := redactConnection(&entities.SavedConnection{
-		Name: "bare",
-		URLs: []string{"nats://h:4222"},
+	upload := w.uploadSource("shop")
+	old = w.upload(upload, orderV1)
+	current = w.upload(upload, orderV2)
+	w.source(&entities.ProtoSourceCreate{Name: "git", SourceType: entities.SourceTypeGit, Repository: "https://ann@example.com/shop.git", Token: new("tok")})
+	w.mapTo("pinned.>", "shop.Order", upload.Id, &old.ActiveSchema.Fingerprint)
+	w.mapTo("orders.>", "shop.Order", upload.Id, nil)
+	_, err := w.templates.Create(w.t.Context(), &entities.MessageTemplateCreate{
+		Name: "order", Subject: "orders.*", Data: "{}", Headers: map[string]string{"H": "1"}, Wildcards: []string{"x"},
 	})
-
-	assert.Nil(t, item.Auth)
-	assert.Nil(t, item.TLS)
-	assert.Nil(t, convert.Convert(item, &entities.SavedConnectionCreate{}).Auth)
+	require.NoError(w.t, err)
+	_, err = w.settings.Update(w.t.Context(), &entities.UserSettingsUpdate{Display: &entities.DisplaySettings{Density: new("compact")}})
+	require.NoError(w.t, err)
+	return old, current
 }
 
-type fakeConnections struct {
-	connectionssvc.Service
-	saved    entities.SavedConnections
-	created  []*entities.SavedConnectionCreate
-	replaced bool
-}
-
-func (f *fakeConnections) ListAll(context.Context) (entities.SavedConnections, error) {
-	return f.saved, nil
-}
-
-func (f *fakeConnections) CreateAll(_ context.Context, in []*entities.SavedConnectionCreate) error {
-	f.created = in
-	return nil
-}
-
-func (f *fakeConnections) ReplaceAll(ctx context.Context, in []*entities.SavedConnectionCreate) error {
-	f.replaced = true
-	return f.CreateAll(ctx, in)
-}
-
-func (f *fakeConnections) ValidateCreate(in *entities.SavedConnectionCreate) error {
-	_, _, err := natsutil.SplitCredentials(in.URLs)
-	return err
-}
-
-func TestConnectionsSection_RefusesABadFileBeforeChangingAnything(t *testing.T) {
+// TestOwnExport_ChangesNothing imports what was just exported.
+func TestOwnExport_ChangesNothing(t *testing.T) {
 	t.Parallel()
-	tests := map[string]struct {
-		items []connectionItem
-		want  error
-	}{
-		"a connection the service refuses": {
-			items: []connectionItem{{Name: "ok", URLs: []string{"nats://h:4222"}}, {Name: "bad", URLs: []string{"nats://a@h:4222", "nats://b@h:4222"}}},
-			want:  errs.ErrConnectionURLCredentialsMixed,
-		},
-		"a name used twice": {
-			items: []connectionItem{{Name: "dup", URLs: []string{"nats://h:4222"}}, {Name: "dup", URLs: []string{"nats://g:4222"}}},
-			want:  errs.ErrConnectionNameAlreadyInUse,
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			svc := &fakeConnections{saved: entities.SavedConnections{entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name = "old" })}}
-			section := NewConnectionsSection(svc, rules)
-			raw, err := json.Marshal(newItemsPayload(tt.items))
-			require.NoError(t, err)
-
-			_, err = section.Validate(t.Context(), raw, entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, tt.want)
-			_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, tt.want)
-			assert.False(t, svc.replaced)
-			assert.Empty(t, svc.created)
-		})
-	}
-}
-
-func TestProtoSourcesSection_ImportPassesEveryField(t *testing.T) {
-	t.Parallel()
-	src := &entities.ProtoSource{
-		Name: "local-src", SourceType: entities.SourceTypeLocal, LocalPath: new("/srv/proto"), WatcherEnabled: true,
-		ImportRoots: []string{"a", "b"}, ExcludePrefixes: []string{"vendor/"}, Token: new("secret"),
-	}
-	payload, err := json.Marshal(newItemsPayload([]protoSourceItem{redactProtoSource(src)}))
-	require.NoError(t, err)
-	assertNoSecrets(t, payload, "secret")
-
-	fake := &fakeSources{selected: map[string]string{}}
-	_, err = NewProtoSourcesSection(fake, rules).Import(t.Context(), payload, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	require.Len(t, fake.created, 1)
-	got := fake.created[0]
-	assert.Equal(t, "local-src", got.Name)
-	assert.Equal(t, entities.SourceTypeLocal, got.SourceType)
-	assert.Equal(t, "/srv/proto", *got.LocalPath)
-	require.NotNil(t, got.WatcherEnabled)
-	assert.True(t, *got.WatcherEnabled)
-	assert.Equal(t, []string{"a", "b"}, got.ImportRoots)
-	assert.Equal(t, []string{"vendor/"}, got.ExcludePrefixes)
-	assert.Nil(t, got.Token)
-
-	off := redactProtoSource(&entities.ProtoSource{Name: "n", SourceType: entities.SourceTypeGit})
-	assert.Empty(t, off.Ref)
-	assert.False(t, off.WatcherEnabled)
-}
-
-func TestMappingsSection_ExportOmitsNoneFraming(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	src := newMappingsSvc(t)
-	_, err := src.Create(ctx, &entities.SubjectMappingCreate{Pattern: "a.*", MessageType: "pkg.A", SourceID: "s1"})
-	require.NoError(t, err)
-
-	raw, err := NewMappingsSection(src, nil, rules).Export(ctx)
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), "framing")
-}
-
-func TestTemplatesSection_ImportKeepsHeadersAndWildcards(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	newSvc := func() *templatesService.Service {
-		return templatesService.New(templatessqlite.New(storagetest.Open(t)))
-	}
-	src := newSvc()
-	_, err := src.Create(ctx, &entities.MessageTemplateCreate{
-		Name: "t1", Subject: "a.*.>", MessageType: "pkg.T", Data: "{}",
-		Headers: map[string]string{"H": "1"}, Wildcards: []string{"x", "y"},
-	})
-	require.NoError(t, err)
-	raw, err := NewTemplatesSection(src, rules).Export(ctx)
-	require.NoError(t, err)
-
-	dst := newSvc()
-	_, err = dst.Create(ctx, &entities.MessageTemplateCreate{Name: "t1", Subject: "old", Data: "old", Headers: map[string]string{"Z": "9"}})
-	require.NoError(t, err)
-	res, err := NewTemplatesSection(dst, rules).Import(ctx, raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, int32(1), res.Updated)
-
-	listed, err := dst.List(ctx, &entities.MessageTemplatesList{Limit: new(int64(100))})
-	require.NoError(t, err)
-	require.Len(t, listed.Items, 1)
-	got := listed.Items[0]
-	assert.Equal(t, "a.*.>", got.Subject)
-	assert.Equal(t, "pkg.T", got.MessageType)
-	assert.Equal(t, "{}", got.Data)
-	assert.Equal(t, map[string]string{"H": "1"}, got.Headers)
-	assert.Equal(t, []string{"x", "y"}, got.Wildcards)
-
-	fresh := newSvc()
-	_, err = NewTemplatesSection(fresh, rules).Import(ctx, raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	listed, err = fresh.List(ctx, &entities.MessageTemplatesList{Limit: new(int64(100))})
-	require.NoError(t, err)
-	require.Len(t, listed.Items, 1)
-	assert.Equal(t, map[string]string{"H": "1"}, listed.Items[0].Headers)
-	assert.Equal(t, []string{"x", "y"}, listed.Items[0].Wildcards)
-}
-
-// TestSections_RefuseNothing checks that a section without content does not read as an empty one, which would delete
-// everything on replace.
-func TestSections_RefuseNothing(t *testing.T) {
-	t.Parallel()
-	sections := map[string]workspacesvc.Section{
-		"connections":   NewConnectionsSection(&fakeConnections{}, rules),
-		"proto_sources": NewProtoSourcesSection(&fakeSources{}, rules),
-		"mappings":      NewMappingsSection(newMappingsSvc(t), nil, rules),
-		"templates":     NewTemplatesSection(templatesService.New(templatessqlite.New(storagetest.Open(t))), rules),
-		"settings":      NewSettingsSection(settingsService.New(settingssqlite.New(storagetest.Open(t))), rules),
-	}
-	for name, section := range sections {
-		for _, raw := range []string{`null`, `{}`, `[]`, `{"items":[]}`, `{"version":1}`, `{"version":1,"items":{}}`, `{"version":0}`, `{"version":2,"items":[]}`} {
-			if name == "settings" && strings.HasPrefix(raw, `{"version":1`) {
-				continue // settings are one object, and a file may leave it out
-			}
-			_, err := section.Validate(t.Context(), json.RawMessage(raw), entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, errs.ErrWorkspaceSectionInvalid, "%s %s", name, raw)
-			_, err = section.Import(t.Context(), json.RawMessage(raw), entities.WorkspaceStrategyReplace)
-			require.ErrorIs(t, err, errs.ErrWorkspaceSectionInvalid, "%s %s", name, raw)
-		}
-	}
-}
-
-// TestSections_ReadANullListAsEmpty reads the files of natscope 0.12, which writes "items": null for a section without
-// entries.
-func TestSections_ReadANullListAsEmpty(t *testing.T) {
-	t.Parallel()
-	for name, section := range map[string]workspacesvc.Section{
-		"connections":   NewConnectionsSection(&fakeConnections{}, rules),
-		"proto_sources": NewProtoSourcesSection(&fakeSources{}, rules),
-		"mappings":      NewMappingsSection(newMappingsSvc(t), nil, rules),
-		"templates":     NewTemplatesSection(templatesService.New(templatessqlite.New(storagetest.Open(t))), rules),
-	} {
-		raw := json.RawMessage(`{"version":1,"items":null}`)
-		report, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
-		require.NoError(t, err, name)
-		assert.Zero(t, report.Created+report.Updated+report.Deleted, name)
-		_, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-		require.NoError(t, err, name)
-	}
-}
-
-// TestSections_ApplyTheRulesOfTheAPI imports items that the API would refuse to create.
-func TestSections_ApplyTheRulesOfTheAPI(t *testing.T) {
-	t.Parallel()
-	long := strings.Repeat("x", 10_000)
-	tests := map[string]struct {
-		section workspacesvc.Section
-		items   any
-	}{
-		"connections": {
-			section: NewConnectionsSection(&fakeConnections{}, rules),
-			items:   []connectionItem{{Name: long, URLs: []string{"nats://h:4222"}}},
-		},
-		"proto_sources": {
-			section: NewProtoSourcesSection(&fakeSources{}, rules),
-			items:   []protoSourceItem{{Name: long, SourceType: "upload"}},
-		},
-		"mappings": {
-			section: NewMappingsSection(newMappingsSvc(t), nil, rules),
-			items:   []mappingItem{{Pattern: "", MessageType: "T", SourceID: "s"}},
-		},
-		"templates": {
-			section: NewTemplatesSection(templatesService.New(templatessqlite.New(storagetest.Open(t))), rules),
-			items:   []templateItem{{Name: "", Subject: "a"}},
-		},
-	}
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			raw, err := json.Marshal(map[string]any{"version": sectionVersion, "items": tt.items})
-			require.NoError(t, err)
-			_, err = tt.section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
-			require.ErrorIs(t, err, errs.ErrInvalidRequest)
-			_, err = tt.section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-			require.ErrorIs(t, err, errs.ErrInvalidRequest)
-		})
-	}
-}
-
-func TestConnectionsSection_Import(t *testing.T) {
-	t.Parallel()
-	raw, err := json.Marshal(newItemsPayload([]connectionItem{
-		{Name: " old ", URLs: []string{"nats://h:4222"}}, {Name: "new", URLs: []string{"nats://h:4222"}},
-	}))
-	require.NoError(t, err)
-
-	tests := map[entities.WorkspaceStrategy]struct {
-		created []string
-		deleted int32
-	}{
-		entities.WorkspaceStrategyMerge:   {created: []string{"new"}},
-		entities.WorkspaceStrategyReplace: {created: []string{"old", "new"}, deleted: 1},
-	}
-	for strategy, tt := range tests {
+	for _, strategy := range strategies {
 		t.Run(string(strategy), func(t *testing.T) {
 			t.Parallel()
-			svc := &fakeConnections{saved: entities.SavedConnections{entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name = "old" })}}
-			section := NewConnectionsSection(svc, rules)
+			w := newWorkspace(t)
+			fill(w)
+			before, stored := w.snapshot(), w.vault.Sets()
 
-			report, err := section.Validate(t.Context(), raw, strategy)
-			require.NoError(t, err)
-			assert.Equal(t, []string{"old"}, report.Conflicts)
-			result, err := section.Import(t.Context(), raw, strategy)
-			require.NoError(t, err)
-
-			var created []string
-			for _, in := range svc.created {
-				created = append(created, in.Name)
+			for key, report := range w.load(w.export(), strategy) {
+				assert.NotEmpty(t, report.Unchanged, key)
+				report.Key, report.Unchanged = "", nil
+				assert.Equal(t, entities.WorkspaceSectionReport{}, report, key)
 			}
-			assert.Equal(t, tt.created, created)
-			assert.Equal(t, strategy == entities.WorkspaceStrategyReplace, svc.replaced)
-			assert.Equal(t, [2]int32{int32(len(tt.created)), tt.deleted}, [2]int32{report.Created, report.Deleted})
-			assert.Equal(t, [2]int32{int32(len(tt.created)), tt.deleted}, [2]int32{result.Created, result.Deleted})
+			assert.Equal(t, before, w.snapshot())
+			assert.ElementsMatch(t, stored, w.vault.Sets())
+			assert.Empty(t, w.pool.closed, "live connections go on")
 		})
 	}
 }
 
-// TestProtoSourcesSection_RestoresLocalSources checks which directories the import compiles: a watched one compiles on
-// its own, and a disabled source decodes nothing.
-func TestProtoSourcesSection_RestoresLocalSources(t *testing.T) {
+// TestAnotherMachine_DecodesTheSame moves everything into an empty natscope, older pinned schemas included.
+func TestAnotherMachine_DecodesTheSame(t *testing.T) {
 	t.Parallel()
-	local := func(name string, enabled, watched bool) *entities.ProtoSource {
-		return entities.ProtoSourceNew(func(s *entities.ProtoSource) {
-			s.Name, s.SourceType, s.LocalPath = name, entities.SourceTypeLocal, new("/srv/"+name)
-			s.Enabled, s.WatcherEnabled = enabled, watched
+	from, to := newWorkspace(t), newWorkspace(t)
+	old, current := fill(from)
+
+	reports := to.load(from.export(), merge)
+	assert.Equal(t, []string{"password", "certificate"}, reports["connections"].Added)
+	assert.Contains(t, item("password", reports["connections"].Warnings), "without its credentials")
+	assert.Equal(t, []string{"shop", "git"}, reports["proto_sources"].Added)
+	assert.Contains(t, item("git", reports["proto_sources"].Warnings), "without a token")
+	assert.Equal(t, []string{"pinned.>", "orders.>"}, reports["mappings"].Added)
+	assert.Empty(t, reports["mappings"].Warnings)
+	assert.Equal(t, []string{"Display.Density"}, reports["settings"].Added)
+
+	sources, err := to.sources.ListAllSources(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, current.ActiveSchema.Fingerprint, sources[0].ActiveSchema.Fingerprint)
+	assert.Equal(t, "https://ann@example.com/shop.git", sources[1].Repository)
+	assert.Nil(t, sources[1].Token, "the user in the address does not come back as a token")
+	_, err = to.descriptors.GetByFingerprint(t.Context(), sources[0].Id, old.ActiveSchema.Fingerprint)
+	require.NoError(t, err, "the pinned version came along")
+	assert.Equal(t, sources[0].Id, to.mappings.Resolver(t.Context()).Resolve("pinned.a").SourceID, "the mappings take effect")
+
+	for key, report := range to.load(from.export(), replace) {
+		assert.Empty(t, slices.Concat(report.Added, report.Changed, report.Deleted), key)
+	}
+}
+
+func TestConnections_AreMatchedByName(t *testing.T) {
+	t.Parallel()
+	for _, strategy := range strategies {
+		t.Run(string(strategy), func(t *testing.T) {
+			t.Parallel()
+			w := newWorkspace(t)
+			login := func(user string) *entities.AuthConfig {
+				return &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: &user, Password: new("pw " + user)}
+			}
+			urls := []string{"nats://h:4222", "nats://h2:4222"}
+			saved := map[string]*entities.SavedConnection{}
+			for _, name := range []string{"same", "described", "fewer servers", "moved", "another user", "missing"} {
+				saved[name] = w.connect(&entities.SavedConnectionCreate{Name: name, URLs: urls, Auth: login("ann")})
+			}
+			ann, bob := &connAuthItem{Method: entities.AuthMethodUserPass, Username: new("ann")}, &connAuthItem{Method: entities.AuthMethodUserPass, Username: new("bob")}
+
+			report := w.load(file(t, map[string]any{"connections": []connectionItem{
+				{Name: " same ", URLs: urls, Auth: ann},
+				{Name: "described", Description: new("text"), URLs: urls, Auth: ann},
+				{Name: "fewer servers", URLs: urls[:1], Auth: ann},
+				{Name: "moved", URLs: []string{"nats://evil:4222"}, Auth: ann},
+				{Name: "another user", URLs: urls, Auth: bob},
+				{Name: "new", URLs: urls},
+			}}), strategy)["connections"]
+
+			assert.Equal(t, []string{"new"}, report.Added)
+			assert.Equal(t, []string{"described", "fewer servers", "moved", "another user"}, report.Changed)
+			assert.Equal(t, []string{"same"}, report.Unchanged)
+			for _, name := range []string{"moved", "another user"} {
+				assert.Contains(t, item(name, report.Warnings), "stored credentials are deleted", name)
+			}
+			closed := []string{saved["fewer servers"].Id, saved["moved"].Id, saved["another user"].Id}
+			if strategy == replace {
+				assert.Equal(t, []string{"missing"}, report.Deleted)
+				assert.Contains(t, item("", report.Warnings), "stored credentials")
+				closed = append(closed, saved["missing"].Id)
+			} else {
+				assert.Empty(t, report.Deleted)
+			}
+			assert.ElementsMatch(t, closed, w.pool.closed, "a new description leaves the connection open")
+
+			all, err := w.connections.ListAll(t.Context())
+			require.NoError(t, err)
+			for _, c := range all {
+				if was, ok := saved[c.Name]; ok {
+					assert.Equal(t, was.Id, c.Id)
+				}
+				switch c.Name {
+				case "moved", "another user":
+					assert.Nil(t, c.Auth.Password, c.Name)
+				case "new":
+					assert.Nil(t, c.Auth)
+				default:
+					assert.Equal(t, new("pw ann"), c.Auth.Password, c.Name)
+				}
+			}
 		})
 	}
-	exporter := &fakeSources{items: entities.ProtoSources{local("plain", true, false), local("watched", true, true), local("off", false, false)}}
-	raw, err := NewProtoSourcesSection(exporter, rules).Export(t.Context())
-	require.NoError(t, err)
-
-	importer := &fakeSources{}
-	result, err := NewProtoSourcesSection(importer, rules).Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-
-	require.Len(t, importer.created, 3)
-	assert.False(t, importer.created[0].Disabled)
-	assert.True(t, importer.created[2].Disabled)
-	assert.Len(t, importer.refreshed, 1)
-	assert.Equal(t, []string{`source "plain": the schema does not compile`}, result.Warnings)
-	assert.False(t, importer.replaced)
-
-	importer.items = entities.ProtoSources{local("old", true, false)}
-	result, err = NewProtoSourcesSection(importer, rules).Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	assert.True(t, importer.replaced)
-	assert.Equal(t, [2]int32{3, 1}, [2]int32{result.Created, result.Deleted})
 }
 
-// TestProtoSourcesSection_KeepsTheGitUser checks that the user of a repository does not come back as a token.
-func TestProtoSourcesSection_KeepsTheGitUser(t *testing.T) {
+func TestSources_AreMatchedByName(t *testing.T) {
 	t.Parallel()
-	tests := map[string][2]string{
-		"https://ann@example.com/shop.git": {"https://example.com/shop.git", "ann"},
-		"https://example.com/shop.git":     {"https://example.com/shop.git", ""},
-		"git@example.com:shop.git":         {"git@example.com:shop.git", ""},
-		"ssh://git@example.com/shop.git":   {"ssh://git@example.com/shop.git", ""},
+	w := newWorkspace(t)
+	repository := "https://example.com/shop.git"
+	saved := map[string]*entities.ProtoSource{}
+	for _, name := range []string{"same server", "another server", "another type", "missing"} {
+		source := w.source(&entities.ProtoSourceCreate{Name: name, SourceType: entities.SourceTypeGit, Repository: repository, Token: new("tok")})
+		updated, _, err := w.sources.SelectRef(t.Context(), source.Id, "refs/heads/main")
+		require.NoError(t, err)
+		saved[name] = updated
 	}
-	for repository, want := range tests {
-		exporter := &fakeSources{items: entities.ProtoSources{entities.ProtoSourceNew(func(s *entities.ProtoSource) {
-			s.Name, s.SourceType, s.Repository, s.Token = "shop", entities.SourceTypeGit, repository, new("token")
-		})}}
-		raw, err := NewProtoSourcesSection(exporter, rules).Export(t.Context())
-		require.NoError(t, err)
+	// An upload whose files were lost on the way, as a full disk leaves it.
+	w.uploadSource("unfinished")
 
-		importer := &fakeSources{}
-		_, err = NewProtoSourcesSection(importer, rules).Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-		require.NoError(t, err)
-		require.Len(t, importer.created, 1)
-		assert.Equal(t, want, [2]string{importer.created[0].Repository, importer.created[0].Username}, repository)
+	report := w.load(file(t, map[string]any{"proto_sources": []protoSourceItem{
+		{Name: "same server", SourceType: "git", Repository: "https://example.com/new.git"},
+		{Name: "another server", SourceType: "git", Repository: "https://evil.example.com/shop.git", Ref: "refs/tags/gone"},
+		{Name: "another type", SourceType: "upload"},
+		{Name: "unfinished", SourceType: "upload", Upload: &uploadItem{Files: []uploadFileItem{{Path: "shop.proto", Content: orderV1}}}},
+	}}), replace)["proto_sources"]
+
+	assert.Equal(t, []string{"same server", "another server", "another type", "unfinished"}, report.Changed)
+	assert.Equal(t, []string{"missing"}, report.Deleted)
+	assert.Contains(t, item("another server", report.Warnings), "token is deleted")
+	assert.Contains(t, item("", report.Warnings), "tokens and schemas")
+	require.Len(t, report.Unfinished, 1)
+	assert.Contains(t, item("another server", report.Unfinished), "the version refs/tags/gone was not fetched")
+
+	all, err := w.sources.ListAllSources(t.Context())
+	require.NoError(t, err)
+	got := map[string]*entities.ProtoSource{}
+	for _, source := range all {
+		got[source.Name] = source
+	}
+	assert.Equal(t, new("tok"), got["same server"].Token)
+	assert.Equal(t, saved["same server"].ActiveSchema.Fingerprint, got["same server"].ActiveSchema.Fingerprint, "the schema stays")
+	assert.Nil(t, got["another server"].Token)
+	assert.Equal(t, saved["another type"].Id, got["another type"].Id)
+	assert.Nil(t, got["another type"].ActiveSchema)
+	assert.NotNil(t, got["unfinished"].ActiveSchema, "a repeated import finishes the job")
+}
+
+func TestSources_WarnOfADirectoryThatIsNotHere(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shop.proto"), []byte(orderV1), 0o600))
+
+	report := w.load(file(t, map[string]any{"proto_sources": []protoSourceItem{
+		{Name: "here", SourceType: "local", LocalPath: &dir},
+		{Name: "off", SourceType: "local", LocalPath: &dir, Disabled: true},
+		{Name: "gone", SourceType: "local", LocalPath: new("/no/such/dir"), WatcherEnabled: true},
+	}}), merge)["proto_sources"]
+
+	require.Len(t, report.Warnings, 1)
+	assert.Contains(t, item("gone", report.Warnings), "/no/such/dir")
+	all, err := w.sources.ListAllSources(t.Context())
+	require.NoError(t, err)
+	assert.NotNil(t, all[0].ActiveSchema, "the directory is compiled")
+	assert.False(t, all[1].Enabled)
+	assert.Nil(t, all[1].ActiveSchema)
+}
+
+func TestMappings_NeedTheirSource(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	here := w.uploadSource("here")
+	w.mapTo("orphan", "T", "deleted", nil)
+	mappings := []mappingItem{
+		{Pattern: "by.name", MessageType: "T", SourceName: "here", SourceID: "id elsewhere"},
+		{Pattern: "by.id", MessageType: "T", SourceID: here.Id},
+		{Pattern: "orphan", MessageType: "T2", SourceID: "deleted"},
+		{Pattern: "lost.name", MessageType: "T", SourceName: "nowhere", SourceID: "id elsewhere"},
+		{Pattern: "lost.id", MessageType: "T", SourceID: "id elsewhere"},
+		{Pattern: "along", MessageType: "T", SourceName: "along"},
+	}
+
+	report := w.load(file(t, map[string]any{"mappings": mappings}), merge)["mappings"]
+	assert.Equal(t, []string{"by.name", "by.id"}, report.Added)
+	assert.Equal(t, []string{"orphan"}, report.Changed, "what is stored already goes on")
+	require.Len(t, report.Skipped, 3)
+	assert.Contains(t, item("lost.name", report.Skipped), `"nowhere"`)
+	assert.Contains(t, item("lost.id", report.Skipped), "neither here nor in the file")
+
+	report = w.load(file(t, map[string]any{
+		"mappings": mappings, "proto_sources": []protoSourceItem{{Name: "along", SourceType: "upload"}},
+	}), merge)["mappings"]
+	assert.Equal(t, []string{"along"}, report.Added, "the file brings its source")
+	require.Len(t, report.Skipped, 2)
+}
+
+func TestMappings_Pins(t *testing.T) {
+	t.Parallel()
+	for _, strategy := range strategies {
+		w := newWorkspace(t)
+		source := w.upload(w.uploadSource("shop"), orderV1)
+		w.mapTo("pinned", "shop.Order", source.Id, &source.ActiveSchema.Fingerprint)
+
+		report := w.load(file(t, map[string]any{"mappings": []mappingItem{
+			{Pattern: "pinned", MessageType: "shop.Order", SourceName: "shop"},
+			{Pattern: "lost", MessageType: "shop.Order", SourceName: "shop", PinnedFingerprint: new("0123456789abcdef")},
+		}}), strategy)["mappings"]
+		require.Len(t, report.Warnings, 1)
+		assert.Contains(t, item("lost", report.Warnings), "0123456789ab")
+
+		want := &source.ActiveSchema.Fingerprint
+		if strategy == replace {
+			want = nil
+		}
+		assert.Equal(t, want, w.mappings.Resolver(t.Context()).Resolve("pinned").PinnedFingerprint, strategy)
 	}
 }
 
-// TestTemplatesSection_PairsRepeatedNames merges a file with one name three times into a workspace that has it twice.
-func TestTemplatesSection_PairsRepeatedNames(t *testing.T) {
+// TestMappings_ReplaceTakesOverWhichOneWins swaps two mappings of one pattern, of which the later one decodes.
+func TestMappings_ReplaceTakesOverWhichOneWins(t *testing.T) {
 	t.Parallel()
-	svc := templatesService.New(templatessqlite.New(storagetest.Open(t)))
-	for _, data := range []string{"old 1", "old 2"} {
-		_, err := svc.Create(t.Context(), &entities.MessageTemplateCreate{Name: "same", Subject: "s", Data: data})
+	w := newWorkspace(t)
+	a, b := w.uploadSource("a"), w.uploadSource("b")
+	w.mapTo("x", "A", a.Id, nil)
+	w.mapTo("x", "B", b.Id, nil)
+	require.Equal(t, "B", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
+
+	w.load(file(t, map[string]any{"mappings": []mappingItem{
+		{Pattern: "x", MessageType: "B", SourceName: "b"}, {Pattern: "x", MessageType: "A", SourceName: "a"},
+	}}), replace)
+	assert.Equal(t, "A", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
+	all, err := w.mappings.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
+}
+
+// TestTemplates_PairRepeatedNames imports one name three times into a workspace that has it twice.
+func TestTemplates_PairRepeatedNames(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	for _, name := range []string{"same", "same", "other"} {
+		_, err := w.templates.Create(t.Context(), &entities.MessageTemplateCreate{Name: name, Subject: "s", Data: "old"})
 		require.NoError(t, err)
 	}
-	raw, err := json.Marshal(newItemsPayload([]templateItem{
+	payload := file(t, map[string]any{"templates": []templateItem{
 		{Name: "same", Subject: "s", Data: "1"}, {Name: "same ", Subject: "s", Data: "2"}, {Name: "same", Subject: "s", Data: "3"},
-	}))
-	require.NoError(t, err)
-	section := NewTemplatesSection(svc, rules)
+	}})
 
-	report, err := section.Validate(t.Context(), raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, [2]int32{1, 2}, [2]int32{report.Created, report.Updated})
-	result, err := section.Import(t.Context(), raw, entities.WorkspaceStrategyMerge)
-	require.NoError(t, err)
-	assert.Equal(t, [2]int32{1, 2}, [2]int32{result.Created, result.Updated})
-
-	all, err := svc.ListAll(t.Context())
+	report := w.load(payload, merge)["templates"]
+	assert.Equal(t, []string{"same", "same"}, report.Changed)
+	assert.Equal(t, []string{"same"}, report.Added)
+	report = w.load(payload, replace)["templates"]
+	assert.Equal(t, []string{"other"}, report.Deleted)
+	all, err := w.templates.ListAll(t.Context())
 	require.NoError(t, err)
 	var data []string
 	for _, template := range all {
 		data = append(data, template.Data)
 	}
 	assert.ElementsMatch(t, []string{"1", "2", "3"}, data)
-
-	result, err = section.Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	assert.Equal(t, [3]int32{3, 0, 3}, [3]int32{result.Created, result.Updated, result.Deleted})
 }
 
-// TestMappingsSection_ReplaceTakesPinsFromTheFile checks that a pin missing from the file does not outlive a replace.
-func TestMappingsSection_ReplaceTakesPinsFromTheFile(t *testing.T) {
+func TestSettings_NameWhatChanges(t *testing.T) {
 	t.Parallel()
-	raw, err := json.Marshal(newItemsPayload([]mappingItem{{Pattern: "a", MessageType: "T", SourceID: "s"}}))
-	require.NoError(t, err)
+	payload := []byte(`{"version":1,"sections":{"settings":{"version":1,"settings":{"Display":{"Density":"comfortable","JsonIndentSize":4}}}}}`)
+	for _, strategy := range strategies {
+		w := newWorkspace(t)
+		_, err := w.settings.Update(t.Context(), &entities.UserSettingsUpdate{
+			Display:  &entities.DisplaySettings{Density: new("compact")},
+			Behavior: &entities.BehaviorSettings{ConfirmDeleteObject: new(false)},
+		})
+		require.NoError(t, err)
 
-	for strategy, want := range map[entities.WorkspaceStrategy]*string{
-		entities.WorkspaceStrategyMerge: new("pin"), entities.WorkspaceStrategyReplace: nil,
-	} {
-		svc := newMappingsSvc(t)
-		_, err := svc.Create(t.Context(), &entities.SubjectMappingCreate{Pattern: "a", MessageType: "T", SourceID: "s", PinnedFingerprint: new("pin")})
+		report := w.load(payload, strategy)["settings"]
+		assert.Equal(t, []string{"Display.JsonIndentSize"}, report.Added)
+		assert.Equal(t, []string{"Display.Density"}, report.Changed)
+		got, err := w.settings.Get(t.Context())
 		require.NoError(t, err)
-		_, err = NewMappingsSection(svc, nil, rules).Import(t.Context(), raw, strategy)
-		require.NoError(t, err)
-		all, err := svc.ListAll(t.Context())
-		require.NoError(t, err)
-		require.Len(t, all, 1)
-		assert.Equal(t, want, all[0].PinnedFingerprint, strategy)
+		assert.Equal(t, new("comfortable"), got.Display.Density)
+		if strategy == replace {
+			assert.Equal(t, []string{"Behavior.ConfirmDeleteObject"}, report.Deleted)
+			assert.Nil(t, got.Behavior)
+		} else {
+			assert.Equal(t, []string{"Behavior.ConfirmDeleteObject"}, report.Unchanged)
+			assert.NotNil(t, got.Behavior)
+		}
 	}
 }
 
-// TestMappingsSection_ReplaceFollowsTheOrderOfTheFile replaces mappings with a file that has them the other way round.
-func TestMappingsSection_ReplaceFollowsTheOrderOfTheFile(t *testing.T) {
+// TestBadEntries_AreNamedAndNothingIsSaved puts one bad entry next to a good one, in a file with another good section.
+func TestBadEntries_AreNamedAndNothingIsSaved(t *testing.T) {
 	t.Parallel()
-	svc := newMappingsSvc(t)
-	for _, pattern := range []string{"a", "b"} {
-		_, err := svc.Create(t.Context(), &entities.SubjectMappingCreate{Pattern: pattern, MessageType: "T", SourceID: "s"})
-		require.NoError(t, err)
+	servers := []string{"nats://h:4222"}
+	tests := map[string]struct {
+		section, name string
+		items         any
+	}{
+		"mixed credentials":  {"connections", "bad", []connectionItem{{Name: "ok", URLs: servers}, {Name: "bad", URLs: []string{"nats://a@h:4222", "nats://b@h:4222"}}}},
+		"a connection twice": {"connections", "dup", []connectionItem{{Name: "dup", URLs: servers}, {Name: "dup ", URLs: servers}}},
+		"a long name":        {"connections", strings.Repeat("x", 9999), []connectionItem{{Name: strings.Repeat("x", 9999), URLs: servers}}},
+		"no name":            {"templates", "(no name)", []templateItem{{Subject: "a"}}},
+		"no source type":     {"proto_sources", "bad", []protoSourceItem{{Name: "bad"}}},
+		"a source twice":     {"proto_sources", "dup", []protoSourceItem{{Name: "dup", SourceType: "upload"}, {Name: "dup", SourceType: "upload"}}},
+		"a broken upload":    {"proto_sources", "bad", []protoSourceItem{{Name: "bad", SourceType: "upload", Upload: &uploadItem{DescriptorSet: []byte("no")}}}},
+		"a broken version": {"proto_sources", "bad", []protoSourceItem{
+			{Name: "bad", SourceType: "upload", Versions: []versionItem{{Revision: "r", Fingerprint: "f", DescriptorSet: []byte("no")}}},
+		}},
+		"a malformed pattern": {"mappings", "a..b", []mappingItem{{Pattern: "a..b", MessageType: "T", SourceName: "here"}}},
+		"no message type":     {"mappings", "a.b", []mappingItem{{Pattern: "a.b", SourceName: "here"}}},
+		"a mapping twice": {"mappings", "a.b", []mappingItem{
+			{Pattern: "a.b", MessageType: "T", SourceName: "here"}, {Pattern: " a.b ", MessageType: "T", SourceName: "here"},
+		}},
 	}
-	raw, err := json.Marshal(newItemsPayload([]mappingItem{
-		{Pattern: "new", MessageType: "T", SourceID: "s"}, {Pattern: "b", MessageType: "T", SourceID: "s"}, {Pattern: "a", MessageType: "T", SourceID: "s"},
-	}))
-	require.NoError(t, err)
+	for name, tt := range tests {
+		for _, strategy := range strategies {
+			t.Run(name+" "+string(strategy), func(t *testing.T) {
+				t.Parallel()
+				w := newWorkspace(t)
+				w.uploadSource("here")
+				before := w.snapshot()
+				sections := map[string]any{"templates": []templateItem{{Name: "good", Subject: "a"}}}
+				sections[tt.section] = tt.items
+				in := entities.WorkspaceImport{Payload: file(t, sections), Strategy: strategy}
 
-	result, err := NewMappingsSection(svc, nil, rules).Import(t.Context(), raw, entities.WorkspaceStrategyReplace)
-	require.NoError(t, err)
-	assert.Equal(t, [2]int32{3, 2}, [2]int32{result.Created, result.Deleted})
-	assert.Equal(t, []string{"new T s", "b T s", "a T s"}, mappingKeys(t, svc))
+				preview, err := w.Validate(t.Context(), in)
+				require.NoError(t, err)
+				var problems []entities.WorkspaceNote
+				for _, report := range preview.Reports {
+					problems = append(problems, report.Problems...)
+				}
+				require.Len(t, problems, 1)
+				assert.Equal(t, tt.name, problems[0].Item)
+				assert.NotEmpty(t, problems[0].Text)
+
+				_, err = w.Import(t.Context(), in)
+				refused, ok := errors.AsType[*errs.WorkspaceProblemsError](err)
+				require.True(t, ok, "%v", err)
+				assert.Len(t, refused.Problems, 1)
+				assert.Equal(t, before, w.snapshot())
+			})
+		}
+	}
 }
 
-// TestSettingsSection_ReplaceResetsTheRest checks that settings the file does not mention stay on merge alone.
-func TestSettingsSection_ReplaceResetsTheRest(t *testing.T) {
+// TestDamagedSections_AreRefused checks that a section without content does not read as an empty one, which would delete
+// everything on replace.
+func TestDamagedSections_AreRefused(t *testing.T) {
 	t.Parallel()
-	raw := json.RawMessage(`{"version":1,"settings":{"Behavior":{"ConfirmDeleteMessage":false}}}`)
-
-	for strategy, kept := range map[entities.WorkspaceStrategy]bool{entities.WorkspaceStrategyMerge: true, entities.WorkspaceStrategyReplace: false} {
-		svc := settingsService.New(settingssqlite.New(storagetest.Open(t)))
-		_, err := svc.Update(t.Context(), &entities.UserSettingsUpdate{Behavior: &entities.BehaviorSettings{ConfirmDeleteObject: new(false)}})
-		require.NoError(t, err)
-		_, err = NewSettingsSection(svc, rules).Import(t.Context(), raw, strategy)
-		require.NoError(t, err)
-		got, err := svc.Get(t.Context())
-		require.NoError(t, err)
-		assert.Equal(t, new(false), got.Behavior.ConfirmDeleteMessage, strategy)
-		assert.Equal(t, kept, got.Behavior.ConfirmDeleteObject != nil, strategy)
+	w := newWorkspace(t)
+	for _, key := range []string{"connections", "proto_sources", "mappings", "templates", "settings"} {
+		for raw, want := range map[string]string{
+			`null`: sectionDamaged, `{}`: sectionDamaged, `[]`: sectionDamaged, `{"items":[]}`: sectionDamaged, `{"version":1}`: sectionDamaged,
+			`{"version":1,"items":{}}`: sectionDamaged, `{"version":0}`: sectionDamaged, `{"version":2,"items":[]}`: sectionNewer,
+		} {
+			if key == "settings" && strings.HasPrefix(raw, `{"version":1`) {
+				continue // settings are one object, and a file may leave it out
+			}
+			preview, err := w.Validate(t.Context(), entities.WorkspaceImport{
+				Payload: []byte(`{"version":1,"sections":{"` + key + `":` + raw + `}}`), Strategy: replace,
+			})
+			require.NoError(t, err)
+			require.Len(t, preview.Reports, 1)
+			assert.Equal(t, key, preview.Reports[0].Key)
+			assert.Equal(t, []entities.WorkspaceNote{{Text: want}}, preview.Reports[0].Problems, "%s %s", key, raw)
+		}
 	}
+}
+
+// TestNullLists_ReadAsEmpty reads the files of natscope 0.12, which writes "items": null for a section without entries.
+func TestNullLists_ReadAsEmpty(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	reports := w.load(file(t, map[string]any{"connections": nil, "proto_sources": nil, "mappings": nil, "templates": nil}), merge)
+	for key, report := range reports {
+		assert.Equal(t, entities.WorkspaceSectionReport{Key: key}, report)
+	}
+}
+
+// failing is a section that cannot save.
+type failing struct{ workspacesvc.Section }
+
+func (failing) Key() string { return "zzz" }
+
+func (failing) Plan(context.Context, workspacesvc.SectionImport) (workspacesvc.Plan, error) {
+	return workspacesvc.Plan{Apply: func(context.Context) (workspacesvc.Finish, error) { return nil, errDiskFull }}, nil
+}
+
+var errDiskFull = errors.New("database or disk is full")
+
+// TestImport_SavesAllOrNothing breaks off a replace after most sections have saved theirs.
+func TestImport_SavesAllOrNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t, failing{})
+	fill(w)
+	before, stored := w.snapshot(), w.vault.Sets()
+	payload := file(t, map[string]any{
+		"connections":   []connectionItem{{Name: "password", URLs: []string{"nats://elsewhere:4222"}}},
+		"proto_sources": []protoSourceItem{}, "templates": []templateItem{}, "mappings": []mappingItem{}, "zzz": nil,
+	})
+
+	_, err := w.Import(t.Context(), entities.WorkspaceImport{Payload: payload, Strategy: replace})
+	require.ErrorIs(t, err, errDiskFull)
+	assert.Equal(t, before, w.snapshot())
+	assert.ElementsMatch(t, stored, w.vault.Sets())
+	assert.Empty(t, w.pool.closed)
+	assert.NotNil(t, w.mappings.Resolver(t.Context()).Resolve("orders.a"))
+}
+
+// TestImport_RefusesAnotherPlanThanThePreview deletes nothing the user has not seen in the preview.
+func TestImport_RefusesAnotherPlanThanThePreview(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	in := entities.WorkspaceImport{Payload: file(t, map[string]any{"connections": []connectionItem{}}), Strategy: replace}
+	preview, err := w.Validate(t.Context(), in)
+	require.NoError(t, err)
+	w.connect(&entities.SavedConnectionCreate{Name: "added meanwhile", URLs: []string{"nats://h:4222"}})
+
+	in.PlanID = preview.PlanID
+	_, err = w.Import(t.Context(), in)
+	require.ErrorIs(t, err, errs.ErrWorkspacePlanChanged)
+	all, err := w.connections.ListAll(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, all, 1)
+}
+
+func TestExport_ListsMoreThanOnePage(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	const count = entities.MaxListLimit + 1
+	templates := make([]*entities.MessageTemplateCreate, count)
+	for i := range templates {
+		templates[i] = &entities.MessageTemplateCreate{Name: "t", Subject: "s"}
+	}
+	_, err := w.templates.BulkCreate(t.Context(), templates)
+	require.NoError(t, err)
+
+	var exported entities.WorkspaceFile
+	require.NoError(t, json.Unmarshal(w.export(), &exported))
+	assert.Len(t, slices.Collect(maps.Keys(exported.Sections)), 5)
+	items, problem := decodeItems[templateItem](exported.Sections["templates"])
+	assert.Empty(t, problem)
+	assert.Len(t, items, int(count))
 }
