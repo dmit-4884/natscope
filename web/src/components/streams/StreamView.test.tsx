@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
+import { loadPublishDraft } from '@/stores/drafts/publishDraft'
 
 const detail = vi.hoisted(() => ({ data: undefined as unknown, error: null as unknown }))
 
@@ -58,6 +60,18 @@ describe('StreamView', () => {
     expect(screen.getByText('This stream was deleted')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to streams' })).toBeInTheDocument()
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['conn', 'c1', 'streams'] }))
+  })
+
+  it('leads back to a message that waits for the deleted stream', () => {
+    detail.error = notFound()
+    loadPublishDraft({ connectionId: 'c1', streamName: 'ORDERS' }, 'orders.new', { messageJson: '{"typed":1}' })
+
+    renderView()
+    fireEvent.click(screen.getByRole('button', { name: 'Open your unsent message' }))
+
+    expect(screen.getByTestId('stream-tabs')).toBeInTheDocument()
+    expect(screen.queryByText('Stream "ORDERS" not found')).not.toBeInTheDocument()
+    dropConnectionDrafts('c1')
   })
 
   it('opens a stream whose name contains a percent sign', () => {

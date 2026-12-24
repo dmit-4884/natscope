@@ -82,11 +82,15 @@ function Harness({
   initialJson = '{}',
   initialHeaders = [],
   jetStreamOptions,
+  ...rest
 }: {
   initialPattern?: string
   initialJson?: string
   initialHeaders?: HeaderEntry[]
   jetStreamOptions?: OptionAvailability
+  connectionName?: string
+  streamGone?: boolean
+  subjects?: string[]
 }) {
   const [subjectPattern, setSubjectPattern] = useState(initialPattern)
   const [draft, setDraft] = useState<MessageDraft>({
@@ -103,6 +107,7 @@ function Harness({
       draft={draft}
       onDraftChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
       jetStreamOptions={jetStreamOptions}
+      {...rest}
     />
   )
 }
@@ -521,8 +526,45 @@ describe('PublishContent prefill from the last message', () => {
   })
 })
 
+describe('PublishContent of a message that cannot go out', () => {
+  it('keeps the message of a deleted stream on screen', async () => {
+    const editor = await renderPublish({ initialJson: '{"typed":1}', streamGone: true })
+
+    expect(screen.getByTestId('publish-stream-gone')).toHaveTextContent('Your message stays here')
+    expect(editor).toHaveValue('{"typed":1}')
+    expect(publishButton()).toBeDisabled()
+  })
+
+  it('says why the stream takes nothing of the pattern before its wildcards are filled', async () => {
+    const editor = await renderPublish({ initialPattern: 'dr.*', initialJson: '{"typed":1}' })
+
+    expect(screen.getByTestId('subject-error')).toHaveTextContent('This stream does not take dr.*. It takes orders.created, orders.*.shipped')
+    expect(editor).toHaveValue('{"typed":1}')
+    expect(publishButton()).toBeDisabled()
+  })
+})
+
 describe('PublishContent after a publish', () => {
   beforeEach(() => void vi.clearAllMocks())
+
+  it.each([
+    ['success' as const, () => Promise.resolve({ stream: 'ORDERS', sequence: 7 }), 'Message published to ORDERS on prod, sequence: 7'],
+    ['error' as const, () => Promise.reject(new Error('timeout')), 'Publishing to ORDERS on prod failed: timeout'],
+  ])('names the connection in a %s that comes after the user left', async (kind, answer, message) => {
+    const { publishMessage } = await import('@/api/publish')
+    const { toast } = await import('@/utils/toast')
+    let respond: () => void = () => {}
+    vi.mocked(publishMessage).mockImplementationOnce(() => new Promise<void>((resolve) => (respond = resolve)).then(answer))
+    const { unmount } = render(<Harness connectionName="prod" />)
+    await screen.findByTestId('json-editor')
+    fireEvent.click(publishButton())
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+
+    unmount()
+    respond()
+
+    await waitFor(() => expect(toast[kind]).toHaveBeenCalledWith(message))
+  })
 
   it.each([
     ['a success', () => Promise.resolve({ stream: 'ORDERS', sequence: 1 })],
