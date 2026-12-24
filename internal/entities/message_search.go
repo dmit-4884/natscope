@@ -18,6 +18,17 @@ type ScanOptions struct {
 	FetchMethod string
 }
 
+// MessageFilter holds the conditions on a message that only the message itself can tell; the zero value passes all.
+type MessageFilter struct {
+	// Text is what the payload must contain, case-insensitive; with Regex it is an RE2 expression.
+	Text  string
+	Regex bool
+
+	// HeaderName is a header the message must carry; HeaderValue, when set, is the value it must have.
+	HeaderName  string
+	HeaderValue string
+}
+
 // MessageSearchRequest is the input for a budgeted search through a stream.
 type MessageSearchRequest struct {
 	ConnectionID  string
@@ -36,11 +47,9 @@ type MessageSearchRequest struct {
 	// CursorSeq resumes a search where a previous run stopped.
 	CursorSeq *uint64
 
-	// Text is what the payload must contain, case-insensitive; with Regex it is an RE2 expression.
-	Text  string
-	Regex bool
-
-	// HeaderName is a header the message must carry; HeaderValue, when set, is the value it must have.
+	// Text, Regex, HeaderName and HeaderValue are the conditions of a MessageFilter.
+	Text        string
+	Regex       bool
 	HeaderName  string
 	HeaderValue string
 

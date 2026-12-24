@@ -8,11 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/messagefilter"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -36,33 +35,24 @@ var searchClock = time.Now
 
 // searchMatcher holds the conditions a message must meet.
 type searchMatcher struct {
-	text        *textQuery // nil without a text condition
-	headerName  string
-	headerValue string
-	fromTime    *time.Time
-	toTime      *time.Time
+	*messagefilter.Matcher
+	fromTime *time.Time
+	toTime   *time.Time
 }
 
 func newSearchMatcher(in *entities.MessageSearchRequest) (*searchMatcher, error) {
-	if strings.TrimSpace(in.HeaderName) == "" && in.HeaderValue != "" {
-		return nil, &errs.NATSValidationError{Description: "a header value needs a header name"}
+	matcher, err := messagefilter.New(entities.MessageFilter{
+		Text: in.Text, Regex: in.Regex, HeaderName: in.HeaderName, HeaderValue: in.HeaderValue,
+	})
+	if err != nil {
+		return nil, err
 	}
 	if in.SubjectFilter != "" {
 		if err := natsutil.ValidateSubjectPattern(in.SubjectFilter); err != nil {
 			return nil, err
 		}
 	}
-	text, err := newTextQuery(in.Text, in.Regex)
-	if err != nil {
-		return nil, err
-	}
-	return &searchMatcher{
-		text:        text,
-		headerName:  strings.TrimSpace(in.HeaderName),
-		headerValue: in.HeaderValue,
-		fromTime:    in.FromTime,
-		toTime:      in.ToTime,
-	}, nil
+	return &searchMatcher{Matcher: matcher, fromTime: in.FromTime, toTime: in.ToTime}, nil
 }
 
 // matchHeaders checks the header and time conditions, which need no payload.
@@ -73,18 +63,7 @@ func (m *searchMatcher) matchHeaders(msg *entities.Message) bool {
 	if m.toTime != nil && msg.Timestamp.After(*m.toTime) {
 		return false
 	}
-	if m.headerName == "" {
-		return true
-	}
-	for name, values := range msg.Headers {
-		if !strings.EqualFold(name, m.headerName) {
-			continue
-		}
-		if m.headerValue == "" || slices.Contains(values, m.headerValue) || strings.Join(values, ", ") == m.headerValue {
-			return true
-		}
-	}
-	return false
+	return m.Headers(msg.Headers)
 }
 
 // searchPlan is the resolved range and settings of one run.
@@ -225,11 +204,11 @@ func (r *searchRun) accept(msg *entities.Message) bool {
 	if !r.matcher.matchHeaders(msg) {
 		return false
 	}
-	if r.matcher.text == nil {
+	if !r.matcher.ReadsPayload() {
 		return true
 	}
 	data, err := base64.StdEncoding.DecodeString(msg.DataBase64)
-	return err == nil && r.matcher.text.match(data, msg.ContentType, func() json.RawMessage {
+	return err == nil && r.matcher.Payload(data, msg.ContentType, func() json.RawMessage {
 		if msg.Decoding = r.decoder.Decode(r.ctx, msg.Subject, data); msg.Decoding == nil {
 			return nil
 		}
