@@ -60,7 +60,8 @@ test.describe('object transfers', () => {
     await put('net.bin', 'before')
     await page.route('**/api/objects?*', async (route) => {
       if (route.request().method() !== 'PUT') return route.continue()
-      await route.fetch()
+      // The body is given anew: WebKit does not hand the one of a file to the test.
+      await route.fetch({ postData: 'after the replacement' })
       await route.abort()
     })
     await page.goto(env.at(`/objects/${BUCKET}?object=net.bin`))
@@ -105,8 +106,11 @@ test.describe('object transfers', () => {
     await page.goto(env.at(`/objects/${BUCKET}?object=race.txt`))
     await expect(page.getByText('Could not read the content')).toBeVisible()
     await expect(page.getByText(/Binary content/)).toHaveCount(0)
+    const retry = page.locator('#main-content').getByRole('button', { name: 'Retry' })
+    await expect(retry).toBeVisible()
     await page.unroute('**/GetObject')
-    await page.locator('#main-content').getByRole('button', { name: 'Retry' }).click()
+    // The page tries again by itself as well, and may be faster.
+    await retry.click({ timeout: 1000 }).catch(() => undefined)
     await expect(page.locator('pre')).toHaveText('content')
   })
 

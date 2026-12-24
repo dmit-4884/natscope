@@ -160,7 +160,8 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
           className="min-w-0 sm:relative"
           ref={dropdownRef}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setShowConnectionDropdown(false)
+            // Safari gives a pressed link no focus, so the button loses it to nothing before the click arrives.
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setShowConnectionDropdown(false)
           }}
         >
           <button

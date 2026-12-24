@@ -106,23 +106,25 @@ test.describe('drafts', () => {
     await expect(editor(page)).toContainText('"second"')
   })
 
-  test('a message this tab had no room for comes back from the storage the tabs share', async ({ page, context, env }) => {
+  test('a message this tab had no room for comes back from the storage the tabs share', async ({ page, context, env, browserName }) => {
+    // Safari keeps half as many characters as the others. A tab has room for one such message and not for two.
+    const [length, shown] = browserName === 'webkit' ? [1_500_000, '1.4 MB'] : [3_000_000, '2.9 MB']
     await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.big'] })
     await page.goto(env.at(`/streams/${STREAM}/publish`))
     await pick(page, PLAIN_SUBJECT)
-    await paste(page, `"${'x'.repeat(3_000_000)}"`)
-    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+    await paste(page, `"${'x'.repeat(length)}"`)
+    await expect(page.getByText(shown).first()).toBeVisible()
     const other = await context.newPage()
     await other.goto(env.at(`/streams/${STREAM}/publish`))
     await editor(other).fill('"short"')
 
     await page.goto(env.at(`/streams/${DRAFTY}/publish`))
     await pick(page, 'drafty.big')
-    await paste(page, `"${'y'.repeat(3_000_000)}"`)
-    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+    await paste(page, `"${'y'.repeat(length)}"`)
+    await expect(page.getByText(shown).first()).toBeVisible()
     await expect(page.getByTestId('draft-not-kept')).toHaveCount(0)
     await page.reload()
-    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+    await expect(page.getByText(shown).first()).toBeVisible()
   })
 
   test('JSON that is not finished stays when somebody else changes the stream', async ({ page, env }) => {

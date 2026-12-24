@@ -78,6 +78,17 @@ describe('CompactHeader', () => {
     expect(screen.queryByText('Manage Connections')).not.toBeInTheDocument()
   })
 
+  it('stays open when the focus goes to nothing, as in Safari under a pressed link, and closes when it moves on', async () => {
+    await renderHeader()
+    const trigger = screen.getByRole('button', { name: /nats:\/\// })
+    fireEvent.click(trigger)
+    fireEvent.blur(trigger, { relatedTarget: null })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.blur(trigger, { relatedTarget: screen.getByRole('link', { name: 'Settings' }) })
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('starts loading the server information as the pointer reaches its button', async () => {
     await renderHeader()
 
