@@ -87,11 +87,6 @@ export function loadPublishDraft(scope: StreamScope, pattern: string, message: P
   return () => store.patch(scope, previous)
 }
 
-export function getPublishDraft(scope: StreamScope): MessageDraft & { pattern: string } {
-  const { pattern, messages } = store.get(scope)
-  return { pattern, ...messageOf(messages, pattern) }
-}
-
 /** The messages somebody typed for the streams of a connection. */
 export function unsentMessages(connectionId: string): { streamName: string; pattern: string; message: MessageDraft }[] {
   return store.ofConnection(connectionId).flatMap(({ streamName, value }) =>

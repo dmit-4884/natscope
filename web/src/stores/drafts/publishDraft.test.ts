@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { dropConnectionDrafts } from './draftStore'
-import { EMPTY_PUBLISH_OPTIONS, getPublishDraft, hasPublishDraft, loadPublishDraft, usePublishDraft } from './publishDraft'
+import { EMPTY_PUBLISH_OPTIONS, hasPublishDraft, loadPublishDraft, usePublishDraft } from './publishDraft'
 
 const scope = { connectionId: 'c1', streamName: 'ORDERS' }
+const draft = () => renderHook(() => usePublishDraft(scope)).result.current
 
 describe('publish draft', () => {
   beforeEach(() => dropConnectionDrafts('c1'))
@@ -25,14 +26,15 @@ describe('publish draft', () => {
     loadPublishDraft(scope, 'orders.new', { messageJson: '1', options: { ...EMPTY_PUBLISH_OPTIONS, ttl: '5m' }, encoding: 'json' })
     loadPublishDraft(scope, 'orders.new', { messageJson: '2' })
 
-    expect(getPublishDraft(scope)).toEqual({
-      pattern: 'orders.new', messageJson: '2', wildcards: [], headers: [], encoding: 'auto', options: EMPTY_PUBLISH_OPTIONS,
+    expect(draft().pattern).toBe('orders.new')
+    expect(draft().message).toEqual({
+      messageJson: '2', wildcards: [], headers: [], encoding: 'auto', options: EMPTY_PUBLISH_OPTIONS,
     })
   })
 
   it.each(['constructor', 'toString', '__proto__'])('treats the subject %s as any other', (pattern) => {
     loadPublishDraft(scope, pattern, { messageJson: '{"id":1}' })
-    expect(getPublishDraft(scope).messageJson).toBe('{"id":1}')
+    expect(draft().message.messageJson).toBe('{"id":1}')
   })
 
   it('counts as a draft once something was typed', () => {

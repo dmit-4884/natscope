@@ -4,7 +4,7 @@ import { act, renderHook } from '@/test/utils'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import { useMessagesView, useOpenMessage } from '@/stores/drafts/messagesView'
-import { getPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
+import { loadPublishDraft, unsentMessages } from '@/stores/drafts/publishDraft'
 import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
 import * as connectionsApi from '@/api/connections'
 import type { SavedConnection } from '@/api/connections'
@@ -32,7 +32,7 @@ async function usedConnection(client: QueryClient, connectionId: string) {
     mode: result.current.view[0].mode,
     openMessage: result.current.open.selected?.id,
     isEditing: result.current.edit.value.isEditing,
-    message: getPublishDraft(scope).messageJson,
+    message: unsentMessages(connectionId)[0]?.message.messageJson,
     request: getRequestDraft(connectionId).subject,
   })
 }
