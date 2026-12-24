@@ -137,7 +137,7 @@ func (s *Service) ListAllSources(ctx context.Context) (entities.ProtoSources, er
 	return s.sourcesStorage.ListAll(ctx)
 }
 
-// UpdateSource updates a proto source.
+// UpdateSource updates a proto source. A repository on another server drops the stored token, unless in brings one for it.
 func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
@@ -154,7 +154,8 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		}
 		switch stored.SourceType {
 		case entities.SourceTypeGit:
-			named := *in.Repository == stored.Repository || stored.Token != nil && !removeToken
+			keepsToken := stored.Token != nil && !removeToken && stored.SharesServer(*in.Repository)
+			named := *in.Repository == stored.Repository || keepsToken || !removeToken && sameUser(*in.Repository, stored.Repository)
 			repository, token, err := liftRepositoryToken(*in.Repository, in.Token, named)
 			if err != nil {
 				return nil, err
@@ -164,14 +165,15 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 			if _, err := bsr.ParseModule(*in.Repository); err != nil {
 				return nil, err
 			}
-		default: // the other types have no repository
+		default:
+			return nil, errs.InvalidRequest("a source of the type %s has no repository", stored.SourceType)
 		}
 	}
 
 	moved := false
 	current, err := s.sourcesStorage.Update(ctx, in.Id, func(src *entities.ProtoSource) {
 		oldPath := ptr.Unwrap(src.LocalPath)
-		if removeToken {
+		if removeToken || in.Repository != nil && !src.SharesServer(*in.Repository) {
 			src.Token = nil
 		}
 		src.ApplyUpdate(in)
@@ -279,22 +281,30 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 	return source, nil
 }
 
-// ValidateRepository probes a Git repo under the token; outcome is on the
-// returned entity, error reserved for genuine internal failures.
+// ValidateRepository probes a Git repo or BSR module under in.Token, or under the stored token of in.SourceID when that
+// belongs to the same server. The outcome is on the returned entity, error reserved for genuine internal failures.
 func (s *Service) ValidateRepository(
 	ctx context.Context,
-	sourceType entities.SourceType,
-	repository string,
-	token *string,
+	in entities.RepositoryProbe,
 ) (*entities.RepositoryValidation, error) {
-	if sourceType == entities.SourceTypeBSR {
-		if err := s.validateModule(ctx, repository, token); err != nil {
+	token := in.Token
+	if token == nil && in.SourceID != "" {
+		stored, err := s.sourcesStorage.Get(ctx, in.SourceID)
+		if err != nil {
+			return nil, err
+		}
+		if stored.SourceType == in.SourceType && stored.SharesServer(in.Repository) {
+			token = stored.Token
+		}
+	}
+	if in.SourceType == entities.SourceTypeBSR {
+		if err := s.validateModule(ctx, in.Repository, token); err != nil {
 			msg := "Module is not accessible: " + err.Error()
 			return &entities.RepositoryValidation{Valid: false, Error: &msg}, nil
 		}
 		return &entities.RepositoryValidation{Valid: true}, nil
 	}
-	source := &entities.ProtoSource{Repository: repository, Token: token}
+	source := &entities.ProtoSource{Repository: in.Repository, Token: token}
 	if err := s.gitFetcher.ValidateRepository(ctx, source.AuthenticatedURL()); err != nil {
 		msg := "Repository is not accessible: " + err.Error()
 		return &entities.RepositoryValidation{Valid: false, Error: &msg}, nil

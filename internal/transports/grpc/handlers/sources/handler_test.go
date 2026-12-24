@@ -77,12 +77,9 @@ func (m *mockProtoService) DeleteSource(_ context.Context, _ string) error {
 }
 
 func (m *mockProtoService) ValidateRepository(
-	_ context.Context,
-	sourceType entities.SourceType,
-	_ string,
-	_ *string,
+	_ context.Context, in entities.RepositoryProbe,
 ) (*entities.RepositoryValidation, error) {
-	m.gotSourceType = sourceType
+	m.gotSourceType = in.SourceType
 	return m.repoResult, m.repoErr
 }
 

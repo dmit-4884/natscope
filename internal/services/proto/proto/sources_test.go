@@ -49,6 +49,8 @@ type fakeGit struct {
 	refs    []entities.ProtoRef
 	trees   map[string]string
 	fetches int
+	// validated are the URLs that were probed, with their credentials.
+	validated []string
 }
 
 func newFakeGit() *fakeGit {
@@ -114,7 +116,12 @@ func (g *fakeGit) Fetch(_ context.Context, _ string, ref entities.ProtoRef) (*gi
 	}, nil
 }
 
-func (g *fakeGit) ValidateRepository(context.Context, string) error { return nil }
+func (g *fakeGit) ValidateRepository(_ context.Context, repositoryURL string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.validated = append(g.validated, repositoryURL)
+	return nil
+}
 
 type fakeWatcher struct {
 	mu      sync.Mutex
@@ -875,7 +882,7 @@ func TestValidateLocalPath(t *testing.T) {
 func TestValidateRepository(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
-	got, err := env.svc.ValidateRepository(t.Context(), entities.SourceTypeGit, "https://example.com/x.git", nil)
+	got, err := env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: entities.SourceTypeGit, Repository: "https://example.com/x.git"})
 	require.NoError(t, err)
 	assert.True(t, got.Valid)
 }

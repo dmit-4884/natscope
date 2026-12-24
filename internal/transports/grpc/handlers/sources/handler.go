@@ -45,6 +45,7 @@ func (h *Handler) sourceToProto(s *entities.ProtoSource) *protopb.ProtoSource {
 	pb := convert.Convert(s, &protopb.ProtoSource{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("SelectedRef"))
 	pb.SourceType = sourceTypeToProto(s.SourceType)
+	pb.HasToken = s.Token != nil
 	if s.SelectedRef != nil {
 		pb.SelectedRef = refToProto(*s.SelectedRef)
 	}
@@ -209,7 +210,9 @@ func (h *Handler) ValidateRepository(
 	if in.SourceType == protopb.SourceType_SOURCE_TYPE_BSR {
 		sourceType = entities.SourceTypeBSR
 	}
-	result, err := h.protoService.ValidateRepository(ctx, sourceType, in.Repository, in.Token)
+	result, err := h.protoService.ValidateRepository(ctx, entities.RepositoryProbe{
+		SourceType: sourceType, Repository: in.Repository, Token: in.Token, SourceID: in.SourceId,
+	})
 	if err != nil {
 		return nil, err
 	}

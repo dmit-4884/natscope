@@ -222,16 +222,16 @@ func TestValidateRepository_BSR(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
 
-	ok, err := env.svc.ValidateRepository(t.Context(), entities.SourceTypeBSR, "buf.build/acme/payments", nil)
+	ok, err := env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: entities.SourceTypeBSR, Repository: "buf.build/acme/payments"})
 	require.NoError(t, err)
 	assert.True(t, ok.Valid)
 
-	missing, err := env.svc.ValidateRepository(t.Context(), entities.SourceTypeBSR, "buf.build/acme/ledger", nil)
+	missing, err := env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: entities.SourceTypeBSR, Repository: "buf.build/acme/ledger"})
 	require.NoError(t, err)
 	assert.False(t, missing.Valid)
 	assert.True(t, strings.HasPrefix(*missing.Error, "Module is not accessible: "))
 
-	malformed, err := env.svc.ValidateRepository(t.Context(), entities.SourceTypeBSR, "acme/payments", nil)
+	malformed, err := env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: entities.SourceTypeBSR, Repository: "acme/payments"})
 	require.NoError(t, err)
 	assert.False(t, malformed.Valid)
 }

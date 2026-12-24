@@ -9,6 +9,7 @@ import {
   setWatcher,
   validateLocalPath,
   validateRepository,
+  type RepositoryProbe,
   refreshSource,
   listSourceRefs,
   selectSourceRef,
@@ -16,7 +17,6 @@ import {
   uploadSchema,
   type CreateProtoSourceRequest,
   type SchemaUploadContent,
-  type ProtoSourceType,
   type UpdateProtoSourceRequest,
 } from '@/api/protoSources'
 import { sharedDataChanged } from '@/hooks/sharedData'
@@ -111,10 +111,7 @@ export function useValidateLocalPath() {
 }
 
 export function useValidateRepository() {
-  return useMutation({
-    mutationFn: ({ repository, token, sourceType }: { repository: string; token?: string; sourceType?: ProtoSourceType }) =>
-      validateRepository(repository, token, sourceType),
-  })
+  return useMutation({ mutationFn: (probe: RepositoryProbe) => validateRepository(probe) })
 }
 
 export function useSourceRefs(sourceId: string | null) {

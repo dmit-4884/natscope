@@ -6,6 +6,7 @@ package entities
 import (
 	"cmp"
 	"net/url"
+	"strings"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
@@ -126,6 +127,31 @@ func (s *ProtoSource) AuthenticatedURL() string {
 
 	u.User = url.UserPassword(cmp.Or(u.User.Username(), "oauth2"), *s.Token)
 	return u.String()
+}
+
+// SharesServer reports whether repository is on the server of the source's own one, which its token belongs to.
+func (s *ProtoSource) SharesServer(repository string) bool {
+	server := repositoryServer(s.SourceType, s.Repository)
+	return repository == s.Repository || server != "" && server == repositoryServer(s.SourceType, repository)
+}
+
+// defaultPorts are the ports a repository URL can leave out.
+var defaultPorts = map[string]string{"http": "80", "https": "443", "ssh": "22"}
+
+// repositoryServer is the scheme, host and port a repository is read from, empty when it cannot be read.
+func repositoryServer(sourceType SourceType, repository string) string {
+	if !strings.Contains(repository, "://") {
+		if sourceType == SourceTypeBSR {
+			repository = "https://" + repository
+		} else if host, path, ok := strings.Cut(repository, ":"); ok { // git@host:path
+			repository = "ssh://" + host + "/" + path
+		}
+	}
+	u, err := url.Parse(repository)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	return u.Scheme + "://" + strings.ToLower(u.Hostname()) + ":" + cmp.Or(u.Port(), defaultPorts[u.Scheme])
 }
 
 // FullRef names the selected version, empty for none. A git branch or tag goes by its full name, which tells it from the

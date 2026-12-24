@@ -38,6 +38,8 @@ export interface ProtoSource {
   lastCompile?: ProtoCompileResult
   selectedRef?: ProtoRef
   activeSchema?: SchemaRevision
+  /** Whether an access token for the server of the repository is stored. */
+  hasToken?: boolean
   created_at: number
   updated_at?: number
 }
@@ -103,7 +105,9 @@ export interface CreateProtoSourceRequest {
 
 export interface UpdateProtoSourceRequest {
   name?: string
+  /** One on another server drops the stored token. */
   repository?: string
+  /** An empty one removes the stored token. */
   token?: string
   localPath?: string
   importRoots?: string[]
@@ -164,6 +168,7 @@ function toProtoSource(p: ProtoSourceProto): ProtoSource {
       : undefined,
     selectedRef: p.selectedRef ? fromPbRef(p.selectedRef) : undefined,
     activeSchema: p.activeSchema ? fromPbRevision(p.activeSchema) : undefined,
+    hasToken: p.hasToken,
     created_at: tsToMillis(p.createdAt),
     updated_at: tsToMillis(p.updatedAt) || undefined,
   }
@@ -307,12 +312,16 @@ export async function validateLocalPath(path: string): Promise<{ valid: boolean;
 
 // Validate repository
 
-export async function validateRepository(
-  repository: string,
-  token?: string,
-  sourceType: ProtoSourceType = 'git',
-): Promise<{ valid: boolean; error?: string }> {
-  const response = await sourcesClient.validateRepository({ repository, token, sourceType: sourceTypeToProto(sourceType) })
+export interface RepositoryProbe {
+  repository: string
+  sourceType: ProtoSourceType
+  /** The token to try; undefined takes the one stored for `sourceId`, if it belongs to the server of the repository. */
+  token?: string
+  sourceId?: string
+}
+
+export async function validateRepository({ repository, sourceType, token, sourceId }: RepositoryProbe): Promise<{ valid: boolean; error?: string }> {
+  const response = await sourcesClient.validateRepository({ repository, token, sourceType: sourceTypeToProto(sourceType), sourceId })
   return {
     valid: response.valid,
     error: response.error,

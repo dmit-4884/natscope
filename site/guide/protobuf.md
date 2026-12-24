@@ -20,6 +20,8 @@ Go to **Settings → Proto Files** and click **Add source**. Pick one of four ki
 
 - **Git Repository**: Natscope clones the repository over HTTPS, with a token for private ones, and
   compiles the branch, tag or commit you pick. A token inside the URL moves to the secret vault.
+  The token belongs to the server of the repository: when you point the source at another server, Natscope
+  removes the saved token instead of sending it there. **Remove token** in the form drops it at any time.
 - **Buf Schema Registry**: enter a module such as `buf.build/acme/payments`. Natscope loads the label or
   commit you pick, the default label first. Private modules need a BSR token.
 - **Local Directory**: a path on the machine running Natscope. Natscope can watch it for changes.

@@ -17,10 +17,12 @@ import {
 import type {
   CompileOutcome,
   CreateProtoSourceRequest,
+  ProtoSource,
   ProtoSourceType,
   UpdateProtoSourceRequest,
 } from '@/api/protoSources'
 import { CompileDiagnosticsList } from '@/components/proto/CompileDiagnosticsList'
+import { SourceTokenField } from '@/components/proto/SourceTokenField'
 import { SchemaUploadPicker } from '@/components/proto/SchemaUploadPicker'
 import type { PreparedUpload } from '@/components/proto/schemaUpload'
 import { useSettingsPaths } from '@/contexts/connection'
@@ -70,12 +72,15 @@ export default function ProtoSourceEditPage({ mode }: Props) {
 
   const isEdit = mode === 'edit'
   const sourceQuery = useProtoSource(isEdit && id ? id : null)
-  const existing = sourceQuery.data
+  const [created, setCreated] = useState<ProtoSource>()
+  /** The source as it is stored; undefined until a new one is saved. */
+  const saved = isEdit ? sourceQuery.data : created
 
   const [sourceType, setSourceType] = useState<ProtoSourceType>('git')
   const [name, setName] = useState('')
   const [repository, setRepository] = useState('')
   const [token, setToken] = useState('')
+  const [isTokenRemoved, setIsTokenRemoved] = useState(false)
   const [localPath, setLocalPath] = useState('')
   const [watcherEnabled, setWatcherEnabled] = useState(true)
   const [pendingUpload, setPendingUpload] = useState<PreparedUpload | null>(null)
@@ -106,8 +111,8 @@ export default function ProtoSourceEditPage({ mode }: Props) {
 
   const lastHydratedFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!isEdit || !existing) return
-    if (lastHydratedFor.current === existing.id) return
+    const existing = sourceQuery.data
+    if (!isEdit || !existing || lastHydratedFor.current === existing.id) return
     lastHydratedFor.current = existing.id
     const stored = {
       sourceType: existing.sourceType,
@@ -128,13 +133,13 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     setImportRootsText(stored.importRootsText)
     setExcludePrefixesText(stored.excludePrefixesText)
     setSavedDraft(JSON.stringify(stored))
-  }, [isEdit, existing])
+  }, [isEdit, sourceQuery.data])
 
   const cleanedImportRoots = useMemo(() => parsePathList(importRootsText), [importRootsText])
   const cleanedExcludePrefixes = useMemo(() => parsePathList(excludePrefixesText), [excludePrefixesText])
 
   const draft = JSON.stringify({ sourceType, name, repository, token, localPath, watcherEnabled, importRootsText, excludePrefixesText })
-  const release = useUnsavedChanges(draft !== savedDraft || pendingUpload !== null)
+  const release = useUnsavedChanges(draft !== savedDraft || isTokenRemoved || pendingUpload !== null)
 
   const isLoading = createMutation.isPending || updateMutation.isPending
   const saveDisabled =
@@ -158,11 +163,14 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     }
   }
 
+  /** The token to send: a new one, an empty one to remove the stored, or undefined to leave it as it is. */
+  const sentToken = token || (isTokenRemoved ? '' : undefined)
+
   const handleValidateRepository = async () => {
     if (!repository.trim()) return null
     setGitValidate(null)
     try {
-      const r = await validateRepo.mutateAsync({ repository: repository.trim(), token: token || undefined, sourceType })
+      const r = await validateRepo.mutateAsync({ repository: repository.trim(), token: sentToken, sourceType, sourceId: saved?.id })
       setGitValidate(r)
       return r
     } catch (err) {
@@ -173,9 +181,9 @@ export default function ProtoSourceEditPage({ mode }: Props) {
   }
 
   const pathOrRepoChanged =
-    !isEdit ||
-    (sourceType === 'local' && localPath !== (existing?.localPath || '')) ||
-    ((sourceType === 'git' || sourceType === 'bsr') && repository !== (existing?.repository || ''))
+    !saved ||
+    (sourceType === 'local' && localPath !== (saved.localPath || '')) ||
+    ((sourceType === 'git' || sourceType === 'bsr') && repository !== saved.repository)
 
   const validateBeforeSave = async (): Promise<boolean> => {
     if (!pathOrRepoChanged) return true
@@ -190,54 +198,36 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     return true
   }
 
-  const createdIdRef = useRef<string | null>(null)
-
   // Saves without navigating away; shared by "Save" (navigates after) and
   // "Save & Compile" (stays to render the result).
-  const persist = async (): Promise<string | undefined> => {
-    const existingId = isEdit && existing ? existing.id : createdIdRef.current
-    if (existingId) {
-      const data: UpdateProtoSourceRequest = {}
-      if (isEdit && existing) {
-        data.name = name !== existing.name ? name : undefined
-        if (sourceType === 'git' || sourceType === 'bsr') {
-          data.repository = repository !== existing.repository ? repository : undefined
-          if (token) data.token = token
-        }
-        if (sourceType === 'local') {
-          data.localPath = localPath !== existing.localPath ? localPath : undefined
-        }
-      } else {
-        data.name = name
-        if (sourceType === 'git' || sourceType === 'bsr') {
-          data.repository = repository
-          if (token) data.token = token
-        }
-        if (sourceType === 'local') {
-          data.localPath = localPath
-        }
+  const persist = async (): Promise<string> => {
+    const isRemote = sourceType === 'git' || sourceType === 'bsr'
+    let source: ProtoSource
+    if (saved) {
+      const data: UpdateProtoSourceRequest = {
+        name: name !== saved.name ? name : undefined,
+        repository: isRemote && repository !== saved.repository ? repository : undefined,
+        token: isRemote ? sentToken : undefined,
+        localPath: sourceType === 'local' && localPath !== saved.localPath ? localPath : undefined,
+        importRoots: cleanedImportRoots,
+        excludePrefixes: cleanedExcludePrefixes,
       }
-      data.importRoots = cleanedImportRoots
-      data.excludePrefixes = cleanedExcludePrefixes
-      await updateMutation.mutateAsync({ id: existingId, data })
-      setSavedDraft(draft)
-      return existingId
+      source = await updateMutation.mutateAsync({ id: saved.id, data })
+    } else {
+      const data: CreateProtoSourceRequest = {
+        name,
+        sourceType,
+        ...(isRemote && { repository, token: token || undefined }),
+        ...(sourceType === 'local' && { localPath, watcherEnabled }),
+        importRoots: cleanedImportRoots,
+        excludePrefixes: cleanedExcludePrefixes,
+      }
+      source = await createMutation.mutateAsync(data)
     }
-    const data: CreateProtoSourceRequest = { name, sourceType }
-    if (sourceType === 'git' || sourceType === 'bsr') {
-      data.repository = repository
-      data.token = token || undefined
-    }
-    if (sourceType === 'local') {
-      data.localPath = localPath
-      data.watcherEnabled = watcherEnabled
-    }
-    if (cleanedImportRoots.length) data.importRoots = cleanedImportRoots
-    if (cleanedExcludePrefixes.length) data.excludePrefixes = cleanedExcludePrefixes
-    const created = await createMutation.mutateAsync(data)
-    createdIdRef.current = created.id
+    if (!isEdit) setCreated(source)
+    setIsTokenRemoved(false)
     setSavedDraft(draft)
-    return created.id
+    return source.id
   }
 
   const handleSave = async () => {
@@ -255,7 +245,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     }
     try {
       const sourceId = await persist()
-      if (sourceId && sourceType === 'upload' && pendingUpload) {
+      if (sourceType === 'upload' && pendingUpload) {
         setCompileOut(null)
         const { outcome } = await uploadMutation.mutateAsync({ sourceId, content: pendingUpload.content })
         if (!outcome.valid) {
@@ -289,8 +279,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     }
     try {
       const sourceId = await persist()
-      if (!sourceId) return
-      if (sourceType !== 'git' || existing?.selectedRef) {
+      if (sourceType !== 'git' || saved?.selectedRef) {
         setCompileOut((await refreshMutation.mutateAsync({ sourceId })).outcome)
       }
     } catch (err) {
@@ -303,7 +292,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
       <div className="flex-1 flex items-center justify-center text-sm text-content-tertiary">Loading…</div>
     )
   }
-  if (isEdit && !existing) {
+  if (isEdit && !saved) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-content-tertiary">
         Source not found.{' '}
@@ -314,10 +303,10 @@ export default function ProtoSourceEditPage({ mode }: Props) {
 
   const formColumn = (
     <div className="space-y-5">
-      {/* Source Type — disabled in edit mode */}
+      {/* The type of a stored source is final. */}
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Source Type</label>
-        {isEdit ? (
+        {saved ? (
           <Badge variant={TYPE_BADGE[sourceType]} size="sm">{sourceType.toUpperCase()}</Badge>
         ) : (
           <>
@@ -406,19 +395,22 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </div>
             )}
           </div>
-          <div>
-            <label htmlFor="token" className="block text-sm font-medium text-gray-700 mb-2">
-              Access Token {isEdit && <span className="text-content-muted font-normal">(leave empty to keep current)</span>}
-            </label>
-            <Input
-              id="token"
-              type="password"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder={isEdit ? '********' : sourceType === 'bsr' ? 'BSR token, for private modules' : 'Personal access token'}
-              disabled={isLoading}
-            />
-          </div>
+          <SourceTokenField
+            sourceType={sourceType}
+            saved={saved}
+            repository={repository}
+            token={token}
+            onTokenChange={(value) => {
+              setToken(value)
+              setGitValidate(null)
+            }}
+            isRemoved={isTokenRemoved}
+            onRemovedChange={(value) => {
+              setIsTokenRemoved(value)
+              setGitValidate(null)
+            }}
+            disabled={isLoading}
+          />
         </>
       )}
 
@@ -460,7 +452,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </div>
             )}
           </div>
-          {!isEdit && (
+          {!saved && (
             <div className="flex items-center justify-between">
               <div>
                 <label className="text-sm font-medium text-gray-700">Enable File Watcher</label>
@@ -574,7 +566,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
                 doesn't have to chase Save buttons across a wide monitor. */}
             <div className="flex items-center gap-3 pt-4 border-t border-border">
               <SubmitButton onSubmit={handleSave} loading={isLoading} disabled={saveDisabled || isCompiling}>
-                {isEdit ? 'Save Changes' : 'Add Source'}
+                {saved ? 'Save Changes' : 'Add Source'}
               </SubmitButton>
               {(sourceType === 'local' || (sourceType === 'upload' && isEdit)) && (
                 <SubmitButton

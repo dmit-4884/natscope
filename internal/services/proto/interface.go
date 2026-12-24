@@ -109,14 +109,9 @@ type SourceManager interface {
 	// DeleteSource deletes a proto source with its token, schemas and files; ErrProtoSourceNotFound if absent.
 	DeleteSource(ctx context.Context, id string) error
 
-	// ValidateRepository probes a Git repo; outcome is always in the result, error
-	// only on unexpected internal failure.
-	ValidateRepository(
-		ctx context.Context,
-		sourceType entities.SourceType,
-		repository string,
-		token *string,
-	) (*entities.RepositoryValidation, error)
+	// ValidateRepository probes a Git repo or BSR module; outcome is always in the
+	// result, error only on unexpected internal failure.
+	ValidateRepository(ctx context.Context, in entities.RepositoryProbe) (*entities.RepositoryValidation, error)
 
 	// ValidateLocalPath probes a filesystem root; same contract as
 	// ValidateRepository.

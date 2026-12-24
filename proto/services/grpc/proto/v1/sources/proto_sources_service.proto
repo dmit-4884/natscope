@@ -129,7 +129,9 @@ message UpdateSourceRequest {
     (buf.validate.field).string.max_len = 200,
     (buf.validate.field).cel = {id: "natscope.proto.source_name", message: "remove the control characters", expression: "this.matches(r'^[^\\x00-\\x1f\\x7f]*$')"}
   ];
+  // Optional. New Git URL or BSR module. One on another server drops the stored token, which belongs to the old server.
   optional string repository = 3;
+  // Optional. New access token; an empty one removes the stored token.
   optional string token = 4;
   optional string local_path = 5;
   // Optional. Override import roots; nil/empty leaves prior value untouched
@@ -156,8 +158,11 @@ message DeleteSourceResponse {}
 message ValidateRepositoryRequest {
   // Git URL, or BSR module when source_type is SOURCE_TYPE_BSR.
   string repository = 1 [(buf.validate.field).required = true, (buf.validate.field).string.min_len = 1, (google.api.field_behavior) = REQUIRED];
+  // Optional. Access token to try. Unset takes the token stored for source_id.
   optional string token = 2;
   .natscope.types.proto.SourceType source_type = 3;
+  // Optional. Source whose stored token to use, if it belongs to the server of the repository.
+  string source_id = 4 [(buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE, (buf.validate.field).string.uuid = true];
 }
 
 message ValidateRepositoryResponse {

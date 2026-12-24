@@ -60,6 +60,9 @@ message ProtoSource {
 
   // Schema the source decodes with now.
   optional SchemaRevision active_schema = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Whether an access token for the server of the repository is stored.
+  bool has_token = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Kind of a Git or BSR ref.

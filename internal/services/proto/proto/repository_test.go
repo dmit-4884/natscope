@@ -4,6 +4,7 @@
 package proto
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -153,4 +154,68 @@ func TestUpdateSource_KeepsTheUserOfAnUnchangedRepository(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "https://ann@host/shop.git", src.Repository)
 	assert.Nil(t, src.Token, "the token goes, the user stays")
+}
+
+// TestUpdateSource_ATokenStaysWithItsServer moves a repository about and looks where its token would go.
+func TestUpdateSource_ATokenStaysWithItsServer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		sourceType entities.SourceType
+		from, to   string
+		keeps      bool
+	}{
+		{"another repository", entities.SourceTypeGit, "https://host/a.git", "https://host/b.git", true},
+		{"the default port", entities.SourceTypeGit, "https://host/a.git", "https://HOST:443/a.git", true},
+		{"another user", entities.SourceTypeGit, "https://ann@host/a.git", "https://bob@host/a.git", true},
+		{"another host", entities.SourceTypeGit, "https://host/a.git", "https://other/a.git", false},
+		{"another host under a user", entities.SourceTypeGit, "https://ann@host/a.git", "https://ann@other/a.git", false},
+		{"another port", entities.SourceTypeGit, "http://host:1/a.git", "http://host:2/a.git", false},
+		{"no encryption", entities.SourceTypeGit, "https://host/a.git", "http://host/a.git", false},
+		{"another module", entities.SourceTypeBSR, "buf.build/acme/a", "https://buf.build/acme/b", true},
+		{"another registry", entities.SourceTypeBSR, "buf.build/acme/a", "buf.example.com/acme/a", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env := newTestEnv(t)
+			src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+				Name: "s", SourceType: tt.sourceType, Repository: tt.from, Token: new("secret"),
+			})
+			require.NoError(t, err)
+
+			if tt.sourceType == entities.SourceTypeGit {
+				_, err = env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: tt.sourceType, Repository: tt.to, SourceID: src.Id})
+				require.NoError(t, err)
+				assert.Equal(t, tt.keeps, strings.Contains(env.git.validated[0], "secret"), "the probe takes the token the source will")
+			}
+			moved, err := env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: &tt.to})
+			require.NoError(t, err)
+			stored, err := env.svc.GetSource(t.Context(), src.Id)
+			require.NoError(t, err)
+			assert.Equal(t, moved.Token, stored.Token)
+			if tt.keeps {
+				assert.Equal(t, new("secret"), stored.Token)
+				return
+			}
+			assert.Nil(t, stored.Token)
+			assert.Equal(t, tt.to, stored.Repository)
+
+			fresh, err := env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: &tt.from, Token: new("fresh")})
+			require.NoError(t, err)
+			assert.Equal(t, new("fresh"), fresh.Token, "a token given along with the repository is for its server")
+		})
+	}
+}
+
+func TestUpdateSource_ALocalSourceTakesNoRepository(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+		Name: "s", SourceType: entities.SourceTypeLocal, LocalPath: new(t.TempDir()), WatcherEnabled: new(false),
+	})
+	require.NoError(t, err)
+
+	_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, Repository: new("https://host/a.git")})
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
 }

@@ -60,6 +60,13 @@ func liftRepositoryToken(repository string, token *string, named bool) (string, 
 	}
 }
 
+// sameUser reports whether two repository URLs name the same user.
+func sameUser(a, b string) bool {
+	first, errA := url.Parse(a)
+	second, errB := url.Parse(b)
+	return errA == nil && errB == nil && first.User.Username() == second.User.Username()
+}
+
 // withUsername makes username the user of an http(s) repository URL and leaves any other URL alone.
 func withUsername(repository, username string) string {
 	u, err := url.Parse(repository)

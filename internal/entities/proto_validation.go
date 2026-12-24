@@ -3,6 +3,16 @@
 
 package entities
 
+// RepositoryProbe names the Git repository or BSR module to try.
+type RepositoryProbe struct {
+	SourceType SourceType
+	Repository string
+	// Token is the access token to try; nil takes the one stored for SourceID.
+	Token *string
+	// SourceID is the source whose token to use when it belongs to the server of Repository; empty for none.
+	SourceID string
+}
+
 // RepositoryValidation is the outcome of probing a Git repo for accessibility;
 // Error set on failure.
 type RepositoryValidation struct {
