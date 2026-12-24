@@ -102,6 +102,27 @@ describe('helpers', () => {
       expect(processHelpers('no templates here')).toBe('no templates here')
     })
 
+    it('makes no JSON of a helper that stands alone, as in a header or a subject', () => {
+      for (const text of ['{{uuid}}', ' {{uuid}} ', '{{unix}}', 'orders.{{uuid}}']) expect(processHelpers(text)).not.toContain('"')
+    })
+
+    it('fills in numbers bare and texts in quotes inside of JSON, and leaves other text alone', () => {
+      expect(processHelpers('{"n":{{unix}},"a":[{{unix_ms}}],"s":"at {{unix}}","d":{{date}}}')).toMatch(
+        /^\{"n":\d+,"a":\[\d+\],"s":"at \d+","d":"\d{4}-\d\d-\d\d"\}$/,
+      )
+      expect(processHelpers('Date: {{date}} time: {{time}}')).toMatch(/^Date: \d{4}-\d\d-\d\d time: \d\d:\d\d:\d\d$/)
+      expect(processHelpers('{"a":{{nothing}}}')).toBe('{"a":{{nothing}}}')
+      expect(processHelpers('[{"d":{{date}}},{{date}}]')).toMatch(/^\[\{"d":"[\d-]+"\},"[\d-]+"\]$/)
+    })
+
+    it('takes the date and the time from one clock', () => {
+      vi.useFakeTimers()
+      const now = new Date(2026, 11, 24, 0, 30, 5)
+      vi.setSystemTime(now)
+      expect(processHelpers('{{date}} {{time}}')).toBe('2026-12-24 00:30:05')
+      vi.useRealTimers()
+    })
+
     it('handles JSON context with quotes', () => {
       const result = processHelpers('{"id": {{uuid}}}')
       // In JSON context (after :), value should be quoted

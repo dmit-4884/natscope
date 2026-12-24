@@ -75,7 +75,7 @@ const HELPER = /\{\{(\$?)([a-z_]+)\}\}/g
 const byName = new Map(helpers.map((helper) => [helper.template.slice(2, -2), helper]))
 
 /**
- * Fills in the {{helpers}} of a text. In JSON one without quotes stands for a value: a number for the helpers that make one,
+ * Fills in the {{helpers}} of a text. In a JSON object or list one without quotes stands for a value: a number for the helpers that make one,
  * otherwise a string. {{$uuid}} has the same value everywhere; pass one `shared` object for texts that belong together, such
  * as the subject and the body. The placeholders in `keep` stay.
  */
@@ -87,7 +87,8 @@ export function processHelpers(text: string, shared: Record<string, string> = {}
     return sign ? (shared[template] ??= helper.generate()) : helper.generate()
   }
   const fill = (part: string) => part.replace(HELPER, (template, sign: string, name: string) => valueOf(template, sign, name) ?? template)
-  if (!isJsonText(text)) return fill(text)
+  // Alone, as in the value of a header, a helper is a text and gets no quotes.
+  if (!/^\s*(?:\[|\{(?!\{))/.test(text) || !isJsonText(text)) return fill(text)
   const asValue = (template: string) =>
     template.replace(HELPER, (_, sign: string, name: string) => {
       const value = valueOf(template, sign, name)
