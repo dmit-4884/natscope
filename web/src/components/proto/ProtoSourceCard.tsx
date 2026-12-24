@@ -226,7 +226,6 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
 
           {source.sourceType === 'local' && (
             <ProtoSourceLocalFooter
-              localPath={source.localPath}
               watcherEnabled={source.watcherEnabled}
               watch={watch}
               watchProblem={source.watchProblem}

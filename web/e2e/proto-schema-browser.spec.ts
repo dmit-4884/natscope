@@ -60,7 +60,7 @@ test.describe('Proto schema browser', () => {
     void env
     await page.goto('/settings/proto')
     const browser = page.getByTestId('schema-browser')
-    await browser.getByRole('textbox', { name: 'Search types or comments…' }).fill('e2e.browser')
+    await browser.getByRole('textbox', { name: 'Search types, fields, values or comments…' }).fill('e2e.browser')
 
     const parcel = browser.getByRole('button', { name: /^message Parcel/ })
     await expect(parcel).toContainText('A parcel on its way to a customer.')
@@ -85,7 +85,7 @@ test.describe('Proto schema browser', () => {
     void env
     await page.goto('/settings/proto')
     const browser = page.getByTestId('schema-browser')
-    await browser.getByRole('textbox', { name: 'Search types or comments…' }).fill('e2e.browser.Parcel')
+    await browser.getByRole('textbox', { name: 'Search types, fields, values or comments…' }).fill('e2e.browser.Parcel')
     await browser.getByRole('button', { name: /^message Parcel/ }).click()
 
     const detail = page.getByTestId('schema-type-detail')

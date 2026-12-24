@@ -50,8 +50,10 @@ head.
 ## Lost secrets
 
 A connection whose secrets are missing from the vault is marked in **Settings → Connections**, and Natscope refuses
-to connect with it until you enter them again. Natscope logs the names of such connections and proto sources when it
-starts. Restore the vault from a backup to get them all back.
+to connect with it until you enter them again. A proto source whose token is missing is marked in **Settings → Proto
+Files**; it decodes with the schema it has, and Natscope leaves the repository alone until you enter the token again or
+remove it. Natscope logs the names of such connections and proto sources when it starts. Restore the vault from a backup
+to get them all back.
 
 ## What counts as a secret
 

@@ -24,16 +24,17 @@ Go to **Settings → Proto Files** and click **Add source**. Pick one of four ki
   removes the saved token instead of sending it there. **Remove token** in the form drops it at any time.
 - **Buf Schema Registry**: enter a module such as `buf.build/acme/payments`. Natscope loads the label or
   commit you pick, the default label first. Private modules need a BSR token.
-- **Local Directory**: a path on the machine running Natscope. Natscope can watch it for changes.
+- **Local Directory**: the full path of a directory on the machine running Natscope. Natscope can watch it for changes.
 - **Upload**: drop `.proto` files, a folder, or a compiled descriptor set (`buf build -o set.binpb` or
-  `protoc --descriptor_set_out --include_imports`). Uploading again stores a new version.
+  `protoc --descriptor_set_out --include_imports`). Natscope adds the source once the schema compiles. Uploading again
+  stores a new version.
 
 Natscope compiles `proto2`, `proto3` and editions 2023 and 2024. It takes the modules and their `excludes` from
 `buf.yaml` or `buf.work.yaml`, resolves `buf.lock` dependencies from the buf module cache and ships the well-known types.
 Without a buf config it finds the import roots on its own; **Import Roots** and **Exclude Prefixes** in the source settings
 override that, and a path there that matches nothing shows up as a warning.
-When it fails, the diagnostics name the file, the line and the missing import, and the previous schema
-keeps decoding.
+When it fails, the source card says so with the file, the line and the missing import, and the previous schema
+keeps decoding. The card keeps the reason until the next build, and a build goes on when you leave the page.
 
 ### Versions
 
@@ -42,31 +43,49 @@ active one on the source card. An upload stores each version you upload and make
 local directory keeps only its latest compile. Natscope keeps the 20 newest revisions of a source, plus
 the active one and any revision a mapping pins.
 
+Natscope refreshes a source that follows a branch or label every time it starts. When that fails, for example because the
+token was revoked, the card tells why.
+
 Mappings decode with the active revision unless you pin them. See [Pin a schema version](#pin-a-schema-version).
 
 ### Live reload
 
-Edit a `.proto` in a watched local directory and every connected browser gets the recompiled schema in
-about a second. Live tails re-decode with it without reconnecting. Changes of `buf.yaml`, `buf.work.yaml`
+Edit a `.proto` in a watched local directory and every open page has the recompiled schema in a few seconds, the health
+of the mappings included. Live tails re-decode with it without reconnecting. Changes of `buf.yaml`, `buf.work.yaml`
 and `buf.lock` count too, and so does a directory that you delete and create again.
 
 On macOS, watching takes a file descriptor for every file in the directory. Natscope refuses to watch a
-directory that would take more than half of what the system allows it, and tells you so. Pick a smaller
-directory, or leave the watcher off and refresh the source by hand.
+directory that would take more than half of what the system allows it, and the card says **not watching** with the
+reason. Pick a smaller directory, or turn the watcher off and press **Compile now** after a change.
 
 ## Map subjects to types
 
-Go to **Settings → Mappings** and click **Add mapping**. The form has five steps.
+Go to **Settings → Mappings** and click **Add mapping**. The form asks for:
 
-1. **Source**: the proto source to take the type from.
-2. **Proto message type**: the fully-qualified type.
-3. **Subject pattern**: the NATS pattern that decodes with it, wildcards included. Key/Value values use
-   the subject `$KV.<bucket>.<key>`, so `$KV.config.>` maps a whole bucket.
-4. **Framing**: what wraps the message on the wire. See [Framing](#framing).
-5. **Schema version**: the active schema, or a pinned revision.
+- **Source**: the proto source to take the type from.
+- **Message type**: the fully-qualified type.
+- **Subject pattern**: the NATS pattern that decodes with it, wildcards included. Key/Value values use
+  the subject `$KV.<bucket>.<key>`, so `$KV.config.>` maps a whole bucket.
+- **Framing**: what wraps the message on the wire. See [Framing](#framing).
+- **Schema version**: the active schema, or a pinned revision.
 
-**Import**, **Export** and **Copy** in the toolbar move mappings between workspaces in bulk. An import adds
-mappings and updates those with the same pattern and source; the others stay.
+### Which mapping decodes a subject
+
+When several patterns match a subject, the most specific one decodes it: a plain token counts more than `*`, and `*` more
+than `>`. Of patterns that are equally specific, such as `orders.*.eu` and `orders.new.*`, the one that sorts first wins.
+Two sources can map the same pattern; then the mapping created first decodes and the table marks the other **Not used**.
+The form tells you about both cases before you save, and the message viewer names the pattern next to the type.
+
+### Import and export
+
+**Export** and **Copy** write the mappings as JSON, without the sources they belong to. **Import** asks for a source and
+shows what it would do with every mapping: add it, update the one with the same pattern and source, or leave it. It
+skips a mapping with a broken pattern and warns about a type the source does not have. Mappings the file does not name
+stay.
+
+A pinned mapping keeps its version in the file by fingerprint. The pin works where the source has that version;
+elsewhere the mapping follows the active schema, and the import says so. A [workspace export](/guide/workspace) carries
+the schemas along.
 
 ### Framing
 
@@ -92,8 +111,9 @@ revision. A local directory keeps a single revision, so its mappings cannot be p
 
 ### Health checks
 
-Each mapping reports its own health: a missing source, a pinned revision that is gone, or a type the
-schema no longer has. A broken mapping shows up in the list instead of failing quietly at decode time.
+Each mapping reports its own health: a source that is off or deleted, a pinned revision that is gone, or a type the
+schema no longer has. Point at the badge to read what to do about it. A message that does not decode shows the same
+reason.
 
 ## Type detection
 
@@ -142,7 +162,9 @@ The publish and request editors know the type they encode to. They complete fiel
 **Settings → Proto Files → Schema browser** lists the messages, enums and services of every active
 schema, grouped by package, with their comments. Open a type to see its fields, the types it uses, the
 mappings that decode with it and an example JSON payload, which doubles as a starting point for
-[publishing](/guide/publish). Types pulled in from imports stay hidden until you turn on **Show imported types**.
+[publishing](/guide/publish). Types pulled in from imports stay hidden until you turn on **Imported types**.
+The search looks through the names and comments of the types, their fields, enum values and methods, and shows the
+one it found next to the type.
 
 ## Conflicts
 

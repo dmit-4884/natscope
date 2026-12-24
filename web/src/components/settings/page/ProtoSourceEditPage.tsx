@@ -376,7 +376,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </Button>
             </div>
             {gitValidate && (
-              <div role={gitValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded ${
+              <div role={gitValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded first-letter:uppercase ${
                 gitValidate.valid ? 'bg-status-success-bg text-green-700' : 'bg-status-error-bg text-red-700'
               }`}>
                 {gitValidate.valid
@@ -435,7 +435,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </Button>
             </div>
             {localValidate && (
-              <div role={localValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded ${
+              <div role={localValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded first-letter:uppercase ${
                 localValidate.valid ? 'bg-status-success-bg text-green-700' : 'bg-status-error-bg text-red-700'
               }`}>
                 {localValidate.valid

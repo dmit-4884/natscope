@@ -77,7 +77,7 @@ test.describe('Proto source: upload', () => {
     const firstRevision = await card.getByTestId('upload-revision').textContent()
 
     const browser = page.getByTestId('schema-browser')
-    await browser.getByRole('textbox', { name: 'Search types or comments…' }).fill('e2eupload')
+    await browser.getByRole('textbox', { name: 'Search types, fields, values or comments…' }).fill('e2eupload')
     await expect(browser.getByRole('button', { name: /^message Item One parcel line\./ })).toBeVisible()
     await expect(browser.getByRole('button', { name: /^message Shipment/ })).toBeVisible()
 
@@ -87,7 +87,7 @@ test.describe('Proto source: upload', () => {
       mimeType: 'application/octet-stream',
       buffer: Buffer.from(parcelSet),
     })
-    await expect(card.getByTestId('upload-ok')).toHaveText('Compiled: 1 file descriptor, 1 message type')
+    await expect(card.getByTestId('build-ok')).toHaveText('Compiled 1 message type')
     await expect(card.getByTestId('upload-revision')).not.toHaveText(firstRevision ?? '')
     await expect(browser.getByRole('button', { name: /^message Parcel/ })).toBeVisible()
     await expect(browser.getByRole('button', { name: /^message Shipment/ })).toHaveCount(0)
@@ -106,7 +106,7 @@ test.describe('Proto source: upload', () => {
       buffer: Buffer.from('syntax = "proto3";\nmessage Broken { strin id = 1; }\n'),
     })
     await expect(card.getByText(/broken\.proto/).first()).toBeVisible()
-    await expect(card.getByTestId('upload-ok')).toHaveCount(0)
+    await expect(card.getByTestId('build-ok')).toHaveCount(0)
     await expect(card.getByTestId('upload-revision')).toHaveText(revision ?? '')
   })
 })

@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
 import { Button, Toggle } from '@/components/ui'
-import { FolderIcon } from './protoCardIcons'
 import type { WatchState } from './watchState'
 
 interface Props {
-  localPath?: string
   watcherEnabled: boolean
   watch: WatchState
   watchProblem?: string
@@ -19,7 +17,6 @@ interface Props {
 }
 
 export function ProtoSourceLocalFooter({
-  localPath,
   watcherEnabled,
   watch,
   watchProblem,
@@ -34,17 +31,6 @@ export function ProtoSourceLocalFooter({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <FolderIcon className="w-3.5 h-3.5 shrink-0 text-content-muted" />
-          <span className="text-xs text-content-tertiary font-mono truncate" title={localPath}>
-            {localPath}
-          </span>
-        </div>
-        <Button size="sm" variant="secondary" onClick={onCompile} loading={isCompiling} className="shrink-0 whitespace-nowrap">
-          Compile now
-        </Button>
-      </div>
-      <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs text-content-tertiary">File Watcher:</span>
           <Toggle
@@ -66,6 +52,9 @@ export function ProtoSourceLocalFooter({
             <span className="text-xs text-content-muted">{watch === 'failed' ? 'Not watching' : 'Paused'}</span>
           )}
         </div>
+        <Button size="sm" variant="secondary" onClick={onCompile} loading={isCompiling}>
+          Compile now
+        </Button>
       </div>
       {watch === 'failed' && (
         <p className="text-xs text-status-warning-text p-2 bg-status-warning-bg rounded" data-testid="watch-problem">

@@ -34,7 +34,7 @@ test.describe('Proto source: git refs', () => {
     await card.getByTestId('ref-change').click()
     await card.getByRole('button', { name: 'Tag or branch' }).click()
     await page.getByRole('option', { name: /^v1\.2\.2 · tag · / }).click()
-    await expect(card.getByTestId('ref-compile-ok')).toBeVisible({ timeout: 120_000 })
+    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
     await expect(card.getByTestId('ref-badge')).toHaveText('v1.2.2')
     await expect(card.getByText('tag', { exact: true })).toBeVisible()
 
@@ -44,7 +44,7 @@ test.describe('Proto source: git refs', () => {
     await expect(card.getByTestId('ref-badge')).toHaveText('main', { timeout: 120_000 })
 
     await card.getByTestId('ref-refresh').click()
-    await expect(card.getByTestId('ref-compile-ok')).toBeVisible({ timeout: 120_000 })
+    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
     await expect(card.getByText('branch', { exact: true })).toBeVisible()
   })
 })

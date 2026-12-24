@@ -66,11 +66,11 @@ Natscope decodes a payload only when a subject mapping resolves a message type f
 in this order:
 
 1. **Settings → Proto Files**: is a source present and compiled without errors? Compile diagnostics
-   name the file, line and any missing import.
+   name the file, line and any missing import, and the card keeps the reason of the last failed build.
 2. **Settings → Mappings**: does a mapping cover this subject? Wildcards count: `*` matches one token,
    a trailing `>` matches one or more.
-3. The mapping's health badge. A missing source, a stale version selection or a type that no longer
-   exists all break decoding, and the badge says which.
+3. The mapping's health badge. A source that is off or deleted, a pinned version that is gone or a type that no longer
+   exists all break decoding; point at the badge to read which and what to do.
 
 See [Protobuf](/guide/protobuf).
 

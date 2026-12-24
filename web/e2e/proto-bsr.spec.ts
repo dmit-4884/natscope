@@ -35,19 +35,19 @@ test.describe('Proto source: Buf Schema Registry', () => {
     const main = page.getByRole('option', { name: /^main · label · [0-9a-f]{7}$/ })
     await expect(main).toBeVisible({ timeout: 60_000 })
     await main.click()
-    await expect(card.getByTestId('ref-compile-ok')).toBeVisible({ timeout: 120_000 })
+    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
     await expect(card.getByTestId('ref-badge')).toHaveText('main')
     await expect(card.getByText('label', { exact: true })).toBeVisible()
 
     const browser = page.getByTestId('schema-browser')
-    await browser.getByRole('textbox', { name: 'Search types or comments…' }).fill('buf.validate.FieldRules')
+    await browser.getByRole('textbox', { name: 'Search types, fields, values or comments…' }).fill('buf.validate.FieldRules')
     await browser.getByRole('button', { name: /^message FieldRules/ }).click()
     const detail = page.getByTestId('schema-type-detail')
     await expect(detail.getByRole('heading', { name: 'buf.validate.FieldRules' })).toBeVisible()
     await expect(detail.getByText('string', { exact: true }).first()).toBeVisible()
 
     await card.getByTestId('ref-refresh').click()
-    await expect(card.getByTestId('ref-compile-ok')).toBeVisible({ timeout: 120_000 })
+    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
   })
 
   test('reports an unknown module', async ({ page, env }) => {
