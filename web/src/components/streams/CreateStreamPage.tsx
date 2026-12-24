@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import type { StreamCreateRequest } from '@/types/management'
 import { useCreateStream } from '@/contexts/streams'
 import { StreamFormFields } from '@/components/common/forms'
-import { streamConfigSchema } from '@/components/common/forms/configSchemas'
+import { fieldLabel } from '@/components/common/forms/fields'
 import { useConnectionPaths } from '@/contexts/connection'
-import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import { Alert } from '@/components/ui'
+import { useRefusal } from '@/components/common/forms/useRefusal'
+import type { StreamConfig } from '@/types/nats'
 import { CreateResourcePage } from '../common/CreateResourcePage'
-import { buildStreamCreatePayload } from './config/streamFieldDefinitions'
-import { createBlockedReason } from './config/streamConfigUtils'
+import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import { STREAM_FIELDS, streamConfigSchema } from './config/streamFields'
+import { cleanStream, streamIssues } from './config/streamRules'
 
-const defaultStreamConfig: StreamCreateRequest = {
+const defaultStreamConfig: StreamConfig = {
   name: '',
   subjects: [''],
   retention: 'limits',
@@ -26,15 +28,19 @@ export default function CreateStreamPage() {
   const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
-  const [formValue, setFormValue] = useState<StreamCreateRequest>(defaultStreamConfig)
+  const [formValue, setFormValue] = useState<StreamConfig>(defaultStreamConfig)
   const createStream = useCreateStream(connectionId || undefined)
+  const refusal = useRefusal(STREAM_FIELDS, formValue)
+  const issues = streamIssues(formValue, null)
+  const [issue] = issues
 
   const handleCreate = async () => {
     try {
-      const result = await createStream.mutateAsync(buildStreamCreatePayload(formValue))
+      const result = await createStream.mutateAsync(cleanStream(formValue))
       return () => navigate(paths.stream(result.name))
-    } catch {
-      return undefined // toasted by the mutation hook; stay on the form
+    } catch (error) {
+      refusal.report(error) // toasted by the mutation hook too
+      return undefined
     }
   }
 
@@ -46,16 +52,18 @@ export default function CreateStreamPage() {
       value={formValue}
       onChange={setFormValue}
       schema={streamConfigSchema}
-      blockedReason={createBlockedReason(formValue)}
+      blockedReason={issue && (issue.missing ? issue.message : `${fieldLabel(STREAM_FIELDS, issue.field)}: ${issue.message}`)}
       submitLabel="Create Stream"
       onCreate={handleCreate}
       onCancel={() => navigate(paths.streams)}
     >
+      {refusal.elsewhere && <Alert variant="error" title="NATS refused the stream" className="mb-4">{refusal.elsewhere}</Alert>}
       <StreamFormFields
         value={formValue}
         onChange={setFormValue}
-        isEditMode={false}
-        defaultExpanded={true}
+        stored={null}
+        issues={[...issues, ...refusal.atField]}
+        refused={refusal.field}
       />
     </CreateResourcePage>
   )

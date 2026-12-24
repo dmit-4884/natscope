@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { DURATION_HINT, parseDuration } from '@/utils/duration'
+import { DURATION_HINT, durationText, parseDuration } from '@/utils/duration'
 import { formatCount } from '@/utils/formatters'
 import { INT32_MAX, INT32_MIN, INT64_MAX, INT64_MIN, UINT64_MAX, type Int } from '@/utils/numbers'
-import type { ConsumerCreateRequest, KVBucketConfig, ObjectBucketConfig, StreamCreateRequest } from '@/types/management'
+import type { ConsumerCreateRequest, KVBucketConfig, ObjectBucketConfig } from '@/types/management'
 
 /** One entry per field of T, so a field added to the type and not here fails the build. */
 type FieldsOf<T> = { [K in keyof Required<T>]: z.ZodType }
@@ -10,15 +10,27 @@ type FieldsOf<T> = { [K in keyof Required<T>]: z.ZodType }
 const text = z.string().optional()
 const flag = z.boolean().optional()
 
-function whole<T extends Int>(min: Int, max: Int) {
+interface Bounds {
+  min: Int
+  max: Int
+  /** -1 stands for no limit. */
+  unlimited?: boolean
+}
+
+export function countSchema<T extends Int>({ min, max, unlimited = false }: Bounds) {
+  const range = `from ${formatCount(min)} to ${formatCount(max)}`
   return z
     .custom<T>(
       (value) => typeof value === 'bigint' || Number.isInteger(value),
       { message: 'must be a whole number', abort: true },
     )
-    .refine((value) => value >= min && value <= max, `must be from ${formatCount(min)} to ${formatCount(max)}`)
-    .optional()
+    .refine(
+      (value) => (unlimited && Number(value) === -1) || (value >= min && value <= max),
+      unlimited ? `must be ${range}, or -1 for no limit` : `must be ${range}`,
+    )
 }
+
+const whole = <T extends Int>(min: Int, max: Int) => countSchema<T>({ min, max }).optional()
 
 const int32 = whole<number>(INT32_MIN, INT32_MAX)
 const int64 = whole<Int>(INT64_MIN, INT64_MAX)
@@ -32,62 +44,35 @@ const durationValue = z.unknown().transform((value, context) => {
   context.addIssue({ code: 'custom', message: `is not a duration. ${parsed.error}` })
   return z.NEVER
 })
+/** A duration of at least `min` nanoseconds, or 0. */
+export function durationSchema(min: number) {
+  return durationValue.refine((ns) => ns === 0 || ns >= min, `must be ${durationText(min)} or more, or 0`)
+}
+
 const duration = durationValue.optional()
 const texts = z.array(z.string()).optional()
-const labels = z.record(z.string(), z.string()).optional()
+export const labelsSchema = z.record(z.string(), z.string())
+const labels = labelsSchema.optional()
 const storage = z.enum(['file', 'memory']).optional()
 
-const placement = z.strictObject({ cluster: text, tags: texts }).optional()
-const subjectTransform = z.strictObject({ src: z.string(), dest: z.string() })
-const republish = z.strictObject({ src: z.string(), dest: z.string(), headers_only: flag }).optional()
-const source = z.strictObject({
+export const placementSchema = z.strictObject({ cluster: text, tags: texts })
+const placement = placementSchema.optional()
+export const transformSchema = z.strictObject({ src: z.string(), dest: z.string() })
+export const republishSchema = z.strictObject({ src: z.string(), dest: z.string(), headers_only: flag })
+const republish = republishSchema.optional()
+export const consumerLimitsSchema = z.strictObject({
+  inactive_threshold: duration,
+  max_ack_pending: countSchema<number>({ min: 0, max: INT32_MAX }).optional(),
+})
+export const sourceSchema = z.strictObject({
   name: z.string(),
   opt_start_seq: uint64,
   opt_start_time: text,
   filter_subject: text,
   external: z.strictObject({ api: z.string(), deliver: text }).optional(),
-  subject_transforms: z.array(subjectTransform).optional(),
+  subject_transforms: z.array(transformSchema).optional(),
 })
-
-export const streamConfigSchema: z.ZodType<StreamCreateRequest> = z.strictObject({
-  name: z.string(),
-  description: text,
-  subjects: texts,
-  retention: z.enum(['limits', 'interest', 'workqueue']).optional(),
-  storage,
-  discard: z.enum(['old', 'new']).optional(),
-  max_msgs: int64,
-  max_bytes: int64,
-  max_age: duration,
-  max_msgs_per_subject: int64,
-  max_msg_size: int32,
-  max_consumers: int32,
-  num_replicas: int32,
-  duplicate_window: duration,
-  deny_delete: flag,
-  deny_purge: flag,
-  allow_direct: flag,
-  mirror_direct: flag,
-  allow_rollup: flag,
-  discard_new_per_subject: flag,
-  no_ack: flag,
-  allow_msg_ttl: flag,
-  allow_atomic_publish: flag,
-  allow_msg_counter: flag,
-  allow_msg_schedules: flag,
-  subject_delete_marker_ttl: duration,
-  persist_mode: z.enum(['default', 'async']).optional(),
-  allow_batch_publish: flag,
-  compression: z.enum(['none', 's2']).optional(),
-  first_seq: uint64,
-  placement,
-  mirror: source.optional(),
-  sources: z.array(source).optional(),
-  republish,
-  subject_transform: subjectTransform.optional(),
-  consumer_limits: z.strictObject({ inactive_threshold: duration, max_ack_pending: int32 }).optional(),
-  metadata: labels,
-} satisfies FieldsOf<StreamCreateRequest>)
+const source = sourceSchema
 
 export const consumerConfigSchema: z.ZodType<ConsumerCreateRequest> = z.strictObject({
   name: text,

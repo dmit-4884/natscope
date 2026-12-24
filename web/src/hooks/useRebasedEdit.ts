@@ -24,11 +24,13 @@ export interface EditState {
   /** The fields that changed on the server during the edit. */
   changed: string[]
   contested: string[]
+  /** The lists that hold the entries of both. */
+  merged: string[]
   /** The new values wait for the user to finish the text. */
   isWaiting: boolean
 }
 
-const NEW_EDIT: EditState = { resumedAt: null, changed: [], contested: [], isWaiting: false }
+const NEW_EDIT: EditState = { resumedAt: null, changed: [], contested: [], merged: [], isWaiting: false }
 
 /** Starts an edit from the current configuration and moves it along whenever that changes. */
 export function useRebasedEdit<T extends object>({ isEditing, formDraft, formBase, current, editedAt, onChange, isTextBroken = false }: Options<T>): EditState {
@@ -45,12 +47,13 @@ export function useRebasedEdit<T extends object>({ isEditing, formDraft, formBas
       return
     }
     if (stableJson(formBase) === stableJson(current)) return
-    const { draft, changed, contested } = rebaseEdit(formBase, formDraft, current)
+    const { draft, changed, contested, merged } = rebaseEdit(formBase, formDraft, current)
     if (!isTextBroken) onChange({ formDraft: draft, formBase: current })
     setState((previous) => ({
       ...previous,
       isWaiting: isTextBroken,
       changed: [...new Set([...previous.changed, ...changed])],
+      merged: [...new Set([...previous.merged, ...merged])],
       contested: [...new Set([...previous.contested.filter((key) => !changed.includes(key)), ...contested])],
     }))
   }, [isEditing, current, formDraft, formBase, onChange, isTextBroken])

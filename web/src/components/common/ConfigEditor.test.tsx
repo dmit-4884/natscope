@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@/test/utils'
 import type { EditorMode } from '@/stores/drafts/editorDrafts'
-import type { StreamCreateRequest } from '@/types/management'
+import type { StreamConfig } from '@/types/nats'
 import { NumberField } from '@/components/ui'
-import { streamConfigSchema } from './forms/configSchemas'
+import { streamConfigSchema } from '../streams/config/streamFields'
 import { ConfigEditor, EditorModeTabs } from './ConfigEditor'
 import { useEditorErrors } from './useEditorErrors'
 
 function Harness() {
   const [mode, setMode] = useState<EditorMode>('form')
-  const [value, setValue] = useState<StreamCreateRequest>({ name: 'S', num_replicas: 3, max_age: 604_800_000_000_000 })
+  const [value, setValue] = useState<StreamConfig>({ name: 'S', num_replicas: 3, max_age: 604_800_000_000_000 })
   const errors = useEditorErrors()
   return (
     <>

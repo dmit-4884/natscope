@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@/test/utils'
 import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
@@ -17,7 +18,7 @@ const detail = {
   consumer_count: 0,
   created: 0,
   config: {
-    retention: 'limits',
+    name: 'ORDERS', retention: 'limits',
     max_msgs: -1,
     max_bytes: -1,
     max_age: 0,
@@ -75,6 +76,27 @@ describe('StreamConfigTab', () => {
     fireEvent.change(screen.getAllByDisplayValue('orders.>').slice(-1)[0], { target: { value: '' } })
 
     expect((await save()).republish).toBeNull()
+  })
+
+  it('shows what NATS refused at the field, until the field changes', async () => {
+    mutation.mutateAsync.mockRejectedValue(new ConnectError('duplicates window can not be larger then server limit of 1m', Code.InvalidArgument))
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Options' }))
+    fireEvent.change(screen.getByLabelText('Duplicate Window'), { target: { value: '1h' } })
+    await save()
+
+    expect(await screen.findByText(/NATS refused it: Duplicates window can not be larger/)).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Duplicate Window'), { target: { value: '50s' } })
+    expect(screen.queryByText(/NATS refused it/)).toBeNull()
+  })
+
+  it('locks what NATS never changes and offers what it does', () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Options' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mirror' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Placement' }))
+    expect(screen.getByLabelText('Counter Stream')).toBeDisabled()
+    expect(within(screen.getByTestId('field-Mirror')).getByLabelText('Source stream name')).toBeDisabled()
+    for (const name of ['Allow Rollup', 'Deny Delete', 'No Ack', 'Cluster']) expect(screen.getByLabelText(name)).toBeEnabled()
   })
 
   it('keeps the form and the edit when a later refresh of the stream fails', async () => {

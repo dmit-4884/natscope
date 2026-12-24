@@ -1,5 +1,5 @@
 import { Button, PlusIcon } from '@/components/ui'
-import type { StreamSource } from '@/types/management'
+import type { StreamSource } from '@/types/nats'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { StreamSourceEditor } from './StreamSourceEditor'
 

@@ -1,5 +1,10 @@
+import { fieldKeys, isSet, type FieldDef } from '@/components/common/forms/fields'
 import type { StreamConfig, ConsumerConfig } from '@/types/nats'
+import { goDuration } from '@/utils/duration'
+import { stringifyJson } from '@/utils/json'
 import { shellQuote as sq } from '@/utils/shell'
+import { STREAM_FIELDS } from './config/streamFields'
+import { cleanStream } from './config/streamRules'
 
 /**
  * Generate official `nats` CLI commands from a stream/consumer config (flags of
@@ -8,38 +13,6 @@ import { shellQuote as sq } from '@/utils/shell'
  * found by scanning the whole config object, so a new field is never dropped
  * silently.
  */
-
-/**
- * Render a nanosecond duration as a compact Go duration string (non-positive →
- * "0s").
- */
-export function nanosToGoDuration(ns: number): string {
-  if (!Number.isFinite(ns) || ns <= 0) return '0s'
-  let rem = Math.round(ns)
-
-  if (rem < 1_000_000_000) {
-    if (rem % 1_000_000 === 0) return `${rem / 1_000_000}ms`
-    if (rem % 1_000 === 0) return `${rem / 1_000}us`
-    return `${rem}ns`
-  }
-
-  const h = Math.floor(rem / 3_600_000_000_000)
-  rem -= h * 3_600_000_000_000
-  const m = Math.floor(rem / 60_000_000_000)
-  rem -= m * 60_000_000_000
-  const s = rem / 1_000_000_000 // may be fractional
-
-  let out = ''
-  if (h) out += `${h}h`
-  if (m) out += `${m}m`
-  if (s) out += `${s}s`
-  return out || '0s'
-}
-
-// nats CLI uses "work" for the WorkQueue retention policy.
-function cliRetention(retention: string): string {
-  return retention === 'workqueue' ? 'work' : retention
-}
 
 function isDefaultValue(value: unknown): boolean {
   if (value === undefined || value === null || value === false || value === 0 || value === '') return true
@@ -58,123 +31,52 @@ function omissionNote(keys: string[]): string {
   return keys.length > 0 ? `\n# NOTE: omitted (no CLI flag; set via the JSON config): ${keys.join(', ')}` : ''
 }
 
-function onlyName(ref: { name: string }): boolean {
-  return Object.entries(ref).every(([key, value]) => key === 'name' || isDefaultValue(value))
-}
-
-const STREAM_HANDLED: ReadonlySet<string> = new Set([
-  'retention',
-  'storage',
-  'num_replicas',
-  'max_msgs',
-  'max_msgs_per_subject',
-  'max_bytes',
-  'max_msg_size',
-  'max_age',
-  'max_consumers',
-  'discard',
-  'discard_new_per_subject',
-  'duplicate_window',
-  'compression',
-  'deny_delete',
-  'deny_purge',
-  'allow_rollup_hdrs',
-  'allow_direct',
-  'mirror_direct',
-  'allow_msg_ttl',
-  'allow_msg_counter',
-  'allow_msg_schedules',
-  'allow_atomic',
-  'allow_batched',
-  'subject_delete_marker_ttl',
-  'persist_mode',
-  'metadata',
-  'mirror',
-  'sources',
-  'republish',
-  'subject_transform',
-  'consumer_limits',
-  'name',
-  'subjects',
-])
-
-export interface StreamCliInput {
-  name: string
-  description?: string
-  subjects: string[]
-  config: StreamConfig
+/** The flags for one setting; null when the CLI has none for its value. */
+function flagsFor(def: FieldDef<StreamConfig>, value: unknown): string[] | null {
+  if (!isSet(def, value)) return def.cliOff ? [`--${def.cliOff}`] : []
+  if (typeof def.cli === 'function') return def.cli(value as never)
+  if (!def.cli) return null
+  switch (def.kind) {
+    case 'flag':
+      return [`--${def.cli}`]
+    case 'duration':
+      return [`--${def.cli}=${goDuration(value as number)}`]
+    case 'choice':
+      return [`--${def.cli}=${def.options?.find((option) => option.value === value)?.cli ?? String(value)}`]
+    case 'text':
+      return [`--${def.cli}=${sq(String(value))}`]
+    default:
+      return [`--${def.cli}=${String(value)}`]
+  }
 }
 
 /**
- * Build a `nats stream add` command from a config; appends a `# NOTE` line
- * listing exotic features to set by hand.
+ * A `nats stream add` command that creates the same stream without a question. A setting that has no flag, such as the
+ * filter of a source, sends the whole configuration as JSON instead. `raw` is the configuration as the server sent it.
  */
-export function streamConfigToNatsCli({ name, description, subjects, config: c }: StreamCliInput): string {
-  const flags: string[] = []
+export function streamConfigToNatsCli(config: StreamConfig, raw: Record<string, unknown> = {}): string {
+  const { name, sealed, ...settings } = cleanStream(config)
+  const unknown = Object.keys(raw).filter((key) => !(key in STREAM_FIELDS))
+  const flags = fieldKeys(STREAM_FIELDS)
+    .filter((key) => key !== 'name' && key !== 'sealed')
+    .map((key) => flagsFor(STREAM_FIELDS[key], settings[key as keyof typeof settings]))
 
-  if (description) flags.push(`--description=${sq(description)}`)
-  if (subjects.length > 0) flags.push(`--subjects=${sq(subjects.join(','))}`)
-  if (c.retention) flags.push(`--retention=${cliRetention(c.retention)}`)
-  if (c.storage) flags.push(`--storage=${c.storage}`)
-  flags.push(`--replicas=${c.num_replicas ?? 1}`)
-  flags.push(`--max-msgs=${c.max_msgs ?? -1}`)
-  if (c.max_msgs_per_subject != null && c.max_msgs_per_subject !== -1) {
-    flags.push(`--max-msgs-per-subject=${c.max_msgs_per_subject}`)
+  const notes = [
+    ...(sealed ? [`# NOTE: the stream is sealed; once the copy is filled, run: nats stream seal ${sq(name)}`] : []),
+    ...(unknown.length > 0 ? [`# NOTE: Natscope does not know ${unknown.join(', ')}; check that your nats CLI sets it`] : []),
+  ]
+  // A name that starts with a dash would be read as a flag.
+  const target = name.startsWith('-') ? `-- ${sq(name)}` : sq(name)
+  const known = flags.filter((flag) => flag !== null).flat()
+  if (unknown.length === 0 && known.length > 0 && !flags.includes(null)) {
+    const command = name.startsWith('-')
+      ? `nats stream add ${known.join(' ')} --defaults ${target}`
+      : `nats stream add ${target} ${known.join(' ')} --defaults`
+    return [command, ...notes].join('\n')
   }
-  flags.push(`--max-bytes=${c.max_bytes ?? -1}`)
-  flags.push(`--max-msg-size=${c.max_msg_size ?? -1}`)
-  flags.push(`--max-age=${c.max_age && c.max_age > 0 ? nanosToGoDuration(c.max_age) : '-1'}`)
-  if (c.max_consumers != null && c.max_consumers !== -1) flags.push(`--max-consumers=${c.max_consumers}`)
-  if (c.discard) flags.push(`--discard=${c.discard}`)
-  // Emit --dupe-window only when positive; 0s would override the server default
-  // (2m).
-  if (c.duplicate_window != null && c.duplicate_window > 0) {
-    flags.push(`--dupe-window=${nanosToGoDuration(c.duplicate_window)}`)
-  }
-  if (c.compression && c.compression !== 'none') flags.push(`--compression=${c.compression}`)
-  if (c.deny_delete) flags.push('--deny-delete')
-  if (c.deny_purge) flags.push('--deny-purge')
-  if (c.allow_rollup_hdrs) flags.push('--allow-rollup')
-  // natscli defaults allow_direct=true, so the negative case needs an explicit
-  // flag.
-  if (c.allow_direct) flags.push('--allow-direct')
-  else if (c.allow_direct === false) flags.push('--no-allow-direct')
-
-  if (c.discard_new_per_subject) flags.push('--discard-per-subject')
-  if (c.mirror_direct) flags.push('--allow-mirror-direct')
-  if (c.allow_msg_ttl) flags.push('--allow-msg-ttl')
-  if (c.allow_msg_counter) flags.push('--allow-counter')
-  if (c.allow_msg_schedules) flags.push('--allow-schedules')
-  if (c.allow_atomic) flags.push('--allow-batch')
-  if (c.allow_batched) flags.push('--allow-fast')
-  if (c.subject_delete_marker_ttl && c.subject_delete_marker_ttl > 0) {
-    flags.push(`--subject-del-markers-ttl=${nanosToGoDuration(c.subject_delete_marker_ttl)}`)
-  }
-  if (c.persist_mode === 'async') flags.push('--persist-mode=async')
-  if (c.republish) {
-    flags.push(`--republish-source=${sq(c.republish.src)}`, `--republish-destination=${sq(c.republish.dest)}`)
-    if (c.republish.headers_only) flags.push('--republish-headers')
-  }
-  if (c.subject_transform) {
-    flags.push(`--transform-source=${sq(c.subject_transform.src)}`, `--transform-destination=${sq(c.subject_transform.dest)}`)
-  }
-  if (c.consumer_limits?.inactive_threshold) {
-    flags.push(`--limit-consumer-inactive=${nanosToGoDuration(c.consumer_limits.inactive_threshold)}`)
-  }
-  if (c.consumer_limits?.max_ack_pending) flags.push(`--limit-consumer-max-pending=${c.consumer_limits.max_ack_pending}`)
-  for (const [key, value] of Object.entries(c.metadata ?? {})) flags.push(`--metadata=${sq(`${key}=${value}`)}`)
-
-  const omitted = unhandledKeys(c, STREAM_HANDLED)
-  if (c.mirror) {
-    if (onlyName(c.mirror)) flags.push(`--mirror=${sq(c.mirror.name)}`)
-    else omitted.push('mirror')
-  }
-  if (c.sources && c.sources.length > 0) {
-    if (c.sources.every(onlyName)) for (const source of c.sources) flags.push(`--source=${sq(source.name)}`)
-    else omitted.push('sources')
-  }
-
-  return `nats stream add ${name} ${flags.join(' ')}${omissionNote(omitted)}`
+  // The CLI checks the JSON against a schema that wants the settings at their default too, so it gets the server's own.
+  const json = stringifyJson({ ...raw, ...settings, name, metadata: settings.metadata ?? {}, sealed: false }, 2)
+  return [`nats stream add --config /dev/stdin ${target} <<'JSON'\n${json}\nJSON`, ...notes].join('\n')
 }
 
 // Map deliver_policy to the CLI's --deliver value; by_start_time isn't
@@ -254,7 +156,7 @@ export function consumerConfigToNatsCli(consumerName: string, streamName: string
 
   flags.push(`--deliver=${cliDeliver(c)}`)
   if (c.ack_policy) flags.push(`--ack=${c.ack_policy}`)
-  if (c.ack_wait && c.ack_wait > 0) flags.push(`--wait=${nanosToGoDuration(c.ack_wait)}`)
+  if (c.ack_wait && c.ack_wait > 0) flags.push(`--wait=${goDuration(c.ack_wait)}`)
   flags.push(`--max-deliver=${c.max_deliver ?? -1}`)
   if (c.replay_policy) flags.push(`--replay=${c.replay_policy}`)
   if (c.max_ack_pending != null) flags.push(`--max-pending=${c.max_ack_pending}`)
@@ -266,7 +168,7 @@ export function consumerConfigToNatsCli(consumerName: string, streamName: string
   if (c.rate_limit_bps) flags.push(`--bps=${c.rate_limit_bps}`)
   if (c.headers_only) flags.push('--headers-only')
   if (c.mem_storage) flags.push('--memory')
-  if (c.inactive_threshold && c.inactive_threshold > 0) flags.push(`--inactive-threshold=${nanosToGoDuration(c.inactive_threshold)}`)
+  if (c.inactive_threshold && c.inactive_threshold > 0) flags.push(`--inactive-threshold=${goDuration(c.inactive_threshold)}`)
   for (const [key, value] of Object.entries(c.metadata ?? {})) flags.push(`--metadata=${sq(`${key}=${value}`)}`)
 
   const omitted = unhandledKeys(c, CONSUMER_HANDLED)
@@ -275,16 +177,16 @@ export function consumerConfigToNatsCli(consumerName: string, streamName: string
     flags.push(`--target=${sq(c.deliver_subject)}`)
     if (c.deliver_group) flags.push(`--deliver-group=${sq(c.deliver_group)}`)
     if (c.flow_control) flags.push('--flow-control')
-    if (c.idle_heartbeat && c.idle_heartbeat > 0) flags.push(`--heartbeat=${nanosToGoDuration(c.idle_heartbeat)}`)
+    if (c.idle_heartbeat && c.idle_heartbeat > 0) flags.push(`--heartbeat=${goDuration(c.idle_heartbeat)}`)
     flags.push('--defaults')
   } else {
     if (c.max_batch) flags.push(`--max-pull-batch=${c.max_batch}`)
-    if (c.max_expires && c.max_expires > 0) flags.push(`--max-pull-expire=${nanosToGoDuration(c.max_expires)}`)
+    if (c.max_expires && c.max_expires > 0) flags.push(`--max-pull-expire=${goDuration(c.max_expires)}`)
     if (c.max_bytes) flags.push(`--max-pull-bytes=${c.max_bytes}`)
     const groupFlag = PRIORITY_GROUP_FLAG[c.priority_policy ?? '']
     if (groupFlag && c.priority_groups) for (const group of c.priority_groups) flags.push(`${groupFlag}=${sq(group)}`)
     else if (c.priority_groups && c.priority_groups.length > 0) omitted.push('priority_groups')
-    if (c.priority_timeout && c.priority_timeout > 0) flags.push(`--pinned-ttl=${nanosToGoDuration(c.priority_timeout)}`)
+    if (c.priority_timeout && c.priority_timeout > 0) flags.push(`--pinned-ttl=${goDuration(c.priority_timeout)}`)
     // Without --pull natscli prompts interactively, breaking reproducibility.
     flags.push('--pull')
   }
@@ -292,7 +194,7 @@ export function consumerConfigToNatsCli(consumerName: string, streamName: string
   if (c.backoff && c.backoff.length > 0) omitted.push('backoff')
   if (pauseUntil) omitted.push(`pause_until (${pauseUntil}; use --pause=<duration or timestamp>)`)
 
-  let cmd = `nats consumer add ${streamName} ${consumerName} ${flags.join(' ')}${omissionNote(omitted)}`
+  let cmd = `nats consumer add ${sq(streamName)} ${sq(consumerName)} ${flags.join(' ')}${omissionNote(omitted)}`
 
   // by_start_time isn't expressible as --deliver (see cliDeliver) — falls back
   // to "all", so NOTE the user.

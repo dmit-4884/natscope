@@ -126,12 +126,10 @@ const ACCESS_SUBJECT_KEY = 'subject'
 const NATS_API_ERROR_REASON = 'NATS_API_ERROR'
 const NATS_API_ERROR_CODE_KEY = 'err_code'
 const NATS_API_ERROR_WRONG_LAST_SEQUENCE = '10071'
-export const NATS_API_ERROR_SUBJECTS_OVERLAP = '10065'
 
 const NATS_API_ERROR_CODE_LABELS: Record<string, string> = {
   [NATS_API_ERROR_WRONG_LAST_SEQUENCE]:
     'The value changed since you loaded it — reload it and reapply your change',
-  [NATS_API_ERROR_SUBJECTS_OVERLAP]: 'Subjects overlap with an existing stream',
 }
 
 /**

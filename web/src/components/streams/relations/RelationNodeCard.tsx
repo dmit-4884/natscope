@@ -6,12 +6,12 @@ import { cn } from '@/utils/cn'
 import { formatBytes, formatNumber } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { useConnectionPaths } from '@/contexts/connection'
+import { showSetting } from '@/components/common/forms/fields'
+import { STREAM_FIELDS } from '../config/streamFields'
 import { NODE_HEIGHT, NODE_WIDTH } from './graph'
 import { externalLabel } from './relationStyles'
 
 const KIND_TAG: Partial<Record<StreamNodeKind, string>> = { kv: 'KV bucket', object_store: 'Object store' }
-
-const RETENTION_LABEL: Record<string, string> = { limits: 'Limits', interest: 'Interest', workqueue: 'Work queue' }
 
 function Stat({ children }: { children: ReactNode }) {
   return (
@@ -30,7 +30,7 @@ function streamStats(node: StreamRelationNode): string[] {
     plural(info.subjects.length, 'subject'),
     `R${info.config.num_replicas ?? 1}`,
     info.config.storage === 'memory' ? 'Memory' : 'File',
-    RETENTION_LABEL[info.config.retention] ?? info.config.retention,
+    showSetting(STREAM_FIELDS.retention, info.config.retention),
     plural(info.consumer_count, 'consumer'),
   ]
   if (info.config.compression === 's2') stats.push('S2')
@@ -59,7 +59,7 @@ export function RelationNodeCard({ node, x, y, isRoot }: RelationNodeCardProps) 
           <span className="truncate text-sm font-medium text-content-primary" title={node.name}>{node.name}</span>
         </div>
         <p className="text-xs text-content-secondary">External stream</p>
-        <p className="truncate text-2xs text-content-tertiary" title={node.external?.api_prefix}>{externalLabel(node.external)}</p>
+        <p className="truncate text-2xs text-content-tertiary" title={node.external?.api}>{externalLabel(node.external)}</p>
       </div>
     )
   }

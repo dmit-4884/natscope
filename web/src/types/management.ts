@@ -2,118 +2,22 @@
 
 import type { Int } from '@/utils/numbers'
 import type { DecodeNotes } from './decode'
-import type { ConsumerInfo, PriorityPolicy } from './nats'
+import type { ConsumerInfo, PriorityPolicy, StreamPlacement, StreamRePublish, StreamSource } from './nats'
 
 // Stream Types
 
-export interface PlacementConfig {
-  cluster?: string
-  tags?: string[]
-}
-
-export interface StreamSource {
-  name: string
-  opt_start_seq?: Int
-  opt_start_time?: string
-  filter_subject?: string
-  external?: {
-    api: string
-    deliver?: string
-  }
-  subject_transforms?: Array<{
-    src: string
-    dest: string
-  }>
-}
-
-export interface RePublishConfig {
-  src: string
-  dest: string
-  headers_only?: boolean
-}
-
-export interface SubjectTransformConfig {
-  src: string
-  dest: string
-}
-
-export interface ConsumerLimitsConfig {
-  inactive_threshold?: number
-  max_ack_pending?: number
-}
-
-export interface StreamCreateRequest {
-  name: string
-  description?: string
-  subjects?: string[]
-  retention?: 'limits' | 'interest' | 'workqueue'
-  storage?: 'file' | 'memory'
-  discard?: 'old' | 'new'
-  max_msgs?: Int
-  max_bytes?: Int
-  max_age?: number
-  max_msgs_per_subject?: Int
-  max_msg_size?: number
-  max_consumers?: number
-  num_replicas?: number
-  duplicate_window?: number
-  deny_delete?: boolean
-  deny_purge?: boolean
-  allow_direct?: boolean
-  mirror_direct?: boolean
-  allow_rollup?: boolean
-  discard_new_per_subject?: boolean
-  no_ack?: boolean
-  allow_msg_ttl?: boolean
-  allow_atomic_publish?: boolean
-  allow_msg_counter?: boolean
-  allow_msg_schedules?: boolean
-  subject_delete_marker_ttl?: number
-  persist_mode?: 'default' | 'async'
-  allow_batch_publish?: boolean
-  compression?: 'none' | 's2'
-  first_seq?: Int
-  placement?: PlacementConfig
-  mirror?: StreamSource
-  sources?: StreamSource[]
-  republish?: RePublishConfig
-  subject_transform?: SubjectTransformConfig
-  consumer_limits?: ConsumerLimitsConfig
-  metadata?: Record<string, string>
-}
-
-export interface StreamUpdateRequest {
-  subjects?: string[]
-  description?: string
-  max_msgs?: Int
-  max_bytes?: Int
-  max_age?: number
-  max_msgs_per_subject?: Int
-  max_msg_size?: number
-  max_consumers?: number
-  duplicate_window?: number
-  discard?: 'old' | 'new'
-  discard_new_per_subject?: boolean
-  allow_direct?: boolean
-  mirror_direct?: boolean
-  sources?: StreamSource[]
-  metadata?: Record<string, string>
-  compression?: 'none' | 's2'
-  /** null clears the setting; undefined leaves the server's value alone. */
-  republish?: RePublishConfig | null
-  subject_transform?: SubjectTransformConfig | null
-  consumer_limits?: ConsumerLimitsConfig | null
-  allow_msg_ttl?: boolean
-  allow_atomic_publish?: boolean
-  allow_msg_schedules?: boolean
-  subject_delete_marker_ttl?: number
-  allow_batch_publish?: boolean
-}
-
+/** `keep` and `seq` exclude each other. */
 export interface StreamPurgeRequest {
   filter?: string
   keep?: Int
+  /** The purge stops before this sequence. */
   seq?: Int
+}
+
+export interface OverLimits {
+  messages: number
+  /** The number is an estimate. */
+  approximate: boolean
 }
 
 // Consumer Types
@@ -218,12 +122,12 @@ export interface KVBucketConfig {
   max_bytes?: Int
   storage?: 'file' | 'memory'
   num_replicas?: number
-  placement?: PlacementConfig
+  placement?: StreamPlacement
   compression?: boolean
   metadata?: Record<string, string>
   mirror?: StreamSource
   sources?: StreamSource[]
-  republish?: RePublishConfig
+  republish?: StreamRePublish
   limit_marker_ttl?: number
 }
 
@@ -303,7 +207,7 @@ export interface ObjectBucketConfig {
   ttl?: number
   storage?: 'file' | 'memory'
   num_replicas?: number
-  placement?: PlacementConfig
+  placement?: StreamPlacement
   compression?: boolean
   metadata?: Record<string, string>
 }

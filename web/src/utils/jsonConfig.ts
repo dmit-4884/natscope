@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import { durationText } from './duration'
 import { parseIntJson, stringifyJson } from './json'
+import { stableJson } from './stableJson'
 
 export type ParsedJson<T> = { value: T; error?: undefined } | { value?: undefined; error: string }
 
@@ -72,8 +73,12 @@ function describeIssue(issue: Issue): string {
   }
 }
 
+function asObject(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+}
+
 /**
- * Reads a config typed as JSON. A field or a value the schema does not know is an error that names it, and so is a field
+ * Reads a config typed as JSON, or the whole info of a stream or consumer that holds one. A field or a value the schema does not know is an error that names it, and so is a field
  * of `locked`, which holds the values the text cannot change.
  */
 export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: Record<string, unknown> = {}): ParsedJson<T> {
@@ -83,8 +88,8 @@ export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: R
   } catch (error) {
     return { error: `JSON Error: ${(error as Error).message}` }
   }
-  const fields = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw : null
-  const lockedKey = fields && Object.keys(locked).find((key) => key in fields)
+  const fields = asObject(asObject(raw)?.config) ?? asObject(raw)
+  const lockedKey = fields && Object.keys(locked).find((key) => key in fields && stableJson(fields[key]) !== stableJson(locked[key]))
   if (lockedKey) return { error: `"${lockedKey}" cannot be changed here` }
   const value = fields ? { ...fields, ...locked } : raw
   const result = schema.safeParse(value)

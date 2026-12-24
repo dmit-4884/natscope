@@ -3,12 +3,14 @@ import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FieldErrors } from '@/components/ui'
+import { STREAM_FIELDS } from '@/components/streams/config/streamFields'
+import type { StreamConfig } from '@/types/nats'
 import { ConfigField } from './ConfigField'
-import { STREAM_FIELDS, type StreamFieldDef } from './streamFieldDefinitions'
+import type { FieldDef } from './fields'
 
-const maxMsgSizeDef = STREAM_FIELDS.find((f) => f.key === 'max_msg_size')!
+const maxMsgSizeDef = STREAM_FIELDS.max_msg_size
 
-function Field({ def, initial, onChange }: { def: StreamFieldDef; initial: unknown; onChange: (v: unknown) => void }) {
+function Field({ def, initial, onChange }: { def: FieldDef<StreamConfig>; initial: unknown; onChange: (v: unknown) => void }) {
   const [value, setValue] = useState<unknown>(initial)
   return (
     <ConfigField
@@ -18,13 +20,13 @@ function Field({ def, initial, onChange }: { def: StreamFieldDef; initial: unkno
         setValue(next)
         onChange(next)
       }}
-      mode="create"
+      isNew
     />
   )
 }
 
 describe('typing a number into ConfigField', () => {
-  const maxMsgsDef = STREAM_FIELDS.find((f) => f.key === 'max_msgs')!
+  const maxMsgsDef = STREAM_FIELDS.max_msgs
 
   it('can be cleared with backspace and retyped', async () => {
     const onChange = vi.fn()
@@ -68,7 +70,7 @@ describe('typing a number into ConfigField', () => {
     expect(onChange).toHaveBeenLastCalledWith(value)
   })
 
-  it.each(['1.5', '12abc', '99999999999999999999', '-7'])('keeps %s on screen with an error and the last value', (text) => {
+  it.each(['1.5', '12abc', '99999999999999999999', '-7', '0'])('keeps %s on screen with an error and the last value', (text) => {
     const onChange = vi.fn()
     const onWrong = vi.fn()
     render(
@@ -99,17 +101,17 @@ describe('typing a number into ConfigField', () => {
 })
 
 describe('ConfigField — durations', () => {
-  const maxAgeDef = STREAM_FIELDS.find((f) => f.key === 'max_age')!
+  const maxAgeDef = STREAM_FIELDS.max_age
 
   it('shows the stored nanoseconds as a readable duration', () => {
-    render(<ConfigField def={maxAgeDef} value={3_600_000_000_000} onChange={vi.fn()} mode="create" />)
+    render(<ConfigField def={maxAgeDef} value={3_600_000_000_000} onChange={vi.fn()} isNew />)
 
     expect(screen.getByLabelText('Max Age')).toHaveValue('1h')
   })
 
   it('turns typed durations into nanoseconds on the wire', () => {
     const onChange = vi.fn()
-    render(<ConfigField def={maxAgeDef} value={0} onChange={onChange} mode="create" />)
+    render(<ConfigField def={maxAgeDef} value={0} onChange={onChange} isNew />)
 
     fireEvent.change(screen.getByLabelText('Max Age'), { target: { value: '7d' } })
 
@@ -121,7 +123,7 @@ describe('ConfigField — durations', () => {
     const onWrong = vi.fn()
     render(
       <FieldErrors onChange={onWrong}>
-        <ConfigField def={maxAgeDef} value={0} onChange={onChange} mode="create" />
+        <ConfigField def={maxAgeDef} value={0} onChange={onChange} isNew />
       </FieldErrors>,
     )
 
@@ -134,23 +136,35 @@ describe('ConfigField — durations', () => {
 })
 
 describe('ConfigField — name and subjects', () => {
-  const nameDef = STREAM_FIELDS.find((f) => f.key === 'name')!
-  const subjectsDef = STREAM_FIELDS.find((f) => f.key === 'subjects')!
+  const nameDef = STREAM_FIELDS.name
+  const subjectsDef = STREAM_FIELDS.subjects
 
-  it('shows an inline error for a stream name NATS would refuse', () => {
-    render(<ConfigField def={nameDef} value="A3 bad name" onChange={vi.fn()} mode="create" />)
+  it('shows what is wrong with the value under the field', () => {
+    render(<ConfigField def={nameDef} value="A3 bad name" onChange={vi.fn()} isNew error="A name cannot contain spaces." />)
 
     expect(screen.getByText(/cannot contain spaces/)).toBeInTheDocument()
   })
 
   it('shows no error for a good name', () => {
-    render(<ConfigField def={nameDef} value="ORDERS" onChange={vi.fn()} mode="create" />)
+    render(<ConfigField def={nameDef} value="ORDERS" onChange={vi.fn()} isNew />)
 
     expect(screen.queryByText(/cannot contain spaces/)).toBeNull()
   })
 
+  it('gives each subject of a pasted list a field of its own', () => {
+    const onChange = vi.fn()
+    render(<ConfigField def={subjectsDef} value={['']} onChange={onChange} isNew />)
+    fireEvent.paste(screen.getByLabelText('Subject 1'), { clipboardData: { getData: () => 'a.>, b.>\nc' } })
+    expect(onChange).toHaveBeenLastCalledWith(['a.>', 'b.>', 'c'])
+  })
+
+  it('says that a typed list belongs into several fields', () => {
+    render(<ConfigField def={subjectsDef} value={['x1.a,y1.b']} onChange={vi.fn()} isNew />)
+    expect(screen.getByText(/one subject per field/)).toBeInTheDocument()
+  })
+
   it('shows an inline error under the subject with an empty part', () => {
-    render(<ConfigField def={subjectsDef} value={['ok.>', 'a3..x']} onChange={vi.fn()} mode="create" />)
+    render(<ConfigField def={subjectsDef} value={['ok.>', 'a3..x']} onChange={vi.fn()} isNew />)
 
     expect(screen.getByText(/empty parts/)).toBeInTheDocument()
   })

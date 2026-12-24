@@ -15,6 +15,7 @@ interface ConfigDiffModalProps {
   newConfig: unknown
   notice?: ReactNode
   isLoading?: boolean
+  confirmDisabled?: boolean
 }
 
 interface DiffLine {
@@ -34,6 +35,7 @@ export default function ConfigDiffModal({
   newConfig,
   notice,
   isLoading = false,
+  confirmDisabled = false,
 }: ConfigDiffModalProps) {
   const { leftLines, rightLines, hasChanges } = useMemo(() => {
     const originalJson = stableJson(readableConfig(originalConfig), 2)
@@ -174,7 +176,7 @@ export default function ConfigDiffModal({
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
-        <SubmitButton onSubmit={onConfirm} loading={isLoading} disabled={!hasChanges}>
+        <SubmitButton onSubmit={onConfirm} loading={isLoading} disabled={!hasChanges || confirmDisabled}>
           Confirm Changes
         </SubmitButton>
       </Modal.Footer>

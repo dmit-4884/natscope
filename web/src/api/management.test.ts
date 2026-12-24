@@ -2,9 +2,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { DurationSchema, TimestampSchema } from '@bufbuild/protobuf/wkt'
 
-import { streamToConfig } from '@/components/streams/config/streamConfigUtils'
-import { buildStreamUpdatePayload } from '@/components/streams/config/streamFieldDefinitions'
-import type { StreamDetail } from '@/types/nats'
 import { DecodeIssueKind, DecodeStatus, WireType } from '../gen/types/proto/proto_codec_pb'
 import { KVBucketInfoSchema } from '../gen/types/nats/nats_kv_pb'
 import { ConsumerInfoSchema, StreamInfoSchema } from '../gen/types/nats/nats_stream_pb'
@@ -65,7 +62,7 @@ describe('createStream feature flags', () => {
       allow_msg_schedules: true,
       subject_delete_marker_ttl: 60_000_000_000,
       persist_mode: 'async',
-      allow_batch_publish: true,
+      allow_batched: true,
     })
 
     const req = createStreamCall.mock.calls[0][0]
@@ -103,7 +100,7 @@ describe('updateStream feature flags', () => {
     await updateStream('conn-1', 'FLAGS', {
       allow_msg_schedules: true,
       subject_delete_marker_ttl: 0,
-      allow_batch_publish: false,
+      allow_batched: false,
     })
 
     const req = updateStreamCall.mock.calls[0][0]
@@ -122,19 +119,19 @@ describe('updateStream feature flags', () => {
       external: { apiPrefix: '$JS.hub.API', deliverPrefix: 'deliver' },
     }
     const info = toStreamInfo(create(StreamInfoSchema, { config: { name: 'AGG', sources: [source] } }))
-    const draft = { ...streamToConfig(info as StreamDetail), description: 'edited' }
 
-    await updateStream('conn-1', 'AGG', buildStreamUpdatePayload(draft))
+    await updateStream('conn-1', 'AGG', { sources: info.config.sources })
 
     expect(updateStreamCall.mock.calls[0][0].sources).toEqual({ values: [{ ...source, optStartTime: '2026-07-31T10:00:00.123456789Z' }] })
   })
 
   it('clears a removed nested setting with an empty message and leaves an unmentioned one alone', async () => {
-    await updateStream('conn-1', 'FLAGS', { republish: null, subject_transform: null, consumer_limits: null })
+    await updateStream('conn-1', 'FLAGS', { republish: null, subject_transform: null, consumer_limits: null, placement: null, subjects: [] })
     await updateStream('conn-1', 'FLAGS', { description: 'x' })
 
     const [cleared, untouched] = updateStreamCall.mock.calls.map(([req]) => req)
-    expect([cleared.republish, cleared.subjectTransform, cleared.consumerLimits]).toEqual([{}, {}, {}])
+    expect([cleared.republish, cleared.subjectTransform, cleared.consumerLimits, cleared.placement]).toEqual([{}, {}, {}, {}])
+    expect([cleared.subjects, untouched.subjects]).toEqual([{ values: [] }, undefined])
     expect([untouched.republish, untouched.subjectTransform, untouched.consumerLimits]).toEqual([undefined, undefined, undefined])
   })
 

@@ -42,7 +42,7 @@ function stream(name: string): StreamInfo {
     bytes: 100,
     consumer_count: 1,
     created: Date.now(),
-    config: { retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, discard: 'old' },
+    config: { name: 'ORDERS', retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, discard: 'old' },
   }
 }
 

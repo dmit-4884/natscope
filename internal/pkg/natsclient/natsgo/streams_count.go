@@ -91,8 +91,8 @@ func (c *Client) CountOverLimits(ctx context.Context, name string, limits entiti
 			result.Approximate = true
 		}
 	}
-	if next.MaxAge > 0 && state.Msgs > 0 {
-		seq, seqErr := c.resolveSeqByTime(ctx, name, fetchMethodConsumer, time.Now().Add(-next.MaxAge))
+	if age, was := next.MaxAge, info.Config.MaxAge; age > 0 && (was == 0 || age < was) && state.Msgs > 0 {
+		seq, seqErr := c.resolveSeqByTime(ctx, name, fetchMethodConsumer, time.Now().Add(-age))
 		if seqErr != nil {
 			return nil, seqErr
 		}

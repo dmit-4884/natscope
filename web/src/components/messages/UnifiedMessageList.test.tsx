@@ -21,7 +21,7 @@ const { fixtures } = vi.hoisted(() => ({
       bytes: 0,
       consumer_count: 0,
       created: 0,
-      config: { retention: 'workqueue', max_msgs: -1, max_bytes: -1, max_age: 0 },
+      config: { name: 'ORDERS', retention: 'workqueue', max_msgs: -1, max_bytes: -1, max_age: 0 },
       state: { messages: 0, bytes: 0, first_seq: 0, last_seq: 0, first_ts: 0, last_ts: 0 },
       consumers: [],
     } satisfies StreamDetail,

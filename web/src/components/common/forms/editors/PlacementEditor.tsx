@@ -1,10 +1,10 @@
 import { Input } from '@/components/ui'
-import type { PlacementConfig } from '@/types/management'
+import type { StreamPlacement } from '@/types/nats'
 import { StringArrayInput } from '../inputs/StringArrayInput'
 
 interface Props {
-  value: PlacementConfig | undefined
-  onChange: (next: PlacementConfig | undefined) => void
+  value: StreamPlacement | undefined
+  onChange: (next: StreamPlacement | undefined) => void
 }
 
 // PlacementEditor pins a stream to a cluster and/or server tags (NATS
@@ -12,7 +12,7 @@ interface Props {
 export function PlacementEditor({ value, onChange }: Props) {
   const v = value ?? { cluster: '', tags: [] }
 
-  const update = (patch: Partial<PlacementConfig>) => {
+  const update = (patch: Partial<StreamPlacement>) => {
     const next = { ...v, ...patch }
     if (!next.cluster && (!next.tags || next.tags.length === 0)) {
       onChange(undefined)
@@ -26,6 +26,7 @@ export function PlacementEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Cluster</label>
         <Input
+          aria-label="Cluster"
           value={v.cluster ?? ''}
           onChange={(e) => update({ cluster: e.target.value })}
           placeholder="us-east-1"

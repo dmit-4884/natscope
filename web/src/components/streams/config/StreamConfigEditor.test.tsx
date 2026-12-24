@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import type { StreamCreateRequest } from '@/types/management'
+import type { StreamConfig } from '@/types/nats'
 
 vi.mock('@/contexts/connection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/connection')>()),
@@ -10,7 +10,7 @@ vi.mock('@/contexts/connection', async (importOriginal) => ({
 
 import { StreamConfigEditor } from './StreamConfigEditor'
 
-const value: StreamCreateRequest = { name: 'ORDERS', subjects: ['orders.>'], max_age: 0 }
+const value: StreamConfig = { name: 'ORDERS', subjects: ['orders.>'], max_age: 0 }
 
 describe('StreamConfigEditor', () => {
   it('blocks saving, and says why, while a duration cannot be read', () => {
@@ -23,7 +23,9 @@ describe('StreamConfigEditor', () => {
         onTextBroken={vi.fn()}
         brokenText={null}
         onBrokenText={vi.fn()}
-        originalValue={value}
+        stored={value}
+        issues={[]}
+        refusals={[]}
         isSaving={false}
         hasChanges
         onCancel={vi.fn()}

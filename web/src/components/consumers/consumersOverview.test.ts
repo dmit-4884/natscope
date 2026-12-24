@@ -26,7 +26,7 @@ function stream(name: string, maxMsgs = -1, messages = 10): StreamInfo {
     bytes: 100,
     consumer_count: 1,
     created: NOW,
-    config: { retention: 'limits', max_msgs: maxMsgs, max_bytes: -1, max_age: 0, discard: 'old' },
+    config: { name: 'ORDERS', retention: 'limits', max_msgs: maxMsgs, max_bytes: -1, max_age: 0, discard: 'old' },
     state: { messages, bytes: 100, first_seq: 2, last_seq: messages + 1, first_ts: NOW, last_ts: NOW },
   }
 }

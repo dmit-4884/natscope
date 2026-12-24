@@ -83,6 +83,6 @@ export function chipWidth({ label, details, problem }: LinkChip): number {
 
 export function externalLabel(external: ExternalStreamRef | undefined): string {
   if (!external) return ''
-  const domain = /^\$JS\.([^.]+)\.API$/.exec(external.api_prefix)?.[1]
-  return domain ? `Domain ${domain}` : `API ${external.api_prefix}`
+  const domain = /^\$JS\.([^.]+)\.API$/.exec(external.api)?.[1]
+  return domain ? `Domain ${domain}` : `API ${external.api}`
 }

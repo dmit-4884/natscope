@@ -18,6 +18,7 @@ describe('rebaseEdit', () => {
       draft: { ...current, description: 'mine' },
       changed: ['max_msgs', 'max_bytes'],
       contested: [],
+      merged: [],
     })
   })
 
@@ -28,6 +29,7 @@ describe('rebaseEdit', () => {
       draft: { description: 'mine', max_msgs: 80 },
       changed: ['description', 'max_msgs'],
       contested: ['description'],
+      merged: [],
     })
   })
 
@@ -36,5 +38,14 @@ describe('rebaseEdit', () => {
 
     expect(rebaseEdit(base, base, { max_msgs: 100 }).draft).toEqual({ max_msgs: 100 })
     expect(rebaseEdit(base, { max_msgs: 100 }, { ...base, max_msgs: 5 }).draft).toEqual({ max_msgs: 5 })
+  })
+
+  it('joins the entries both sides added to a list and drops what either removed', () => {
+    expect(rebaseEdit<Config>({ subjects: ['a', 'b', 'c'] }, { subjects: ['a', 'c', 'mine'] }, { subjects: ['a', 'b', 'theirs'] })).toEqual({
+      draft: { subjects: ['a', 'mine', 'theirs'] },
+      changed: ['subjects'],
+      contested: [],
+      merged: ['subjects'],
+    })
   })
 })

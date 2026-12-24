@@ -4,16 +4,22 @@ import { ConfigEditor, EditorModeTabs } from '@/components/common/ConfigEditor'
 import { useEditorErrors } from '@/components/common/useEditorErrors'
 import type { EditorMode } from '@/stores/drafts/editorDrafts'
 import { StreamFormFields } from '@/components/common/forms'
-import { streamConfigSchema } from '@/components/common/forms/configSchemas'
-import type { StreamCreateRequest } from '@/types/management'
-import { getStreamUpdateLockedKeys } from './streamFieldDefinitions'
+import { fieldKeys, fieldLabel, lockReason } from '@/components/common/forms/fields'
+import type { StreamConfig } from '@/types/nats'
+import { STREAM_FIELDS, streamConfigSchema } from './streamFields'
+import type { StreamIssue } from './streamRules'
 
 interface Props {
   editorMode: EditorMode
   onModeChange: (mode: EditorMode) => void
-  value: StreamCreateRequest
-  onChange: (value: StreamCreateRequest) => void
-  originalValue: StreamCreateRequest | null
+  value: StreamConfig
+  onChange: (value: StreamConfig) => void
+  /** The configuration the edit started from. */
+  stored: StreamConfig
+  /** What NATS would refuse. */
+  issues: StreamIssue[]
+  /** What NATS refused, and the field it was about. */
+  refusals: StreamIssue[]
   isSaving: boolean
   hasChanges: boolean
   /** Shown above the form. */
@@ -28,14 +34,15 @@ interface Props {
 }
 
 const EDITOR_TABS_PREFIX = 'stream-config-editor'
-const LOCKED_UPDATE_KEYS = getStreamUpdateLockedKeys()
 
 export function StreamConfigEditor({
   editorMode,
   onModeChange,
   value,
   onChange,
-  originalValue,
+  stored,
+  issues,
+  refusals,
   isSaving,
   hasChanges,
   notice,
@@ -46,23 +53,22 @@ export function StreamConfigEditor({
   onSave,
 }: Props) {
   const errors = useEditorErrors(onTextBroken)
+  const [issue] = issues
+  const blocked = errors.reason ?? (issue && `${fieldLabel(STREAM_FIELDS, issue.field)}: ${issue.message}`)
   return (
     <>
       <div className="flex items-center justify-between px-4 py-2 border-b bg-surface-secondary shrink-0 gap-3">
         <EditorModeTabs idPrefix={EDITOR_TABS_PREFIX} mode={editorMode} onChange={onModeChange} errors={errors} />
         <div className="flex items-center gap-2">
-          <span className="text-xs text-content-tertiary hidden sm:inline">
-            Some fields cannot be changed after creation.
-          </span>
+          {blocked && (
+            <span className="text-xs text-status-warning-text" data-testid="save-blocked-reason">
+              {blocked}
+            </span>
+          )}
           <Button variant="ghost" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          {errors.reason && (
-            <span className="text-xs text-status-warning-text" data-testid="save-blocked-reason">
-              {errors.reason}
-            </span>
-          )}
-          <Button size="sm" onClick={onSave} disabled={isSaving || !hasChanges || !!errors.reason}>
+          <Button size="sm" onClick={onSave} disabled={isSaving || !hasChanges || !!blocked}>
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </div>
@@ -71,7 +77,7 @@ export function StreamConfigEditor({
       <div
         {...tabPanelProps(EDITOR_TABS_PREFIX, editorMode)}
         // The JSON view fills the rest of the page; the text area scrolls on its own.
-        className={editorMode === 'form' ? 'p-4' : 'flex-1 flex flex-col min-h-0 w-full px-4 pb-4 pt-3'}
+        className={editorMode === 'form' ? 'max-w-4xl p-4' : 'flex-1 flex flex-col min-h-0 w-full px-4 pb-4 pt-3'}
       >
         <ConfigEditor
           mode={editorMode}
@@ -81,10 +87,10 @@ export function StreamConfigEditor({
           errors={errors}
           brokenText={brokenText}
           onBrokenText={onBrokenText}
-          immutableFields={LOCKED_UPDATE_KEYS}
-          originalValue={originalValue}
+          immutableFields={fieldKeys(STREAM_FIELDS).filter((key) => lockReason(STREAM_FIELDS[key], stored) !== undefined)}
+          originalValue={stored}
         >
-          <StreamFormFields value={value} onChange={onChange} isEditMode originalValue={originalValue} />
+          <StreamFormFields value={value} onChange={onChange} stored={stored} issues={[...issues, ...refusals]} refused={refusals[0]?.field} />
         </ConfigEditor>
       </div>
     </>

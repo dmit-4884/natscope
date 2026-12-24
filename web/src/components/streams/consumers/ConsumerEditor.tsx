@@ -117,6 +117,7 @@ export function ConsumerEditor({
       }
     >
       <div className="mb-4 empty:hidden">{notice}</div>
+      <div className={mode === 'form' ? 'max-w-4xl' : 'h-full'}>
       <ConfigEditor
         mode={mode}
         value={value}
@@ -136,6 +137,7 @@ export function ConsumerEditor({
           prioritizedUnsupportedReason={prioritizedUnsupportedReason}
         />
       </ConfigEditor>
+      </div>
     </PageFrame>
   )
 }

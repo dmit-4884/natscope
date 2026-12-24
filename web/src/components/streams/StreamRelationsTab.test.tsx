@@ -30,7 +30,7 @@ function info(name: string, messages: number): StreamInfo {
     bytes: 2048,
     consumer_count: 2,
     created: 0,
-    config: { retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, storage: 'file', num_replicas: 3 },
+    config: { name: 'ORDERS', retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, storage: 'file', num_replicas: 3 },
   }
 }
 
@@ -40,7 +40,7 @@ const relations: StreamRelations = {
     { id: 'BACKUP', name: 'BACKUP', kind: 'stream', info: info('BACKUP', 1200) },
     { id: 'EU', name: 'EU', kind: 'stream', info: info('EU', 700) },
     { id: 'GHOST', name: 'GHOST', kind: 'missing' },
-    { id: 'external $JS.hub.API US', name: 'US', kind: 'external', external: { api_prefix: '$JS.hub.API', deliver_prefix: '' } },
+    { id: 'external $JS.hub.API US', name: 'US', kind: 'external', external: { api: '$JS.hub.API', deliver: undefined } },
   ],
   edges: [
     {

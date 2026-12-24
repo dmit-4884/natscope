@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen } from '@/test/utils'
-import type { StreamSource } from '@/types/management'
+import type { StreamSource } from '@/types/nats'
 import { StreamSourcesArrayEditor } from './StreamSourcesArrayEditor'
 
 function Editor() {

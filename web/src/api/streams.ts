@@ -3,7 +3,7 @@ import { toInt } from '@/utils/numbers'
 import { durToNanos, tsToMillis, tsToRfc3339 } from '@/utils/timestamp'
 import type { StreamInfo as ProtoStreamInfo, StreamConfig as ProtoStreamConfig, StreamState as ProtoStreamState, ConsumerInfo as ProtoConsumerInfo, ConsumerConfig as ProtoConsumerConfig, ClusterInfo as ProtoClusterInfo, ConsumerLimits as ProtoConsumerLimits, ExternalStream as ProtoExternalStream, StreamSourceRef as ProtoStreamSourceRef, RePublish as ProtoRePublish, StreamRelationEdge as ProtoStreamRelationEdge, PriorityGroupState as ProtoPriorityGroupState, SequenceInfo as ProtoSequenceInfo } from '../gen/types/nats/nats_stream_pb'
 import { StreamRelationKind as ProtoStreamRelationKind, StreamNodeKind as ProtoStreamNodeKind } from '../gen/types/nats/nats_stream_pb'
-import type { StreamInfo, StreamDetail, StreamConfig, StreamConsumerLimits, StreamState, ConsumerInfo, ConsumerConfig, ClusterInfo, ExternalStreamRef, StreamSourceRef, StreamRePublish, StreamRelations, StreamRelationEdge, StreamRelationKind, StreamNodeKind, PriorityGroupState, PriorityPolicy, SequenceInfo } from '../types/nats'
+import type { StreamInfo, StreamDetail, StreamConfig, StreamConsumerLimits, StreamState, ConsumerInfo, ConsumerConfig, ClusterInfo, ExternalStreamRef, StreamSource, StreamRePublish, StreamRelations, StreamRelationEdge, StreamRelationKind, StreamNodeKind, PriorityGroupState, PriorityPolicy, SequenceInfo } from '../types/nats'
 import { streamsClient } from './grpc/clients'
 
 export interface GetStreamsParams {
@@ -16,16 +16,16 @@ export interface StreamsResponse {
 
 // Enum int→string mappings (match Go entity iota ordering)
 
-const RETENTION_STR: Record<number, string> = { 0: 'limits', 1: 'interest', 2: 'workqueue' }
+const RETENTION_STR: Record<number, StreamConfig['retention']> = { 0: 'limits', 1: 'interest', 2: 'workqueue' }
 export const RETENTION_INT: Record<string, number> = { limits: 0, interest: 1, workqueue: 2 }
 
-export const STORAGE_STR: Record<number, string> = { 0: 'file', 1: 'memory' }
+export const STORAGE_STR: Record<number, StreamConfig['storage']> = { 0: 'file', 1: 'memory' }
 export const STORAGE_INT: Record<string, number> = { file: 0, memory: 1 }
 
-const DISCARD_STR: Record<number, string> = { 0: 'old', 1: 'new' }
+const DISCARD_STR: Record<number, StreamConfig['discard']> = { 0: 'old', 1: 'new' }
 export const DISCARD_INT: Record<string, number> = { old: 0, new: 1 }
 
-const COMPRESSION_STR: Record<number, string> = { 0: 'none', 1: 's2' }
+const COMPRESSION_STR: Record<number, StreamConfig['compression']> = { 0: 'none', 1: 's2' }
 export const COMPRESSION_INT: Record<string, number> = { none: 0, s2: 1 }
 
 const PERSIST_MODE_STR: Record<number, 'default' | 'async'> = { 0: 'default', 1: 'async' }
@@ -142,54 +142,61 @@ export function toConsumerInfo(c: ProtoConsumerInfo): ConsumerInfo {
 }
 
 function toStreamConfig(c: ProtoStreamConfig | undefined): StreamConfig {
-  if (!c) return { retention: '', max_msgs: 0, max_bytes: 0, max_age: 0 }
+  if (!c) return { name: '' }
   return {
-    retention: RETENTION_STR[c.retention] ?? '',
-    max_msgs: toInt(c.maxMsgs),
-    max_bytes: toInt(c.maxBytes),
-    max_age: durToNanos(c.maxAge),
-    max_consumers: c.maxConsumers || undefined,
-    max_msgs_per_subject: toInt(c.maxMsgsPerSubject) || undefined,
-    max_msg_size: c.maxMsgSize || undefined,
-    storage: STORAGE_STR[c.storage] ?? undefined,
-    discard: DISCARD_STR[c.discard] ?? undefined,
-    discard_new_per_subject: c.discardNewPerSubject || undefined,
+    name: c.name,
+    description: c.description || undefined,
+    subjects: c.subjects.length > 0 ? c.subjects : undefined,
+    retention: RETENTION_STR[c.retention],
+    storage: STORAGE_STR[c.storage],
+    discard: DISCARD_STR[c.discard],
     num_replicas: c.replicas || undefined,
+    compression: COMPRESSION_STR[c.compression],
+    max_msgs: toInt(c.maxMsgs) || undefined,
+    max_bytes: toInt(c.maxBytes) || undefined,
+    max_age: durToNanos(c.maxAge) || undefined,
+    max_msg_size: c.maxMsgSize || undefined,
+    max_msgs_per_subject: toInt(c.maxMsgsPerSubject) || undefined,
+    max_consumers: c.maxConsumers || undefined,
     duplicate_window: durToNanos(c.duplicates) || undefined,
-    compression: COMPRESSION_STR[c.compression] ?? undefined,
     sealed: c.sealed || undefined,
     deny_delete: c.denyDelete || undefined,
     deny_purge: c.denyPurge || undefined,
-    allow_rollup_hdrs: c.allowRollup || undefined,
     allow_direct: c.allowDirect,
     mirror_direct: c.mirrorDirect || undefined,
-    metadata: Object.keys(c.metadata).length > 0 ? c.metadata : undefined,
-    allow_msg_ttl: c.allowMsgTtl || undefined,
+    allow_rollup_hdrs: c.allowRollup || undefined,
+    discard_new_per_subject: c.discardNewPerSubject || undefined,
     no_ack: c.noAck || undefined,
+    first_seq: toInt(c.firstSeq) || undefined,
+    allow_msg_ttl: c.allowMsgTtl || undefined,
+    subject_delete_marker_ttl: durToNanos(c.subjectDeleteMarkerTtl) || undefined,
     allow_atomic: c.allowAtomicPublish || undefined,
+    allow_batched: c.allowBatchPublish || undefined,
     allow_msg_counter: c.allowMsgCounter || undefined,
     allow_msg_schedules: c.allowMsgSchedules || undefined,
-    subject_delete_marker_ttl: durToNanos(c.subjectDeleteMarkerTtl) || undefined,
     persist_mode: PERSIST_MODE_STR[c.persistMode],
-    allow_batched: c.allowBatchPublish || undefined,
-    mirror: c.mirror ? toSourceRef(c.mirror) : undefined,
-    sources: c.sources?.length ? c.sources.map(toSourceRef) : undefined,
-    republish: c.republish ? toRePublish(c.republish) : undefined,
+    placement: c.placement && {
+      cluster: c.placement.cluster || undefined,
+      tags: c.placement.tags.length > 0 ? c.placement.tags : undefined,
+    },
+    mirror: c.mirror && toSource(c.mirror),
+    sources: c.sources.length > 0 ? c.sources.map(toSource) : undefined,
+    republish: c.republish && toRePublish(c.republish),
     // A cleared transform stays in the stream config as an empty one.
-    subject_transform: c.subjectTransform && (c.subjectTransform.source || c.subjectTransform.destination) ? {
-      src: c.subjectTransform.source,
-      dest: c.subjectTransform.destination,
-    } : undefined,
+    subject_transform: c.subjectTransform && (c.subjectTransform.source || c.subjectTransform.destination)
+      ? { src: c.subjectTransform.source, dest: c.subjectTransform.destination }
+      : undefined,
     consumer_limits: toStreamConsumerLimits(c.consumerLimits),
+    metadata: Object.keys(c.metadata).length > 0 ? c.metadata : undefined,
   }
 }
 
 function toExternal(e: ProtoExternalStream | undefined): ExternalStreamRef | undefined {
   if (!e) return undefined
-  return { api_prefix: e.apiPrefix, deliver_prefix: e.deliverPrefix }
+  return { api: e.apiPrefix, deliver: e.deliverPrefix || undefined }
 }
 
-function toSourceRef(s: ProtoStreamSourceRef): StreamSourceRef {
+function toSource(s: ProtoStreamSourceRef): StreamSource {
   return {
     name: s.name,
     opt_start_seq: toInt(s.optStartSeq) || undefined,
@@ -286,7 +293,7 @@ function toRelationEdge(e: ProtoStreamRelationEdge): StreamRelationEdge | null {
     kind,
     from: e.from,
     to: e.to,
-    source: e.source ? toSourceRef(e.source) : undefined,
+    source: e.source ? toSource(e.source) : undefined,
     state: e.state ? {
       lag: Number(e.state.lag),
       active_ns: durToNanos(e.state.active),

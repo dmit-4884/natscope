@@ -51,3 +51,10 @@ export function durationText(ns: number): string {
   }
   return text || '0'
 }
+
+/** Nanoseconds as Go reads them, such as 36h0m1s: Go has no days. */
+export function goDuration(ns: number): string {
+  const hours = Math.floor(ns / UNIT_NS.h)
+  const rest = ns - hours * UNIT_NS.h
+  return `${hours ? `${hours}h` : ''}${rest || !hours ? durationText(rest) : ''}`
+}

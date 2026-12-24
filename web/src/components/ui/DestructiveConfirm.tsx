@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Modal } from './Modal'
 import { Button } from './Button'
 import { SubmitButton } from './SubmitButton'
-import { Input } from './Input'
+import { TypedNameInput } from './TypedNameInput'
 import { Alert } from './Alert'
 import { FieldErrors } from './FieldErrors'
 
@@ -77,19 +77,7 @@ export function DestructiveConfirm({
           <Alert variant={ALERT_VARIANT}>{description}</Alert>
           <FieldErrors onChange={setWrongFields}>{extra}</FieldErrors>
           {requireTypedName && (
-            <div>
-              <label htmlFor="destructive-confirm-typed" className="block text-sm font-medium text-gray-700 mb-1">
-                Type <span className="font-mono break-all">{requireTypedName}</span> to confirm
-              </label>
-              <Input
-                id="destructive-confirm-typed"
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder={requireTypedName}
-                autoComplete="off"
-                autoFocus
-              />
-            </div>
+            <TypedNameInput name={requireTypedName} value={typed} onChange={setTyped} autoFocus />
           )}
         </div>
       </Modal.Body>

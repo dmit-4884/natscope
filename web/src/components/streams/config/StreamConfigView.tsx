@@ -1,12 +1,16 @@
 import { Button, CopyButton, PencilIcon, RefreshIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { formatBytes, formatDateTime, formatNsDuration, formatNumber } from '@/utils/formatters'
+import { durationText } from '@/utils/duration'
+import { formatBytes, formatCount, formatDateTime } from '@/utils/formatters'
 import { stringifyJson } from '@/utils/json'
-import type { StreamDetail } from '@/types/nats'
+import type { StreamConfig, StreamDetail } from '@/types/nats'
 import JsonViewer from '@/components/common/JsonViewer'
+import { fieldKeys, isSet, showSetting, type FieldKey } from '@/components/common/forms/fields'
 import { streamConfigToNatsCli } from '../natsCli'
 import { StatCard, ConfigRow, Flag, ReplicaBadge } from './streamConfigHelpers'
-import { COMPRESSION_LABELS, formatConfigValue, hasMetadata } from './streamConfigUtils'
+import { STREAM_FIELDS } from './streamFields'
+
+const RESTRICTIONS: ReadonlySet<string> = new Set(['sealed', 'deny_delete', 'deny_purge'])
 
 interface Props {
   streamDetail: StreamDetail
@@ -30,30 +34,24 @@ export function StreamConfigView({
   readOnly = false,
 }: Props) {
   const isSealed = streamDetail.config?.sealed
-  const { mirror, republish, subject_transform: subjectTransform, consumer_limits: consumerLimits } = streamDetail.config
+  const { mirror, republish, subject_transform: subjectTransform, consumer_limits: consumerLimits, placement } = streamDetail.config
   const sources = streamDetail.config.sources ?? []
-  const showFeatures =
-    streamDetail.config.sealed ||
-    streamDetail.config.deny_delete ||
-    streamDetail.config.deny_purge ||
-    streamDetail.config.allow_rollup_hdrs ||
-    streamDetail.config.allow_direct ||
-    streamDetail.config.mirror_direct ||
-    streamDetail.config.allow_msg_ttl ||
-    streamDetail.config.allow_atomic ||
-    streamDetail.config.allow_msg_counter ||
-    streamDetail.config.allow_msg_schedules ||
-    !!streamDetail.config.subject_delete_marker_ttl ||
-    streamDetail.config.persist_mode === 'async' ||
-    streamDetail.config.allow_batched
+  const { config } = streamDetail
+  const flags = fieldKeys(STREAM_FIELDS).filter((key) => STREAM_FIELDS[key].kind === 'flag' && config[key])
+  const row = (key: FieldKey<StreamConfig>) => (
+    <ConfigRow key={key} label={STREAM_FIELDS[key].label} value={showSetting(STREAM_FIELDS[key], config[key])} hint={STREAM_FIELDS[key].help} />
+  )
+  const setRows = (...keys: FieldKey<StreamConfig>[]) => keys.filter((key) => isSet(STREAM_FIELDS[key], config[key])).map(row)
+  const isIn = (section: string) => (key: FieldKey<StreamConfig>) => STREAM_FIELDS[key].section === section && STREAM_FIELDS[key].kind !== 'flag'
+  const advanced = setRows(...fieldKeys(STREAM_FIELDS).filter(isIn('advanced')))
 
   return (
     <div className="p-4">
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr,550px] gap-4 items-start">
-        <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr),minmax(0,550px)] gap-4 items-start">
+        <div className="flex min-w-0 flex-col gap-4">
           {/* Stats cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard label="Messages" value={formatNumber(streamDetail.messages)} hint="Total number of messages stored in the stream" />
+            <StatCard label="Messages" value={formatCount(streamDetail.messages)} hint="Total number of messages stored in the stream" />
             <StatCard label="Size" value={formatBytes(streamDetail.bytes)} hint="Total size of all messages in the stream" />
             <StatCard label="Consumers" value={String(streamDetail.consumer_count)} hint="Number of consumers attached to this stream" />
             <StatCard label="Subjects" value={String(streamDetail.subjects?.length || 0)} hint="Number of subject patterns this stream listens to" />
@@ -84,7 +82,7 @@ export function StreamConfigView({
                 {streamDetail.subjects.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {streamDetail.subjects.map((subject: string, idx: number) => (
-                      <span key={idx} className="px-2 py-1 bg-accent-light text-accent-text text-xs font-mono rounded">
+                      <span key={idx} className="max-w-full break-all px-2 py-1 bg-accent-light text-accent-text text-xs font-mono rounded">
                         {subject}
                       </span>
                     ))}
@@ -112,11 +110,11 @@ export function StreamConfigView({
                     {mirror?.filter_subject && (
                       <ConfigRow label="Mirror Filter" value={mirror.filter_subject} hint="Only source messages matching this subject are mirrored" />
                     )}
-                    {mirror?.opt_start_seq != null && mirror.opt_start_seq > 0 && (
-                      <ConfigRow label="Mirror Start Seq" value={formatNumber(mirror.opt_start_seq)} hint="Source sequence the mirror started from" />
+                    {!!mirror?.opt_start_seq && (
+                      <ConfigRow label="Mirror Start Seq" value={formatCount(mirror.opt_start_seq)} hint="Source sequence the mirror started from" />
                     )}
-                    {mirror?.external?.api_prefix && (
-                      <ConfigRow label="Mirror External API" value={mirror.external.api_prefix} hint="API prefix of the external account the source lives in" />
+                    {mirror?.external?.api && (
+                      <ConfigRow label="Mirror External API" value={mirror.external.api} hint="API prefix of the external account the source lives in" />
                     )}
                     {sources.map((source, idx) => (
                       <ConfigRow
@@ -140,125 +138,49 @@ export function StreamConfigView({
                     value={formatDateTime(streamDetail.created)}
                     hint="When this stream was created"
                   />
-                  {streamDetail.description && (
-                    <ConfigRow
-                      label="Description"
-                      value={streamDetail.description}
-                      hint="Human-readable description of the stream"
-                    />
-                  )}
                 </div>
+                {streamDetail.description && (
+                  <div className="py-2">
+                    <div className="text-sm text-content-tertiary">Description</div>
+                    <p className="mt-1 text-sm text-content-primary whitespace-pre-wrap break-words" data-testid="stream-description">{streamDetail.description}</p>
+                  </div>
+                )}
               </div>
 
-              {/* Storage & Retention */}
               <div className="mb-4 pb-4 border-b">
-                <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Storage & Retention</div>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
-                  <ConfigRow
-                    label="Retention"
-                    value={formatConfigValue(streamDetail.config.retention)}
-                    hint="How messages are retained: Limits (by count/size/age), Interest (while consumers exist), Workqueue (each message consumed once)"
-                  />
-                  <ConfigRow
-                    label="Storage"
-                    value={formatConfigValue(streamDetail.config.storage || 'File')}
-                    hint="Where messages are stored: File (persistent to disk) or Memory (faster but volatile)"
-                  />
-                  <ConfigRow
-                    label="Discard"
-                    value={formatConfigValue(streamDetail.config.discard || 'Old')}
-                    hint="What to discard when limits are reached: Old (removes oldest) or New (rejects new messages)"
-                  />
-                  <ConfigRow
-                    label="Replicas"
-                    value={String(streamDetail.config.num_replicas ?? 1)}
-                    hint="Number of replicas for fault tolerance (max 5 in clustered mode)"
-                  />
-                  {streamDetail.config.compression && (
-                    <ConfigRow
-                      label="Compression"
-                      value={
-                        COMPRESSION_LABELS[streamDetail.config.compression.toLowerCase()] ??
-                        formatConfigValue(streamDetail.config.compression)
-                      }
-                      hint="Compression algorithm used for messages: S2 (Snappy) reduces storage at cost of CPU"
-                    />
-                  )}
+                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Storage & Retention</div>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('retention')).map(row)}</div>
                 </div>
-              </div>
 
-              {/* Limits */}
               <div className="mb-4 pb-4 border-b">
-                <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Limits</div>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
-                  <ConfigRow
-                    label="Max Messages"
-                    value={streamDetail.config.max_msgs === -1 ? 'Unlimited' : formatNumber(streamDetail.config.max_msgs)}
-                    hint="Maximum number of messages to keep in the stream"
-                  />
-                  <ConfigRow
-                    label="Max Bytes"
-                    value={streamDetail.config.max_bytes === -1 ? 'Unlimited' : formatBytes(streamDetail.config.max_bytes)}
-                    hint="Maximum total size of all messages in the stream"
-                  />
-                  <ConfigRow label="Max Age" value={formatNsDuration(streamDetail.config.max_age)} hint="Maximum age of messages before automatic deletion" />
-                  <ConfigRow
-                    label="Max Consumers"
-                    value={
-                      !streamDetail.config.max_consumers || streamDetail.config.max_consumers === -1
-                        ? 'Unlimited'
-                        : formatNumber(streamDetail.config.max_consumers)
-                    }
-                    hint="Maximum number of consumers allowed on this stream"
-                  />
-                  {streamDetail.config.max_msgs_per_subject !== undefined && streamDetail.config.max_msgs_per_subject > 0 && (
-                    <ConfigRow
-                      label="Max Msgs/Subject"
-                      value={formatNumber(streamDetail.config.max_msgs_per_subject)}
-                      hint="Maximum messages per subject (useful for KV-style streams)"
-                    />
-                  )}
-                  {streamDetail.config.max_msg_size !== undefined && streamDetail.config.max_msg_size > 0 && (
-                    <ConfigRow
-                      label="Max Msg Size"
-                      value={formatBytes(streamDetail.config.max_msg_size)}
-                      hint="Maximum size of a single message that will be accepted"
-                    />
-                  )}
-                  {streamDetail.config.duplicate_window !== undefined && streamDetail.config.duplicate_window > 0 && (
-                    <ConfigRow
-                      label="Duplicate Window"
-                      value={formatNsDuration(streamDetail.config.duplicate_window)}
-                      hint="Time window for detecting duplicate messages via Nats-Msg-Id header"
-                    />
-                  )}
+                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Limits</div>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('limits')).map(row)}</div>
                 </div>
-              </div>
 
-              {/* Features */}
-              {showFeatures && (
+              {advanced.length > 0 && (
+                <div className="mb-4 pb-4 border-b">
+                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Advanced</div>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{advanced}</div>
+                </div>
+              )}
+
+              {placement && (
+                <div className="mb-4 pb-4 border-b">
+                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Placement</div>
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                    {placement?.cluster && <ConfigRow label="Cluster" value={placement.cluster} hint="The stream stays on this cluster" />}
+                    {placement?.tags && <ConfigRow label="Server Tags" value={placement.tags.join(', ')} hint="The stream stays on servers with these tags" />}
+                  </div>
+                </div>
+              )}
+
+              {flags.length > 0 && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Features</div>
                   <div className="flex flex-wrap gap-2">
-                    {streamDetail.config.sealed && <Flag label="Sealed" color="red" hint="Stream is read-only, no new messages can be published" />}
-                    {streamDetail.config.deny_delete && <Flag label="Deny Delete" color="red" hint="Individual message deletion is disabled" />}
-                    {streamDetail.config.deny_purge && <Flag label="Deny Purge" color="red" hint="Bulk message purging is disabled" />}
-                    {streamDetail.config.allow_direct && <Flag label="Direct Get" color="green" hint="Direct message retrieval via GetMsg API is enabled" />}
-                    {streamDetail.config.mirror_direct && <Flag label="Mirror Direct" color="green" hint="Direct get operations on mirror stream are enabled" />}
-                    {streamDetail.config.allow_rollup_hdrs && <Flag label="Rollup" color="green" hint="Message rollup via Nats-Rollup header is enabled" />}
-                    {streamDetail.config.allow_msg_ttl && <Flag label="Per-Msg TTL" color="green" hint="Per-message TTL via Nats-TTL header is enabled" />}
-                    {streamDetail.config.allow_atomic && <Flag label="Atomic Publish" color="green" hint="Atomic batch publishing is enabled" />}
-                    {streamDetail.config.allow_msg_counter && <Flag label="Counter" color="green" hint="Counter stream: messages carry Nats-Incr and the stream keeps a running total per subject" />}
-                    {streamDetail.config.allow_msg_schedules && <Flag label="Schedules" color="green" hint="Messages with a Nats-Schedule header are published to their target later" />}
-                    {!!streamDetail.config.subject_delete_marker_ttl && (
-                      <Flag
-                        label={`Delete Markers ${formatNsDuration(streamDetail.config.subject_delete_marker_ttl)}`}
-                        color="green"
-                        hint="Max Age leaves a delete marker for the last message of a subject, kept for this long"
-                      />
-                    )}
-                    {streamDetail.config.persist_mode === 'async' && <Flag label="Async Persist" color="green" hint="Writes are flushed to storage asynchronously" />}
-                    {streamDetail.config.allow_batched && <Flag label="Fast Batch" color="green" hint="Fast-ingest batch publishing is enabled" />}
+                    {flags.map((key) => (
+                      <Flag key={key} label={STREAM_FIELDS[key].label} color={RESTRICTIONS.has(key) ? 'red' : 'green'} hint={STREAM_FIELDS[key].help} />
+                    ))}
                   </div>
                 </div>
               )}
@@ -295,14 +217,14 @@ export function StreamConfigView({
                     {consumerLimits.inactive_threshold != null && (
                       <ConfigRow
                         label="Default Inactive Threshold"
-                        value={formatNsDuration(consumerLimits.inactive_threshold)}
+                        value={durationText(consumerLimits.inactive_threshold)}
                         hint="Default idle time after which consumers on this stream are removed"
                       />
                     )}
                     {consumerLimits.max_ack_pending != null && (
                       <ConfigRow
                         label="Default Max Ack Pending"
-                        value={formatNumber(consumerLimits.max_ack_pending)}
+                        value={formatCount(consumerLimits.max_ack_pending)}
                         hint="Default limit on unacknowledged messages for consumers on this stream"
                       />
                     )}
@@ -312,7 +234,7 @@ export function StreamConfigView({
 
               {/* State */}
               {streamDetail.state && (
-                <div className={streamDetail.cluster || hasMetadata(streamDetail) ? 'mb-4 pb-4 border-b' : ''}>
+                <div className={streamDetail.cluster || config.metadata ? 'mb-4 pb-4 border-b' : ''}>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">State</div>
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
                     <ConfigRow label="First Sequence" value={String(streamDetail.state.first_seq)} hint="Sequence number of the first message in the stream" />
@@ -333,7 +255,7 @@ export function StreamConfigView({
 
               {/* Cluster */}
               {streamDetail.cluster && (
-                <div className={hasMetadata(streamDetail) ? 'mb-4 pb-4 border-b' : ''}>
+                <div className={config.metadata ? 'mb-4 pb-4 border-b' : ''}>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Cluster</div>
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
                     {streamDetail.cluster.name && <ConfigRow label="Cluster" value={streamDetail.cluster.name} hint="Name of the NATS cluster" />}
@@ -353,11 +275,11 @@ export function StreamConfigView({
               )}
 
               {/* Metadata */}
-              {hasMetadata(streamDetail) && (
+              {config.metadata && (
                 <div>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Metadata</div>
                   <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
-                    {Object.entries(streamDetail.config.metadata!).map(([key, value]) => (
+                    {Object.entries(config.metadata).map(([key, value]) => (
                       <ConfigRow key={key} label={key} value={value} />
                     ))}
                   </div>
@@ -385,18 +307,13 @@ export function StreamConfigView({
         </div>
 
         {/* Raw JSON */}
-        <div className="bg-surface-primary rounded-lg border h-fit sticky top-4">
-          <div className="flex items-center justify-between px-4 py-3 border-b bg-surface-secondary">
+        <div className="bg-surface-primary rounded-lg border h-fit min-w-0 sticky top-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b bg-surface-secondary">
             <h3 className="font-medium text-content-primary">Raw Configuration</h3>
             <div className="flex items-center gap-2">
               <CopyButton
                 value={() =>
-                  streamConfigToNatsCli({
-                    name: streamDetail.name,
-                    description: streamDetail.description,
-                    subjects: streamDetail.subjects ?? [],
-                    config: streamDetail.config,
-                  })
+                  streamConfigToNatsCli(config, streamDetail.raw?.config as Record<string, unknown> | undefined)
                 }
                 variant="button"
                 size="sm"

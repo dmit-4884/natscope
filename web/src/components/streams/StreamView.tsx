@@ -24,6 +24,7 @@ import PublishHistory from './PublishHistory'
 import StreamNotFoundState from './StreamNotFoundState'
 import StreamTabs from './StreamTabs'
 import { isStreamNotFound } from './streamErrors'
+import { streamWarnings } from './streamWarnings'
 import { useLinkedMessage } from './useLinkedMessage'
 import type { StreamPublishFeatures } from './publish/publishOptions'
 
@@ -175,6 +176,11 @@ export default function StreamView() {
           <StreamTabs streamName={streamName} />
         </div>
       </div>
+      {streamDetail && !streamMissing && streamWarnings(streamDetail).map((warning) => (
+        <p key={warning} role="status" data-testid="stream-warning" className="border-b border-amber-200 bg-status-warning-bg px-4 py-2 text-sm text-amber-800">
+          {warning}
+        </p>
+      ))}
       {compact && isPublishTab && (
         <div className="border-b bg-surface-primary px-4 py-2">
           <Tabs

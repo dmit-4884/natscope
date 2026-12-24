@@ -1,7 +1,10 @@
 import { INT32_MAX, INT32_MIN, parseWhole, type Parsed, type Int } from '@/utils/numbers'
 import { ParsedInput, type ParsedInputProps } from './ParsedInput'
 
-type Shared = Omit<ParsedInputProps<unknown>, 'value' | 'onChange' | 'parse' | 'format' | 'min' | 'max'>
+interface Shared extends Omit<ParsedInputProps<unknown>, 'value' | 'onChange' | 'parse' | 'format' | 'min' | 'max'> {
+  /** -1 passes too and stands for no limit. */
+  unlimited?: boolean
+}
 
 interface NumberProps extends Shared {
   value: number
@@ -37,7 +40,12 @@ interface OptionalIntProps extends Omit<IntProps, 'value' | 'onChange' | 'fallba
 
 const format = (value: Int | null) => (value === null ? '' : String(value))
 
-function parseField(text: string, min: Int, max: Int, empty: Int | null | undefined): Parsed<Int | null> {
+function parseField(text: string, min: Int, max: Int, empty: Int | null | undefined, unlimited: boolean): Parsed<Int | null> {
+  if (unlimited && text.trim() !== '') {
+    const parsed = parseWhole(text, { min: -1, max })
+    if (parsed.error !== undefined || parsed.value === -1 || parsed.value >= min) return parsed
+    return { error: `Enter ${min.toLocaleString('en-US')} or more, or -1 for no limit` }
+  }
   if (text.trim() !== '') return parseWhole(text, { min, max })
   return empty === undefined ? { error: 'Enter a number' } : { value: empty }
 }
@@ -50,14 +58,14 @@ export function NumberField({ min = INT32_MIN, max = INT32_MAX, ...props }: Numb
 
 /** The same for 64-bit settings, without losing digits above 2^53. */
 export function Int64Field(props: IntProps | OptionalIntProps) {
-  const { min, max, optional, onChange, ...rest } = props
+  const { min, max, optional, unlimited = false, onChange, ...rest } = props
   const { fallback, ...input } = { fallback: undefined, ...rest }
   return (
     <ParsedInput<Int | null>
       {...input}
-      inputMode={min >= 0 ? 'numeric' : undefined}
+      inputMode={min >= 0 && !unlimited ? 'numeric' : undefined}
       onChange={onChange as (value: Int | null) => void}
-      parse={(text) => parseField(text, min, max, optional ? null : fallback)}
+      parse={(text) => parseField(text, min, max, optional ? null : fallback, unlimited)}
       format={format}
     />
   )

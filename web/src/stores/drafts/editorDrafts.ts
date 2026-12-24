@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { z } from 'zod'
-import type { ConsumerCreateRequest, StreamCreateRequest } from '@/types/management'
+import type { ConsumerCreateRequest } from '@/types/management'
+import type { StreamConfig } from '@/types/nats'
 import { createDraftStore, type StreamScope } from './draftStore'
 
 const modeSchema = z.enum(['form', 'json'])
@@ -19,9 +20,9 @@ const streamEdit = createDraftStore({
   schema: z.object({
     isEditing: z.boolean(),
     editorMode: modeSchema,
-    formDraft: config<StreamCreateRequest>(),
+    formDraft: config<StreamConfig>(),
     /** The config the edit started from; the difference to the draft is what the user changed. */
-    formBase: config<StreamCreateRequest>(),
+    formBase: config<StreamConfig>(),
     jsonText: brokenJson,
   }),
   empty: { isEditing: false, editorMode: 'form', formDraft: null, formBase: null, jsonText: null },

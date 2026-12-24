@@ -25,7 +25,7 @@ function stream(overrides: Partial<StreamInfo['config']> = {}, messages = 10, by
     bytes,
     consumer_count: 1,
     created: NOW,
-    config: { retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, discard: 'old', ...overrides },
+    config: { name: 'ORDERS', retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0, discard: 'old', ...overrides },
     state: { messages, bytes, first_seq: firstSeq, last_seq: firstSeq + messages - 1, first_ts: NOW, last_ts: NOW },
   }
 }

@@ -1,221 +1,68 @@
 import { describe, it, expect } from 'vitest'
 import type { StreamConfig, ConsumerConfig } from '@/types/nats'
-import { nanosToGoDuration, streamConfigToNatsCli, consumerConfigToNatsCli } from './natsCli'
+import { streamConfigToNatsCli, consumerConfigToNatsCli } from './natsCli'
 
 const H = 3_600_000_000_000
 const S = 1_000_000_000
 
-describe('nanosToGoDuration', () => {
-  it('renders whole hours, minutes, seconds compactly', () => {
-    expect(nanosToGoDuration(168 * H)).toBe('168h')
-    expect(nanosToGoDuration(120 * S)).toBe('2m')
-    expect(nanosToGoDuration(90 * S)).toBe('1m30s')
-    expect(nanosToGoDuration(3661 * S)).toBe('1h1m1s')
-  })
+const command = (config: Partial<StreamConfig>, raw?: Record<string, unknown>) =>
+  streamConfigToNatsCli({ name: 'S', subjects: ['s'], ...config }, raw)
 
-  it('renders fractional seconds above 1s', () => {
-    expect(nanosToGoDuration(1_500_000_000)).toBe('1.5s')
-  })
-
-  it('renders sub-second durations with the right unit', () => {
-    expect(nanosToGoDuration(500_000_000)).toBe('500ms')
-    expect(nanosToGoDuration(2_000_000)).toBe('2ms')
-    expect(nanosToGoDuration(500_000)).toBe('500us')
-    expect(nanosToGoDuration(42)).toBe('42ns')
-  })
-
-  it('renders non-positive as 0s', () => {
-    expect(nanosToGoDuration(0)).toBe('0s')
-    expect(nanosToGoDuration(-5)).toBe('0s')
-  })
-})
-
-function streamCfg(over: Partial<StreamConfig> = {}): StreamConfig {
-  return {
-    retention: 'limits',
-    max_msgs: -1,
-    max_bytes: -1,
-    max_age: 0,
-    storage: 'file',
-    num_replicas: 1,
-    duplicate_window: 120 * S,
-    ...over,
-  }
-}
+/** The configuration a command sends as JSON. */
+const sentJson = (text: string) => JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as Record<string, unknown>
 
 describe('streamConfigToNatsCli', () => {
-  it('keeps the description', () => {
-    const cmd = streamConfigToNatsCli({ name: 'S', description: "it's billing", subjects: ['s'], config: streamCfg() })
-
-    expect(cmd).toContain(String.raw`--description='it'\''s billing'`)
-  })
-
-  it('maps a basic limits/file stream', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'ORDERS',
-      subjects: ['orders.*', 'orders.>'],
-      config: streamCfg({ max_msgs: 10000, max_msg_size: 1024 }),
-    })
-    expect(cmd).toBe(
-      "nats stream add ORDERS --subjects='orders.*,orders.>' --retention=limits --storage=file " +
-        '--replicas=1 --max-msgs=10000 --max-bytes=-1 --max-msg-size=1024 --max-age=-1 --dupe-window=2m',
+  it('names what differs from the defaults and asks nothing', () => {
+    expect(command({ name: 'ORDERS', subjects: ['orders.*', 'pay.>'], max_msgs: 10000, max_bytes: -1, max_age: 36 * H + S, duplicate_window: 120 * S })).toBe(
+      "nats stream add 'ORDERS' --subjects='orders.*' --subjects='pay.>' --max-msgs=10000 --max-age=36h1s --dupe-window=2m --no-allow-direct --defaults",
     )
   })
 
-  it('single-quotes KV/object subjects so the shell does not expand $KV. / $O.', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'KV_store',
-      subjects: ['$KV.store.>', '$O.bucket.>'],
-      config: streamCfg(),
+  it('leaves nothing for the shell to run', () => {
+    const text = command({ name: 'x$(id)y', description: "it's `id`", subjects: ['$KV.a.>'] })
+    expect(text).toContain("add 'x$(id)y'")
+    expect(text).toContain(String.raw`--description='it'\''s `+"`id`'")
+    expect(text).toContain("--subjects='$KV.a.>'")
+    expect(command({ name: '-dash' })).toMatch(/--defaults -- '-dash'$/)
+  })
+
+  it('has a flag for every setting that takes one', () => {
+    const text = command({
+      retention: 'workqueue', storage: 'memory', discard: 'new', compression: 's2', num_replicas: 3, first_seq: 50, no_ack: true,
+      max_msgs_per_subject: 100, max_consumers: 5, discard_new_per_subject: true, deny_delete: true, deny_purge: true, allow_direct: true,
+      allow_rollup_hdrs: true, mirror_direct: true, allow_msg_ttl: true, allow_msg_counter: true, allow_msg_schedules: true, allow_atomic: true,
+      allow_batched: true, subject_delete_marker_ttl: 90 * S, persist_mode: 'async', placement: { cluster: 'C1', tags: ['ssd'] },
+      sources: [{ name: 'A' }, { name: 'B' }], republish: { src: 'a.>', dest: 'b.>', headers_only: true }, subject_transform: { src: 'a.>', dest: 'c.>' },
+      consumer_limits: { max_ack_pending: 100, inactive_threshold: 30 * S }, metadata: { team: 'platform' },
     })
-    expect(cmd).toContain("--subjects='$KV.store.>,$O.bucket.>'")
-    expect(cmd).not.toContain('--subjects="')
+    for (const flag of [
+      '--retention=work', '--storage=memory', '--discard=new', '--compression=s2', '--replicas=3', '--first-sequence=50', '--no-ack',
+      '--max-msgs-per-subject=100', '--max-consumers=5', '--discard-per-subject', '--deny-delete', '--deny-purge', '--allow-direct', '--allow-rollup',
+      '--allow-mirror-direct', '--allow-msg-ttl', '--allow-counter', '--allow-schedules', '--allow-batch', '--allow-fast',
+      '--subject-del-markers-ttl=1m30s', '--persist-mode=async', "--cluster='C1'", "--tag='ssd'", "--source='A' --source='B'",
+      "--republish-source='a.>' --republish-destination='b.>' --republish-headers", "--transform-source='a.>' --transform-destination='c.>'",
+      '--limit-consumer-inactive=30s', '--limit-consumer-max-pending=100', "--metadata='team=platform'",
+    ]) expect(text.split(/\n/)[0]).toContain(` ${flag}`)
+    expect(text).not.toContain('# NOTE')
   })
 
-  it('emits --no-allow-direct when allow_direct is false', () => {
-    const cmd = streamConfigToNatsCli({ name: 'S', subjects: ['s'], config: streamCfg({ allow_direct: false }) })
-    expect(cmd).toContain('--no-allow-direct')
-    expect(cmd).not.toContain(' --allow-direct')
+  it.each<[string, Partial<StreamConfig>]>([
+    ['a filter of a source', { sources: [{ name: 'A', filter_subject: 'a.>' }] }],
+    ['the start of a mirror', { subjects: undefined, mirror: { name: 'A', opt_start_seq: 5 } }],
+    ['a subject with a comma', { subjects: ['a,b'] }],
+    ['a metadata key with an equals sign', { metadata: { 'a=b': 'c' } }],
+  ])('sends %s, which no flag can say, as JSON', (_name, config) => {
+    const text = command(config, { num_replicas: 1, metadata: { '_nats.ver': '2.15.3' } })
+    expect(text).toMatch(/^nats stream add --config \/dev\/stdin 'S' <<'JSON'\n/)
+    expect(sentJson(text)).toMatchObject(JSON.parse(JSON.stringify({ metadata: {}, ...config, num_replicas: 1 })) as object)
+    expect(text).not.toContain('_nats.ver')
   })
 
-  it('omits --dupe-window when duplicate_window is absent', () => {
-    const cmd = streamConfigToNatsCli({ name: 'S', subjects: ['s'], config: streamCfg({ duplicate_window: undefined }) })
-    expect(cmd).not.toContain('--dupe-window')
-  })
-
-  it('maps workqueue retention to "work" and memory storage', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'JOBS',
-      subjects: ['jobs.>'],
-      config: streamCfg({ retention: 'workqueue', storage: 'memory', num_replicas: 3 }),
-    })
-    expect(cmd).toContain('--retention=work')
-    expect(cmd).toContain('--storage=memory')
-    expect(cmd).toContain('--replicas=3')
-  })
-
-  it('renders max-age as a Go duration when set', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'S',
-      subjects: ['s'],
-      config: streamCfg({ max_age: 168 * H }),
-    })
-    expect(cmd).toContain('--max-age=168h')
-  })
-
-  it('includes optional toggles only when non-default', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'S',
-      subjects: ['s'],
-      config: streamCfg({
-        discard: 'new',
-        compression: 's2',
-        deny_delete: true,
-        deny_purge: true,
-        allow_rollup_hdrs: true,
-        allow_direct: true,
-        max_consumers: 5,
-        max_msgs_per_subject: 100,
-      }),
-    })
-    expect(cmd).toContain('--discard=new')
-    expect(cmd).toContain('--compression=s2')
-    expect(cmd).toContain('--deny-delete')
-    expect(cmd).toContain('--deny-purge')
-    expect(cmd).toContain('--allow-rollup')
-    expect(cmd).toContain('--allow-direct')
-    expect(cmd).toContain('--max-consumers=5')
-    expect(cmd).toContain('--max-msgs-per-subject=100')
-  })
-
-  it('omits default toggles and compression=none', () => {
-    const cmd = streamConfigToNatsCli({ name: 'S', subjects: ['s'], config: streamCfg({ compression: 'none' }) })
-    expect(cmd).not.toContain('--deny-delete')
-    expect(cmd).not.toContain('--deny-purge')
-    expect(cmd).not.toContain('--allow-rollup')
-    expect(cmd).not.toContain('--compression')
-    expect(cmd).not.toContain('--max-consumers')
-    expect(cmd).not.toContain('--max-msgs-per-subject')
-  })
-
-  it('emits the real flags for newer stream features', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'S',
-      subjects: ['s.>'],
-      config: streamCfg({
-        allow_msg_ttl: true,
-        allow_msg_counter: true,
-        allow_msg_schedules: true,
-        subject_delete_marker_ttl: 90 * S,
-        allow_atomic: true,
-        allow_batched: true,
-        mirror_direct: true,
-        discard_new_per_subject: true,
-        persist_mode: 'async',
-      }),
-    })
-    expect(cmd).toContain(' --allow-msg-ttl')
-    expect(cmd).toContain(' --allow-counter')
-    expect(cmd).toContain(' --allow-schedules')
-    expect(cmd).toContain('--subject-del-markers-ttl=1m30s')
-    expect(cmd).toContain(' --allow-batch')
-    expect(cmd).toContain(' --allow-fast')
-    expect(cmd).toContain(' --allow-mirror-direct')
-    expect(cmd).toContain(' --discard-per-subject')
-    expect(cmd).toContain('--persist-mode=async')
-    expect(cmd).not.toContain('# NOTE')
-  })
-
-  it('emits flags for mirror, sources, republish, transform, consumer limits and metadata', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'S',
-      subjects: [],
-      config: streamCfg({
-        mirror: { name: 'SOURCE' },
-        sources: [{ name: 'A' }, { name: 'B' }],
-        republish: { src: 'a.>', dest: 'b.>', headers_only: true },
-        subject_transform: { src: 'a.>', dest: 'c.>' },
-        consumer_limits: { max_ack_pending: 100, inactive_threshold: 30 * S },
-        metadata: { team: 'platform' },
-      }),
-    })
-    expect(cmd).toContain("--mirror='SOURCE'")
-    expect(cmd).toContain("--source='A' --source='B'")
-    expect(cmd).toContain('--republish-source=')
-    expect(cmd).toContain('--republish-destination=')
-    expect(cmd).toContain('--republish-headers')
-    expect(cmd).toContain('--transform-source=')
-    expect(cmd).toContain('--transform-destination=')
-    expect(cmd).toContain('--limit-consumer-max-pending=100')
-    expect(cmd).toContain('--limit-consumer-inactive=30s')
-    expect(cmd).toContain("--metadata='team=platform'")
-    expect(cmd).not.toContain('# NOTE')
-  })
-
-  it('notes a mirror or source that carries more than a name', () => {
-    const cmd = streamConfigToNatsCli({
-      name: 'S',
-      subjects: [],
-      config: streamCfg({ mirror: { name: 'SOURCE', opt_start_seq: 5 }, sources: [{ name: 'A', filter_subject: 'a.>' }] }),
-    })
-    expect(cmd).toContain('# NOTE: omitted')
-    expect(cmd).toContain('mirror')
-    expect(cmd).toContain('sources')
-  })
-
-  it('notes every non-default field that has no flag, including ones it has never heard of', () => {
-    const config = { ...streamCfg({ sealed: true }), brand_new_option: 'x', empty_list: [], off: false, zero: 0 } as StreamConfig
-    const cmd = streamConfigToNatsCli({ name: 'S', subjects: ['s'], config })
-    expect(cmd).toContain('# NOTE: omitted')
-    expect(cmd).toContain('sealed')
-    expect(cmd).toContain('brand_new_option')
-    expect(cmd).not.toContain('empty_list')
-    expect(cmd).not.toContain('off,')
-    expect(cmd).not.toMatch(/zero/)
-  })
-
-  it('does not append a NOTE when nothing is dropped', () => {
-    expect(streamConfigToNatsCli({ name: 'S', subjects: ['s'], config: streamCfg() })).not.toContain('# NOTE')
+  it('says what the command leaves to the user', () => {
+    expect(command({ sealed: true })).toMatch(/\n# NOTE: the stream is sealed.*nats stream seal 'S'$/)
+    const text = command({}, { name: 'S', brand_new: 1 })
+    expect(sentJson(text)).toMatchObject({ brand_new: 1 })
+    expect(text).toContain('# NOTE: Natscope does not know brand_new')
   })
 })
 
@@ -233,7 +80,7 @@ describe('consumerConfigToNatsCli', () => {
     }
     const cmd = consumerConfigToNatsCli('worker', 'ORDERS', cfg)
     expect(cmd).toBe(
-      "nats consumer add ORDERS worker --filter='orders.eu' --deliver=all --ack=explicit " +
+      "nats consumer add 'ORDERS' 'worker' --filter='orders.eu' --deliver=all --ack=explicit " +
         '--wait=30s --max-deliver=5 --replay=instant --max-pending=1000 --pull',
     )
   })

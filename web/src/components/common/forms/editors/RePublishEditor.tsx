@@ -1,9 +1,9 @@
 import { Input } from '@/components/ui'
-import type { RePublishConfig } from '@/types/management'
+import type { StreamRePublish } from '@/types/nats'
 
 interface Props {
-  value: RePublishConfig | undefined
-  onChange: (next: RePublishConfig | undefined) => void
+  value: StreamRePublish | undefined
+  onChange: (next: StreamRePublish | undefined) => void
 }
 
 // RePublishEditor edits the optional re-publish config that mirrors each
@@ -11,7 +11,7 @@ interface Props {
 export function RePublishEditor({ value, onChange }: Props) {
   const v = value ?? { src: '', dest: '', headers_only: false }
 
-  const update = (patch: Partial<RePublishConfig>) => {
+  const update = (patch: Partial<StreamRePublish>) => {
     const next = { ...v, ...patch }
     if (!next.src && !next.dest) {
       onChange(undefined)
@@ -25,6 +25,7 @@ export function RePublishEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Source subject</label>
         <Input
+          aria-label="Source subject"
           value={v.src}
           onChange={(e) => update({ src: e.target.value })}
           placeholder="orders.>"
@@ -34,6 +35,7 @@ export function RePublishEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Destination subject</label>
         <Input
+          aria-label="Destination subject"
           value={v.dest}
           onChange={(e) => update({ dest: e.target.value })}
           placeholder="audit.orders.>"

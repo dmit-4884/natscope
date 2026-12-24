@@ -29,6 +29,11 @@ export function EditNotice({ edit, noun, hasChanges, labelOf = asWords }: Props)
             : 'Fields you did not touch show the new values.'}
         </p>
       )}
+      {edit.merged.length > 0 && !edit.isWaiting && (
+        <p>
+          <strong>{list(edit.merged)}</strong> now holds what they changed along with your entries.
+        </p>
+      )}
       {edit.contested.length > 0 && (
         <p>
           You changed <strong>{list(edit.contested)}</strong> too. Saving replaces the new value with yours.

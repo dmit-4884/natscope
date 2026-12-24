@@ -1,9 +1,9 @@
 import { Input } from '@/components/ui'
-import type { SubjectTransformConfig } from '@/types/management'
+import type { SubjectTransform } from '@/types/nats'
 
 interface Props {
-  value: SubjectTransformConfig | undefined
-  onChange: (next: SubjectTransformConfig | undefined) => void
+  value: SubjectTransform | undefined
+  onChange: (next: SubjectTransform | undefined) => void
 }
 
 // SubjectTransformEditor edits the optional storage-time subject transform.
@@ -11,7 +11,7 @@ interface Props {
 export function SubjectTransformEditor({ value, onChange }: Props) {
   const v = value ?? { src: '', dest: '' }
 
-  const update = (patch: Partial<SubjectTransformConfig>) => {
+  const update = (patch: Partial<SubjectTransform>) => {
     const next = { ...v, ...patch }
     if (!next.src && !next.dest) {
       onChange(undefined)
@@ -25,6 +25,7 @@ export function SubjectTransformEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Source pattern</label>
         <Input
+          aria-label="Source pattern"
           value={v.src}
           onChange={(e) => update({ src: e.target.value })}
           placeholder="orders.*"
@@ -34,6 +35,7 @@ export function SubjectTransformEditor({ value, onChange }: Props) {
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Destination pattern</label>
         <Input
+          aria-label="Destination pattern"
           value={v.dest}
           onChange={(e) => update({ dest: e.target.value })}
           placeholder="archived.orders.$1"

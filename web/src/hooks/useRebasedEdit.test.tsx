@@ -27,7 +27,7 @@ describe('useRebasedEdit', () => {
     act(() => result.current.patch({ isEditing: true }))
 
     expect(result.current.draft).toEqual({ isEditing: true, formDraft: saved, formBase: saved })
-    expect(result.current.state).toEqual({ resumedAt: null, changed: [], contested: [], isWaiting: false })
+    expect(result.current.state).toEqual({ resumedAt: null, changed: [], contested: [], merged: [], isWaiting: false })
   })
 
   it('continues an earlier edit on top of what others changed since', () => {
@@ -37,11 +37,11 @@ describe('useRebasedEdit', () => {
       formDraft: { description: 'mine', max_msgs: 90 },
     })
     expect(result.current.draft.formDraft).toEqual({ description: 'mine', max_msgs: 100 })
-    expect(result.current.state).toEqual({ resumedAt: 1000, changed: ['max_msgs'], contested: [], isWaiting: false })
+    expect(result.current.state).toEqual({ resumedAt: 1000, changed: ['max_msgs'], contested: [], merged: [], isWaiting: false })
 
     rerender({ current: { description: 'theirs', max_msgs: 100 }, isTextBroken: false })
     expect(result.current.draft.formDraft?.description).toBe('mine')
-    expect(result.current.state).toMatchObject({ changed: ['max_msgs', 'description'], contested: ['description'] })
+    expect(result.current.state).toMatchObject({ changed: ['max_msgs', 'description'], contested: ['description'], merged: [] })
   })
 
   it('leaves the draft alone while its text is broken, and moves it along once the text is whole', () => {
@@ -60,6 +60,6 @@ describe('useRebasedEdit', () => {
   it('forgets the notes once the edit ends', () => {
     const { result } = edit({ isEditing: true, formBase: { ...saved, max_msgs: 1 }, formDraft: { ...saved, max_msgs: 1 } })
     act(() => result.current.patch({ isEditing: false, formDraft: null, formBase: null }))
-    expect(result.current.state).toEqual({ resumedAt: null, changed: [], contested: [], isWaiting: false })
+    expect(result.current.state).toEqual({ resumedAt: null, changed: [], contested: [], merged: [], isWaiting: false })
   })
 })

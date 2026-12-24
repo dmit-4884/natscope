@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { Input, Int64Field, Button } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import type { StreamSource } from '@/types/management'
+import type { StreamSource } from '@/types/nats'
 import { UINT64_MAX } from '@/utils/numbers'
 
 interface Props {
@@ -27,6 +27,7 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Source stream name</label>
           <Input
+            aria-label="Source stream name"
             value={v.name}
             onChange={(e) => update({ name: e.target.value })}
             placeholder="ORDERS"
@@ -47,6 +48,7 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">Filter subject</label>
         <Input
+          aria-label="Filter subject"
           value={v.filter_subject ?? ''}
           onChange={(e) => update({ filter_subject: e.target.value })}
           placeholder="orders.created"

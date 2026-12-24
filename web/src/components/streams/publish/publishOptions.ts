@@ -3,7 +3,7 @@ import type { PublishOptions } from '@/stores/drafts/publishDraft'
 import { parseTtl } from '@/utils/duration'
 import { parseLocalTime, skippedTimeError } from '@/utils/localTime'
 import { readWhole } from '@/utils/numbers'
-import { nanosToGoDuration } from '../natsCli'
+import { goDuration } from '@/utils/duration'
 
 export type ScheduleKind = PublishOptions['schedule']['kind']
 
@@ -30,7 +30,7 @@ function scheduleHeaders(
     const every = parseTtl(schedule.every)
     if (every.error !== undefined) return { headers, error: `Interval: ${every.error}` }
     if (every.value === undefined) return { headers, error: 'Enter the interval, like 30s, 5m or 1h' }
-    headers['Nats-Schedule'] = `@every ${nanosToGoDuration(every.value)}`
+    headers['Nats-Schedule'] = `@every ${goDuration(every.value)}`
   } else {
     const cron = schedule.cron.trim()
     if (!cron) return { headers, error: 'Enter a cron expression' }
@@ -47,7 +47,7 @@ function scheduleHeaders(
 
   const ttl = parseTtl(schedule.ttl)
   if (ttl.error !== undefined) return { headers, error: `Scheduled message TTL: ${ttl.error}` }
-  if (ttl.value !== undefined) headers['Nats-Schedule-TTL'] = nanosToGoDuration(ttl.value)
+  if (ttl.value !== undefined) headers['Nats-Schedule-TTL'] = goDuration(ttl.value)
   return { headers }
 }
 
@@ -60,7 +60,7 @@ export function buildOptionHeaders(
 
   const ttl = parseTtl(options.ttl)
   if (ttl.error !== undefined) return { headers, error: `Message TTL: ${ttl.error}` }
-  if (ttl.value !== undefined) headers['Nats-TTL'] = nanosToGoDuration(ttl.value)
+  if (ttl.value !== undefined) headers['Nats-TTL'] = goDuration(ttl.value)
 
   if (isIncrement(options)) {
     const increment = readWhole(options.increment.trim())

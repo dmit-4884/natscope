@@ -33,55 +33,29 @@ export interface StreamInfo {
   raw_json?: string
 }
 
-export interface StreamConfig {
-  retention: string
-  max_msgs: Int
-  max_bytes: Int
-  max_age: number
-  max_consumers?: number
-  max_msgs_per_subject?: Int
-  max_msg_size?: number
-  storage?: string
-  discard?: string
-  discard_new_per_subject?: boolean
-  num_replicas?: number
-  duplicate_window?: number
-  compression?: string
-  sealed?: boolean
-  deny_delete?: boolean
-  deny_purge?: boolean
-  allow_rollup_hdrs?: boolean
-  allow_direct?: boolean
-  mirror_direct?: boolean
-  metadata?: Record<string, string>
-  allow_msg_ttl?: boolean
-  /** The stream does not confirm what it stores. */
-  no_ack?: boolean
-  consumer_limits?: StreamConsumerLimits
-  allow_atomic?: boolean
-  allow_msg_counter?: boolean
-  allow_msg_schedules?: boolean
-  subject_delete_marker_ttl?: number
-  persist_mode?: 'default' | 'async'
-  allow_batched?: boolean
-  mirror?: StreamSourceRef
-  sources?: StreamSourceRef[]
-  republish?: StreamRePublish
-  subject_transform?: StreamSubjectTransform
+export interface StreamPlacement {
+  cluster?: string
+  tags?: string[]
 }
 
 export interface ExternalStreamRef {
-  api_prefix: string
-  deliver_prefix: string
+  /** Prefix of the JetStream API of the other account or domain. */
+  api: string
+  deliver?: string
 }
 
-export interface StreamSourceRef {
+export interface SubjectTransform {
+  src: string
+  dest: string
+}
+
+export interface StreamSource {
   name: string
   opt_start_seq?: Int
   /** RFC 3339, with the server's full precision. */
   opt_start_time?: string
   filter_subject?: string
-  subject_transforms?: StreamSubjectTransform[]
+  subject_transforms?: SubjectTransform[]
   external?: ExternalStreamRef
 }
 
@@ -91,10 +65,56 @@ export interface StreamRePublish {
   headers_only?: boolean
 }
 
-interface StreamSubjectTransform {
-  src: string
-  dest: string
+export interface StreamConsumerLimits {
+  /** Nanoseconds, like every duration here. */
+  inactive_threshold?: number
+  max_ack_pending?: number
 }
+
+/** The configuration of a stream as NATS writes it in JSON. An absent setting has its default. */
+export interface StreamConfig {
+  name: string
+  description?: string
+  subjects?: string[]
+  retention?: 'limits' | 'interest' | 'workqueue'
+  storage?: 'file' | 'memory'
+  discard?: 'old' | 'new'
+  num_replicas?: number
+  compression?: 'none' | 's2'
+  max_msgs?: Int
+  max_bytes?: Int
+  max_age?: number
+  max_msg_size?: number
+  max_msgs_per_subject?: Int
+  max_consumers?: number
+  duplicate_window?: number
+  sealed?: boolean
+  deny_delete?: boolean
+  deny_purge?: boolean
+  allow_direct?: boolean
+  mirror_direct?: boolean
+  allow_rollup_hdrs?: boolean
+  discard_new_per_subject?: boolean
+  no_ack?: boolean
+  first_seq?: Int
+  allow_msg_ttl?: boolean
+  subject_delete_marker_ttl?: number
+  allow_atomic?: boolean
+  allow_batched?: boolean
+  allow_msg_counter?: boolean
+  allow_msg_schedules?: boolean
+  persist_mode?: 'default' | 'async'
+  placement?: StreamPlacement
+  mirror?: StreamSource
+  sources?: StreamSource[]
+  republish?: StreamRePublish
+  subject_transform?: SubjectTransform
+  consumer_limits?: StreamConsumerLimits
+  metadata?: Record<string, string>
+}
+
+/** The settings of a stream to change; null puts one without a value of its own, such as `republish`, back to none. */
+export type StreamConfigPatch = { [Key in keyof Omit<StreamConfig, 'name'>]?: StreamConfig[Key] | null }
 
 export type StreamRelationKind = 'source' | 'mirror' | 'republish'
 
@@ -118,7 +138,7 @@ export interface StreamRelationEdge {
   kind: StreamRelationKind
   from: string
   to: string
-  source?: StreamSourceRef
+  source?: StreamSource
   state?: StreamLinkState
   republish?: StreamRePublish
 }
@@ -126,11 +146,6 @@ export interface StreamRelationEdge {
 export interface StreamRelations {
   nodes: StreamRelationNode[]
   edges: StreamRelationEdge[]
-}
-
-export interface StreamConsumerLimits {
-  inactive_threshold?: number
-  max_ack_pending?: number
 }
 
 export interface StreamState {

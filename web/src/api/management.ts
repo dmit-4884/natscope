@@ -5,16 +5,20 @@ import { durToNanos, nanosToDur, tsToMillis } from '@/utils/timestamp'
 import { encodeBytesToBase64 } from '@/utils/base64'
 import { toInt, type Int } from '@/utils/numbers'
 import { toWireSequence } from '@/shared/domain/sequence'
-import type { StreamInfo, ConsumerInfo } from '../types/nats'
 import type {
-  StreamCreateRequest,
-  StreamUpdateRequest,
-  StreamPurgeRequest,
+  StreamInfo,
+  StreamConfig,
+  StreamConfigPatch,
+  StreamConsumerLimits,
+  StreamPlacement,
+  StreamRePublish,
   StreamSource,
-  RePublishConfig,
-  SubjectTransformConfig,
-  ConsumerLimitsConfig,
-  PlacementConfig,
+  SubjectTransform,
+  ConsumerInfo,
+} from '../types/nats'
+import type {
+  StreamPurgeRequest,
+  OverLimits,
   ConsumerCreateRequest,
   ConsumerUpdateRequest,
   ConsumerPauseResponse,
@@ -42,7 +46,7 @@ import { framingToProto, type Framing } from './framing'
 import { liveClient, managementClient } from './grpc/clients'
 import { toStreamInfo, toConsumerInfo, RETENTION_INT, STORAGE_INT, STORAGE_STR, DISCARD_INT, COMPRESSION_INT, PERSIST_MODE_INT, DELIVER_POLICY_INT, ACK_POLICY_INT, REPLAY_POLICY_INT, PRIORITY_POLICY_INT } from './streams'
 
-function toPlacementInit(p: PlacementConfig) {
+function toPlacementInit(p: StreamPlacement) {
   return { cluster: p.cluster ?? '', tags: p.tags ?? [] }
 }
 
@@ -72,15 +76,15 @@ function toStreamSourceRefInit(s: StreamSource) {
   }
 }
 
-function toRePublishInit(r: RePublishConfig) {
+function toRePublishInit(r: StreamRePublish) {
   return { src: r.src, dest: r.dest, headersOnly: r.headers_only ?? false }
 }
 
-function toSubjectTransformInit(t: SubjectTransformConfig) {
+function toSubjectTransformInit(t: SubjectTransform) {
   return { source: t.src, destination: t.dest }
 }
 
-function toConsumerLimitsInit(l: ConsumerLimitsConfig) {
+function toConsumerLimitsInit(l: StreamConsumerLimits) {
   return {
     inactiveThreshold: l.inactive_threshold != null ? nanosToDur(l.inactive_threshold) : undefined,
     maxAckPending: l.max_ack_pending ?? 0,
@@ -89,7 +93,7 @@ function toConsumerLimitsInit(l: ConsumerLimitsConfig) {
 
 export async function createStream(
   connectionId: string,
-  config: StreamCreateRequest
+  config: StreamConfig
 ): Promise<StreamInfo> {
   const response = await managementClient.createStream({
     connectionId,
@@ -109,18 +113,18 @@ export async function createStream(
     duplicates: config.duplicate_window != null ? nanosToDur(config.duplicate_window) : undefined,
     denyDelete: config.deny_delete ?? false,
     denyPurge: config.deny_purge ?? false,
-    allowRollup: config.allow_rollup ?? false,
+    allowRollup: config.allow_rollup_hdrs ?? false,
     allowDirect: config.allow_direct ?? false,
     mirrorDirect: config.mirror_direct ?? false,
     discardNewPerSubject: config.discard_new_per_subject ?? false,
     noAck: config.no_ack ?? false,
     allowMsgTtl: config.allow_msg_ttl ?? false,
-    allowAtomicPublish: config.allow_atomic_publish ?? false,
+    allowAtomicPublish: config.allow_atomic ?? false,
     allowMsgCounter: config.allow_msg_counter ?? false,
     allowMsgSchedules: config.allow_msg_schedules ?? false,
     subjectDeleteMarkerTtl: config.subject_delete_marker_ttl ? nanosToDur(config.subject_delete_marker_ttl) : undefined,
     persistMode: PERSIST_MODE_INT[config.persist_mode ?? ''] ?? 0,
-    allowBatchPublish: config.allow_batch_publish ?? false,
+    allowBatchPublish: config.allow_batched ?? false,
     compression: COMPRESSION_INT[config.compression ?? ''] ?? 0,
     firstSeq: config.first_seq != null ? BigInt(config.first_seq) : BigInt(0),
     placement: config.placement ? toPlacementInit(config.placement) : undefined,
@@ -137,41 +141,67 @@ export async function createStream(
 export async function updateStream(
   connectionId: string,
   name: string,
-  config: StreamUpdateRequest,
+  config: StreamConfigPatch,
   /** The info the edit started from. The server refuses the update when the configuration changed since. */
   expectedInfo?: string,
 ): Promise<StreamInfo> {
+  // Unset leaves a setting alone; an empty message clears it.
   const response = await managementClient.updateStream({
     connectionId,
     streamName: name,
-    subjects: config.subjects && { values: config.subjects },
-    description: config.description,
-    maxMsgs: config.max_msgs != null ? BigInt(config.max_msgs) : undefined,
-    maxBytes: config.max_bytes != null ? BigInt(config.max_bytes) : undefined,
-    maxAge: config.max_age != null ? nanosToDur(config.max_age) : undefined,
-    maxMsgsPerSubject: config.max_msgs_per_subject != null ? BigInt(config.max_msgs_per_subject) : undefined,
-    maxMsgSize: config.max_msg_size,
-    maxConsumers: config.max_consumers,
+    description: config.description ?? undefined,
+    subjects: config.subjects ? { values: config.subjects } : undefined,
+    retention: config.retention ? RETENTION_INT[config.retention] : undefined,
+    discard: config.discard ? DISCARD_INT[config.discard] : undefined,
+    replicas: config.num_replicas ?? undefined,
+    compression: config.compression ? COMPRESSION_INT[config.compression] : undefined,
+    ...toLimitsInit(config),
+    maxMsgSize: config.max_msg_size ?? undefined,
+    maxConsumers: config.max_consumers ?? undefined,
     duplicates: config.duplicate_window != null ? nanosToDur(config.duplicate_window) : undefined,
-    discard: config.discard != null ? (DISCARD_INT[config.discard] ?? undefined) : undefined,
-    discardNewPerSubject: config.discard_new_per_subject,
-    allowDirect: config.allow_direct,
-    mirrorDirect: config.mirror_direct,
-    sources: config.sources && { values: config.sources.map(toStreamSourceInit) },
-    compression: config.compression != null ? (COMPRESSION_INT[config.compression] ?? undefined) : undefined,
-    // An empty message clears the setting; unset leaves it alone.
+    denyDelete: config.deny_delete ?? undefined,
+    denyPurge: config.deny_purge ?? undefined,
+    allowDirect: config.allow_direct ?? undefined,
+    mirrorDirect: config.mirror_direct ?? undefined,
+    allowRollup: config.allow_rollup_hdrs ?? undefined,
+    discardNewPerSubject: config.discard_new_per_subject ?? undefined,
+    noAck: config.no_ack ?? undefined,
+    allowMsgTtl: config.allow_msg_ttl ?? undefined,
+    subjectDeleteMarkerTtl: config.subject_delete_marker_ttl != null ? nanosToDur(config.subject_delete_marker_ttl) : undefined,
+    allowAtomicPublish: config.allow_atomic ?? undefined,
+    allowBatchPublish: config.allow_batched ?? undefined,
+    allowMsgSchedules: config.allow_msg_schedules ?? undefined,
+    placement: config.placement === null ? {} : config.placement && toPlacementInit(config.placement),
+    sources: config.sources ? { values: config.sources.map(toStreamSourceInit) } : undefined,
     republish: config.republish === null ? {} : config.republish && toRePublishInit(config.republish),
     subjectTransform: config.subject_transform === null ? {} : config.subject_transform && toSubjectTransformInit(config.subject_transform),
     consumerLimits: config.consumer_limits === null ? {} : config.consumer_limits && toConsumerLimitsInit(config.consumer_limits),
-    allowMsgTtl: config.allow_msg_ttl,
-    allowAtomicPublish: config.allow_atomic_publish,
-    allowMsgSchedules: config.allow_msg_schedules,
-    subjectDeleteMarkerTtl: config.subject_delete_marker_ttl != null ? nanosToDur(config.subject_delete_marker_ttl) : undefined,
-    allowBatchPublish: config.allow_batch_publish,
-    metadata: config.metadata && { values: config.metadata },
+    metadata: config.metadata ? { values: config.metadata } : undefined,
     expectedInfo,
   })
   return toStreamInfo(response.stream!)
+}
+
+/** The limits that decide how many messages a stream keeps. */
+function toLimitsInit(limits: StreamConfigPatch) {
+  return {
+    maxMsgs: limits.max_msgs != null ? BigInt(limits.max_msgs) : undefined,
+    maxBytes: limits.max_bytes != null ? BigInt(limits.max_bytes) : undefined,
+    maxAge: limits.max_age != null ? nanosToDur(limits.max_age) : undefined,
+    maxMsgsPerSubject: limits.max_msgs_per_subject != null ? BigInt(limits.max_msgs_per_subject) : undefined,
+  }
+}
+
+/** How many stored messages the server removes as soon as `patch` is saved. */
+export async function countOverLimits(connectionId: string, streamName: string, patch: StreamConfigPatch, signal?: AbortSignal): Promise<OverLimits> {
+  const response = await managementClient.countOverLimits({
+    connectionId,
+    streamName,
+    ...toLimitsInit(patch),
+    discard: patch.discard ? DISCARD_INT[patch.discard] : undefined,
+    retention: patch.retention ? RETENTION_INT[patch.retention] : undefined,
+  }, { signal })
+  return { messages: Number(response.messages), approximate: response.approximate }
 }
 
 export async function deleteStream(
@@ -181,19 +211,25 @@ export async function deleteStream(
   await managementClient.deleteStream({ connectionId, streamName: name })
 }
 
-export async function purgeStream(
-  connectionId: string,
-  name: string,
-  options?: StreamPurgeRequest
-): Promise<PurgeResponse> {
-  const response = await managementClient.purgeStream({
+function toPurgeInit(connectionId: string, streamName: string, options: StreamPurgeRequest) {
+  return {
     connectionId,
-    streamName: name,
-    filter: options?.filter,
-    sequence: options?.seq != null ? BigInt(options.seq) : undefined,
-    keep: options?.keep != null ? BigInt(options.keep) : undefined,
-  })
+    streamName,
+    filter: options.filter,
+    sequence: options.seq != null ? BigInt(options.seq) : undefined,
+    keep: options.keep != null ? BigInt(options.keep) : undefined,
+  }
+}
+
+export async function purgeStream(connectionId: string, name: string, options: StreamPurgeRequest = {}): Promise<PurgeResponse> {
+  const response = await managementClient.purgeStream(toPurgeInit(connectionId, name, options))
   return { purged: Number(response.purged) }
+}
+
+/** How many messages a purge with these options would remove now. */
+export async function countPurge(connectionId: string, name: string, options: StreamPurgeRequest, signal?: AbortSignal): Promise<number> {
+  const response = await managementClient.countPurge(toPurgeInit(connectionId, name, options), { signal })
+  return Number(response.messages)
 }
 
 export async function sealStream(

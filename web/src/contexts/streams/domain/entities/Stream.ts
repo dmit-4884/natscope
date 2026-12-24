@@ -1,5 +1,5 @@
 import { Entity } from '@/shared'
-import type { Int } from '@/utils/numbers'
+import type { StreamConfig as ApiStreamConfig } from '@/types/nats'
 import { StreamName } from '../value-objects/StreamName'
 import { StreamConfig } from '../value-objects/StreamConfig'
 
@@ -37,22 +37,7 @@ export class Stream extends Entity<StreamProps> {
     bytes: number
     consumer_count: number
     created: number // Unix ms
-    config: {
-      retention: string
-      max_msgs: Int
-      max_bytes: Int
-      max_age: number
-      max_consumers?: number
-      max_msgs_per_subject?: Int
-      max_msg_size?: number
-      storage?: string
-      discard?: string
-      num_replicas?: number
-      duplicate_window?: number
-      sealed?: boolean
-      deny_delete?: boolean
-      deny_purge?: boolean
-    }
+    config: ApiStreamConfig
     state?: {
       messages: number
       bytes: number

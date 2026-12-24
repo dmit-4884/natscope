@@ -25,7 +25,7 @@ export function ConfigRow({ label, value, hint }: { label: string; value: string
         {label}
         {hint && <HelpIcon hint={hint} />}
       </span>
-      <span className="text-sm text-content-primary font-medium min-w-0 break-all" title={value}>
+      <span className="text-sm text-content-primary font-medium min-w-0 break-words [overflow-wrap:anywhere]" title={value}>
         {value}
       </span>
     </div>
@@ -69,6 +69,3 @@ function HelpIcon({ hint }: { hint: string }): ReactNode {
     </Tooltip>
   )
 }
-
-// `formatConfigValue`/`hasMetadata` live in ./streamConfigUtils so this file
-// stays pure-component (HMR fast-refresh).

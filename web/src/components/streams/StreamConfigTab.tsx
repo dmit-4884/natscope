@@ -8,26 +8,29 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useStreamDetail, useUpdateStream, useDeleteStream, usePurgeStream, useSealStream } from '@/contexts/streams'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
-import type { StreamPurgeRequest, StreamUpdateRequest } from '@/types/management'
-import ConfigDiffModal from '../common/ConfigDiffModal'
+import { useRefusal } from '@/components/common/forms/useRefusal'
+import type { StreamPurgeRequest } from '@/types/management'
+import type { StreamConfig, StreamConfigPatch } from '@/types/nats'
 import { EditNotice } from '../common/EditNotice'
+import { fieldLabel } from '../common/forms/fields'
 import type { StreamViewOutletContext } from './StreamView'
 import StreamNotFoundState from './StreamNotFoundState'
 import { isStreamNotFound } from './streamErrors'
 import { StreamConfigEditor } from './config/StreamConfigEditor'
 import { StreamConfigView } from './config/StreamConfigView'
 import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConfirmDialog'
-import { streamToConfig } from './config/streamConfigUtils'
-import { applyStreamUpdate, buildStreamUpdatePayload, getIgnoredUpdateKeys, streamFieldLabel, toStreamUpdateRequest } from './config/streamFieldDefinitions'
+import { StreamUpdateReview } from './config/StreamUpdateReview'
+import { STREAM_FIELDS } from './config/streamFields'
+import { applyStreamPatch, asStored, streamIssues, streamPatch } from './config/streamRules'
 
 interface Review {
-  update: StreamUpdateRequest
-  current: StreamUpdateRequest
-  next: StreamUpdateRequest
-  /** Changed fields that an existing stream does not take. */
-  ignoredKeys: string[]
+  patch: StreamConfigPatch
+  current: StreamConfig
+  next: StreamConfig
   expectedInfo?: string
 }
+
+const labelOf = (key: string) => fieldLabel(STREAM_FIELDS, key)
 
 export default function StreamConfigTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
@@ -52,11 +55,12 @@ export default function StreamConfigTab() {
   const sealStream = useSealStream(connectionId)
 
   // Seed the form draft on entering edit mode if no draft exists yet.
-  const current = useMemo(() => (streamDetail ? streamToConfig(streamDetail) : null), [streamDetail])
+  const current = useMemo(() => streamDetail?.config ?? null, [streamDetail])
   const [isTextBroken, setIsTextBroken] = useState(jsonText !== null)
   const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState, isTextBroken })
 
   const formValue = formDraft
+  const refusal = useRefusal(STREAM_FIELDS, formValue)
 
   const handleCancelEdit = () => {
     endEdit()
@@ -65,27 +69,25 @@ export default function StreamConfigTab() {
 
   const pendingUpdate = useMemo((): Review | null => {
     if (!formValue || !formBase || !streamDetail) return null
-    const update = toStreamUpdateRequest(buildStreamUpdatePayload(formBase), buildStreamUpdatePayload(formValue))
-    const current = buildStreamUpdatePayload(streamToConfig(streamDetail))
+    const patch = streamPatch(formBase, formValue)
     return {
-      update,
-      current,
-      next: applyStreamUpdate(current, update),
-      ignoredKeys: getIgnoredUpdateKeys(formBase, formValue),
+      patch,
+      current: asStored(streamDetail.config),
+      next: applyStreamPatch(streamDetail.config, patch),
       expectedInfo: streamDetail.raw_json,
     }
   }, [formValue, formBase, streamDetail])
 
-  const hasChanges = !!pendingUpdate && (Object.keys(pendingUpdate.update).length > 0 || pendingUpdate.ignoredKeys.length > 0)
+  const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.patch).length > 0
 
-  const handleUpdate = async ({ update, expectedInfo }: Review) => {
+  const handleUpdate = async ({ patch, expectedInfo }: Review) => {
     try {
-      await updateStream.mutateAsync({ name: streamName, config: update, expectedInfo })
+      await updateStream.mutateAsync({ name: streamName, config: patch, expectedInfo })
       handleCancelEdit()
       refetch()
     } catch (error) {
       // Toasted by the mutation hook. The form shows the new values next to the edit.
-      if (changedSettings(error)) setReview(null)
+      if (changedSettings(error) || refusal.report(error)) setReview(null)
     }
   }
 
@@ -140,16 +142,23 @@ export default function StreamConfigTab() {
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       <StaleNotice error={error} className="m-3 mb-0" />
       <div className={innerClass}>
-        {isEditing && formValue && !readOnly ? (
+        {isEditing && formValue && formBase && !readOnly ? (
           <StreamConfigEditor
             editorMode={editorMode}
             onModeChange={(m) => setEditorState({ editorMode: m })}
             value={formValue}
             onChange={(v) => setEditorState({ formDraft: v })}
-            originalValue={formBase}
+            stored={formBase}
+            issues={streamIssues(formValue, formBase)}
+            refusals={refusal.atField}
             isSaving={updateStream.isPending}
             hasChanges={hasChanges}
-            notice={<EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={streamFieldLabel} />}
+            notice={
+              <>
+                <EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={labelOf} />
+                {refusal.elsewhere && <Alert variant="error" title="NATS refused the change">{refusal.elsewhere}</Alert>}
+              </>
+            }
             onTextBroken={setIsTextBroken}
             brokenText={jsonText}
             onBrokenText={(text) => setEditorState({ jsonText: text })}
@@ -173,31 +182,20 @@ export default function StreamConfigTab() {
       {confirmAction && (
         <StreamConfirmDialog
           type={confirmAction}
-          streamName={streamName}
-          state={streamDetail.state}
+          connectionId={connectionId}
+          stream={streamDetail}
           onCancel={() => setConfirmAction(null)}
           onConfirm={handleConfirmAction}
         />
       )}
 
       {review && (
-        <ConfigDiffModal
-          isOpen
+        <StreamUpdateReview
+          connectionId={connectionId}
+          streamName={streamName}
+          {...review}
           onClose={() => setReview(null)}
           onConfirm={() => handleUpdate(review)}
-          title="Confirm Stream Configuration Changes"
-          description={`Review the changes to the stream "${streamName}" before applying them.`}
-          originalConfig={review.current}
-          newConfig={review.next}
-          notice={
-            review.ignoredKeys.length > 0 ? (
-              <Alert variant="warning" title="Some edits cannot be applied">
-                <span className="font-mono">{review.ignoredKeys.join(', ')}</span> cannot be changed on an
-                existing stream, so {review.ignoredKeys.length > 1 ? 'those edits are' : 'that edit is'} dropped
-                on save. Recreate the stream to apply {review.ignoredKeys.length > 1 ? 'them' : 'it'}.
-              </Alert>
-            ) : undefined
-          }
           isLoading={updateStream.isPending}
         />
       )}

@@ -154,8 +154,8 @@ export function RelationDetails({ edge, nodes, position, onMove, onClose }: Rela
             {source.external && (
               <Row label="External">
                 {externalLabel(source.external)}
-                {source.external.deliver_prefix && (
-                  <span className="block text-content-tertiary">deliver <code>{source.external.deliver_prefix}</code></span>
+                {source.external.deliver && (
+                  <span className="block text-content-tertiary">deliver <code>{source.external.deliver}</code></span>
                 )}
               </Row>
             )}

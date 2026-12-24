@@ -11,11 +11,11 @@ describe('Stream', () => {
     consumer_count: 3,
     created: 1700000000000,
     config: {
-      retention: 'limits',
+      name: 'ORDERS', retention: 'limits' as const,
       max_msgs: 10000,
       max_bytes: 104857600,
       max_age: 86400000000000,
-      storage: 'file',
+      storage: 'file' as const,
       num_replicas: 1,
     },
   }

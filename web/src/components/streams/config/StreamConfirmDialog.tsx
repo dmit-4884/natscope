@@ -1,8 +1,11 @@
 import { useState } from 'react'
+import { getErrorMessage } from '@/api/errors'
+import { usePurgeCount, useStreamRelations } from '@/contexts/streams'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { Input, Int64Field, Select } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import type { StreamPurgeRequest } from '@/types/management'
-import type { StreamState } from '@/types/nats'
+import type { StreamInfo } from '@/types/nats'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { UINT64_MAX } from '@/utils/numbers'
 import { plural } from '@/utils/plural'
@@ -20,32 +23,16 @@ export type StreamConfirmType = 'delete' | 'purge' | 'seal'
 
 interface Props {
   type: StreamConfirmType
-  streamName: string
-  /** What the stream holds; undefined while it is not known. */
-  state?: Pick<StreamState, 'messages' | 'bytes'>
+  connectionId: string
+  stream: Pick<StreamInfo, 'name' | 'state' | 'consumer_count'>
   onCancel: () => void
   onConfirm: (purgeOptions?: StreamPurgeRequest) => Promise<void>
 }
 
-function description(type: StreamConfirmType, streamName: string, state: Props['state']) {
-  const name = <strong className="break-all">{streamName}</strong>
-  const held = state && (
-    <>
-      {' '}
-      It holds <strong>{plural(state.messages, 'message', undefined, formatCount)}</strong> ({formatBytes(state.bytes)}).
-    </>
-  )
-  switch (type) {
-    case 'delete':
-      return <span>This will permanently delete the stream {name} and all its messages.{held} This action cannot be undone.</span>
-    case 'purge':
-      return <span>This will delete messages from the stream {name}.{held} The stream configuration will be preserved.</span>
-    case 'seal':
-      return <span>This will seal the stream {name}, making it read-only. This action cannot be undone.</span>
-  }
-}
+const FILTER_PAUSE_MS = 300
+const messagesText = (count: number) => plural(count, 'message', undefined, formatCount)
 
-export function StreamConfirmDialog({ type, streamName, state, onCancel, onConfirm }: Props) {
+export function StreamConfirmDialog({ type, connectionId, stream, onCancel, onConfirm }: Props) {
   const [purgeForm, setPurgeForm] = useState<PurgeFormState>(EMPTY_PURGE_FORM)
   const verb = type.charAt(0).toUpperCase() + type.slice(1)
   const purgeError = type === 'purge' ? getPurgeFormError(purgeForm) : undefined
@@ -55,9 +42,17 @@ export function StreamConfirmDialog({ type, streamName, state, onCancel, onConfi
     <ConnectionConfirm
       isOpen
       title={`${verb} Stream`}
-      description={description(type, streamName, state)}
+      description={
+        type === 'delete' ? (
+          <DeleteText connectionId={connectionId} stream={stream} />
+        ) : type === 'purge' ? (
+          <PurgeText connectionId={connectionId} streamName={stream.name} form={purgeForm} isComplete={!purgeError && !filterError} />
+        ) : (
+          <SealText stream={stream} />
+        )
+      }
       confirmLabel={`${verb} stream`}
-      requireTypedName={streamName}
+      requireTypedName={stream.name}
       confirmDisabled={!!purgeError || !!filterError}
       extra={
         type === 'purge' ? (
@@ -67,6 +62,66 @@ export function StreamConfirmDialog({ type, streamName, state, onCancel, onConfi
       onCancel={onCancel}
       onConfirm={() => onConfirm(type === 'purge' ? buildPurgeRequest(purgeForm) : undefined)}
     />
+  )
+}
+
+const Name = ({ children }: { children: string }) => <strong className="break-all">{children}</strong>
+
+function DeleteText({ connectionId, stream }: Pick<Props, 'connectionId' | 'stream'>) {
+  const relations = useStreamRelations(connectionId)
+  const readers = [...new Set((relations.data?.edges ?? []).filter((edge) => edge.from === stream.name && edge.kind !== 'republish').map((edge) => edge.to))]
+  return (
+    <div className="space-y-2">
+      <p>
+        This deletes the stream <Name>{stream.name}</Name>
+        {stream.state && (
+          <>
+            {' '}with <strong>{messagesText(stream.state.messages)}</strong> ({formatBytes(stream.state.bytes)}) and{' '}
+            <strong>{plural(stream.consumer_count, 'consumer', undefined, formatCount)}</strong>
+          </>
+        )}
+        . This cannot be undone.
+      </p>
+      {readers.length > 0 && (
+        <p>
+          <Name>{readers.join(', ')}</Name> {readers.length > 1 ? 'copy' : 'copies'} messages from it and will get no more.
+        </p>
+      )}
+      {relations.isError && <p>Whether other streams copy messages from it is unknown: {getErrorMessage(relations.error)}</p>}
+    </div>
+  )
+}
+
+function SealText({ stream }: Pick<Props, 'stream'>) {
+  return (
+    <p>
+      This seals the stream <Name>{stream.name}</Name> for good. {stream.state ? `Its ${messagesText(stream.state.messages)} stay` : 'Its messages stay'}, and
+      nothing can be added, deleted or purged any more. Only the whole stream can still be deleted.
+    </p>
+  )
+}
+
+function PurgeText({ connectionId, streamName, form, isComplete }: { connectionId: string; streamName: string; form: PurgeFormState; isComplete: boolean }) {
+  const settled = useDebouncedValue(form, FILTER_PAUSE_MS)
+  const isSettled = settled === form
+  const count = usePurgeCount(connectionId, streamName, isComplete && isSettled ? (buildPurgeRequest(form) ?? {}) : null)
+  const isWhole = !form.filter.trim() && form.mode === 'all'
+  const from = <> from the stream <Name>{streamName}</Name></>
+  return (
+    <p data-testid="purge-count" aria-live="polite">
+      {!isComplete ? (
+        <>This deletes messages{from}.</>
+      ) : count.isError ? (
+        <>This deletes messages{from}. How many is unknown: {getErrorMessage(count.error)}</>
+      ) : count.data === undefined ? (
+        <>Counting the messages this deletes{from}...</>
+      ) : count.data === 0 ? (
+        <>Nothing matches: no message would be deleted{from}.</>
+      ) : (
+        <>This deletes <strong>{isWhole ? 'all ' : ''}{messagesText(count.data)}</strong>{from}.</>
+      )}{' '}
+      The configuration and the consumers stay. Deleted messages cannot be restored.
+    </p>
   )
 }
 
