@@ -45,6 +45,7 @@ export function setNavQuery(scope: StreamScope, navQuery: NavQuery): void {
   store.patch(scope, { navQuery })
 }
 
-export function dropMessagesViews(connectionId: string): void {
-  store.dropConnection(connectionId)
+/** Closes the messages opened through a connection. How the user looks at its streams stays: the mode, the filters. */
+export function closeOpenMessages(connectionId: string): void {
+  store.patchConnection(connectionId, { selectedMessage: null })
 }

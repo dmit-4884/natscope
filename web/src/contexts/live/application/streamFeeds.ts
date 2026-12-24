@@ -18,8 +18,3 @@ export function streamFeed(connectionId: string, streamName: string): LiveFeed {
   }
   return feed
 }
-
-/** The connection is gone, or leads to another server now. */
-export function dropStreamFeeds(connectionId: string): void {
-  for (const key of feeds.keys()) if (key.startsWith(`${connectionId}/`)) feeds.delete(key)
-}

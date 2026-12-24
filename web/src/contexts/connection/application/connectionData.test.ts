@@ -21,13 +21,19 @@ async function usedConnection(client: QueryClient, connectionId: string) {
   patchRequestDraft(connectionId, { subject: 'svc.echo' })
   const { result } = renderHook(() => ({ view: useMessagesView(scope), edit: useStreamEditDraft(scope) }))
   act(() => {
-    result.current.view[1]({ limit: 25 })
+    result.current.view[1]({
+      limit: 25,
+      mode: 'realtime',
+      selectedMessage: { id: 'history-1', sequence: 1, subject: 's', timestamp: 0, data_base64: '', data_size: 0 },
+    })
     result.current.edit.patch({ isEditing: true })
   })
   return () => ({
     requests: client.getMutationCache().findAll({ mutationKey }).length,
     data: client.getQueryData([CONNECTION_QUERY_PREFIX, connectionId, 'messages', 'ORDERS']),
     limit: result.current.view[0].limit,
+    mode: result.current.view[0].mode,
+    openMessage: result.current.view[0].selectedMessage?.id,
     isEditing: result.current.edit.value.isEditing,
     message: getPublishDraft(scope).messageJson,
     request: getRequestDraft(connectionId).subject,
@@ -35,7 +41,7 @@ async function usedConnection(client: QueryClient, connectionId: string) {
 }
 
 describe('a connection that leads elsewhere now', () => {
-  it('forgets what came through it and keeps what the user wrote, for that connection only', async () => {
+  it('forgets what came through it and keeps what the user wrote and chose, for that connection only', async () => {
     const client = new QueryClient()
     const moved = await usedConnection(client, 'c1')
     const other = await usedConnection(client, 'c2')
@@ -44,9 +50,16 @@ describe('a connection that leads elsewhere now', () => {
     act(() => connectionMoved(client, 'c1'))
 
     expect(moved()).toEqual({
-      requests: 0, data: undefined, limit: undefined, isEditing: false, message: '{"typed":1}', request: 'svc.echo',
+      requests: 0,
+      data: undefined,
+      limit: 25,
+      mode: 'realtime',
+      openMessage: undefined,
+      isEditing: false,
+      message: '{"typed":1}',
+      request: 'svc.echo',
     })
-    expect(before).toEqual({ requests: 1, data: ['read'], limit: 25, isEditing: true, message: '{"typed":1}', request: 'svc.echo' })
+    expect(before).toEqual({ requests: 1, data: ['read'], limit: 25, mode: 'realtime', openMessage: 'history-1', isEditing: true, message: '{"typed":1}', request: 'svc.echo' })
     expect(other()).toEqual(before)
   })
 

@@ -85,7 +85,7 @@ vi.mock('@/contexts/settings', () => ({
 }))
 
 import { searchMessages } from '@/api/messages'
-import { dropStreamFeeds, streamFeed } from '@/contexts/live'
+import { streamFeed } from '@/contexts/live'
 import { useMessagesView } from '@/stores/drafts/messagesView'
 import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import UnifiedMessageList from './UnifiedMessageList'
@@ -189,7 +189,8 @@ describe('UnifiedMessageList realtime', () => {
     vi.useFakeTimers()
     fixtures.messagesError = null
     fixtures.defaultViewMode = 'realtime'
-    dropStreamFeeds('conn-1')
+    feed().clear()
+    if (feed().getState().paused) feed().resume()
     act(() => feed().started(create(LiveStartedSchema, { nextSequence: 1n })))
   })
   afterEach(() => {

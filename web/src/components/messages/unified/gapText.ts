@@ -22,7 +22,7 @@ const IN_STREAM = 'They are in the stream: open History to read them.'
 
 /** What a gap says in the list, and more on its tooltip. */
 export function gapText({ gap, count, fromSequence, toSequence, since, until }: FeedGap): { text: string; hint?: string } {
-  if (gap === 'recreated') return { text: 'The stream was deleted and created again: its sequences start anew here' }
+  if (gap === 'recreated') return { text: 'This is another stream than before: it was created again, or the connection leads elsewhere. Its sequences start anew' }
   const why = COUNTED[gap]
   if (!why) {
     const when = since && until ? ` from ${formatTimeWithMs(since)} to ${formatTimeWithMs(until)}` : ''

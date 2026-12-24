@@ -174,5 +174,12 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
     },
 
     dropConnection: (connectionId: string) => drop(connectionPrefix(name, connectionId)),
+
+    /** Changes every draft of a connection that this tab has. */
+    patchConnection(connectionId: string, change: Partial<T>): void {
+      const prefix = connectionPrefix(name, connectionId)
+      const keys = new Set([...drafts.keys(), ...tabStore.keys()].filter((key) => key.startsWith(prefix)))
+      for (const key of keys) write(key, { ...read(key).value, ...change })
+    },
   }
 }

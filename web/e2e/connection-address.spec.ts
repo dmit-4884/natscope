@@ -91,6 +91,33 @@ test.describe('the connection in the address', () => {
     await deleteStream(env.connectionId, live)
   })
 
+  test('a new server address leaves the live view running, with its filter and its messages', async ({ page, context, env }) => {
+    const live = 'E2E_MOVED'
+    await recreateStream(env.connectionId, live, { subjects: ['e2e.moved.*'] })
+    const publish = (subject: string) => publishRaw(env.connectionId, `e2e.moved.${subject}`, 'e2e.moved.*', '{}')
+    await page.goto(pageOf(otherId, `/streams/${live}/messages`))
+    await page.getByRole('button', { name: /Realtime/ }).click()
+    await expect(page.getByRole('button', { name: 'Connected Realtime' })).toBeVisible()
+    await publish('before')
+    const rows = page.getByTestId('message-rows').getByRole('row')
+    await expect(rows).toHaveCount(1)
+
+    const settings = await context.newPage()
+    await settings.goto(`/settings/connections/${otherId}/edit`)
+    const url = settings.getByLabel('Server URL 1')
+    await expect(url).toHaveValue(/localhost/)
+    await url.fill((await url.inputValue()).replace('localhost', '127.0.0.1'))
+    await settings.getByRole('button', { name: /save/i }).first().click()
+    await expect(banner(page).getByText('127.0.0.1')).toBeVisible()
+    await publish('after')
+
+    await expect(rows).toHaveCount(2)
+    await expect(rows.first()).toContainText('e2e.moved.after')
+    await expect(page.getByTestId('feed-gap')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Connected Realtime' })).toBeVisible()
+    await deleteStream(env.connectionId, live)
+  })
+
   test('a connection deleted in another tab leaves its page with the reason and the way on', async ({ page, context, env }) => {
     await updateConnection(otherId, { readOnly: false })
     await page.goto(pageOf(otherId, `/streams/${STREAM}/publish`))
