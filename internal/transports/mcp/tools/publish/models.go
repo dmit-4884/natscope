@@ -39,12 +39,12 @@ type requestInput struct {
 }
 
 type requestOutput struct {
-	Subject     string             `json:"subject" jsonschema:"reply inbox the answer arrived on"`
-	Headers     map[string]string  `json:"headers,omitempty" jsonschema:"headers the responder set"`
-	Size        int                `json:"size" jsonschema:"reply payload size in bytes"`
-	DurationMs  float64            `json:"durationMs" jsonschema:"round trip in milliseconds"`
-	Body        *mcptransport.Body `json:"body,omitempty" jsonschema:"reply payload; decode a Protobuf reply with decode_payload"`
-	Truncated   bool               `json:"truncated,omitempty" jsonschema:"reply payload was clipped to 64 KiB"`
-	Encoding    string             `json:"encoding" jsonschema:"how the request payload was sent: protobuf or raw"`
-	MessageType string             `json:"messageType,omitempty"`
+	Subject     string              `json:"subject" jsonschema:"reply inbox the answer arrived on"`
+	Headers     map[string][]string `json:"headers,omitempty" jsonschema:"headers the responder set, each with its values"`
+	Size        int                 `json:"size" jsonschema:"reply payload size in bytes"`
+	DurationMs  float64             `json:"durationMs" jsonschema:"round trip in milliseconds"`
+	Body        *mcptransport.Body  `json:"body,omitempty" jsonschema:"reply payload; decode a Protobuf reply with decode_payload"`
+	Truncated   bool                `json:"truncated,omitempty" jsonschema:"reply payload was clipped to 64 KiB"`
+	Encoding    string              `json:"encoding" jsonschema:"how the request payload was sent: protobuf or raw"`
+	MessageType string              `json:"messageType,omitempty"`
 }

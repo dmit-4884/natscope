@@ -18,13 +18,11 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
 )
 
 // replyOpts maps a nats.Msg reply → entities.Reply. IgnoreZeroValues keeps a
-// header-less reply's Headers nil; multi-value headers are joined.
+// header-less reply's Headers nil.
 var replyOpts = []convert.Option{
-	convert.WithCodecs(convcodecs.StringSliceJoin),
 	convert.WithFieldMappings(map[string]string{"Header": "Headers"}),
 	convert.WithValueMode(convert.IgnoreZeroValues),
 }

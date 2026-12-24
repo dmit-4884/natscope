@@ -1,7 +1,7 @@
 import { AccessDeniedError, isDenied } from '@/shared/domain/access'
 import type { MessageHeaders } from '@/types/messages'
 import { decodeBase64ToBytes, encodeBytesToBase64 } from '@/utils/base64'
-import { toWireHeaders } from '@/utils/messageHeaders'
+import { toMessageHeaders, toWireHeaders } from '@/utils/messageHeaders'
 import { durToMillis, millisToDur } from '@/utils/timestamp'
 import { toAccessCheck } from './access'
 import { framingToProto, type Framing } from './framing'
@@ -136,7 +136,7 @@ export interface RequestReply {
   subject: string
   data_base64: string
   size: number
-  headers: Record<string, string>
+  headers?: MessageHeaders
   duration_ms: number
   /** The stream that collects the subject and stored the request. */
   stored_in?: string
@@ -161,7 +161,7 @@ export async function requestMessage(request: RequestMessageRequest, signal?: Ab
     subject: response.subject,
     data_base64: encodeBytesToBase64(response.data),
     size: response.data.length,
-    headers: response.headers,
+    headers: toMessageHeaders(response.headers),
     duration_ms: durToMillis(response.duration) ?? 0,
     stored_in: response.storedIn || undefined,
     is_receipt: response.isReceipt,

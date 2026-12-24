@@ -13,8 +13,8 @@ type Reply struct {
 	// Data is the reply payload.
 	Data []byte
 
-	// Headers carries the responder's headers; nil when it sent none.
-	Headers map[string]string
+	// Headers carries the responder's headers with all of their values; nil when it sent none.
+	Headers map[string][]string
 
 	// Duration is the time from sending the request to receiving the reply.
 	Duration time.Duration

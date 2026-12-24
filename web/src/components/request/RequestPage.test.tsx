@@ -61,7 +61,7 @@ vi.mock('@/contexts/streams', async (importOriginal) => ({
 
 const mockedRequest = vi.mocked(requestMessage)
 
-function reply(body: string, headers: Record<string, string> = {}): RequestReply {
+function reply(body: string, headers: Record<string, string[]> = {}): RequestReply {
   const bytes = new TextEncoder().encode(body)
   return {
     subject: '_INBOX.abc.1',
@@ -211,7 +211,7 @@ describe('RequestPage', () => {
 
   it('surfaces a NATS micro service error from the reply headers', async () => {
     mockedRequest.mockResolvedValue(
-      reply('', { 'Nats-Service-Error': 'bad input', 'Nats-Service-Error-Code': '400' }),
+      reply('', { 'Nats-Service-Error': ['bad input'], 'Nats-Service-Error-Code': ['400'] }),
     )
     await renderPage()
 
@@ -296,7 +296,7 @@ describe('RequestPage', () => {
   })
 
   it('goes back to an earlier reply and puts its request into the form', async () => {
-    mockedRequest.mockResolvedValueOnce(reply('{"n":1}')).mockResolvedValueOnce(reply('{"n":2}', { 'Nats-Service-Error-Code': '409' }))
+    mockedRequest.mockResolvedValueOnce(reply('{"n":1}')).mockResolvedValueOnce(reply('{"n":2}', { 'Nats-Service-Error-Code': ['409'] }))
     const editor = await renderPage()
     fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.first' } })
     fireEvent.change(editor, { target: { value: 'one' } })

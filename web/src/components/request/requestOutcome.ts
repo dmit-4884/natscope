@@ -1,5 +1,6 @@
 import { getAccessDenial } from '@/api/errors'
 import type { RequestEntry } from '@/contexts/messages'
+import type { MessageHeaders } from '@/types/messages'
 import { formatBytes, formatNanoseconds } from '@/utils/formatters'
 import { requestFailureKind } from './requestUtils'
 
@@ -14,9 +15,9 @@ export interface ServiceError {
 }
 
 /** The error a NATS Micro service reports in its reply headers. */
-export function serviceErrorOf(headers: Record<string, string> | undefined): ServiceError | null {
-  const message = headers?.[SERVICE_ERROR_HEADER]
-  const code = headers?.[SERVICE_ERROR_CODE_HEADER]
+export function serviceErrorOf(headers: MessageHeaders | undefined): ServiceError | null {
+  const message = headers?.[SERVICE_ERROR_HEADER]?.[0]
+  const code = headers?.[SERVICE_ERROR_CODE_HEADER]?.[0]
   return message || code ? { message: message ?? '', code } : null
 }
 

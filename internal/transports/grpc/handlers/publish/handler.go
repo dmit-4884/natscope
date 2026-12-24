@@ -86,7 +86,9 @@ func (h *Handler) RequestMessage(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(convert.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs)), nil
+	out := convert.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Headers"))
+	out.Headers = grpchelpers.MessageHeadersToProto(reply.Headers)
+	return connect.NewResponse(out), nil
 }
 
 // EncodeMessage encodes a JSON message to protobuf (for validation/preview).

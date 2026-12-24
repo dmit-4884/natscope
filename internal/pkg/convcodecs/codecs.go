@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"reflect"
 	"strconv"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -23,21 +22,6 @@ import (
 var BytesBase64 convcodec.Codec = func(fieldName string, src, dst reflect.Value, next convcodec.CodecHandler) {
 	if src.Kind() == reflect.Slice && src.Type().Elem().Kind() == reflect.Uint8 && dst.Kind() == reflect.String {
 		dst.SetString(base64.StdEncoding.EncodeToString(src.Bytes()))
-		return
-	}
-	next(fieldName, src, dst)
-}
-
-// StringSliceJoin joins a []string into one comma-separated string.
-var StringSliceJoin convcodec.Codec = func(fieldName string, src, dst reflect.Value, next convcodec.CodecHandler) {
-	if src.Kind() == reflect.Slice && src.Type().Elem().Kind() == reflect.String && dst.Kind() == reflect.String {
-		if src.Len() > 0 {
-			values := make([]string, src.Len())
-			for i := range values {
-				values[i] = src.Index(i).String()
-			}
-			dst.SetString(strings.Join(values, ", "))
-		}
 		return
 	}
 	next(fieldName, src, dst)

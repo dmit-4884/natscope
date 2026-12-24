@@ -235,8 +235,12 @@ func TestPublish_FailureTexts(t *testing.T) {
 			want: "NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.",
 		},
 		"joined errors stay on one line": {
-			err:  errors.Join(errors.New("nats: connection closed"), errors.New("broken pipe")),
-			want: "nats: connection closed: broken pipe",
+			err:  errors.Join(errors.New("nats: no space left"), errors.New("broken pipe")),
+			want: "nats: no space left: broken pipe",
+		},
+		"a lost connection leaves the outcome open": {
+			err:  errors.Join(errs.ErrNATSConnectionClosed, errors.New("broken pipe")),
+			want: "The connection to NATS is down. If it broke after the message left, the stream may have stored it, so check before you publish it again.",
 		},
 	}
 	for name, tt := range tests {

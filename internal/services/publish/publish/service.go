@@ -183,7 +183,11 @@ func refused(err error) bool {
 func publishFailure(err error) *entities.PublishResult {
 	// Joined errors put each part on a line of its own.
 	result := softFailure(strings.ReplaceAll(err.Error(), "\n", ": "))
-	if errors.Is(err, errs.ErrNATSTimeout) {
+	switch {
+	case errors.Is(err, errs.ErrNATSConnectionClosed):
+		result = softFailure("The connection to NATS is down. If it broke after the message left, the stream may have stored it, " +
+			"so check before you publish it again.")
+	case errors.Is(err, errs.ErrNATSTimeout):
 		result = softFailure("NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.")
 	}
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok {

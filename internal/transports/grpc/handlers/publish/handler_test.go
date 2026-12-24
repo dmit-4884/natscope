@@ -159,7 +159,7 @@ func TestHandler_RequestMessage(t *testing.T) {
 		svc := &mockPublishService{reply: &entities.Reply{
 			Subject:  "_INBOX.abc.1",
 			Data:     []byte(`{"ok":true}`),
-			Headers:  map[string]string{"Trace": "t-1"},
+			Headers:  map[string][]string{"Trace": {"t-1", "t-2"}},
 			Duration: 1500 * time.Microsecond,
 		}}
 		handler := New(svc, &stubProtoService{})
@@ -190,7 +190,8 @@ func TestHandler_RequestMessage(t *testing.T) {
 
 		assert.Equal(t, "_INBOX.abc.1", resp.Msg.GetSubject())
 		assert.Equal(t, []byte(`{"ok":true}`), resp.Msg.GetData())
-		assert.Equal(t, map[string]string{"Trace": "t-1"}, resp.Msg.GetHeaders())
+		require.Len(t, resp.Msg.GetHeaders(), 1)
+		assert.Equal(t, []string{"t-1", "t-2"}, resp.Msg.GetHeaders()[0].GetValues())
 		assert.Equal(t, 1500*time.Microsecond, resp.Msg.GetDuration().AsDuration())
 	})
 

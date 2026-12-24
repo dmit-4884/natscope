@@ -151,8 +151,8 @@ message RequestMessageResponse {
   // Required. Reply payload bytes.
   bytes data = 2;
 
-  // Optional. Headers the responder attached to the reply.
-  map<string, string> headers = 3;
+  // Optional. Headers the responder attached to the reply, sorted by name.
+  repeated .natscope.types.nats.MessageHeader headers = 3;
 
   // Required. Time from sending the request to receiving the reply.
   google.protobuf.Duration duration = 4;
