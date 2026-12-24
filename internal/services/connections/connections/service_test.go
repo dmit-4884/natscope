@@ -302,6 +302,21 @@ func TestService_List(t *testing.T) {
 func TestService_Update(t *testing.T) {
 	t.Parallel()
 
+	t.Run("a new name and label keep the NATS connection", func(t *testing.T) {
+		t.Parallel()
+		existing := entities.SavedConnectionNew(func(c *entities.SavedConnection) { c.Name, c.URLs = "local", []string{"nats://a:4222"} })
+		natsSvc := &mockNATSService{}
+		svc := New(&mockStorage{getResult: existing}, &mockLayouts{}, natsSvc, true)
+
+		updated, err := svc.Update(t.Context(), &entities.SavedConnectionUpdate{
+			Id: existing.Id, Name: new("moved"), Label: &entities.ConnectionLabel{Text: "STAGE"},
+		})
+
+		require.NoError(t, err)
+		assert.Equal(t, "moved", updated.Name)
+		assert.Empty(t, natsSvc.disconnected)
+	})
+
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		existing := entities.SavedConnectionNew(func(c *entities.SavedConnection) {
@@ -315,6 +330,7 @@ func TestService_Update(t *testing.T) {
 		result, err := svc.Update(t.Context(), &entities.SavedConnectionUpdate{
 			Id:   existing.Id,
 			Name: new("new"),
+			URLs: []string{"nats://new:4222"},
 		})
 
 		require.NoError(t, err)

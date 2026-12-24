@@ -6,6 +6,8 @@ package entities
 import (
 	"cmp"
 	"log/slog"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -312,6 +314,18 @@ func SavedConnectionNew(init ...func(*SavedConnection)) *SavedConnection {
 	}
 
 	return c
+}
+
+// SameLink reports whether c and other open the same connection to NATS: the servers, the credentials, every setting of the
+// client and the read-only mode.
+func (c *SavedConnection) SameLink(other *SavedConnection) bool {
+	return slices.Equal(c.URLs, other.URLs) &&
+		c.ReadOnly == other.ReadOnly &&
+		reflect.DeepEqual(c.Auth, other.Auth) &&
+		reflect.DeepEqual(c.TLS, other.TLS) &&
+		reflect.DeepEqual(c.Connection, other.Connection) &&
+		reflect.DeepEqual(c.Reconnect, other.Reconnect) &&
+		reflect.DeepEqual(c.Ping, other.Ping)
 }
 
 // ApplyUpdate merges the update: a group of settings it brings replaces the stored one. A secret left out of the group

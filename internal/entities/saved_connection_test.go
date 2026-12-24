@@ -247,3 +247,39 @@ func TestSavedConnectionsList(t *testing.T) {
 	assert.Equal(t, "abc", l.Cursor)
 	assert.Equal(t, int64(10), l.GetLimit())
 }
+
+func TestSavedConnection_SameLink(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   SavedConnectionUpdate
+		want bool
+	}{
+		{name: "name", in: SavedConnectionUpdate{Name: new("prod")}, want: true},
+		{name: "label and description", in: SavedConnectionUpdate{Description: new("d"), Label: &ConnectionLabel{Text: "PROD"}}, want: true},
+		{name: "same servers", in: SavedConnectionUpdate{URLs: []string{"nats://a:4222"}}, want: true},
+		{name: "servers", in: SavedConnectionUpdate{URLs: []string{"nats://b:4222"}}},
+		{name: "read-only", in: SavedConnectionUpdate{ReadOnly: new(true)}},
+		{name: "password", in: SavedConnectionUpdate{Auth: &AuthConfig{Method: AuthMethodUserPass, Username: new("app"), Password: new("new")}}},
+		{name: "domain", in: SavedConnectionUpdate{Connection: &ConnectionConfig{JetstreamDomain: new("hub")}}},
+		{name: "reconnect", in: SavedConnectionUpdate{Reconnect: &ReconnectConfig{RetryOnFailedConnect: true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			saved := &SavedConnection{
+				Name:       "local",
+				URLs:       []string{"nats://a:4222"},
+				Auth:       &AuthConfig{Method: AuthMethodUserPass, Username: new("app"), Password: new("old")},
+				Connection: &ConnectionConfig{JetstreamDomain: new("leaf")},
+				Reconnect:  &ReconnectConfig{MaxReconnects: new(int32(5))},
+			}
+			before := *saved
+
+			saved.ApplyUpdate(&tt.in)
+
+			assert.Equal(t, tt.want, before.SameLink(saved))
+		})
+	}
+}

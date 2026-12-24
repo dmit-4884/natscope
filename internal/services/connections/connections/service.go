@@ -175,12 +175,20 @@ func (s *Service) Update(
 	}
 	in.URLs, in.Auth = urls, auth
 
-	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) { existing.ApplyUpdate(in) })
+	var linkChanged bool
+	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) {
+		before := *existing
+		existing.ApplyUpdate(in)
+		linkChanged = !before.SameLink(existing)
+	})
 	if err != nil {
 		return nil, err
 	}
 
-	s.natService.DisconnectFromPool(in.Id)
+	// A new name or label leaves the live views of the connection running.
+	if linkChanged {
+		s.natService.DisconnectFromPool(in.Id)
+	}
 
 	s.logger.InfoContext(ctx, "connection updated",
 		slog.String("id", in.Id))
