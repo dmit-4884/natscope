@@ -475,6 +475,7 @@ function ObjectsTab() {
         <ConnectionConfirm
           isOpen
           {...confirmCopy(confirmAction, selectedBucket)}
+          onDontAskAgain={confirmAction.type === 'delete-object' ? deleteObjectConfirmation.disable : undefined}
           onCancel={() => setConfirmAction(null)}
           onConfirm={() => performAction(confirmAction)}
         />

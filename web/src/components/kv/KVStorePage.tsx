@@ -419,13 +419,14 @@ export default function KVStorePage() {
     setConfirmAction(entry && { ...action, entry, changed: true })
   }
 
+  const confirmationOf = (type: KeyAction['type']) => (type === 'delete-key' ? deleteKeyConfirmation : purgeKeyConfirmation)
+
   const requestKeyAction = async (type: KeyAction['type'], name: string) => {
     // The value on the screen is the one the user decides on; for a key of the list nobody has seen any.
     const entry = name === selectedKey && keyEntry ? keyEntry : await readForAction(name)
     if (!entry) return
     const action: KeyAction = { type, name, entry }
-    const { enabled } = type === 'delete-key' ? deleteKeyConfirmation : purgeKeyConfirmation
-    if (enabled) setConfirmAction(action)
+    if (confirmationOf(type).enabled) setConfirmAction(action)
     else void performAction(action)
   }
 
@@ -1026,6 +1027,7 @@ export default function KVStorePage() {
         <ConnectionConfirm
           isOpen
           {...confirmCopy(confirmAction, bucketInfo)}
+          onDontAskAgain={'entry' in confirmAction ? confirmationOf(confirmAction.type).disable : undefined}
           onCancel={() => setConfirmAction(null)}
           onConfirm={() => performAction(confirmAction)}
         />
