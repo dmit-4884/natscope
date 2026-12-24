@@ -79,6 +79,9 @@ type KVWatchEvent struct {
 	// Offline is true while the bucket's stream cannot be reached because its server is down; the watch resumes by
 	// itself when the stream is back.
 	Offline bool
+
+	// Reread is true when revisions left the bucket without a change that says so.
+	Reread bool
 }
 
 // LiveEvent is one frame of a live session; at most one field is set, and a frame without any carries nothing.

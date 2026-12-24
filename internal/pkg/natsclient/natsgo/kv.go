@@ -237,82 +237,6 @@ func (c *Client) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBu
 	return &result, nil
 }
 
-// defaultKVKeysLimit caps a key listing that names no limit.
-const defaultKVKeysLimit = 1000
-
-// ListKVKeys returns up to query.Limit keys matching query.Filter. The server applies the filter, and reading stops
-// once one key past the limit has arrived. An empty bucket returns an empty list.
-func (c *Client) ListKVKeys(ctx context.Context, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error) {
-	filter := strings.TrimSpace(query.Filter)
-	if filter != "" {
-		if err := natsutil.ValidateSubjectPattern(filter); err != nil {
-			return entities.KVKeyList{}, err
-		}
-	}
-	limit := query.Limit
-	if limit <= 0 {
-		limit = defaultKVKeysLimit
-	}
-
-	kvCtx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
-	defer cancel()
-
-	kv, err := c.jetStream.KeyValue(kvCtx, bucket)
-	if err != nil {
-		return entities.KVKeyList{}, wrapErr(err)
-	}
-
-	var filters []string
-	if filter != "" {
-		filters = []string{filter}
-	}
-	watcher, err := kv.WatchFiltered(kvCtx, filters, jetstream.IgnoreDeletes(), jetstream.MetaOnly())
-	if err != nil {
-		return entities.KVKeyList{}, wrapErr(err)
-	}
-
-	list, err := collectKVKeys(kvCtx, watcher, limit)
-	if isTimeout(err) {
-		return entities.KVKeyList{}, c.permWatch.explainTimeout(err, browseAsyncErrorWait)
-	}
-	if err != nil {
-		return entities.KVKeyList{}, wrapErr(err)
-	}
-	return list, nil
-}
-
-// collectKVKeys reads the current keys a watcher reports, each once, until it reports the end of them or one key
-// past limit arrives.
-func collectKVKeys(ctx context.Context, watcher jetstream.KeyWatcher, limit int) (entities.KVKeyList, error) {
-	defer releaseKVWatcher(ctx, watcher)
-
-	list := entities.KVKeyList{Keys: []string{}}
-	seen := make(map[string]struct{})
-	for {
-		select {
-		case <-ctx.Done():
-			return entities.KVKeyList{}, ctx.Err()
-		case entry, ok := <-watcher.Updates():
-			if !ok {
-				return entities.KVKeyList{}, errs.ErrNATSConnectionClosed
-			}
-			if entry == nil {
-				return list, nil
-			}
-			key := entry.Key()
-			if _, dup := seen[key]; dup {
-				continue
-			}
-			if len(list.Keys) == limit {
-				list.Truncated = true
-				return list, nil
-			}
-			seen[key] = struct{}{}
-			list.Keys = append(list.Keys, key)
-		}
-	}
-}
-
 // WatchKV reports every change from now on to the keys of a bucket matching filter, a NATS pattern over key names
 // (empty watches every key). The channel closes when ctx ends or the connection drops the watch.
 func (c *Client) WatchKV(ctx context.Context, bucket, filter string) (<-chan entities.KVChange, error) {
@@ -734,8 +658,10 @@ func toKVBucketInfo(status jetstream.KeyValueStatus) entities.KVBucketInfo {
 	history := min(max(status.History(), 0), maxKVHistory)
 
 	var raw []byte
-	if provider, ok := status.(streamInfoProvider); ok {
+	var lastRevision uint64
+	if provider, ok := status.(streamInfoProvider); ok && provider.StreamInfo() != nil {
 		raw, _ = json.Marshal(provider.StreamInfo()) //nolint:errcheck // jetstream.StreamInfo marshals deterministically
+		lastRevision = provider.StreamInfo().State.LastSeq
 	}
 
 	return entities.KVBucketInfo{
@@ -753,6 +679,7 @@ func toKVBucketInfo(status jetstream.KeyValueStatus) entities.KVBucketInfo {
 		MaxBytes:       cfg.MaxBytes,
 		LimitMarkerTTL: cfg.LimitMarkerTTL,
 		MirrorOf:       mirroredBucket(cfg.Mirror),
+		LastRevision:   lastRevision,
 		Raw:            string(raw),
 	}
 }

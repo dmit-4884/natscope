@@ -44,7 +44,10 @@ func (t *Toolset) listKeys(ctx context.Context, _ *mcp.CallToolRequest, in listK
 	if err != nil {
 		return nil, listKeysOutput{}, err
 	}
-	return nil, listKeysOutput{Keys: mcptransport.Items(list.Keys), Truncated: list.Truncated}, nil
+	return nil, listKeysOutput{
+		Keys:      mcptransport.Items(slices.To(list.Keys, func(k entities.KVKey) string { return k.Name })),
+		Truncated: list.Incomplete || list.Total > len(list.Keys),
+	}, nil
 }
 
 func newEntryView(e *entities.KVEntry, limit int, r *entities.DecodeResult) entryView {

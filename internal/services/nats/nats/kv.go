@@ -73,7 +73,7 @@ func (s *Service) GetKVBucket(ctx context.Context, connectionID string, bucket s
 	return c.GetKVBucket(ctx, bucket)
 }
 
-// ListKVKeys returns up to query.Limit keys of a bucket matching query.Filter.
+// ListKVKeys returns the first query.Limit keys of a bucket by name that match query.
 func (s *Service) ListKVKeys(
 	ctx context.Context,
 	connectionID string,

@@ -20,6 +20,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/altessa-s/go-atlas-core/collections/slices"
+
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -174,8 +176,12 @@ func TestEmptyBucketsReturnEmptyList(t *testing.T) {
 	assert.Empty(t, objs.Msg.GetObjects())
 }
 
-// TestListKVKeysFiltersAndLimitsOnTheServer checks the key filter, the limit and the truncation flag of ListKVKeys.
-func TestListKVKeysFiltersAndLimitsOnTheServer(t *testing.T) {
+func keyNames(list *managementpb.ListKVKeysResponse) []string {
+	return slices.To(list.GetKeys(), func(k *natstypes.KVKey) string { return k.GetName() })
+}
+
+// TestListKVKeysFindsAndLimits checks the pattern, the text, the deleted keys and the limit of ListKVKeys.
+func TestListKVKeysFindsAndLimits(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 	connID := kvObjTestConn(t, env, "qa-kvfilter")
@@ -192,19 +198,24 @@ func TestListKVKeysFiltersAndLimitsOnTheServer(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	_, err = env.management.DeleteKVKey(ctx, connect.NewRequest(&managementpb.DeleteKVKeyRequest{ConnectionId: connID, Bucket: "filtered", Key: "orders.3"}))
+	require.NoError(t, err)
+
 	all, err := env.management.ListKVKeys(ctx, connect.NewRequest(&managementpb.ListKVKeysRequest{
-		ConnectionId: connID, Bucket: "filtered", Filter: "orders.*",
+		ConnectionId: connID, Bucket: "filtered", Filter: "orders.*", IncludeDeleted: true,
 	}))
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{"orders.1", "orders.2", "orders.3"}, all.Msg.GetKeys())
-	assert.False(t, all.Msg.GetTruncated())
+	assert.Equal(t, []string{"orders.1", "orders.2", "orders.3"}, keyNames(all.Msg))
+	assert.Equal(t, "put", all.Msg.GetKeys()[0].GetOperation())
+	assert.Equal(t, "delete", all.Msg.GetKeys()[2].GetOperation())
 
 	cut, err := env.management.ListKVKeys(ctx, connect.NewRequest(&managementpb.ListKVKeysRequest{
-		ConnectionId: connID, Bucket: "filtered", Filter: "orders.*", Limit: 2,
+		ConnectionId: connID, Bucket: "filtered", Contains: "S.", Limit: 2,
 	}))
 	require.NoError(t, err)
-	assert.Len(t, cut.Msg.GetKeys(), 2)
-	assert.True(t, cut.Msg.GetTruncated())
+	assert.Equal(t, []string{"orders.1", "orders.2"}, keyNames(cut.Msg))
+	assert.Equal(t, uint64(3), cut.Msg.GetTotal())
+	assert.False(t, cut.Msg.GetIncomplete())
 
 	_, err = env.management.ListKVKeys(ctx, connect.NewRequest(&managementpb.ListKVKeysRequest{
 		ConnectionId: connID, Bucket: "filtered", Filter: "orders.>.x",

@@ -96,6 +96,7 @@ func (h *Handler) WatchKV(
 				return convert.Convert(&c, &natspb.KVChange{}, kvChangeOpts...)
 			}),
 			Offline: ev.Offline,
+			Reread:  ev.Reread,
 		})
 	})
 }

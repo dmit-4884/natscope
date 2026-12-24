@@ -120,20 +120,28 @@ func (h *Handler) DeleteKVBucket(
 	return connect.NewResponse(&managementpb.DeleteKVBucketResponse{}), nil
 }
 
-// ListKVKeys lists all keys in a KeyValue bucket.
+// ListKVKeys lists the keys of a KeyValue bucket by name.
 func (h *Handler) ListKVKeys(
 	ctx context.Context,
 	req *connect.Request[managementpb.ListKVKeysRequest],
 ) (*connect.Response[managementpb.ListKVKeysResponse], error) {
 	in := req.Msg
 	list, err := h.natsService.ListKVKeys(ctx, in.GetConnectionId(), in.GetBucket(), entities.KVKeysQuery{
-		Filter: in.GetFilter(),
-		Limit:  int(in.GetLimit()),
+		Filter:         in.GetFilter(),
+		Contains:       in.GetContains(),
+		IncludeDeleted: in.GetIncludeDeleted(),
+		Limit:          int(in.GetLimit()),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&managementpb.ListKVKeysResponse{Keys: list.Keys, Truncated: list.Truncated}), nil
+	return connect.NewResponse(&managementpb.ListKVKeysResponse{
+		Keys: slices.To(list.Keys, func(k entities.KVKey) *natspb.KVKey {
+			return &natspb.KVKey{Name: k.Name, Operation: k.Operation}
+		}),
+		Total:      uint64(list.Total), //nolint:gosec // a count
+		Incomplete: list.Incomplete,
+	}), nil
 }
 
 // GetKVKey gets a key from a KeyValue bucket, its value decoded when a mapping or detected type applies.

@@ -459,7 +459,7 @@ func TestE2E(t *testing.T) {
 			Bucket:       bucket,
 		}))
 		require.NoError(t, err)
-		assert.Contains(t, keysResp.Msg.GetKeys(), "greeting")
+		assert.Contains(t, keyNames(keysResp.Msg), "greeting")
 
 		bucketsResp, err := env.management.ListKVBuckets(ctx, connect.NewRequest(&managementpb.ListKVBucketsRequest{
 			ConnectionId: connectionID,

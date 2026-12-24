@@ -19,7 +19,8 @@ const (
 	kvWatchValueBytes = 1024
 
 	// kvHealthInterval is how often a watch checks that its bucket's stream is reachable: a watch over a stream whose
-	// server is down just waits, so without the check it would look live while nothing can arrive.
+	// server is down just waits, so without the check it would look live while nothing can arrive. The check also finds
+	// revisions that left without a change to report.
 	kvHealthInterval = 5 * time.Second
 
 	// kvHealthTimeout bounds one check.
@@ -28,7 +29,8 @@ const (
 
 // WatchKV sends the changes of a bucket in batches until ctx ends, emit fails, the connection drops the watch or the
 // bucket is deleted, which ends it with errs.ErrBucketNotFound. The first frame is empty and confirms the watch is
-// running; a frame without changes also reports the bucket's stream going offline and coming back.
+// running; a frame without changes also reports the bucket's stream going offline and coming back, and revisions that
+// left the bucket unseen.
 func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit func(entities.KVWatchEvent) error) error {
 	place, release, err := s.slots.acquire(ctx, in.Browser)
 	if err != nil {
@@ -39,6 +41,8 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 	if err != nil {
 		return err
 	}
+	// The caller reads the keys once it gets the first frame, so what leaves from here on is news.
+	before, _ := s.readBucket(ctx, in) //nolint:errcheck // the check below finds out what is wrong with the bucket
 	if err := emit(entities.KVWatchEvent{Changes: []entities.KVChange{}}); err != nil {
 		return err
 	}
@@ -113,12 +117,24 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 				}
 			}
 		case <-health.C:
-			bucketErr := s.checkBucket(ctx, in)
+			bucket, bucketErr := s.readBucket(ctx, in)
 			switch {
 			case bucketErr == nil, errs.IsOffline(bucketErr):
 				if err := report(bucketErr != nil); err != nil {
 					return err
 				}
+				if bucketErr != nil {
+					continue
+				}
+				if before != nil && leftUnseen(before, bucket) {
+					if err := flush(); err != nil {
+						return err
+					}
+					if err := emit(entities.KVWatchEvent{Changes: []entities.KVChange{}, Reread: true}); err != nil {
+						return err
+					}
+				}
+				before = bucket
 			case errors.Is(bucketErr, errs.ErrBucketNotFound):
 				if err := flush(); err != nil {
 					return err
@@ -129,11 +145,19 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 	}
 }
 
-// checkBucket reads the watched bucket. An error other than an offline stream or a missing bucket says nothing about
+// readBucket reads the watched bucket. An error other than an offline stream or a missing bucket says nothing about
 // the watch.
-func (s *Service) checkBucket(ctx context.Context, in *entities.KVWatchRequest) error {
+func (s *Service) readBucket(ctx context.Context, in *entities.KVWatchRequest) (*entities.KVBucketInfo, error) {
 	ctx, cancel := corecontext.WithMaxTimeout(ctx, kvHealthTimeout)
 	defer cancel()
-	_, err := s.natsService.GetKVBucket(ctx, in.ConnectionID, in.Bucket)
-	return err
+	return s.natsService.GetKVBucket(ctx, in.ConnectionID, in.Bucket)
+}
+
+// leftUnseen reports whether revisions left a bucket between two readings in a way no watch reports. A bucket holds
+// fewer once somebody clears it. One whose keys expire without a marker may lose some while others arrive, and to tell
+// that from a revision that replaced an older one, the keys have to be read.
+func leftUnseen(before, now *entities.KVBucketInfo) bool {
+	expiresUnseen := now.TTL > 0 && now.LimitMarkerTTL == 0
+	written := now.LastRevision - before.LastRevision
+	return now.Values < before.Values || now.LastRevision < before.LastRevision || expiresUnseen && now.Values != before.Values+written
 }

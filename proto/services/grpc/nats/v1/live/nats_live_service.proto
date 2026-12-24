@@ -53,6 +53,10 @@ message WatchKVEvent {
   // Optional. True while the bucket's stream cannot be reached because its server is down; the watch resumes by
   // itself when the stream is back. A frame without changes reports this state turning on or off.
   bool offline = 2;
+
+  // Optional. True when revisions left the bucket without a change that says so: they expired without a marker, or
+  // somebody cleared the bucket. The keys have to be read again.
+  bool reread = 3;
 }
 
 // Defines the request message for subscribing to live NATS messages.

@@ -30,6 +30,7 @@ type fakeKVWatch struct {
 	filter  string
 
 	mu        sync.Mutex
+	info      entities.KVBucketInfo
 	bucketErr error
 }
 
@@ -41,7 +42,13 @@ func (f *fakeKVWatch) WatchKV(_ context.Context, _, bucket, filter string) (<-ch
 func (f *fakeKVWatch) GetKVBucket(context.Context, string, string) (*entities.KVBucketInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return &entities.KVBucketInfo{}, f.bucketErr
+	return new(f.info), f.bucketErr
+}
+
+func (f *fakeKVWatch) setBucket(info entities.KVBucketInfo) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.info = info
 }
 
 func (f *fakeKVWatch) setBucketErr(err error) {
@@ -254,6 +261,51 @@ func TestWatchKV_ReportsTheLinkDownAndBack(t *testing.T) {
 		cancel()
 		assert.NoError(t, <-done)
 	})
+}
+
+func TestWatchKV_AsksToReadTheKeysAgainWhenRevisionsLeftUnseen(t *testing.T) {
+	t.Parallel()
+	expiring := entities.KVBucketInfo{Values: 5, LastRevision: 5, TTL: time.Minute}
+	for name, tc := range map[string]struct {
+		before, now entities.KVBucketInfo
+		want        bool
+	}{
+		"nothing happened":                   {before: expiring, now: expiring},
+		"a key expired":                      {before: expiring, now: entities.KVBucketInfo{Values: 4, LastRevision: 5, TTL: time.Minute}, want: true},
+		"one expired, another came":          {before: expiring, now: entities.KVBucketInfo{Values: 5, LastRevision: 6, TTL: time.Minute}, want: true},
+		"only new ones in an expiring one":   {before: expiring, now: entities.KVBucketInfo{Values: 7, LastRevision: 7, TTL: time.Minute}},
+		"markers tell about expired keys":    {before: expiring, now: entities.KVBucketInfo{Values: 5, LastRevision: 6, TTL: time.Minute, LimitMarkerTTL: time.Second}},
+		"a new revision replaced the oldest": {before: entities.KVBucketInfo{Values: 5, LastRevision: 5}, now: entities.KVBucketInfo{Values: 5, LastRevision: 6}},
+		"somebody cleared the bucket":        {before: entities.KVBucketInfo{Values: 5, LastRevision: 5}, now: entities.KVBucketInfo{Values: 0, LastRevision: 5}, want: true},
+		"the bucket was created again":       {before: entities.KVBucketInfo{Values: 1, LastRevision: 5}, now: entities.KVBucketInfo{Values: 2, LastRevision: 2}, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				kv := &fakeKVWatch{changes: make(chan entities.KVChange), info: tc.before}
+				ctx, cancel := context.WithCancel(t.Context())
+				out := &emitted{}
+				done := make(chan error, 1)
+				go func() {
+					done <- kvWatchService(kv).WatchKV(ctx, &entities.KVWatchRequest{Bucket: "cfg"}, out.emit)
+				}()
+				synctest.Wait()
+
+				kv.setBucket(tc.now)
+				time.Sleep(3 * kvHealthInterval)
+				synctest.Wait()
+
+				if tc.want {
+					require.Len(t, out.events, 2, "it asks once")
+					assert.True(t, out.last().Reread)
+				} else {
+					require.Len(t, out.events, 1)
+				}
+				cancel()
+				assert.NoError(t, <-done)
+			})
+		})
+	}
 }
 
 func TestWatchKV_EndsWhenTheBucketIsDeleted(t *testing.T) {

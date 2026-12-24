@@ -116,6 +116,15 @@ message KVBucketConfig {
   google.protobuf.Duration limit_marker_ttl = 15;
 }
 
+// Defines a key in a listing of a bucket.
+message KVKey {
+  // Required. Name of the key.
+  string name = 1;
+
+  // Required. Operation of its last revision: "put", or "delete" or "purge" for a key that is gone.
+  string operation = 2;
+}
+
 // Defines a single entry in a NATS JetStream Key-Value bucket.
 message KVEntry {
   // Required. Name of the Key-Value bucket this entry belongs to.

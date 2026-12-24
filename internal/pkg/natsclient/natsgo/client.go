@@ -93,6 +93,9 @@ type Client struct {
 	objectLocks keylock.Table
 	configLocks keylock.Table
 
+	// listedNames holds the names of the KV keys listed last.
+	listedNames keptKVNames
+
 	// overviews coalesces concurrent consumers overview listings.
 	overviews singleflight.Group
 

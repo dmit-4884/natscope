@@ -1040,7 +1040,7 @@ message DeleteKVBucketRequest {
 // Defines the response message for deleting a KeyValue bucket.
 message DeleteKVBucketResponse {}
 
-// Defines the request message for listing all keys in a KeyValue bucket.
+// Defines the request message for listing the keys of a KeyValue bucket.
 message ListKVKeysRequest {
   // Required. Identifier of the NATS connection the bucket belongs to.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
@@ -1048,20 +1048,29 @@ message ListKVKeysRequest {
   // Required. Name of the KeyValue bucket to list keys from.
   string bucket = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
 
-  // Optional. NATS subject pattern over key names, applied by the server (e.g. "orders.*", "users.>"); empty lists every key.
+  // Optional. NATS subject pattern over key names, applied by NATS (e.g. "orders.*", "users.>"); empty lists every key.
   string filter = 3 [(buf.validate.field).string.max_len = 1024];
 
-  // Optional. Maximum number of keys returned; zero applies the default of 1000.
+  // Optional. Maximum number of keys returned, the first ones by name; zero applies the default of 1000.
   int32 limit = 4 [(buf.validate.field).int32 = {gte: 0, lte: 100000}];
+
+  // Optional. Text the names contain, in any case.
+  string contains = 5 [(buf.validate.field).string.max_len = 1024];
+
+  // Optional. Whether to list the deleted and purged keys the bucket still has a marker of.
+  bool include_deleted = 6;
 }
 
-// Defines the response message for listing all keys in a KeyValue bucket.
+// Defines the response message for listing the keys of a KeyValue bucket.
 message ListKVKeysResponse {
-  // Required. Key names matching the filter, each listed once.
-  repeated string keys = 1;
+  // Required. The matching keys, ordered by name.
+  repeated .natscope.types.nats.KVKey keys = 1;
 
-  // Required. True when more keys match than the limit allowed.
-  bool truncated = 2;
+  // Required. How many keys match, those past the limit included.
+  uint64 total = 2;
+
+  // Required. True when the bucket has too many keys to read them all: others may match too, and a filter finds them.
+  bool incomplete = 3;
 }
 
 // Defines the request message for retrieving a specific key from a KeyValue bucket.
