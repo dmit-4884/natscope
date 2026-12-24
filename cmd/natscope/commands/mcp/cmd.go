@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
-	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -28,6 +27,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
@@ -229,9 +229,9 @@ func newHTTPClient(endpoint string, auth *appconfig.WebAuthConfig) (*http.Client
 		}
 		return nil, errors.WrapOperation(err, "parse the MCP endpoint")
 	}
-	server := originOf(base)
+	server := weborigin.Of(base)
 	client := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if target := originOf(req.URL); target != server {
+		if target := weborigin.Of(req.URL); target != server {
 			return fmt.Errorf("%s redirects to another server, %s: pass its address with --url if you trust it", server, target)
 		}
 		if len(via) >= maxRedirects {
@@ -245,15 +245,6 @@ func newHTTPClient(endpoint string, auth *appconfig.WebAuthConfig) (*http.Client
 	return client, nil
 }
 
-// originOf is the scheme, host and port of u.
-func originOf(u *url.URL) string {
-	port := u.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
-	}
-	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
-}
-
 // basicAuth adds the credentials to the requests that go to server.
 type basicAuth struct {
 	server, user, pass string
@@ -261,7 +252,7 @@ type basicAuth struct {
 }
 
 func (b basicAuth) RoundTrip(r *http.Request) (*http.Response, error) {
-	if originOf(r.URL) == b.server {
+	if weborigin.Of(r.URL) == b.server {
 		r = r.Clone(r.Context())
 		r.SetBasicAuth(b.user, b.pass)
 	}

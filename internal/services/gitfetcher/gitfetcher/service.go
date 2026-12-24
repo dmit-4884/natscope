@@ -14,16 +14,19 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
+	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
 	"golang.org/x/mod/semver"
 
@@ -32,6 +35,7 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
 	gitconfig "github.com/go-git/go-git/v5/config"
+	nethttp "net/http"
 )
 
 const (
@@ -59,8 +63,16 @@ type Service struct {
 	allowFileScheme bool
 }
 
+// guardCredentials makes go-git, whose clients are global, keep the token of a repository on its server.
+var guardCredentials = sync.OnceFunc(func() {
+	guarded := http.NewClient(&nethttp.Client{CheckRedirect: weborigin.CheckRedirect})
+	client.InstallProtocol("http", guarded)
+	client.InstallProtocol("https", guarded)
+})
+
 // New creates a new git fetcher service.
 func New() *Service {
+	guardCredentials()
 	return &Service{
 		logger:  slog.Default().With(slogx.Module("service:gitfetcher")),
 		timeout: DefaultTimeout,
@@ -386,6 +398,9 @@ func maskQueryValue(s, key string) string {
 // classifyGitErr maps a git transport error to a domain error via go-git's sentinels. It never passes on the text of
 // err, which can embed the remote server's raw response body.
 func classifyGitErr(err error) error {
+	if refusal, ok := errors.AsType[*errs.InvalidRequestError](err); ok { // natscope's own, see guardCredentials
+		return refusal
+	}
 	switch {
 	case errors.Is(err, plumbing.ErrReferenceNotFound), errors.Is(err, git.NoMatchingRefSpecError{}):
 		return errs.ErrProtoRefNotFound

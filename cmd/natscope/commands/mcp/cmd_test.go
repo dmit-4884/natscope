@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -96,26 +95,6 @@ func TestHTTPClient_SendsCredentialsToItsServerOnly(t *testing.T) {
 	open, err := newHTTPClient(home.URL+"/mcp", nil)
 	require.NoError(t, err)
 	require.ErrorContains(t, post(t, open, home.URL+"/mcp"), "redirects to another server")
-}
-
-func TestOriginOf(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		a, b string
-		same bool
-	}{
-		"the default port": {"https://Host/mcp", "https://host:443/x", true},
-		"a downgrade":      {"https://host/mcp", "http://host/mcp", false},
-		"another port":     {"http://host:4280/mcp", "http://host:4281/mcp", false},
-		"a subdomain":      {"http://host/mcp", "http://a.host/mcp", false},
-		"IPv6":             {"http://[::1]/mcp", "http://[::1]:80/", true},
-	} {
-		a, err := url.Parse(tc.a)
-		require.NoError(t, err)
-		b, err := url.Parse(tc.b)
-		require.NoError(t, err)
-		assert.Equal(t, tc.same, originOf(a) == originOf(b), name)
-	}
 }
 
 func TestWithExactNumbers(t *testing.T) {

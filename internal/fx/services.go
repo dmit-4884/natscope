@@ -14,6 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
+	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionsService "github.com/dmit-4884/natscope/internal/services/connections/connections"
@@ -102,7 +103,7 @@ const bsrRequestTimeout = 2 * time.Minute
 
 // newBSRRegistry creates the Buf Schema Registry client.
 func newBSRRegistry() bsr.Registry {
-	return bsr.New(&http.Client{Timeout: bsrRequestTimeout})
+	return bsr.New(&http.Client{Timeout: bsrRequestTimeout, CheckRedirect: weborigin.CheckRedirect})
 }
 
 // newConnectionsService lets the service read this host's nats CLI contexts only while Natscope serves the local machine alone.

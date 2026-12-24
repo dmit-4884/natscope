@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -428,6 +429,26 @@ func closedPort(t *testing.T) string {
 	require.NoError(t, err)
 	require.NoError(t, lis.Close())
 	return "http://" + lis.Addr().String() + "/shop.git"
+}
+
+func TestRedirect_KeepsTheTokenOnItsServer(t *testing.T) {
+	t.Parallel()
+	var strangers atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		strangers.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(other.Close)
+	home := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
+	}))
+	t.Cleanup(home.Close)
+
+	_, err := New().ListRefs(t.Context(), strings.Replace(home.URL, "://", "://oauth2:secret@", 1)+"/demo.git")
+	require.ErrorContains(t, err, "sends on to another server, "+other.URL)
+	assert.NotContains(t, err.Error(), "secret")
+	assert.Zero(t, strangers.Load())
+	require.ErrorIs(t, err, errs.ErrInvalidRequest)
 }
 
 func TestLogs_HoldNoCredentials(t *testing.T) {

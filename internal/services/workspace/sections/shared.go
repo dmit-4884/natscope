@@ -92,7 +92,9 @@ type merged[E any] struct {
 
 // plan compares the file with what is stored and returns the changes with their report and basis, see workspacesvc.Plan.
 // Nothing is saved.
-func (m matching[T, E]) plan(items []T, all []E, strategy entities.WorkspaceStrategy) (changes entities.Changes[E], report entities.WorkspaceSectionReport, basis []string) {
+func (m matching[T, E]) plan(
+	items []T, all []E, strategy entities.WorkspaceStrategy,
+) (changes entities.Changes[E], report entities.WorkspaceSectionReport, basis []string) {
 	left := slices.GroupBy(all, m.storedKey)
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
