@@ -1,6 +1,8 @@
+import { ExactNumber, stringifyJson } from './json'
+
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys)
-  if (value === null || typeof value !== 'object') return value
+  if (value === null || typeof value !== 'object' || value instanceof ExactNumber) return value
 
   const source = value as Record<string, unknown>
   const sorted: Record<string, unknown> = {}
@@ -12,5 +14,5 @@ function sortKeys(value: unknown): unknown {
 }
 
 export function stableJson(value: unknown, space?: number): string {
-  return JSON.stringify(sortKeys(value), null, space)
+  return stringifyJson(sortKeys(value), space)
 }

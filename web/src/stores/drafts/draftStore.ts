@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { ZodType } from 'zod'
+import { parseIntJson, stringifyJson } from '@/utils/json'
 import { localStore, tabStore, type SafeStorage } from '@/utils/safeStorage'
 
 const PREFIX = 'natscope:draft'
@@ -47,7 +48,7 @@ function put(key: string, draft: Draft<unknown>) {
   listeners.forEach((listener) => listener())
 }
 
-const serialize = (value: unknown, editedAt: number | null) => `${editedAt ?? 0}:${JSON.stringify(value)}`
+const serialize = (value: unknown, editedAt: number | null) => `${editedAt ?? 0}:${stringifyJson(value)}`
 
 function editedAtOf(raw: string): number {
   return Number(raw.slice(0, raw.indexOf(':')))
@@ -90,7 +91,7 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
   const parse = (raw: string | null): Draft<T> | null => {
     if (raw === null) return null
     try {
-      const saved = schema.safeParse({ ...empty, ...(JSON.parse(raw.slice(raw.indexOf(':') + 1)) as object) })
+      const saved = schema.safeParse({ ...empty, ...(parseIntJson(raw.slice(raw.indexOf(':') + 1)) as object) })
       return saved.success ? { value: saved.data, editedAt: editedAtOf(raw) || null, kept: true } : null
     } catch {
       return null

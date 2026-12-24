@@ -1,5 +1,5 @@
 import { MESSAGE_FETCH_POLICY_DEFAULTS, type MessageFetchPolicyInput } from '@/contexts/settings'
-import { Dropdown, NumberInput, Toggle } from '@/components/ui'
+import { Dropdown, NumberField, Toggle } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
 
 interface Props {
@@ -62,14 +62,13 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
         helpKey="messages.maxPayloadBytesInList"
         onHelp={onHelp}
       >
-        <NumberInput
+        <NumberField
           size="sm"
           min={0}
           max={64}
-          step={1}
           // VO holds bytes; UI talks KB so the number stays readable.
           value={Math.round((value.maxPayloadBytesInList ?? MESSAGE_FETCH_POLICY_DEFAULTS.maxPayloadBytesInList) / 1024)}
-          onChange={(kb) => onChange({ maxPayloadBytesInList: Math.min(64, Math.max(0, kb)) * 1024 })}
+          onChange={(kb) => onChange({ maxPayloadBytesInList: kb * 1024 })}
         />
       </Field>
 

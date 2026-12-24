@@ -59,7 +59,7 @@ describe('EditKVPage', () => {
     renderPage()
 
     expect(screen.getByDisplayValue('CONFIG')).toBeDisabled()
-    expect(screen.getByLabelText(/history/i)).toHaveValue(3)
+    expect(screen.getByLabelText(/history/i)).toHaveValue('3')
     expect(screen.getByLabelText(/description/i)).toHaveValue('flags')
   })
 

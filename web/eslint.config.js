@@ -247,6 +247,7 @@ export default tseslint.config(
             { from: 'stores', allow: ['ctx-domain', 'ctx-barrel', 'utils', 'shared', 'stores', 'types'] },
             { from: 'shared', allow: ['shared', 'utils'] },
             { from: 'utils', allow: ['utils'] },
+            { from: 'types', allow: ['types', 'utils'] },
             { from: 'test', allow: ['test', 'ctx-domain', 'ctx-adapter', 'ctx-app', 'ctx-barrel', 'shared', 'utils', 'hooks', 'stores', 'api', 'gen', 'types', 'ui'] },
           ],
         },

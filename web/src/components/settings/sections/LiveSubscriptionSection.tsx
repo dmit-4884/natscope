@@ -1,6 +1,6 @@
 import type { LiveSubscriptionPolicyInput } from '@/contexts/settings'
 import Tooltip from '@/components/common/Tooltip'
-import { Dropdown, NumberInput, WarningIcon } from '@/components/ui'
+import { Dropdown, NumberField, WarningIcon } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
 
 const MAX_DISPLAY_RATE = 10_000
@@ -37,15 +37,14 @@ export function LiveSubscriptionSection({ value, onChange, isOpen, onToggle, onH
 
       <Field label="Max display rate" description="Throttle messages to browser (msg/s, 0 = unlimited)" helpKey="live.maxDisplayRate" onHelp={onHelp}>
         <div className="relative">
-          <NumberInput
+          <NumberField
             size="sm"
             aria-label="Max display rate"
             className={value.maxDisplayRate ? 'pr-9' : undefined}
             min={0}
             max={MAX_DISPLAY_RATE}
-            step={1}
             value={value.maxDisplayRate ?? 0}
-            onChange={(rate) => onChange({ maxDisplayRate: Math.min(MAX_DISPLAY_RATE, Math.max(0, rate)) })}
+            onChange={(rate) => onChange({ maxDisplayRate: rate })}
           />
           {value.maxDisplayRate != null && value.maxDisplayRate > 0 && (
             <span className="absolute inset-y-0 right-2 flex items-center">

@@ -310,7 +310,7 @@ describe('PublishContent JetStream options', () => {
     fireEvent.change(screen.getByLabelText('Message TTL'), { target: { value: 'soon' } })
 
     expect(publishButton()).toBeDisabled()
-    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('TTL must be a duration like 30s, 5m or 1h')
+    expect(screen.getByTestId('publish-disabled-reason')).toHaveTextContent('Message TTL: Use a duration like 30s')
   })
 
   it('adds the ttl header to a regular publish', async () => {

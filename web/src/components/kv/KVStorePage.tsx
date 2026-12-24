@@ -41,6 +41,7 @@ import {
   type DestructiveConfirmProps,
 } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
+import { parseTtl } from '@/utils/duration'
 import Tooltip from '../common/Tooltip'
 import { BackToList } from '../common/BackToList'
 import { MappingLookupNotice } from '../common/MappingLookupNotice'
@@ -51,7 +52,7 @@ import { DecodeNotices } from '../messages/DecodeNotices'
 import { WireView } from '../messages/WireView'
 import { KVProtoBar } from './KVProtoBar'
 import { useKVProtoTarget, type KVProtoTarget } from './useKVProtoTarget'
-import { keyTtlRaisedTo, parseKeyTtl } from './keyTtl'
+import { keyTtlRaisedTo } from './keyTtl'
 import { protoEditBlocker } from './protoEdit'
 
 /** Text to edit, or null for a binary value: saving it as text would change its bytes. */
@@ -193,8 +194,8 @@ export default function KVStorePage() {
   const bucketInfo = buckets.find(b => b.bucket === bucketName)
   const allowsKeyTtl = !!bucketInfo?.limit_marker_ttl
   const mirrorOf = bucketInfo?.mirror_of
-  const keyTtl = allowsKeyTtl ? parseKeyTtl(newKey.ttl) : {}
-  const raisedTtlNs = keyTtlRaisedTo(keyTtl.ns, bucketInfo?.limit_marker_ttl)
+  const keyTtl = parseTtl(allowsKeyTtl ? newKey.ttl : '')
+  const raisedTtlNs = keyTtlRaisedTo(keyTtl.value, bucketInfo?.limit_marker_ttl)
 
   const searchText = keySearchQuery.trim()
   const badPattern = isKeyPattern(searchText) && !isValidKeyPattern(searchText)
@@ -293,7 +294,7 @@ export default function KVStorePage() {
     const key = newKey.name.trim()
     if (!key || keyTtl.error || mappingLookup !== 'ready') return
     try {
-      const { revision } = await putKey.mutateAsync({ key, value: storedValue(newKeyTarget, newKey.value), ttl: keyTtl.ns, createOnly: true })
+      const { revision } = await putKey.mutateAsync({ key, value: storedValue(newKeyTarget, newKey.value), ttl: keyTtl.value, createOnly: true })
       const typed = latestNewKey.current
       // Another name typed meanwhile starts another key. Another value becomes an edit of the key that exists now.
       if (typed.name.trim() === key) {

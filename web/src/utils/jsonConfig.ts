@@ -1,6 +1,44 @@
 import type { z } from 'zod'
+import { durationText } from './duration'
+import { parseIntJson, stringifyJson } from './json'
 
 export type ParsedJson<T> = { value: T; error?: undefined } | { value?: undefined; error: string }
+
+/** The settings that hold nanoseconds; the text shows and reads them as durations like 7d or 1h30m. */
+const DURATION_FIELDS = new Set([
+  'max_age',
+  'duplicate_window',
+  'subject_delete_marker_ttl',
+  'ack_wait',
+  'backoff',
+  'max_expires',
+  'inactive_threshold',
+  'idle_heartbeat',
+  'priority_timeout',
+  'ttl',
+  'limit_marker_ttl',
+])
+
+/** A config with its durations as text. */
+export function readableConfig(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(readableConfig)
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(
+    Object.entries(value).map(([key, field]: [string, unknown]) => [
+      key,
+      DURATION_FIELDS.has(key) ? readableDuration(field) : readableConfig(field),
+    ]),
+  )
+}
+
+function readableDuration(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(readableDuration)
+  return typeof value === 'number' ? durationText(value) : value
+}
+
+export function configToJson(value: unknown): string {
+  return stringifyJson(readableConfig(value), 2)
+}
 
 type Issue = z.core.$ZodIssue
 
@@ -41,7 +79,7 @@ function describeIssue(issue: Issue): string {
 export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: Record<string, unknown> = {}): ParsedJson<T> {
   let raw: unknown
   try {
-    raw = JSON.parse(text)
+    raw = parseIntJson(text)
   } catch (error) {
     return { error: `JSON Error: ${(error as Error).message}` }
   }
@@ -50,5 +88,5 @@ export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: R
   if (lockedKey) return { error: `"${lockedKey}" cannot be changed here` }
   const value = fields ? { ...fields, ...locked } : raw
   const result = schema.safeParse(value)
-  return result.success ? { value: value as T } : { error: describeIssue(result.error.issues[0]) }
+  return result.success ? { value: result.data } : { error: describeIssue(result.error.issues[0]) }
 }

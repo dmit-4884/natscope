@@ -4,7 +4,6 @@ import { useStreamRelations } from '@/contexts/streams'
 import type { StreamRelationKind } from '@/types/nats'
 import { EmptyState, MinusIcon, PlusIcon, QueryErrorState, RefreshIcon, RelationsIcon, SkeletonRows } from '@/components/ui'
 import { cn } from '@/utils/cn'
-import { parseIntOr } from '@/utils/numbers'
 import { plural } from '@/utils/plural'
 import { localStore } from '@/utils/safeStorage'
 import Tooltip from '../common/Tooltip'
@@ -22,7 +21,7 @@ const clampDepth = (depth: number) => Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, de
 export default function StreamRelationsTab() {
   const { connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
   const { data, error, isLoading, isFetching, refetch } = useStreamRelations(connectionId)
-  const [depth, setDepth] = useState(() => clampDepth(parseIntOr(localStore.get(DEPTH_KEY) ?? '', DEFAULT_DEPTH)))
+  const [depth, setDepth] = useState(() => clampDepth(Number(localStore.get(DEPTH_KEY)) || DEFAULT_DEPTH))
   const [hidden, setHidden] = useState<ReadonlySet<StreamRelationKind>>(() => new Set())
 
   const visible = useMemo(() => (data ? neighborhood(data, streamName, depth, hidden) : null), [data, streamName, depth, hidden])

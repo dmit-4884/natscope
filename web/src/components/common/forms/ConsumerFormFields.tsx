@@ -1,18 +1,19 @@
 import { useState } from 'react'
-import { Input, NumberInput, Badge, ImmutableField, Dropdown, Toggle } from '@/components/ui'
+import { Input, Int64Field, NumberField, DurationField, DateTimeField, Badge, ImmutableField, Dropdown, Toggle } from '@/components/ui'
 import { CONSUMER_IMMUTABLE_FIELDS } from '@/types/management'
 import type { ConsumerCreateRequest } from '@/types/management'
 import type { PriorityPolicy } from '@/types/nats'
+import { parseLocalTime, toLocalInput } from '@/utils/localTime'
+import { INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { SectionPanel } from './SectionPanel'
 import { StringArrayInput } from './inputs/StringArrayInput'
-import { NumberArrayInput } from './inputs/NumberArrayInput'
+import { DurationListInput } from './inputs/DurationListInput'
 import { KeyValueInput } from './inputs/KeyValueInput'
 
 export interface ConsumerFormFieldsProps {
   value: ConsumerCreateRequest
   onChange: (value: ConsumerCreateRequest) => void
   isEditMode: boolean
-  immutableFields?: string[]
   /** When set, the server doesn't support priority groups — the section is locked with this reason. */
   priorityUnsupportedReason?: string
   /** When set, the server doesn't support the prioritized policy — that option is disabled. */
@@ -26,26 +27,36 @@ const PRIORITY_POLICY_OPTIONS: ReadonlyArray<{ value: PriorityPolicy; label: str
   { value: 'prioritized', label: 'Prioritized' },
 ]
 
-const NS_PER_SECOND = 1_000_000_000
+const SECOND = 1_000_000_000
 
-function utcToLocalInput(iso: string | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+interface StartTimeFieldProps {
+  /** RFC 3339. */
+  value: string | undefined
+  onChange: (value: string | undefined) => void
+  disabled: boolean
 }
 
-function localInputToUtc(local: string): string | undefined {
-  if (!local) return undefined
-  const d = new Date(local)
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
+function StartTimeField({ value, onChange, disabled }: StartTimeFieldProps) {
+  // Kept as typed: the moment alone does not tell a time the clocks skip from the one the browser takes instead.
+  const [text, setText] = useState(() => (value ? toLocalInput(new Date(value)) : ''))
+  return (
+    <DateTimeField
+      id="consumer-opt-start-time"
+      value={text}
+      onChange={(next) => {
+        setText(next)
+        const ms = parseLocalTime(next)
+        onChange(ms === null ? undefined : new Date(ms).toISOString())
+      }}
+      disabled={disabled}
+    />
+  )
 }
 
 export function ConsumerFormFields({
   value,
   onChange,
   isEditMode,
-  immutableFields = [],
   priorityUnsupportedReason,
   prioritizedUnsupportedReason,
 }: ConsumerFormFieldsProps) {
@@ -65,7 +76,7 @@ export function ConsumerFormFields({
   }
 
   const isImmutable = (field: string) => {
-    return isEditMode && (immutableFields.includes(field) || CONSUMER_IMMUTABLE_FIELDS.includes(field as typeof CONSUMER_IMMUTABLE_FIELDS[number]))
+    return isEditMode && (CONSUMER_IMMUTABLE_FIELDS as readonly string[]).includes(field)
   }
 
   const updateField = <K extends keyof ConsumerCreateRequest>(
@@ -81,6 +92,14 @@ export function ConsumerFormFields({
   const singleFilterLocked = isImmutable('filter_subject') || filterSubjects.length > 0
   const priorityPolicy = value.priority_policy ?? 'none'
   const priorityLocked = !!priorityUnsupportedReason || isPushConsumer
+
+  const setDeliverPolicy = (next: ConsumerCreateRequest['deliver_policy']) =>
+    onChange({
+      ...value,
+      deliver_policy: next,
+      opt_start_seq: next === 'by_start_sequence' ? (value.opt_start_seq ?? 1) : undefined,
+      opt_start_time: next === 'by_start_time' ? value.opt_start_time : undefined,
+    })
 
   const setPriorityPolicy = (next: PriorityPolicy) =>
     onChange(
@@ -186,7 +205,7 @@ export function ConsumerFormFields({
             <ImmutableField label="Deliver Policy" isImmutable={isImmutable('deliver_policy')}>
               <Dropdown
                 value={value.deliver_policy || 'all'}
-                onChange={(v) => updateField('deliver_policy', v as ConsumerCreateRequest['deliver_policy'])}
+                onChange={(v) => setDeliverPolicy(v as ConsumerCreateRequest['deliver_policy'])}
                 disabled={isImmutable('deliver_policy')}
                 options={[
                   { value: 'all', label: 'All' },
@@ -203,10 +222,11 @@ export function ConsumerFormFields({
             {value.deliver_policy === 'by_start_sequence' && (
               <div>
                 <label htmlFor="consumer-opt-start-seq" className="block text-sm font-medium text-gray-700 mb-1">Start Sequence</label>
-                <NumberInput
+                <Int64Field
                   id="consumer-opt-start-seq"
+                  min={1}
+                  max={UINT64_MAX}
                   value={value.opt_start_seq ?? 1}
-                  fallback={1}
                   onChange={(n) => updateField('opt_start_seq', n)}
                   disabled={isImmutable('opt_start_seq')}
                 />
@@ -217,11 +237,9 @@ export function ConsumerFormFields({
             {value.deliver_policy === 'by_start_time' && (
               <div>
                 <label htmlFor="consumer-opt-start-time" className="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
-                <Input
-                  id="consumer-opt-start-time"
-                  type="datetime-local"
-                  value={utcToLocalInput(value.opt_start_time)}
-                  onChange={(e) => updateField('opt_start_time', localInputToUtc(e.target.value))}
+                <StartTimeField
+                  value={value.opt_start_time}
+                  onChange={(time) => updateField('opt_start_time', time)}
                   disabled={isImmutable('opt_start_time')}
                 />
               </div>
@@ -275,12 +293,12 @@ export function ConsumerFormFields({
 
             {/* Ack Wait */}
             <div>
-              <label htmlFor="consumer-ack-wait" className="block text-sm font-medium text-gray-700 mb-1">Ack Wait (ns)</label>
-              <NumberInput
+              <label htmlFor="consumer-ack-wait" className="block text-sm font-medium text-gray-700 mb-1">Ack Wait</label>
+              <DurationField
                 id="consumer-ack-wait"
-                value={value.ack_wait ?? 30000000000}
-                fallback={30000000000}
-                onChange={(n) => updateField('ack_wait', n)}
+                value={value.ack_wait ?? 30 * SECOND}
+                fallback={30 * SECOND}
+                onChange={(ns) => updateField('ack_wait', ns)}
               />
               <p className="text-xs text-content-tertiary mt-1">
                 Time to wait for ack before redelivery (default: 30s)
@@ -290,7 +308,7 @@ export function ConsumerFormFields({
             {/* Max Deliver */}
             <div>
               <label htmlFor="consumer-max-deliver" className="block text-sm font-medium text-gray-700 mb-1">Max Deliver</label>
-              <NumberInput
+              <NumberField
                 id="consumer-max-deliver"
                 value={value.max_deliver ?? -1}
                 fallback={-1}
@@ -304,7 +322,7 @@ export function ConsumerFormFields({
             {/* Max Ack Pending */}
             <div>
               <label htmlFor="consumer-max-ack-pending" className="block text-sm font-medium text-gray-700 mb-1">Max Ack Pending</label>
-              <NumberInput
+              <NumberField
                 id="consumer-max-ack-pending"
                 value={value.max_ack_pending ?? 1000}
                 fallback={1000}
@@ -317,14 +335,14 @@ export function ConsumerFormFields({
 
             {/* Backoff: a variable-length list of inputs, so no single htmlFor target. */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Backoff (ns per attempt)</label>
-              <NumberArrayInput
+              <label className="block text-sm font-medium text-gray-700 mb-1">Backoff per attempt</label>
+              <DurationListInput
+                label="Backoff"
                 value={value.backoff}
                 onChange={(next) => updateField('backoff', next)}
-                placeholder="1000000000"
               />
               <p className="text-xs text-content-tertiary mt-1">
-                Per-attempt redelivery delays in nanoseconds. Empty array = use Ack Wait for all retries.
+                Delay before each redelivery, like 1s, 30s, 5m. Without any, Ack Wait applies to every attempt.
               </p>
             </div>
 
@@ -350,7 +368,7 @@ export function ConsumerFormFields({
             {/* Max Waiting */}
             <div>
               <label htmlFor="consumer-max-waiting" className="block text-sm font-medium text-gray-700 mb-1">Max Waiting</label>
-              <NumberInput
+              <NumberField
                 id="consumer-max-waiting"
                 value={value.max_waiting ?? 512}
                 fallback={512}
@@ -362,7 +380,7 @@ export function ConsumerFormFields({
             {/* Max Batch */}
             <div>
               <label htmlFor="consumer-max-batch" className="block text-sm font-medium text-gray-700 mb-1">Max Batch</label>
-              <NumberInput
+              <NumberField
                 id="consumer-max-batch"
                 value={value.max_batch ?? 0}
                 fallback={0}
@@ -374,8 +392,10 @@ export function ConsumerFormFields({
             {/* Max Bytes */}
             <div>
               <label htmlFor="consumer-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-              <NumberInput
+              <Int64Field
                 id="consumer-max-bytes"
+                min={0}
+                max={INT64_MAX}
                 value={value.max_bytes ?? 0}
                 fallback={0}
                 onChange={(n) => updateField('max_bytes', n)}
@@ -385,24 +405,22 @@ export function ConsumerFormFields({
 
             {/* Max Expires */}
             <div>
-              <label htmlFor="consumer-max-expires" className="block text-sm font-medium text-gray-700 mb-1">Max Expires (ns)</label>
-              <NumberInput
+              <label htmlFor="consumer-max-expires" className="block text-sm font-medium text-gray-700 mb-1">Max Expires</label>
+              <DurationField
                 id="consumer-max-expires"
                 value={value.max_expires ?? 0}
-                fallback={0}
-                onChange={(n) => updateField('max_expires', n)}
+                onChange={(ns) => updateField('max_expires', ns)}
               />
               <p className="text-xs text-content-tertiary mt-1">Max wait time for pull</p>
             </div>
 
             {/* Inactive Threshold */}
             <div>
-              <label htmlFor="consumer-inactive-threshold" className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold (ns)</label>
-              <NumberInput
+              <label htmlFor="consumer-inactive-threshold" className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold</label>
+              <DurationField
                 id="consumer-inactive-threshold"
                 value={value.inactive_threshold ?? 0}
-                fallback={0}
-                onChange={(n) => updateField('inactive_threshold', n)}
+                onChange={(ns) => updateField('inactive_threshold', ns)}
               />
               <p className="text-xs text-content-tertiary mt-1">Cleanup ephemeral after</p>
             </div>
@@ -410,8 +428,10 @@ export function ConsumerFormFields({
             {/* Rate Limit */}
             <div>
               <label htmlFor="consumer-rate-limit-bps" className="block text-sm font-medium text-gray-700 mb-1">Rate Limit (bps)</label>
-              <NumberInput
+              <Int64Field
                 id="consumer-rate-limit-bps"
+                min={0}
+                max={UINT64_MAX}
                 value={value.rate_limit_bps ?? 0}
                 fallback={0}
                 onChange={(n) => updateField('rate_limit_bps', n)}
@@ -470,12 +490,10 @@ export function ConsumerFormFields({
                 </ImmutableField>
 
                 {/* Idle Heartbeat */}
-                <ImmutableField label="Idle Heartbeat (ns)" isImmutable={isImmutable('idle_heartbeat')} helpText="Heartbeat interval when no messages">
-                  <NumberInput
-                    id="consumer-idle-heartbeat"
+                <ImmutableField label="Idle Heartbeat" isImmutable={isImmutable('idle_heartbeat')} helpText="Heartbeat interval when no messages">
+                  <DurationField
                     value={value.idle_heartbeat ?? 0}
-                    fallback={0}
-                    onChange={(n) => updateField('idle_heartbeat', n)}
+                    onChange={(ns) => updateField('idle_heartbeat', ns)}
                     disabled={isImmutable('idle_heartbeat')}
                   />
                 </ImmutableField>
@@ -536,16 +554,13 @@ export function ConsumerFormFields({
               {priorityPolicy === 'pinned_client' && (
                 <div>
                   <label htmlFor="consumer-pinned-ttl" className="block text-sm font-medium text-gray-700 mb-1">
-                    Pinned TTL (seconds)
+                    Pinned TTL
                   </label>
-                  <NumberInput
+                  <DurationField
                     id="consumer-pinned-ttl"
-                    min={0}
-                    value={value.priority_timeout ? value.priority_timeout / NS_PER_SECOND : 0}
-                    fallback={0}
-                    onChange={(seconds) => {
-                      updateField('priority_timeout', seconds > 0 ? seconds * NS_PER_SECOND : undefined)
-                    }}
+                    value={value.priority_timeout ?? 0}
+                    min={SECOND}
+                    onChange={(ns) => updateField('priority_timeout', ns || undefined)}
                     disabled={priorityLocked}
                   />
                   <p className="text-xs text-content-tertiary mt-1">
@@ -567,7 +582,7 @@ export function ConsumerFormFields({
               isImmutable={isImmutable('num_replicas')}
               helpText="Number of consumer replicas across the cluster (1, 3, or 5). 0 = inherit from stream."
             >
-              <NumberInput
+              <NumberField
                 value={value.num_replicas ?? 0}
                 fallback={0}
                 onChange={(n) => updateField('num_replicas', n)}

@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from 'react'
-import { Button, JsonEditor, ClipboardIcon, SubmitButton, Tabs, tabPanelProps } from '@/components/ui'
+import type { ReactNode } from 'react'
+import { Button, ClipboardIcon, SubmitButton, tabPanelProps } from '@/components/ui'
+import { ConfigEditor, EditorModeTabs } from '@/components/common/ConfigEditor'
 import { PageFrame } from '@/components/common/PageFrame'
+import { useEditorErrors } from '@/components/common/useEditorErrors'
 import { ConsumerFormFields } from '@/components/common/forms'
 import { consumerConfigSchema } from '@/components/common/forms/configSchemas'
 import type { EditorMode } from '@/stores/drafts/editorDrafts'
@@ -48,8 +50,8 @@ export function ConsumerEditor({
   priorityUnsupportedReason,
   prioritizedUnsupportedReason,
 }: Props) {
-  const [jsonError, setJsonError] = useState<string | null>(null)
-  const blockedReason = jsonError ? 'Fix the JSON first.' : !isEditMode ? consumerNameError(value.name) : undefined
+  const errors = useEditorErrors()
+  const blockedReason = errors.reason ?? (isEditMode ? undefined : consumerNameError(value.name))
   const blockedNote = blockedReason && (
     <p className="mr-auto min-w-0 text-sm text-content-secondary" data-testid="consumer-blocked-reason">
       {blockedReason}
@@ -86,18 +88,7 @@ export function ConsumerEditor({
             </div>
           </div>
           <div className="flex items-center justify-between p-3 border-b bg-surface-secondary">
-            <Tabs
-              variant="pills"
-              label="Editor mode"
-              idPrefix={EDITOR_TABS_PREFIX}
-              className="w-fit"
-              value={mode}
-              onChange={(next) => onModeChange(next as EditorMode)}
-              tabs={[
-                { value: 'form', label: 'Form View' },
-                { value: 'json', label: 'JSON View' },
-              ]}
-            />
+            <EditorModeTabs idPrefix={EDITOR_TABS_PREFIX} mode={mode} onChange={onModeChange} errors={errors} />
           </div>
         </>
       }
@@ -118,25 +109,23 @@ export function ConsumerEditor({
       }
     >
       <div className="mb-4 empty:hidden">{notice}</div>
-      {mode === 'form' ? (
+      <ConfigEditor
+        mode={mode}
+        value={value}
+        onChange={onChange}
+        schema={consumerConfigSchema}
+        errors={errors}
+        immutableFields={isEditMode ? CONSUMER_IMMUTABLE_FIELDS : undefined}
+        originalValue={originalValue}
+      >
         <ConsumerFormFields
           value={value}
           onChange={onChange}
           isEditMode={isEditMode}
-          immutableFields={isEditMode ? (CONSUMER_IMMUTABLE_FIELDS as unknown as string[]) : undefined}
           priorityUnsupportedReason={priorityUnsupportedReason}
           prioritizedUnsupportedReason={prioritizedUnsupportedReason}
         />
-      ) : (
-        <JsonEditor
-          value={value}
-          onChange={onChange}
-          schema={consumerConfigSchema}
-          onError={setJsonError}
-          immutableFields={isEditMode ? CONSUMER_IMMUTABLE_FIELDS : undefined}
-          originalValue={originalValue}
-        />
-      )}
+      </ConfigEditor>
     </PageFrame>
   )
 }

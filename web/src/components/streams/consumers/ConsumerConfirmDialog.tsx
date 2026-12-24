@@ -1,11 +1,12 @@
-import { Input, NumberInput } from '@/components/ui'
+import { DurationField, Int64Field } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
 import type { ConsumerInfo } from '@/types/nats'
-import { parseResetSequence } from './consumerUtils'
+import { UINT64_MAX, type Int } from '@/utils/numbers'
 
-const MIN_PAUSE_MINUTES = 1
-const MAX_PAUSE_MINUTES = 525_600
+const MINUTE = 60_000_000_000
+export const DEFAULT_PAUSE_NS = 5 * MINUTE
+const MAX_PAUSE_NS = 365 * 24 * 60 * MINUTE
 
 const RESETTABLE_TO_SEQUENCE = new Set(['all', 'by_start_sequence', 'by_start_time'])
 
@@ -14,9 +15,10 @@ type ConsumerConfirmType = 'delete' | 'pause' | 'reset'
 export interface ConsumerConfirmAction {
   type: ConsumerConfirmType
   consumer: ConsumerInfo
-  pauseMinutes?: number
-  /** Reset only: raw sequence input; empty keeps the ack floor. */
-  resetSequence?: string
+  /** Pause only. */
+  pauseNs?: number
+  /** Reset only; null keeps the ack floor. */
+  resetSequence?: Int | null
   /** Delete only: persist "skip this confirmation next time". */
   dontAskAgain?: boolean
 }
@@ -60,7 +62,6 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
 
   if (action.type === 'reset') {
     const canSeek = RESETTABLE_TO_SEQUENCE.has(action.consumer.config?.deliver_policy ?? 'all')
-    const sequenceInvalid = parseResetSequence(action.resetSequence) === null
     return (
       <ConnectionConfirm
         isOpen
@@ -78,15 +79,15 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
             <label htmlFor="consumer-reset-sequence" className="block text-sm font-medium text-gray-700 mb-1">
               Start from stream sequence (optional)
             </label>
-            <Input
+            <Int64Field
               id="consumer-reset-sequence"
-              inputMode="numeric"
+              optional
+              min={1}
+              max={UINT64_MAX}
               placeholder="Keep the ack floor"
               disabled={!canSeek}
-              error={sequenceInvalid}
-              errorMessage={sequenceInvalid ? 'Enter a positive stream sequence, or leave empty' : undefined}
-              value={action.resetSequence ?? ''}
-              onChange={(e) => onChange({ ...action, resetSequence: e.target.value })}
+              value={action.resetSequence ?? null}
+              onChange={(resetSequence) => onChange({ ...action, resetSequence })}
             />
             {!canSeek && (
               <p className="text-xs text-content-tertiary mt-1">
@@ -95,16 +96,11 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
             )}
           </div>
         }
-        confirmDisabled={canSeek && sequenceInvalid}
         onCancel={onCancel}
         onConfirm={onConfirm}
       />
     )
   }
-
-  const pauseMinutes = action.pauseMinutes ?? 5
-  const pauseMinutesInvalid =
-    !Number.isFinite(pauseMinutes) || pauseMinutes < MIN_PAUSE_MINUTES || pauseMinutes > MAX_PAUSE_MINUTES
 
   return (
     <ConnectionConfirm
@@ -117,22 +113,19 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
       tone="warning"
       extra={
         <div>
-          <label htmlFor="consumer-pause-minutes" className="block text-sm font-medium text-gray-700 mb-1">
-            Pause Duration (minutes)
+          <label htmlFor="consumer-pause-duration" className="block text-sm font-medium text-gray-700 mb-1">
+            Pause for
           </label>
-          <NumberInput
-            id="consumer-pause-minutes"
-            min={MIN_PAUSE_MINUTES}
-            max={MAX_PAUSE_MINUTES}
-            error={pauseMinutesInvalid}
-            errorMessage={pauseMinutesInvalid ? `Enter ${MIN_PAUSE_MINUTES}–${MAX_PAUSE_MINUTES} minutes` : undefined}
-            value={pauseMinutes}
-            fallback={0}
-            onChange={(n) => onChange({ ...action, pauseMinutes: n })}
+          <DurationField
+            id="consumer-pause-duration"
+            required
+            min={MINUTE}
+            max={MAX_PAUSE_NS}
+            value={action.pauseNs ?? DEFAULT_PAUSE_NS}
+            onChange={(pauseNs) => onChange({ ...action, pauseNs })}
           />
         </div>
       }
-      confirmDisabled={pauseMinutesInvalid}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />

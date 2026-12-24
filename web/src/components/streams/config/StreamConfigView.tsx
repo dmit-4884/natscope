@@ -1,6 +1,7 @@
 import { Button, CopyButton, PencilIcon, RefreshIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatDateTime, formatNsDuration, formatNumber } from '@/utils/formatters'
+import { stringifyJson } from '@/utils/json'
 import type { StreamDetail } from '@/types/nats'
 import JsonViewer from '@/components/common/JsonViewer'
 import { streamConfigToNatsCli } from '../natsCli'
@@ -403,7 +404,7 @@ export function StreamConfigView({
                 successMessage="CLI copied"
               />
               <CopyButton
-                value={JSON.stringify(streamDetail.raw ?? streamDetail, null, 2)}
+                value={stringifyJson(streamDetail.raw ?? streamDetail, 2)}
                 variant="button"
                 size="sm"
                 label="Copy JSON"

@@ -1,3 +1,4 @@
+import type { Int } from '@/utils/numbers'
 import type { DecodedPayload } from './decode'
 import type { MessageHeaders } from './messages'
 
@@ -32,11 +33,11 @@ export interface StreamInfo {
 
 export interface StreamConfig {
   retention: string
-  max_msgs: number
-  max_bytes: number
+  max_msgs: Int
+  max_bytes: Int
   max_age: number
   max_consumers?: number
-  max_msgs_per_subject?: number
+  max_msgs_per_subject?: Int
   max_msg_size?: number
   storage?: string
   discard?: string
@@ -72,7 +73,7 @@ export interface ExternalStreamRef {
 
 export interface StreamSourceRef {
   name: string
-  opt_start_seq?: number
+  opt_start_seq?: Int
   /** RFC 3339, with the server's full precision. */
   opt_start_time?: string
   filter_subject?: string
@@ -144,7 +145,7 @@ export interface ConsumerConfig {
   deliver_subject?: string
   deliver_group?: string
   deliver_policy?: string
-  opt_start_seq?: number
+  opt_start_seq?: Int
   opt_start_time?: string
   ack_policy?: string
   ack_wait?: number
@@ -153,7 +154,7 @@ export interface ConsumerConfig {
   filter_subject?: string
   filter_subjects?: string[]
   replay_policy?: string
-  rate_limit_bps?: number
+  rate_limit_bps?: Int
   sample_freq?: string
   max_waiting?: number
   max_ack_pending?: number
@@ -162,7 +163,7 @@ export interface ConsumerConfig {
   headers_only?: boolean
   max_batch?: number
   max_expires?: number
-  max_bytes?: number
+  max_bytes?: Int
   inactive_threshold?: number
   num_replicas?: number
   mem_storage?: boolean

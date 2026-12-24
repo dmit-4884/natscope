@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import { Input, NumberInput, ImmutableField, Dropdown } from '@/components/ui'
+import { DurationField, Input, Int64Field, NumberField, ImmutableField, Dropdown } from '@/components/ui'
 import type { KVBucketConfig } from '@/types/management'
+import { INT64_MAX } from '@/utils/numbers'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 import { PlacementEditor } from '@/components/common/forms/editors/PlacementEditor'
 import { RePublishEditor } from '@/components/common/forms/editors/RePublishEditor'
 import { StreamSourceEditor } from '@/components/common/forms/editors/StreamSourceEditor'
 import { StreamSourcesArrayEditor } from '@/components/common/forms/editors/StreamSourcesArrayEditor'
 import { KeyValueInput } from '@/components/common/forms/inputs/KeyValueInput'
-import { KV_HISTORY_MIN, KV_HISTORY_MAX, kvHistoryError } from './kvHistory'
-import { kvMarkerTtlError } from './kvMarkerTtl'
+import { KV_HISTORY_MIN, KV_HISTORY_MAX } from './kvHistory'
+import { KV_MARKER_TTL_MIN_NS, kvMarkerTtlError } from './kvMarkerTtl'
 
 interface KVBucketFormFieldsProps {
   value: KVBucketConfig
@@ -77,15 +78,13 @@ export function KVBucketFormFields({
           {/* History */}
           <div>
             <label htmlFor="kv-history" className="block text-sm font-medium text-gray-700 mb-1">History (revisions per key)</label>
-            <NumberInput
+            <NumberField
               id="kv-history"
               min={KV_HISTORY_MIN}
               max={KV_HISTORY_MAX}
               value={value.history ?? 1}
               fallback={1}
               onChange={(n) => updateField('history', n)}
-              error={!!kvHistoryError(value.history)}
-              errorMessage={kvHistoryError(value.history)}
             />
             <p className="text-xs text-content-tertiary mt-1">
               Number of historical values to keep per key ({KV_HISTORY_MIN}-{KV_HISTORY_MAX})
@@ -100,7 +99,7 @@ export function KVBucketFormFields({
           {/* Max Value Size */}
           <div>
             <label htmlFor="kv-max-value-size" className="block text-sm font-medium text-gray-700 mb-1">Max Value Size</label>
-            <NumberInput
+            <NumberField
               id="kv-max-value-size"
               value={value.max_value_size ?? -1}
               fallback={-1}
@@ -112,8 +111,10 @@ export function KVBucketFormFields({
           {/* Max Bytes */}
           <div>
             <label htmlFor="kv-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-            <NumberInput
+            <Int64Field
               id="kv-max-bytes"
+              min={-1}
+              max={INT64_MAX}
               value={value.max_bytes ?? -1}
               fallback={-1}
               onChange={(n) => updateField('max_bytes', n)}
@@ -123,32 +124,25 @@ export function KVBucketFormFields({
 
           {/* TTL */}
           <div>
-            <label htmlFor="kv-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL (nanoseconds)</label>
-            <NumberInput
-              id="kv-ttl"
-              value={value.ttl ?? 0}
-              fallback={0}
-              onChange={(n) => updateField('ttl', n)}
-            />
-            <p className="text-xs text-content-tertiary mt-1">0 for no expiry</p>
+            <label htmlFor="kv-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL</label>
+            <DurationField id="kv-ttl" value={value.ttl ?? 0} onChange={(ns) => updateField('ttl', ns)} />
+            <p className="text-xs text-content-tertiary mt-1">Like 7d, 12h or 30m. 0 for no expiry</p>
           </div>
 
           <div>
-            <label htmlFor="kv-limit-marker-ttl" className="block text-sm font-medium text-gray-700 mb-1">Key TTL marker (ns)</label>
-            <NumberInput
+            <label htmlFor="kv-limit-marker-ttl" className="block text-sm font-medium text-gray-700 mb-1">Key TTL marker</label>
+            <DurationField
               id="kv-limit-marker-ttl"
-              min={0}
               value={value.limit_marker_ttl ?? 0}
-              fallback={0}
-              onChange={(n) => updateField('limit_marker_ttl', n || undefined)}
+              min={KV_MARKER_TTL_MIN_NS}
+              onChange={(ns) => updateField('limit_marker_ttl', ns || undefined)}
               disabled={!!keyTtlUnsupportedReason && !value.limit_marker_ttl}
-              error={!!markerError}
               errorMessage={markerError}
             />
             <p className="text-xs text-content-tertiary mt-1">
               {keyTtlUnsupportedReason && !value.limit_marker_ttl
                 ? keyTtlUnsupportedReason
-                : 'Lets single keys carry a TTL and keeps a marker this long after one expires (at least 1000000000 = 1s, 0 = off). Requires NATS 2.11+.'}
+                : 'Lets single keys carry a TTL and keeps a marker this long after one expires (like 30s or 1h, at least 1s; 0 = off). Requires NATS 2.11+.'}
               {keyTtlLocked && " Can't be turned off once on."}
             </p>
           </div>
@@ -174,7 +168,7 @@ export function KVBucketFormFields({
 
             {/* Replicas */}
             <ImmutableField label="Replicas" isImmutable={false}>
-              <NumberInput
+              <NumberField
                 min={1}
                 max={5}
                 value={value.num_replicas ?? 1}

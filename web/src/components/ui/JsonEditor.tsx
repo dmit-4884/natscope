@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { z } from 'zod'
-import { parseJsonConfig } from '@/utils/jsonConfig'
+import { parseIntJson, stringifyJson } from '@/utils/json'
+import { configToJson, parseJsonConfig } from '@/utils/jsonConfig'
 import { Alert } from './Alert'
 import { CopyButton } from './CopyButton'
 import { LockClosedIcon } from './icons'
@@ -50,7 +51,7 @@ export function JsonEditor<T>({
   const hasLocked = Object.keys(locked).length > 0
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const lastEmitted = useRef(JSON.stringify(value))
+  const lastEmitted = useRef(stringifyJson(value))
   const [error, setError] = useState<string | null>(null)
 
   const report = useRef(onError)
@@ -64,10 +65,10 @@ export function JsonEditor<T>({
 
   // A value set from outside, such as by the form view, replaces the text.
   useEffect(() => {
-    const incoming = JSON.stringify(value)
+    const incoming = stringifyJson(value)
     if (incoming === lastEmitted.current || !textareaRef.current) return
     lastEmitted.current = incoming
-    textareaRef.current.value = JSON.stringify(editable, null, 2)
+    textareaRef.current.value = configToJson(editable)
     setError(null)
   }, [value, editable])
 
@@ -75,7 +76,7 @@ export function JsonEditor<T>({
     const parsed = parseJsonConfig(text, schema, locked)
     setError(parsed.error ?? null)
     if (parsed.error !== undefined) return
-    lastEmitted.current = JSON.stringify(parsed.value)
+    lastEmitted.current = stringifyJson(parsed.value)
     onChange(parsed.value)
   }
 
@@ -83,7 +84,7 @@ export function JsonEditor<T>({
     const textarea = textareaRef.current
     if (!textarea) return
     try {
-      textarea.value = JSON.stringify(JSON.parse(textarea.value), null, 2)
+      textarea.value = stringifyJson(parseIntJson(textarea.value), 2)
     } catch {
       /* the text is not JSON; read reports why */
     }
@@ -102,10 +103,10 @@ export function JsonEditor<T>({
                 — locked on update, not sent on save
               </span>
             </div>
-            <CopyButton value={JSON.stringify(locked, null, 2)} variant="inline" size="sm" />
+            <CopyButton value={configToJson(locked)} variant="inline" size="sm" />
           </div>
           <pre className="p-3 font-mono text-sm bg-status-warning-bg/40 text-gray-700 max-h-48 overflow-auto select-text whitespace-pre m-0">
-            {JSON.stringify(locked, null, 2)}
+            {configToJson(locked)}
           </pre>
         </div>
       )}
@@ -121,7 +122,7 @@ export function JsonEditor<T>({
           ref={textareaRef}
           aria-label="Configuration as JSON"
           aria-invalid={error !== null}
-          defaultValue={JSON.stringify(editable, null, 2)}
+          defaultValue={configToJson(editable)}
           onInput={(e) => read(e.currentTarget.value)}
           className={`flex-1 w-full p-3 font-mono text-sm border rounded resize-none focus:outline-none min-h-0 focus:ring-2 focus:ring-border-focus ${
             error ? 'border-red-300 bg-status-error-bg' : 'border-border-strong'

@@ -181,13 +181,14 @@ describe('ExportDialog range export', () => {
     expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/Export cancelled, 500 of 50,000 messages saved/))
   })
 
-  it('caps the limit at one million and says the file is built in the browser', () => {
+  it('refuses a limit above one million and says the file is built in the browser', () => {
     renderRange()
     fireEvent.click(screen.getByTestId('export-scope-range'))
 
     fireEvent.change(screen.getByTestId('export-limit'), { target: { value: '5000000' } })
 
-    expect(screen.getByTestId('export-limit')).toHaveValue(1_000_000)
+    expect(screen.getByText('Enter 1,000,000 or less')).toBeInTheDocument()
+    expect(screen.getByTestId('export-confirm')).toBeDisabled()
     expect(screen.getByText(/built in the browser/i)).toBeDefined()
   })
 

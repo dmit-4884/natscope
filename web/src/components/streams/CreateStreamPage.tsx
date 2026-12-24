@@ -27,7 +27,6 @@ export default function CreateStreamPage() {
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
   const [formValue, setFormValue] = useState<StreamCreateRequest>(defaultStreamConfig)
-  const [invalidFields, setInvalidFields] = useState<string[]>([])
   const createStream = useCreateStream(connectionId || undefined)
 
   const handleCreate = async () => {
@@ -47,10 +46,7 @@ export default function CreateStreamPage() {
       value={formValue}
       onChange={setFormValue}
       schema={streamConfigSchema}
-      blockedReason={
-        createBlockedReason(formValue) ??
-        (invalidFields.length > 0 ? `Fix the value of ${invalidFields.join(', ')} first.` : undefined)
-      }
+      blockedReason={createBlockedReason(formValue)}
       submitLabel="Create Stream"
       onCreate={handleCreate}
       onCancel={() => navigate(paths.streams)}
@@ -60,7 +56,6 @@ export default function CreateStreamPage() {
         onChange={setFormValue}
         isEditMode={false}
         defaultExpanded={true}
-        onInvalidFieldsChange={setInvalidFields}
       />
     </CreateResourcePage>
   )

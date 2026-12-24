@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { render as renderWithClient, screen, fireEvent } from '@/test/utils'
 import type { ConsumerInfo } from '@/types/nats'
@@ -9,58 +9,44 @@ const render = (ui: ReactElement) => renderWithClient(<MemoryRouter>{ui}</Memory
 
 const consumer = { name: 'orders-worker' } as ConsumerInfo
 
-function pauseAction(pauseMinutes: number | undefined): ConsumerConfirmAction {
-  return { type: 'pause', consumer, pauseMinutes }
+const MINUTE = 60_000_000_000
+
+/** The dialog with the action it edits. */
+function Dialog({ initial, onChange }: { initial: ConsumerConfirmAction; onChange?: (action: ConsumerConfirmAction) => void }) {
+  const [action, setAction] = useState(initial)
+  const change = (next: ConsumerConfirmAction) => {
+    setAction(next)
+    onChange?.(next)
+  }
+  return <ConsumerConfirmDialog action={action} onChange={change} onCancel={vi.fn()} onConfirm={vi.fn()} />
 }
 
-describe('ConsumerConfirmDialog — pause duration', () => {
-  it('disables confirm and shows an error for a negative duration', () => {
-    render(
-      <ConsumerConfirmDialog action={pauseAction(-5)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
-    expect(screen.getByText(/Enter 1–525600 minutes/)).toBeInTheDocument()
-  })
-
-  it('disables confirm for zero instead of silently substituting a default', () => {
-    render(
-      <ConsumerConfirmDialog action={pauseAction(0)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
-
-    expect(screen.getByLabelText('Pause Duration (minutes)')).toHaveValue(0)
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
-  })
-
-  it('disables confirm for a duration far beyond a reasonable pause window', () => {
-    render(
-      <ConsumerConfirmDialog action={pauseAction(99999999999)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
-  })
-
-  it('enables confirm for a valid duration', () => {
-    render(
-      <ConsumerConfirmDialog action={pauseAction(5)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Pause' })).not.toBeDisabled()
-  })
-
-  it('reports the typed value as-is, without an || 5 fallback', () => {
+describe('ConsumerConfirmDialog, pause', () => {
+  it('offers five minutes and takes another duration', () => {
     const onChange = vi.fn()
-    render(
-      <ConsumerConfirmDialog action={pauseAction(5)} onChange={onChange} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
+    render(<Dialog initial={{ type: 'pause', consumer }} onChange={onChange} />)
+    const input = screen.getByLabelText('Pause for')
+    expect(input).toHaveValue('5m')
 
-    fireEvent.change(screen.getByLabelText('Pause Duration (minutes)'), { target: { value: '0' } })
+    fireEvent.change(input, { target: { value: '1h30m' } })
 
-    expect(onChange).toHaveBeenCalledWith(pauseAction(0))
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'pause', consumer, pauseNs: 90 * MINUTE })
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
+  })
+
+  it.each(['', '0', '-5m', '10', '30s', '400d'])('does not pause for %j', (text) => {
+    const onChange = vi.fn()
+    render(<Dialog initial={{ type: 'pause', consumer }} onChange={onChange} />)
+
+    fireEvent.change(screen.getByLabelText('Pause for'), { target: { value: text } })
+
+    expect(screen.getByLabelText('Pause for')).toBeInvalid()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled()
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
 
-function resetAction(resetSequence: string | undefined, deliverPolicy = 'all'): ConsumerConfirmAction {
+function resetAction(resetSequence: number | undefined, deliverPolicy = 'all'): ConsumerConfirmAction {
   return {
     type: 'reset',
     consumer: { name: 'orders-worker', config: { deliver_policy: deliverPolicy } } as ConsumerInfo,
@@ -68,7 +54,7 @@ function resetAction(resetSequence: string | undefined, deliverPolicy = 'all'): 
   }
 }
 
-describe('ConsumerConfirmDialog — reset', () => {
+describe('ConsumerConfirmDialog, reset', () => {
   it('allows a reset without a sequence', () => {
     render(
       <ConsumerConfirmDialog action={resetAction(undefined)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
@@ -79,31 +65,22 @@ describe('ConsumerConfirmDialog — reset', () => {
   })
 
   it.each(['0', 'abc', '-3', '1.5'])('rejects %s as a sequence', (value) => {
-    render(
-      <ConsumerConfirmDialog action={resetAction(value)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
+    render(<Dialog initial={resetAction(undefined)} />)
+
+    fireEvent.change(screen.getByLabelText('Start from stream sequence (optional)'), { target: { value } })
 
     expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled()
-    expect(screen.getByText('Enter a positive stream sequence, or leave empty')).toBeInTheDocument()
-  })
-
-  it('accepts a positive sequence', () => {
-    render(
-      <ConsumerConfirmDialog action={resetAction('42')} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
-
-    expect(screen.getByRole('button', { name: 'Reset' })).not.toBeDisabled()
+    expect(screen.getByLabelText('Start from stream sequence (optional)')).toBeInvalid()
   })
 
   it('reports the typed sequence', () => {
     const onChange = vi.fn()
-    render(
-      <ConsumerConfirmDialog action={resetAction(undefined)} onChange={onChange} onCancel={vi.fn()} onConfirm={vi.fn()} />,
-    )
+    render(<Dialog initial={resetAction(undefined)} onChange={onChange} />)
 
-    fireEvent.change(screen.getByLabelText('Start from stream sequence (optional)'), { target: { value: '42' } })
+    fireEvent.change(screen.getByLabelText('Start from stream sequence (optional)'), { target: { value: '1,042' } })
 
-    expect(onChange).toHaveBeenCalledWith(resetAction('42'))
+    expect(onChange).toHaveBeenCalledWith(resetAction(1042))
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeEnabled()
   })
 
   it('disables the sequence for a deliver policy the server cannot rewind', () => {

@@ -4,7 +4,7 @@ import {
   SubjectPattern,
   type PatternValidationError,
 } from '@/contexts/mappings/domain/value-objects/SubjectPattern'
-import { SubmitButton } from '@/components/ui'
+import { FieldErrors, SubmitButton } from '@/components/ui'
 import { SourcePicker } from '../proto/SourcePicker'
 import { ProtoTypePicker } from '../proto/ProtoTypePicker'
 import { SchemaVersionPicker } from '../proto/SchemaVersionPicker'
@@ -62,8 +62,8 @@ export function MappingAddForm({
 }: Props) {
   const patternResult = pattern ? SubjectPattern.create(pattern) : null
   const patternError = patternResult?.isErr() ? PATTERN_ERROR_MESSAGE[patternResult.error] : undefined
-  const [framingValid, setFramingValid] = useState(true)
-  const canSubmit = !!pattern && !patternError && !!protoType && !!sourceId && framingValid && !isSubmitting
+  const [wrongFields, setWrongFields] = useState<string[]>([])
+  const canSubmit = !!pattern && !patternError && !!protoType && !!sourceId && wrongFields.length === 0 && !isSubmitting
 
   return (
     <div className="mt-4 p-4 bg-surface-primary rounded-lg border border-border space-y-4">
@@ -116,7 +116,9 @@ export function MappingAddForm({
 
       <div>
         <span className="block text-xs font-medium text-gray-700 mb-1">4. Framing</span>
-        <FramingFields value={framing} onChange={onFramingChange} onValidityChange={setFramingValid} />
+        <FieldErrors onChange={setWrongFields}>
+          <FramingFields value={framing} onChange={onFramingChange} />
+        </FieldErrors>
       </div>
 
       <div>

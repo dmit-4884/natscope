@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDownIcon } from '@/components/ui'
 
 export interface SectionPanelProps {
@@ -8,7 +9,11 @@ export interface SectionPanelProps {
   badge?: React.ReactNode
 }
 
+/** A section of a form. Once opened it stays in the page: closed, it keeps what is typed in it, mistakes included. */
 export function SectionPanel({ label, isOpen, onToggle, children, badge }: SectionPanelProps) {
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen && !wasOpen) setWasOpen(true)
+
   return (
     <div className="border rounded-lg">
       <button
@@ -23,7 +28,11 @@ export function SectionPanel({ label, isOpen, onToggle, children, badge }: Secti
         </div>
         <ChevronDownIcon className={`w-5 h-5 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
-      {isOpen && <div className="p-4">{children}</div>}
+      {wasOpen && (
+        <div hidden={!isOpen} className="p-4">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

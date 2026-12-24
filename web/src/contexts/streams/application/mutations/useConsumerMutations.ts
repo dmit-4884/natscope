@@ -6,6 +6,7 @@ import { formatDateTime } from '@/utils/formatters'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
 import type { ConsumerInfo } from '@/types/nats'
+import type { Int } from '@/utils/numbers'
 
 // Must mirror keys from useStreamDetail and useConsumers (both via
 // useConnectionQuery).
@@ -133,7 +134,7 @@ export function useResetConsumer(
 ) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ name, sequence }: { name: string; sequence?: number }) => {
+    mutationFn: ({ name, sequence }: { name: string; sequence?: Int }) => {
       if (!connectionId || !streamName) throw new Error('No connection or stream')
       return api.resetConsumer(connectionId, streamName, name, sequence)
     },

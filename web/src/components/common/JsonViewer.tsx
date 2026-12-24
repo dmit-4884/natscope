@@ -1,3 +1,4 @@
+import { stringifyJson } from '@/utils/json'
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard'
 
 interface JsonViewerProps {
@@ -7,7 +8,7 @@ interface JsonViewerProps {
 
 export default function JsonViewer({ data, title }: JsonViewerProps) {
   const { copy, isCopied } = useCopyToClipboard(2000)
-  const jsonString = typeof data === 'string' ? data : JSON.stringify(data, null, 2)
+  const jsonString = typeof data === 'string' ? data : stringifyJson(data, 2)
 
   const handleCopy = () => {
     void copy(jsonString)

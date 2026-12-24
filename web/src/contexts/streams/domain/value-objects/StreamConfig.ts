@@ -1,4 +1,5 @@
 import { ValueObject } from '@/shared'
+import type { Int } from '@/utils/numbers'
 
 /** Retention policy. */
 export type RetentionPolicy = 'limits' | 'interest' | 'workqueue'
@@ -30,11 +31,11 @@ interface StreamConfigProps {
 export class StreamConfig extends ValueObject<StreamConfigProps> {
   static fromApi(config: {
     retention: string
-    max_msgs: number
-    max_bytes: number
+    max_msgs: Int
+    max_bytes: Int
     max_age: number
     max_consumers?: number
-    max_msgs_per_subject?: number
+    max_msgs_per_subject?: Int
     max_msg_size?: number
     storage?: string
     discard?: string
@@ -46,11 +47,11 @@ export class StreamConfig extends ValueObject<StreamConfigProps> {
   }): StreamConfig {
     return new StreamConfig({
       retention: config.retention as RetentionPolicy,
-      maxMessages: config.max_msgs,
-      maxBytes: config.max_bytes,
+      maxMessages: Number(config.max_msgs),
+      maxBytes: Number(config.max_bytes),
       maxAge: config.max_age,
       maxConsumers: config.max_consumers ?? -1,
-      maxMsgsPerSubject: config.max_msgs_per_subject ?? -1,
+      maxMsgsPerSubject: Number(config.max_msgs_per_subject ?? -1),
       maxMsgSize: config.max_msg_size ?? -1,
       storage: (config.storage ?? 'file') as StorageType,
       discard: (config.discard ?? 'old') as DiscardPolicy,

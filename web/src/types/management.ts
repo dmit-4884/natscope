@@ -1,5 +1,6 @@
 // Management types for streams, consumers, KV, and Object stores
 
+import type { Int } from '@/utils/numbers'
 import type { DecodeNotes } from './decode'
 import type { ConsumerInfo, PriorityPolicy } from './nats'
 
@@ -12,7 +13,7 @@ export interface PlacementConfig {
 
 export interface StreamSource {
   name: string
-  opt_start_seq?: number
+  opt_start_seq?: Int
   opt_start_time?: string
   filter_subject?: string
   external?: {
@@ -48,10 +49,10 @@ export interface StreamCreateRequest {
   retention?: 'limits' | 'interest' | 'workqueue'
   storage?: 'file' | 'memory'
   discard?: 'old' | 'new'
-  max_msgs?: number
-  max_bytes?: number
+  max_msgs?: Int
+  max_bytes?: Int
   max_age?: number
-  max_msgs_per_subject?: number
+  max_msgs_per_subject?: Int
   max_msg_size?: number
   max_consumers?: number
   num_replicas?: number
@@ -71,7 +72,7 @@ export interface StreamCreateRequest {
   persist_mode?: 'default' | 'async'
   allow_batch_publish?: boolean
   compression?: 'none' | 's2'
-  first_seq?: number
+  first_seq?: Int
   placement?: PlacementConfig
   mirror?: StreamSource
   sources?: StreamSource[]
@@ -84,10 +85,10 @@ export interface StreamCreateRequest {
 export interface StreamUpdateRequest {
   subjects?: string[]
   description?: string
-  max_msgs?: number
-  max_bytes?: number
+  max_msgs?: Int
+  max_bytes?: Int
   max_age?: number
-  max_msgs_per_subject?: number
+  max_msgs_per_subject?: Int
   max_msg_size?: number
   max_consumers?: number
   duplicate_window?: number
@@ -111,8 +112,8 @@ export interface StreamUpdateRequest {
 
 export interface StreamPurgeRequest {
   filter?: string
-  keep?: number
-  seq?: number
+  keep?: Int
+  seq?: Int
 }
 
 // Consumer Types
@@ -123,7 +124,7 @@ export interface ConsumerCreateRequest {
   ephemeral?: boolean
   description?: string
   deliver_policy?: 'all' | 'last' | 'new' | 'by_start_sequence' | 'by_start_time' | 'last_per_subject'
-  opt_start_seq?: number
+  opt_start_seq?: Int
   opt_start_time?: string
   ack_policy?: 'none' | 'all' | 'explicit'
   ack_wait?: number
@@ -132,14 +133,14 @@ export interface ConsumerCreateRequest {
   filter_subject?: string
   filter_subjects?: string[]
   replay_policy?: 'instant' | 'original'
-  rate_limit_bps?: number
+  rate_limit_bps?: Int
   sample_freq?: string
   max_waiting?: number
   max_ack_pending?: number
   headers_only?: boolean
   max_batch?: number
   max_expires?: number
-  max_bytes?: number
+  max_bytes?: Int
   inactive_threshold?: number
   num_replicas?: number
   memory_storage?: boolean
@@ -161,12 +162,12 @@ export interface ConsumerUpdateRequest {
   max_deliver?: number
   max_ack_pending?: number
   max_waiting?: number
-  rate_limit_bps?: number
+  rate_limit_bps?: Int
   sample_freq?: string
   inactive_threshold?: number
   backoff?: number[]
   max_batch?: number
-  max_bytes?: number
+  max_bytes?: Int
   max_expires?: number
   metadata?: Record<string, string>
   filter_subject?: string
@@ -214,7 +215,7 @@ export interface KVBucketConfig {
   max_value_size?: number
   history?: number
   ttl?: number
-  max_bytes?: number
+  max_bytes?: Int
   storage?: 'file' | 'memory'
   num_replicas?: number
   placement?: PlacementConfig
@@ -243,7 +244,7 @@ export interface KVBucketInfo {
   is_compressed?: boolean
   metadata?: Record<string, string>
   max_value_size: number
-  max_bytes: number
+  max_bytes: Int
   limit_marker_ttl?: number
   mirror_of?: string
 }
@@ -295,7 +296,7 @@ export interface KVDecodedValue {
 export interface ObjectBucketConfig {
   bucket: string
   description?: string
-  max_bytes?: number
+  max_bytes?: Int
   ttl?: number
   storage?: 'file' | 'memory'
   num_replicas?: number

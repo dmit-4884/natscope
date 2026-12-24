@@ -1,5 +1,5 @@
 import type { FilterValues } from '@/types/messages'
-import { parseStartDate } from './jumpToTime'
+import { parseLocalTime } from '@/utils/localTime'
 import type { SearchQuery } from './unified/useMessageSearch'
 
 const MINUTE_END_MS = 59_999
@@ -33,8 +33,8 @@ export function isSearchFilter(filters: FilterValues): boolean {
 export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 'backward'): SearchQuery | null {
   if (!isSearchFilter(filters)) return null
 
-  const startTime = parseStartDate(filters.startDate)
-  const stopTime = parseStartDate(filters.stopDate)
+  const startTime = parseLocalTime(filters.startDate)
+  const stopTime = parseLocalTime(filters.stopDate)
   const direction = startTime != null ? 'forward' : listDirection
   const forward = direction === 'forward'
   const header = headerCondition(filters.header)

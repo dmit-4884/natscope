@@ -4,6 +4,7 @@ import { Button } from './Button'
 import { SubmitButton } from './SubmitButton'
 import { Input } from './Input'
 import { Alert } from './Alert'
+import { FieldErrors } from './FieldErrors'
 
 export interface DestructiveConfirmProps {
   /** Whether the dialog is open. */
@@ -61,6 +62,7 @@ export function DestructiveConfirm({
   onConfirm,
 }: DestructiveConfirmProps) {
   const [typed, setTyped] = useState('')
+  const [wrongFields, setWrongFields] = useState<string[]>([])
 
   // Clear the typed-name input every time the dialog re-opens so a
   // previous half-finished entry doesn't pre-arm the confirm button.
@@ -69,14 +71,14 @@ export function DestructiveConfirm({
   }, [isOpen])
 
   const typedMatches = !requireTypedName || typed === requireTypedName
-  const isConfirmDisabled = isPending || confirmDisabled || !typedMatches
+  const isConfirmDisabled = isPending || confirmDisabled || wrongFields.length > 0 || !typedMatches
 
   return (
     <Modal isOpen={isOpen} onClose={onCancel} title={title}>
       <Modal.Body>
         <div className="space-y-4">
           <Alert variant={ALERT_VARIANT}>{description}</Alert>
-          {extra}
+          <FieldErrors onChange={setWrongFields}>{extra}</FieldErrors>
           {requireTypedName && (
             <div>
               <label htmlFor="destructive-confirm-typed" className="block text-sm font-medium text-gray-700 mb-1">

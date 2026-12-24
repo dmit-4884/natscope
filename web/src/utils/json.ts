@@ -1,3 +1,5 @@
+import { toInt } from './numbers'
+
 /** A JSON number a JavaScript number cannot hold exactly, such as a 64-bit ID; keeps the digits as written. */
 export class ExactNumber {
   constructor(readonly text: string) {}
@@ -53,14 +55,22 @@ export function parseJson(text: string): unknown {
   )
 }
 
-/** JSON.stringify that writes every ExactNumber with its original digits. */
+/** The digits of a value JSON.stringify would round or refuse. */
+function exactDigits(value: unknown): string | null {
+  if (typeof value === 'bigint') return value.toString()
+  return value instanceof ExactNumber ? value.text : null
+}
+
+/** JSON.stringify that writes every ExactNumber and bigint with its digits. */
 export function stringifyJson(value: unknown, indent?: number): string {
-  const exact: ExactNumber[] = []
+  const exact: string[] = []
   const rounded = JSON.stringify(
     value,
     function (this: Record<string, unknown>, key, plain: unknown) {
-      if (this[key] instanceof ExactNumber) exact.push(this[key])
-      return plain
+      const digits = exactDigits(this[key])
+      if (digits === null) return plain
+      exact.push(digits)
+      return 0
     },
     indent,
   )
@@ -70,15 +80,27 @@ export function stringifyJson(value: unknown, indent?: number): string {
   const marked = JSON.stringify(
     value,
     function (this: Record<string, unknown>, key, plain: unknown) {
-      return this[key] instanceof ExactNumber ? `${mark}${next++}` : plain
+      return exactDigits(this[key]) === null ? plain : `${mark}${next++}`
     },
     indent,
   )
-  return marked.replace(new RegExp(`"${mark}(\\d+)"`, 'g'), (_match, index: string) => exact[Number(index)].text)
+  return marked.replace(new RegExp(`"${mark}(\\d+)"`, 'g'), (_match, index: string) => exact[Number(index)])
 }
 
 /** Drops the insignificant whitespace and leaves everything else as typed; throws on invalid JSON. */
 export function minifyJson(text: string): string {
   JSON.parse(text)
   return text.replace(/"(?:[^"\\]|\\.)*"|\s+/g, (token) => (token.startsWith('"') ? token : ''))
+}
+
+/** JSON.parse that returns a bigint for a whole number above 2^53. */
+export function parseIntJson(text: string): unknown {
+  return withBigints(parseJson(text))
+}
+
+function withBigints(value: unknown): unknown {
+  if (value instanceof ExactNumber) return /^-?\d+$/.test(value.text) ? toInt(BigInt(value.text)) : Number(value.text)
+  if (Array.isArray(value)) return value.map(withBigints)
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, withBigints(field)]))
 }

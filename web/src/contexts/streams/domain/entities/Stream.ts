@@ -1,4 +1,5 @@
 import { Entity } from '@/shared'
+import type { Int } from '@/utils/numbers'
 import { StreamName } from '../value-objects/StreamName'
 import { StreamConfig } from '../value-objects/StreamConfig'
 
@@ -38,11 +39,11 @@ export class Stream extends Entity<StreamProps> {
     created: number // Unix ms
     config: {
       retention: string
-      max_msgs: number
-      max_bytes: number
+      max_msgs: Int
+      max_bytes: Int
       max_age: number
       max_consumers?: number
-      max_msgs_per_subject?: number
+      max_msgs_per_subject?: Int
       max_msg_size?: number
       storage?: string
       discard?: string

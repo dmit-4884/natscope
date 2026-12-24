@@ -1,6 +1,7 @@
 // Unified formatting utilities.
 
 import { format } from 'date-fns'
+import type { Int } from './numbers'
 
 /**
  * The UI is English-only, so every date and number is pinned to this locale
@@ -10,7 +11,8 @@ import { format } from 'date-fns'
 const UI_LOCALE = 'en-US'
 
 /** Bytes -> human-readable (e.g. "1.5 MB"); raw byte counts stay integers. */
-export function formatBytes(bytes: number, precision = 2): string {
+export function formatBytes(value: Int, precision = 2): string {
+  const bytes = Number(value)
   if (bytes === 0) return '0 B'
   if (bytes < 0 || !Number.isFinite(bytes)) return 'Unlimited'
   const k = 1024
@@ -20,7 +22,7 @@ export function formatBytes(bytes: number, precision = 2): string {
 }
 
 /** Number -> grouped decimal (e.g. "1,234"), pinned to the UI locale. */
-export function formatCount(value: number): string {
+export function formatCount(value: Int): string {
   return value.toLocaleString(UI_LOCALE)
 }
 
@@ -30,7 +32,8 @@ export function formatBytesPerSecond(bytes: number): string {
 }
 
 /** Large number -> K/M/B suffix (e.g. "1.2M"). */
-export function formatNumber(num: number): string {
+export function formatNumber(value: Int): string {
+  const num = Number(value)
   if (num < 1000) return num.toString()
   if (num < 1000000) return (num / 1000).toFixed(1) + 'K'
   if (num < 1000000000) return (num / 1000000).toFixed(1) + 'M'

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
-import { Badge, Dropdown, Input, Toggle } from '@/components/ui'
+import { Badge, DateTimeField, Dropdown, Input, Toggle } from '@/components/ui'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 import type { PublishOptions } from '@/stores/drafts/publishDraft'
+import { parseTtl } from '@/utils/duration'
 import type { ScheduleKind } from './publishOptions'
 
 interface Props {
@@ -64,6 +65,7 @@ export function JetStreamOptions({
                 id="publish-ttl"
                 value={value.ttl}
                 placeholder="30s"
+                errorMessage={parseTtl(value.ttl).error}
                 disabled={!!ttlUnavailable}
                 onChange={(e) => onChange({ ...value, ttl: e.target.value })}
               />
@@ -114,12 +116,7 @@ export function JetStreamOptions({
 
             {schedule.kind === 'at' && (
               <Field id="publish-schedule-at" label="Publish at">
-                <Input
-                  id="publish-schedule-at"
-                  type="datetime-local"
-                  value={schedule.at}
-                  onChange={(e) => setSchedule({ at: e.target.value })}
-                />
+                <DateTimeField id="publish-schedule-at" value={schedule.at} onChange={(at) => setSchedule({ at })} />
               </Field>
             )}
             {schedule.kind === 'every' && (
@@ -128,6 +125,7 @@ export function JetStreamOptions({
                   id="publish-schedule-every"
                   value={schedule.every}
                   placeholder="5m"
+                  errorMessage={parseTtl(schedule.every).error}
                   onChange={(e) => setSchedule({ every: e.target.value })}
                 />
               </Field>
@@ -170,6 +168,7 @@ export function JetStreamOptions({
                 id="publish-schedule-ttl"
                 value={schedule.ttl}
                 placeholder="1h"
+                errorMessage={parseTtl(schedule.ttl).error}
                 onChange={(e) => setSchedule({ ttl: e.target.value })}
               />
             </Field>

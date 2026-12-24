@@ -1,21 +1,17 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { PublishOptions } from '@/stores/drafts/publishDraft'
+import { parseTtl } from '@/utils/duration'
+import { parseLocalTime, skippedTimeError } from '@/utils/localTime'
+import { readWhole } from '@/utils/numbers'
+import { nanosToGoDuration } from '../natsCli'
 
 export type ScheduleKind = PublishOptions['schedule']['kind']
 
 export const INCREMENT_HEADER = 'Nats-Incr'
 
-const DURATION = /^(?:\d+|(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+)$/
-const INCREMENT = /^[+-]?\d+$/
 
 export function isIncrement(options: PublishOptions): boolean {
   return options.increment.trim() !== ''
-}
-
-function toRfc3339(local: string): string | undefined {
-  const date = new Date(local)
-  if (Number.isNaN(date.getTime())) return undefined
-  return date.toISOString().replace(/\.\d{3}Z$/, 'Z')
 }
 
 function scheduleHeaders(
@@ -24,15 +20,17 @@ function scheduleHeaders(
 ): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {}
   if (schedule.kind === 'at') {
-    if (!schedule.at) return { headers, error: 'Pick when the scheduled message is published' }
-    const at = toRfc3339(schedule.at)
-    if (!at) return { headers, error: 'Pick when the scheduled message is published' }
-    if (new Date(at).getTime() <= Date.now()) return { headers, error: 'The schedule time must be in the future' }
-    headers['Nats-Schedule'] = `@at ${at}`
+    const at = parseLocalTime(schedule.at)
+    if (at === null) return { headers, error: 'Pick when the scheduled message is published' }
+    const skipped = skippedTimeError(schedule.at)
+    if (skipped) return { headers, error: skipped }
+    if (at <= Date.now()) return { headers, error: 'The schedule time must be in the future' }
+    headers['Nats-Schedule'] = `@at ${new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')}`
   } else if (schedule.kind === 'every') {
-    const every = schedule.every.trim()
-    if (!DURATION.test(every)) return { headers, error: 'Interval must be a duration like 30s, 5m or 1h' }
-    headers['Nats-Schedule'] = `@every ${every}`
+    const every = parseTtl(schedule.every)
+    if (every.error !== undefined) return { headers, error: `Interval: ${every.error}` }
+    if (every.value === undefined) return { headers, error: 'Enter the interval, like 30s, 5m or 1h' }
+    headers['Nats-Schedule'] = `@every ${nanosToGoDuration(every.value)}`
   } else {
     const cron = schedule.cron.trim()
     if (!cron) return { headers, error: 'Enter a cron expression' }
@@ -47,11 +45,9 @@ function scheduleHeaders(
   }
   headers['Nats-Schedule-Target'] = target
 
-  const ttl = schedule.ttl.trim()
-  if (ttl) {
-    if (!DURATION.test(ttl)) return { headers, error: 'Schedule TTL must be a duration like 30s, 5m or 1h' }
-    headers['Nats-Schedule-TTL'] = ttl
-  }
+  const ttl = parseTtl(schedule.ttl)
+  if (ttl.error !== undefined) return { headers, error: `Scheduled message TTL: ${ttl.error}` }
+  if (ttl.value !== undefined) headers['Nats-Schedule-TTL'] = nanosToGoDuration(ttl.value)
   return { headers }
 }
 
@@ -62,16 +58,14 @@ export function buildOptionHeaders(
 ): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {}
 
-  const ttl = options.ttl.trim()
-  if (ttl) {
-    if (!DURATION.test(ttl)) return { headers, error: 'TTL must be a duration like 30s, 5m or 1h' }
-    headers['Nats-TTL'] = ttl
-  }
+  const ttl = parseTtl(options.ttl)
+  if (ttl.error !== undefined) return { headers, error: `Message TTL: ${ttl.error}` }
+  if (ttl.value !== undefined) headers['Nats-TTL'] = nanosToGoDuration(ttl.value)
 
-  const increment = options.increment.trim()
-  if (increment) {
-    if (!INCREMENT.test(increment)) return { headers, error: 'Increment must be a whole number, e.g. 1 or -5' }
-    headers[INCREMENT_HEADER] = /^[+-]/.test(increment) ? increment : `+${increment}`
+  if (isIncrement(options)) {
+    const increment = readWhole(options.increment.trim())
+    if (increment === null) return { headers, error: 'Increment must be a whole number, e.g. 1 or -5' }
+    headers[INCREMENT_HEADER] = increment < 0 ? String(increment) : `+${increment}`
   }
 
   if (options.schedule.enabled) {

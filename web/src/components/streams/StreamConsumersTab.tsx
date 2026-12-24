@@ -28,12 +28,11 @@ import type { StreamViewOutletContext } from './StreamView'
 import { ConsumerList } from './consumers/ConsumerList'
 import { ConsumerEditor } from './consumers/ConsumerEditor'
 import { ConsumerView } from './consumers/ConsumerView'
-import { ConsumerConfirmDialog, type ConsumerConfirmAction } from './consumers/ConsumerConfirmDialog'
+import { ConsumerConfirmDialog, DEFAULT_PAUSE_NS, type ConsumerConfirmAction } from './consumers/ConsumerConfirmDialog'
 import {
   applyConsumerUpdate,
   consumerToConfig,
   defaultConsumerConfig,
-  parseResetSequence,
   toConsumerUpdateRequest,
 } from './consumers/consumerUtils'
 import { consumerIssues } from './consumers/consumerHealth'
@@ -233,8 +232,7 @@ export default function StreamConsumersTab() {
         deleteConfirmation.disable()
       }
     } else if (confirmAction.type === 'pause') {
-      const pauseUntil = new Date()
-      pauseUntil.setMinutes(pauseUntil.getMinutes() + (confirmAction.pauseMinutes ?? 5))
+      const pauseUntil = new Date(Date.now() + (confirmAction.pauseNs ?? DEFAULT_PAUSE_NS) / 1_000_000)
       try {
         await pauseConsumer.mutateAsync({
           name: confirmAction.consumer.name,
@@ -247,7 +245,7 @@ export default function StreamConsumersTab() {
       try {
         await resetConsumer.mutateAsync({
           name: confirmAction.consumer.name,
-          sequence: parseResetSequence(confirmAction.resetSequence) ?? undefined,
+          sequence: confirmAction.resetSequence ?? undefined,
         })
       } catch {
         /* toasted by the mutation hook */
@@ -338,7 +336,6 @@ export default function StreamConsumersTab() {
                 setConfirmAction({
                   type: 'pause',
                   consumer: selectedConsumer,
-                  pauseMinutes: 5,
                 })
               }
               onResume={() => handleResume(selectedConsumer)}

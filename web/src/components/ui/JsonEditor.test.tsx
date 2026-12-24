@@ -71,6 +71,6 @@ describe('JsonEditor', () => {
     type('{"name": "renamed"}')
     expect(onError).toHaveBeenLastCalledWith('"name" cannot be changed here')
     type('{"limit": 3}')
-    expect(screen.getByTestId('value')).toHaveTextContent('{"limit":3,"name":"orders"}')
+    expect(screen.getByTestId('value')).toHaveTextContent('{"name":"orders","limit":3}')
   })
 })

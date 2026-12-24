@@ -1,7 +1,9 @@
-import { useState } from 'react'
 import type { Framing, FramingKindName } from '@/api/framing'
-import { Input, Select } from '@/components/ui'
+import { NumberField, ParsedInput, Select } from '@/components/ui'
 import { bytesToHex, hexToBytes } from '@/utils/hex'
+import type { Parsed } from '@/utils/numbers'
+
+const UINT32_MAX = 2 ** 32 - 1
 
 const KIND_OPTIONS: { value: FramingKindName; label: string }[] = [
   { value: 'none', label: 'None: the payload is the protobuf message' },
@@ -14,35 +16,32 @@ const KIND_OPTIONS: { value: FramingKindName; label: string }[] = [
 interface Props {
   value: Framing
   onChange: (framing: Framing) => void
-  onValidityChange: (valid: boolean) => void
 }
 
-export function FramingFields({ value, onChange, onValidityChange }: Props) {
-  const [prefixText, setPrefixText] = useState(() => bytesToHex(value.prefix))
-  const [suffixText, setSuffixText] = useState(() => bytesToHex(value.suffix))
-  const prefix = hexToBytes(prefixText)
-  const suffix = hexToBytes(suffixText)
+interface HexFieldProps {
+  id: string
+  value: Uint8Array
+  placeholder: string
+  onChange: (value: Uint8Array) => void
+}
 
-  const updateHex = (nextPrefix: string, nextSuffix: string) => {
-    setPrefixText(nextPrefix)
-    setSuffixText(nextSuffix)
-    const p = hexToBytes(nextPrefix)
-    const s = hexToBytes(nextSuffix)
-    onValidityChange(p !== null && s !== null)
-    if (p && s) onChange({ ...value, prefix: p, suffix: s })
-  }
+function parseHex(text: string): Parsed<Uint8Array> {
+  const value = hexToBytes(text)
+  return value ? { value } : { error: 'Use pairs of hex digits.' }
+}
 
+function HexField(props: HexFieldProps) {
+  return <ParsedInput {...props} size="sm" mono parse={parseHex} format={bytesToHex} />
+}
+
+export function FramingFields({ value, onChange }: Props) {
   return (
     <div className="space-y-2">
       <Select
         size="sm"
         aria-label="Framing"
         value={value.kind}
-        onChange={(e) => {
-          const kind = e.target.value as FramingKindName
-          onValidityChange(kind !== 'custom' || (prefix !== null && suffix !== null))
-          onChange({ ...value, kind })
-        }}
+        onChange={(e) => onChange({ ...value, kind: e.target.value as FramingKindName })}
         options={KIND_OPTIONS}
       />
       {value.kind === 'confluent' && (
@@ -50,13 +49,13 @@ export function FramingFields({ value, onChange, onValidityChange }: Props) {
           <label htmlFor="framing-schema-id" className="block text-xs text-content-secondary mb-1">
             Schema id written when publishing
           </label>
-          <Input
+          <NumberField
             id="framing-schema-id"
             size="sm"
-            type="number"
             min={0}
+            max={UINT32_MAX}
             value={value.schemaId}
-            onChange={(e) => onChange({ ...value, schemaId: Math.max(0, Number(e.target.value) || 0) })}
+            onChange={(schemaId) => onChange({ ...value, schemaId })}
           />
         </div>
       )}
@@ -66,30 +65,22 @@ export function FramingFields({ value, onChange, onValidityChange }: Props) {
             <label htmlFor="framing-prefix" className="block text-xs text-content-secondary mb-1">
               Prefix (hex)
             </label>
-            <Input
+            <HexField
               id="framing-prefix"
-              size="sm"
-              mono
-              value={prefixText}
+              value={value.prefix}
               placeholder="cafe"
-              error={prefix === null}
-              errorMessage={prefix === null ? 'Use pairs of hex digits.' : undefined}
-              onChange={(e) => updateHex(e.target.value, suffixText)}
+              onChange={(prefix) => onChange({ ...value, prefix })}
             />
           </div>
           <div>
             <label htmlFor="framing-suffix" className="block text-xs text-content-secondary mb-1">
               Suffix (hex)
             </label>
-            <Input
+            <HexField
               id="framing-suffix"
-              size="sm"
-              mono
-              value={suffixText}
+              value={value.suffix}
               placeholder="0d0a"
-              error={suffix === null}
-              errorMessage={suffix === null ? 'Use pairs of hex digits.' : undefined}
-              onChange={(e) => updateHex(prefixText, e.target.value)}
+              onChange={(suffix) => onChange({ ...value, suffix })}
             />
           </div>
         </div>

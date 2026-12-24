@@ -3,6 +3,7 @@ import { READ_ONLY_HINT } from '@/components/connections/readOnly'
 import { Alert, Badge, Button, CopyButton, PencilIcon, RefreshIcon, InfoIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import JsonViewer from '@/components/common/JsonViewer'
+import { stringifyJson } from '@/utils/json'
 import type { ConsumerInfo } from '@/types/nats'
 import { formatDateTime, formatNsDuration } from '@/utils/formatters'
 import { consumerConfigToNatsCli } from '../natsCli'
@@ -314,7 +315,7 @@ export function ConsumerView({
                   successMessage="CLI copied"
                 />
                 <CopyButton
-                  value={JSON.stringify(consumer.raw ?? consumer, null, 2)}
+                  value={stringifyJson(consumer.raw ?? consumer, 2)}
                   variant="button"
                   size="sm"
                   label="Copy JSON"

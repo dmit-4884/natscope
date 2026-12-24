@@ -35,10 +35,10 @@ describe('CreateKVPage', () => {
     fireEvent.change(screen.getByPlaceholderText('my-kv-bucket'), { target: { value: 'CONFIG' } })
     fireEvent.click(screen.getByRole('button', { name: /Limits/ }))
     fireEvent.change(screen.getByLabelText(/Key TTL marker/), { target: { value: '5' } })
-    expect(reason()).toMatch(/Key TTL marker: At least/)
+    expect(reason()).toBe('Fix the value of Key TTL marker first.')
     expect(button).toBeDisabled()
 
-    fireEvent.change(screen.getByLabelText(/Key TTL marker/), { target: { value: '1000000000' } })
+    fireEvent.change(screen.getByLabelText(/Key TTL marker/), { target: { value: '1s' } })
     fireEvent.click(button)
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'CONFIG', limit_marker_ttl: 1_000_000_000 })))
   })

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Input, Select } from '@/components/ui'
+import { Input, Int64Field, Select } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import type { StreamPurgeRequest } from '@/types/management'
+import { UINT64_MAX } from '@/utils/numbers'
 import {
   EMPTY_PURGE_FORM,
   PURGE_MODE_OPTIONS,
@@ -105,14 +106,15 @@ function PurgeOptionsFields({ value, onChange, error, filterError }: PurgeOption
           <label htmlFor="purge-sequence" className="block text-sm font-medium text-gray-700 mb-1">
             Up to sequence (exclusive)
           </label>
-          <Input
+          <Int64Field
             id="purge-sequence"
-            type="number"
+            optional
             min={1}
+            max={UINT64_MAX}
             value={value.sequence}
             errorMessage={error}
             placeholder="1000"
-            onChange={(e) => onChange({ ...value, sequence: e.target.value })}
+            onChange={(sequence) => onChange({ ...value, sequence })}
           />
         </div>
       )}
@@ -122,14 +124,15 @@ function PurgeOptionsFields({ value, onChange, error, filterError }: PurgeOption
           <label htmlFor="purge-keep" className="block text-sm font-medium text-gray-700 mb-1">
             Messages to keep
           </label>
-          <Input
+          <Int64Field
             id="purge-keep"
-            type="number"
+            optional
             min={1}
+            max={UINT64_MAX}
             value={value.keep}
             errorMessage={error}
             placeholder="10"
-            onChange={(e) => onChange({ ...value, keep: e.target.value })}
+            onChange={(keep) => onChange({ ...value, keep })}
           />
         </div>
       )}

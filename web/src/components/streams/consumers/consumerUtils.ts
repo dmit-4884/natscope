@@ -159,11 +159,3 @@ export function seesWholeStream(consumer: ConsumerInfo, streamSubjects: string[]
   const subjects = streamSubjects && streamSubjects.length > 0 ? streamSubjects : ['>']
   return subjects.every((subject) => filters.some((filter) => coversSubject(filter, subject)))
 }
-
-export function parseResetSequence(raw: string | undefined): number | undefined | null {
-  const value = raw?.trim() ?? ''
-  if (value === '') return undefined
-  if (!/^\d+$/.test(value)) return null
-  const seq = Number(value)
-  return seq > 0 && Number.isSafeInteger(seq) ? seq : null
-}

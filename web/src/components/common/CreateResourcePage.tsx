@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { z } from 'zod'
-import { Button, JsonEditor, SubmitButton, Tabs, tabPanelProps } from '@/components/ui'
+import { Button, SubmitButton, tabPanelProps } from '@/components/ui'
+import type { EditorMode } from '@/stores/drafts/editorDrafts'
+import { stableJson } from '@/utils/stableJson'
+import { ConfigEditor, EditorModeTabs } from './ConfigEditor'
 import type { ConnectionOutletContext } from './ConnectedLayout'
 import { PageFrame } from './PageFrame'
+import { useEditorErrors } from './useEditorErrors'
 import { useUnsavedChanges } from './unsavedChanges'
 
 interface CreateResourcePageProps<T> {
@@ -39,10 +43,10 @@ export function CreateResourcePage<T>({
   onCancel,
 }: CreateResourcePageProps<T>) {
   const { currentConnection } = useOutletContext<ConnectionOutletContext>()
-  const [mode, setMode] = useState<'form' | 'json'>('form')
-  const [jsonError, setJsonError] = useState<string | null>(null)
-  const release = useUnsavedChanges(jsonError !== null || JSON.stringify(value) !== JSON.stringify(initialValue))
-  const blocked = jsonError ? 'Fix the JSON first.' : blockedReason
+  const [mode, setMode] = useState<EditorMode>('form')
+  const errors = useEditorErrors()
+  const release = useUnsavedChanges(errors.reason !== undefined || stableJson(value) !== stableJson(initialValue))
+  const blocked = errors.reason ?? blockedReason
 
   const create = async () => {
     const open = await onCreate()
@@ -60,18 +64,7 @@ export function CreateResourcePage<T>({
           <p className="text-sm text-content-tertiary mt-0.5 mb-3">
             {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
           </p>
-          <Tabs
-            variant="pills"
-            label="Editor mode"
-            idPrefix={idPrefix}
-            className="w-fit"
-            value={mode}
-            onChange={(next) => setMode(next as 'form' | 'json')}
-            tabs={[
-              { value: 'form', label: 'Form View' },
-              { value: 'json', label: 'JSON View' },
-            ]}
-          />
+          <EditorModeTabs idPrefix={idPrefix} mode={mode} onChange={setMode} errors={errors} />
         </div>
       }
       bodyProps={{ ...tabPanelProps(idPrefix, mode), className: 'p-6 short:p-4' }}
@@ -91,13 +84,11 @@ export function CreateResourcePage<T>({
         </div>
       }
     >
-      {mode === 'form' ? (
-        <div className="max-w-4xl">{children}</div>
-      ) : (
-        <div className="h-full max-w-4xl">
-          <JsonEditor value={value} onChange={onChange} schema={schema} onError={setJsonError} />
-        </div>
-      )}
+      <div className={mode === 'form' ? 'max-w-4xl' : 'h-full max-w-4xl'}>
+        <ConfigEditor mode={mode} value={value} onChange={onChange} schema={schema} errors={errors}>
+          {children}
+        </ConfigEditor>
+      </div>
     </PageFrame>
   )
 }

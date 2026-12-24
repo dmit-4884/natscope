@@ -1,3 +1,5 @@
+import { parseJson } from '@/utils/json'
+import { toInt } from '@/utils/numbers'
 import { durToNanos, tsToMillis, tsToRfc3339 } from '@/utils/timestamp'
 import type { StreamInfo as ProtoStreamInfo, StreamConfig as ProtoStreamConfig, StreamState as ProtoStreamState, ConsumerInfo as ProtoConsumerInfo, ConsumerConfig as ProtoConsumerConfig, ClusterInfo as ProtoClusterInfo, ConsumerLimits as ProtoConsumerLimits, ExternalStream as ProtoExternalStream, StreamSourceRef as ProtoStreamSourceRef, RePublish as ProtoRePublish, StreamRelationEdge as ProtoStreamRelationEdge, PriorityGroupState as ProtoPriorityGroupState, SequenceInfo as ProtoSequenceInfo } from '../gen/types/nats/nats_stream_pb'
 import { StreamRelationKind as ProtoStreamRelationKind, StreamNodeKind as ProtoStreamNodeKind } from '../gen/types/nats/nats_stream_pb'
@@ -66,7 +68,7 @@ function toConsumerConfig(c: ProtoConsumerConfig | undefined): ConsumerConfig | 
     deliver_subject: c.deliverSubject || undefined,
     deliver_group: c.deliverGroup || undefined,
     deliver_policy: DELIVER_POLICY_STR[c.deliverPolicy] || undefined,
-    opt_start_seq: Number(c.optStartSeq) || undefined,
+    opt_start_seq: toInt(c.optStartSeq) || undefined,
     opt_start_time: c.optStartTime || undefined,
     ack_policy: ACK_POLICY_STR[c.ackPolicy] || undefined,
     ack_wait: durToNanos(c.ackWait) || undefined,
@@ -75,7 +77,7 @@ function toConsumerConfig(c: ProtoConsumerConfig | undefined): ConsumerConfig | 
     filter_subject: c.filterSubject || undefined,
     filter_subjects: c.filterSubjects.length > 0 ? c.filterSubjects : undefined,
     replay_policy: REPLAY_POLICY_STR[c.replayPolicy] || undefined,
-    rate_limit_bps: Number(c.rateLimit) || undefined,
+    rate_limit_bps: toInt(c.rateLimit) || undefined,
     sample_freq: c.sampleFrequency || undefined,
     max_waiting: c.maxWaiting || undefined,
     max_ack_pending: c.maxAckPending || undefined,
@@ -84,7 +86,7 @@ function toConsumerConfig(c: ProtoConsumerConfig | undefined): ConsumerConfig | 
     headers_only: c.headersOnly || undefined,
     max_batch: c.maxRequestBatch || undefined,
     max_expires: durToNanos(c.maxRequestExpires) || undefined,
-    max_bytes: Number(c.maxRequestMaxBytes) || undefined,
+    max_bytes: toInt(c.maxRequestMaxBytes) || undefined,
     inactive_threshold: durToNanos(c.inactiveThreshold) || undefined,
     num_replicas: c.replicas || undefined,
     mem_storage: c.memoryStorage || undefined,
@@ -115,7 +117,7 @@ function toSequenceInfo(s: ProtoSequenceInfo | undefined): SequenceInfo {
 export function toConsumerInfo(c: ProtoConsumerInfo): ConsumerInfo {
   let raw: Record<string, unknown> | undefined
   if (c.raw) {
-    try { raw = JSON.parse(c.raw) } catch { /* ignore */ }
+    try { raw = parseJson(c.raw) as Record<string, unknown> } catch { /* ignore */ }
   }
   return {
     name: c.name,
@@ -142,11 +144,11 @@ function toStreamConfig(c: ProtoStreamConfig | undefined): StreamConfig {
   if (!c) return { retention: '', max_msgs: 0, max_bytes: 0, max_age: 0 }
   return {
     retention: RETENTION_STR[c.retention] ?? '',
-    max_msgs: Number(c.maxMsgs),
-    max_bytes: Number(c.maxBytes),
+    max_msgs: toInt(c.maxMsgs),
+    max_bytes: toInt(c.maxBytes),
     max_age: durToNanos(c.maxAge),
     max_consumers: c.maxConsumers || undefined,
-    max_msgs_per_subject: Number(c.maxMsgsPerSubject) || undefined,
+    max_msgs_per_subject: toInt(c.maxMsgsPerSubject) || undefined,
     max_msg_size: c.maxMsgSize || undefined,
     storage: STORAGE_STR[c.storage] ?? undefined,
     discard: DISCARD_STR[c.discard] ?? undefined,
@@ -188,7 +190,7 @@ function toExternal(e: ProtoExternalStream | undefined): ExternalStreamRef | und
 function toSourceRef(s: ProtoStreamSourceRef): StreamSourceRef {
   return {
     name: s.name,
-    opt_start_seq: Number(s.optStartSeq) || undefined,
+    opt_start_seq: toInt(s.optStartSeq) || undefined,
     opt_start_time: s.optStartTime ? tsToRfc3339(s.optStartTime) : undefined,
     filter_subject: s.filterSubject || undefined,
     subject_transforms: s.subjectTransforms.length > 0
@@ -227,7 +229,7 @@ export function toStreamInfo(s: ProtoStreamInfo): StreamInfo {
   const state = toStreamState(s.state)
   let raw: Record<string, unknown> | undefined
   if (s.raw) {
-    try { raw = JSON.parse(s.raw) } catch { /* ignore */ }
+    try { raw = parseJson(s.raw) as Record<string, unknown> } catch { /* ignore */ }
   }
   return {
     name: s.config?.name ?? '',

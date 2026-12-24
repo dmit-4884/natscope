@@ -1,5 +1,6 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { StreamCreateRequest, StreamUpdateRequest } from '@/types/management'
+import { INT64_MAX, UINT64_MAX, type Int } from '@/utils/numbers'
 import { changedFields } from '@/utils/changedFields'
 import { stableJson } from '@/utils/stableJson'
 import { isMirrorConfigured, namedSources, normalizeSubjects, validateStreamName } from './streamConfigUtils'
@@ -52,8 +53,8 @@ export interface StreamFieldDef {
   requiresCapability?: CapabilityKey
   /** Boolean the server lets you turn on but never off; locked in edit mode once the stream has it on. */
   enableOnly?: boolean
-  /** Backed by a proto int32; the value is clamped to the int32 range. */
-  int32?: boolean
+  /** The bounds of a 64-bit number; other numbers have 32 bits. */
+  int64?: { min: Int; max: Int }
   /** Inline error for a text value, shown while it is being typed. */
   validate?: (text: string) => string | undefined
 }
@@ -64,6 +65,9 @@ export const STREAM_SECTIONS: ReadonlyArray<{ key: StreamFieldSection; label: st
   { key: 'retention', label: 'Retention & Storage' },
   { key: 'advanced', label: 'Advanced Options' },
 ]
+
+const LIMIT = { min: -1, max: INT64_MAX }
+const SEQUENCE = { min: 0, max: UINT64_MAX }
 
 export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
   {
@@ -147,7 +151,6 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: false,
     immutableReason: 'Replica count cannot be changed via this form.',
     defaultValue: 1,
-    int32: true,
   },
   {
     key: 'max_msgs',
@@ -158,6 +161,7 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: true,
     helperText: '-1 for unlimited.',
     defaultValue: -1,
+    int64: LIMIT,
   },
   {
     key: 'max_bytes',
@@ -168,6 +172,7 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: true,
     helperText: '-1 for unlimited.',
     defaultValue: -1,
+    int64: LIMIT,
   },
   {
     key: 'max_age',
@@ -188,7 +193,6 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: true,
     helperText: '-1 for unlimited.',
     defaultValue: -1,
-    int32: true,
   },
   {
     key: 'max_msgs_per_subject',
@@ -199,6 +203,7 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: true,
     helperText: '-1 for unlimited.',
     defaultValue: -1,
+    int64: LIMIT,
   },
   {
     key: 'duplicate_window',
@@ -269,6 +274,7 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     immutableReason: 'Initial sequence cannot be changed after creation.',
     helperText: 'Initial sequence number assigned to the first published message. Default 1.',
     defaultValue: 1,
+    int64: SEQUENCE,
   },
   {
     key: 'allow_msg_ttl',
@@ -390,7 +396,6 @@ export const STREAM_FIELDS: ReadonlyArray<StreamFieldDef> = [
     editableOnUpdate: true,
     helperText: '-1 for unlimited.',
     defaultValue: -1,
-    int32: true,
   },
 ]
 

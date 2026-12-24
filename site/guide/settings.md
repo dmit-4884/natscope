@@ -51,7 +51,7 @@ Five collapsible sections.
 
 ### Publish
 
-- **Publish timeout**: JetStream ack timeout, in seconds
+- **Publish timeout**: how long to wait for the JetStream ack, up to `5m`
 
 ### Behavior
 

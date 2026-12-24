@@ -19,12 +19,17 @@ describe('buildOptionHeaders', () => {
     expect(buildOptionHeaders(EMPTY_PUBLISH_OPTIONS, 'orders.new', {})).toEqual({ headers: {} })
   })
 
-  it.each(['30s', '5m', '1h30m', '90', '1.5h'])('accepts the ttl %s', (ttl) => {
-    expect(buildOptionHeaders(opts({ ttl }), 'orders.new', {})).toEqual({ headers: { 'Nats-TTL': ttl } })
+  it.each([
+    ['30s', '30s'],
+    ['1h30m', '1h30m'],
+    ['1.5h', '1h30m'],
+    ['7d', '168h'],
+  ])('sends the ttl %s in the units of Go', (ttl, header) => {
+    expect(buildOptionHeaders(opts({ ttl }), 'orders.new', {})).toEqual({ headers: { 'Nats-TTL': header } })
   })
 
-  it.each(['soon', '5 m', '-1s', 's'])('rejects the ttl %s', (ttl) => {
-    expect(buildOptionHeaders(opts({ ttl }), 'orders.new', {}).error).toBe('TTL must be a duration like 30s, 5m or 1h')
+  it.each(['soon', '-1s', 's', '90', '500ms'])('rejects the ttl %s', (ttl) => {
+    expect(buildOptionHeaders(opts({ ttl }), 'orders.new', {}).error).toMatch(/^Message TTL: /)
   })
 
   it.each([
@@ -99,11 +104,11 @@ describe('buildOptionHeaders', () => {
   it.each([
     [{ kind: 'at' as const, at: '', target: 't.x' }, 'Pick when the scheduled message is published'],
     [{ kind: 'at' as const, at: '2020-01-01T00:00', target: 't.x' }, 'The schedule time must be in the future'],
-    [{ kind: 'every' as const, every: 'often', target: 't.x' }, 'Interval must be a duration like 30s, 5m or 1h'],
+    [{ kind: 'every' as const, every: 'often', target: 't.x' }, 'Interval: Use a duration like 30s, 5m, 1h30m or 7d'],
     [{ kind: 'cron' as const, cron: '  ', target: 't.x' }, 'Enter a cron expression'],
     [{ kind: 'every' as const, every: '1m', target: '' }, 'Enter the target subject the schedule publishes to'],
     [{ kind: 'every' as const, every: '1m', target: 's.x' }, 'The target subject must differ from the subject holding the schedule'],
-    [{ kind: 'every' as const, every: '1m', target: 't.x', ttl: 'later' }, 'Schedule TTL must be a duration like 30s, 5m or 1h'],
+    [{ kind: 'every' as const, every: '1m', target: 't.x', ttl: 'later' }, 'Scheduled message TTL: Use a duration like 30s, 5m, 1h30m or 7d'],
   ])('rejects the schedule %j', (schedule, error) => {
     expect(buildOptionHeaders(opts({}, { enabled: true, ...schedule }), 's.x', {}).error).toBe(error)
   })

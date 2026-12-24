@@ -1,4 +1,4 @@
-import { NumberInput } from '@/components/ui'
+import { DurationField, NumberField } from '@/components/ui'
 import type { ConsumerLimitsConfig } from '@/types/management'
 
 interface Props {
@@ -23,17 +23,18 @@ export function ConsumerLimitsEditor({ value, onChange }: Props) {
   return (
     <div className="grid grid-cols-2 gap-3">
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold (ns)</label>
-        <NumberInput
+        <label htmlFor="limits-inactive-threshold" className="block text-sm font-medium text-gray-700 mb-1">Inactive Threshold</label>
+        <DurationField
+          id="limits-inactive-threshold"
           value={v.inactive_threshold ?? 0}
-          fallback={0}
-          onChange={(n) => update({ inactive_threshold: n })}
+          onChange={(ns) => update({ inactive_threshold: ns })}
         />
         <p className="text-xs text-content-tertiary mt-1">Default cleanup window for ephemeral consumers.</p>
       </div>
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Max Ack Pending</label>
-        <NumberInput
+        <label htmlFor="limits-max-ack-pending" className="block text-sm font-medium text-gray-700 mb-1">Max Ack Pending</label>
+        <NumberField
+          id="limits-max-ack-pending"
           value={v.max_ack_pending ?? 0}
           fallback={0}
           onChange={(n) => update({ max_ack_pending: n })}

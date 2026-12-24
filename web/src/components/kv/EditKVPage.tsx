@@ -3,9 +3,8 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom
 import type { KVBucketConfig, KVBucketInfo, KVBucketSettings } from '@/types/management'
 import { useKVBuckets, useUpdateKVBucket } from '@/contexts/kv'
 import { useServerCapabilities, useConnectionPaths } from '@/contexts/connection'
-import { Button, EmptyState, QueryErrorState, SkeletonRows } from '@/components/ui'
+import { Button, EmptyState, FieldErrors, fixFieldsFirst, QueryErrorState, SkeletonRows } from '@/components/ui'
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
-import { kvHistoryError } from '@/components/management/kv/kvHistory'
 import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
 import { changedFields } from '@/utils/changedFields'
 import ConfigDiffModal from '../common/ConfigDiffModal'
@@ -53,13 +52,14 @@ export default function EditKVPage() {
   const { unsupportedReason } = useServerCapabilities(connectionId)
   /** The edited settings and the ones the edit started from; their difference is what the user changed. */
   const [edit, setEdit] = useState<{ base: KVBucketConfig; draft: KVBucketConfig } | null>(null)
+  const [wrongFields, setWrongFields] = useState<string[]>([])
   const [reviewing, setReviewing] = useState(false)
 
   const info = buckets?.find((b) => b.bucket === bucketName)
   const original = info && toForm(info)
   const changes = edit ? changedFields(toSettings(edit.base), toSettings(edit.draft)) : {}
   const changed = Object.keys(changes).length > 0
-  const release = useUnsavedChanges(changed)
+  const release = useUnsavedChanges(changed || wrongFields.length > 0)
 
   if (isLoading) return <SkeletonRows count={6} rowClassName="h-12" className="p-6" />
   if (error) return <QueryErrorState error={error} onRetry={() => refetch()} />
@@ -76,7 +76,7 @@ export default function EditKVPage() {
   const value = edit?.draft ?? original
   const settings = { ...toSettings(original), ...changes }
   const keyTtlLocked = !!info.limit_marker_ttl
-  const valid = !kvHistoryError(value.history) && !kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked)
+  const blocked = fixFieldsFirst(wrongFields)
   const back = () => navigate(paths.kvBucket(bucketName))
 
   const save = async () => {
@@ -103,24 +103,27 @@ export default function EditKVPage() {
       }
       bodyProps={{ className: 'p-6 short:p-4' }}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className="flex items-center justify-end gap-3">
+          {blocked && <p className="mr-auto min-w-0 text-sm text-content-secondary">{blocked}</p>}
           <Button variant="secondary" onClick={back}>
             Cancel
           </Button>
-          <Button onClick={() => setReviewing(true)} disabled={!valid || !changed || updateBucket.isPending}>
+          <Button onClick={() => setReviewing(true)} disabled={!!blocked || !!kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked) || !changed || updateBucket.isPending}>
             Save changes
           </Button>
         </div>
       }
     >
       <div className="max-w-4xl">
-        <KVBucketFormFields
-          value={value}
-          onChange={(draft) => setEdit({ base: edit?.base ?? original, draft })}
-          isEditMode
-          keyTtlLocked={keyTtlLocked}
-          keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
-        />
+        <FieldErrors onChange={setWrongFields}>
+          <KVBucketFormFields
+            value={value}
+            onChange={(draft) => setEdit({ base: edit?.base ?? original, draft })}
+            isEditMode
+            keyTtlLocked={keyTtlLocked}
+            keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
+          />
+        </FieldErrors>
       </div>
 
       {reviewing && (

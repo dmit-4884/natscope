@@ -2,82 +2,99 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { INT32_MAX, INT32_MIN } from '@/utils/numbers'
+import { FieldErrors } from '@/components/ui'
 import { ConfigField } from './ConfigField'
-import { STREAM_FIELDS } from './streamFieldDefinitions'
+import { STREAM_FIELDS, type StreamFieldDef } from './streamFieldDefinitions'
 
 const maxMsgSizeDef = STREAM_FIELDS.find((f) => f.key === 'max_msg_size')!
 
-describe('ConfigField — int32 fields', () => {
-  it('clamps a value above the int32 range', () => {
-    const onChange = vi.fn()
-    render(<ConfigField def={maxMsgSizeDef} value={-1} onChange={onChange} mode="create" />)
-
-    fireEvent.change(screen.getByLabelText('Max Message Size'), { target: { value: '3000000000' } })
-
-    expect(onChange).toHaveBeenCalledWith(INT32_MAX)
-  })
-
-  it('clamps a value below the int32 range', () => {
-    const onChange = vi.fn()
-    render(<ConfigField def={maxMsgSizeDef} value={-1} onChange={onChange} mode="create" />)
-
-    fireEvent.change(screen.getByLabelText('Max Message Size'), { target: { value: '-3000000000' } })
-
-    expect(onChange).toHaveBeenCalledWith(INT32_MIN)
-  })
-
-  it('passes an in-range value through unchanged', () => {
-    const onChange = vi.fn()
-    render(<ConfigField def={maxMsgSizeDef} value={-1} onChange={onChange} mode="create" />)
-
-    fireEvent.change(screen.getByLabelText('Max Message Size'), { target: { value: '65536' } })
-
-    expect(onChange).toHaveBeenCalledWith(65536)
-  })
-})
+function Field({ def, initial, onChange }: { def: StreamFieldDef; initial: unknown; onChange: (v: unknown) => void }) {
+  const [value, setValue] = useState<unknown>(initial)
+  return (
+    <ConfigField
+      def={def}
+      value={value}
+      onChange={(next) => {
+        setValue(next)
+        onChange(next)
+      }}
+      mode="create"
+    />
+  )
+}
 
 describe('ConfigField — typing a number', () => {
   const maxMsgsDef = STREAM_FIELDS.find((f) => f.key === 'max_msgs')!
 
-  function Field({ onChange }: { onChange: (v: unknown) => void }) {
-    const [value, setValue] = useState<unknown>(-1)
-    return (
-      <ConfigField
-        def={maxMsgsDef}
-        value={value}
-        onChange={(next) => {
-          setValue(next)
-          onChange(next)
-        }}
-        mode="create"
-      />
-    )
-  }
-
   it('can be cleared with backspace and retyped', async () => {
     const onChange = vi.fn()
-    render(<Field onChange={onChange} />)
+    render(<Field def={maxMsgsDef} initial={-1} onChange={onChange} />)
     const input = screen.getByLabelText('Max Messages')
 
     await userEvent.click(input)
     await userEvent.keyboard('{Backspace}{Backspace}{Backspace}500')
 
-    expect(input).toHaveValue(500)
+    expect(input).toHaveValue('500')
     expect(onChange).toHaveBeenLastCalledWith(500)
   })
 
   it('goes back to the default when it is left empty', async () => {
     const onChange = vi.fn()
-    render(<Field onChange={onChange} />)
+    render(<Field def={maxMsgsDef} initial={-1} onChange={onChange} />)
     const input = screen.getByLabelText('Max Messages')
 
     await userEvent.clear(input)
-    expect(input).toHaveValue(null)
+    expect(input).toHaveValue('')
     await userEvent.tab()
 
-    expect(input).toHaveValue(-1)
+    expect(input).toHaveValue('-1')
     expect(onChange).toHaveBeenLastCalledWith(-1)
+  })
+
+  it.each([
+    ['1e6', 1_000_000],
+    ['1,000,000', 1_000_000],
+    ['9007199254740993', 9007199254740993n],
+  ])('reads %s in full and shows the number on leaving the field', async (text, value) => {
+    const onChange = vi.fn()
+    render(<Field def={maxMsgsDef} initial={-1} onChange={onChange} />)
+    const input = screen.getByLabelText('Max Messages')
+
+    fireEvent.change(input, { target: { value: text } })
+    expect(input).toHaveValue(text)
+    fireEvent.blur(input)
+
+    expect(input).toHaveValue(String(value))
+    expect(onChange).toHaveBeenLastCalledWith(value)
+  })
+
+  it.each(['1.5', '12abc', '99999999999999999999', '-7'])('keeps %s on screen with an error and the last value', (text) => {
+    const onChange = vi.fn()
+    const onWrong = vi.fn()
+    render(
+      <FieldErrors onChange={onWrong}>
+        <Field def={maxMsgsDef} initial={-1} onChange={onChange} />
+      </FieldErrors>,
+    )
+    const input = screen.getByLabelText('Max Messages')
+
+    fireEvent.change(input, { target: { value: text } })
+    fireEvent.blur(input)
+
+    expect(input).toHaveValue(text)
+    expect(input).toBeInvalid()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onWrong).toHaveBeenLastCalledWith(['Max Messages'])
+  })
+
+  it('refuses what does not fit into a 32-bit setting', () => {
+    const onChange = vi.fn()
+    render(<Field def={maxMsgSizeDef} initial={-1} onChange={onChange} />)
+
+    fireEvent.change(screen.getByLabelText('Max Message Size'), { target: { value: '3000000000' } })
+
+    expect(screen.getByText('Enter 2,147,483,647 or less')).toBeInTheDocument()
+    expect(onChange).not.toHaveBeenCalled()
   })
 })
 
@@ -101,14 +118,18 @@ describe('ConfigField — durations', () => {
 
   it('flags text it cannot read, keeps the last good value and reports the field as invalid', () => {
     const onChange = vi.fn()
-    const onInvalid = vi.fn()
-    render(<ConfigField def={maxAgeDef} value={0} onChange={onChange} mode="create" onInvalid={onInvalid} />)
+    const onWrong = vi.fn()
+    render(
+      <FieldErrors onChange={onWrong}>
+        <ConfigField def={maxAgeDef} value={0} onChange={onChange} mode="create" />
+      </FieldErrors>,
+    )
 
     fireEvent.change(screen.getByLabelText('Max Age'), { target: { value: '3600000000000' } })
 
-    expect(screen.getByText(/like 30s, 5m, 12h or 7d/)).toBeInTheDocument()
+    expect(screen.getByText(/Add a unit/)).toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
-    expect(onInvalid).toHaveBeenLastCalledWith(true)
+    expect(onWrong).toHaveBeenLastCalledWith(['Max Age'])
   })
 })
 

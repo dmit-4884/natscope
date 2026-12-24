@@ -39,6 +39,10 @@ The form covers the name and subjects, retention policy, storage backend, limits
 policy, compression and the advanced flags (deny delete/purge, allow direct, rollup, per-message TTL).
 The JSON view accepts a full JetStream config document. Click **Create Stream** when you are done.
 
+Number fields read `1000000`, `1,000,000` and `1e6` alike. Durations are written like `30s`, `5m`, `1h30m` or `7d`, in the JSON
+view too; a plain number there counts as nanoseconds, as in the NATS config. Natscope points out what it cannot read and keeps
+the view open until you fix it.
+
 ### Newer JetStream options
 
 | Option                   | Needs      | Notes                                                                        |

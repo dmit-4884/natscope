@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ConsumerInfo } from '@/types/nats'
 import type { ConsumerCreateRequest } from '@/types/management'
-import { applyConsumerUpdate, consumerToConfig, parseResetSequence, toConsumerUpdateRequest } from './consumerUtils'
+import { applyConsumerUpdate, consumerToConfig, toConsumerUpdateRequest } from './consumerUtils'
 
 const base: ConsumerCreateRequest = {
   name: 'orders-worker',
@@ -126,23 +126,6 @@ describe('toConsumerUpdateRequest', () => {
     const request = toConsumerUpdateRequest(base, { ...base, description: 'renamed', max_deliver: 5 })
     expect(request.description).toBe('renamed')
     expect(request.max_deliver).toBe(5)
-  })
-})
-
-describe('parseResetSequence', () => {
-  it.each([
-    [undefined, undefined],
-    ['', undefined],
-    ['  ', undefined],
-    ['42', 42],
-    [' 7 ', 7],
-    ['0', null],
-    ['-1', null],
-    ['1.5', null],
-    ['abc', null],
-    ['99999999999999999999', null],
-  ])('parses %j as %j', (raw, want) => {
-    expect(parseResetSequence(raw)).toBe(want)
   })
 })
 

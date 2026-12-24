@@ -183,7 +183,7 @@ describe('ConsumerEditor priority groups', () => {
 
     expect(currentValue().priority_policy).toBe('pinned_client')
     expect(screen.getByText('Groups')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Pinned TTL (seconds)'), { target: { value: '90' } })
+    fireEvent.change(screen.getByLabelText('Pinned TTL'), { target: { value: '90s' } })
     expect(currentValue().priority_timeout).toBe(90_000_000_000)
   })
 

@@ -1,6 +1,8 @@
-import { Input, NumberInput, Button } from '@/components/ui'
+import { useId } from 'react'
+import { Input, Int64Field, Button } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import type { StreamSource } from '@/types/management'
+import { UINT64_MAX } from '@/utils/numbers'
 
 interface Props {
   value: StreamSource | undefined
@@ -13,6 +15,7 @@ interface Props {
 // StreamSourceEditor edits a single Mirror or Sources entry. An entry without a name stays in the form while the user
 // fills it and is left out on save; external/transforms are JSON-only (rare, omitted here).
 export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Props) {
+  const startSeqId = useId()
   const v = value ?? { name: '', opt_start_seq: 0, filter_subject: '' }
 
   const update = (patch: Partial<StreamSource>) => onChange({ ...v, ...patch })
@@ -30,12 +33,14 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Opt start seq</label>
-          <NumberInput
+          <label htmlFor={startSeqId} className="block text-sm font-medium text-gray-700 mb-1">Start sequence</label>
+          <Int64Field
+            id={startSeqId}
+            min={0}
+            max={UINT64_MAX}
             value={v.opt_start_seq ?? 0}
             fallback={0}
             onChange={(n) => update({ opt_start_seq: n })}
-            placeholder="0"
           />
         </div>
       </div>

@@ -19,9 +19,9 @@ import {
   type ViewMode,
 } from '@/contexts/settings'
 import { formatCount } from '@/utils/formatters'
+import { parseLocalTime } from '@/utils/localTime'
 import MessageDiffViewer from './MessageDiffViewer'
 import ExportDialog from './ExportDialog'
-import { parseStartDate } from './jumpToTime'
 import StreamStatsHeader from './StreamStatsHeader'
 import { EMPTY_FILTERS, isSearchFilter, toSearchQuery } from './searchQuery'
 import { MessageToolbar } from './unified/MessageToolbar'
@@ -103,7 +103,7 @@ export default function UnifiedMessageList({
 
   // Jump-to-time: a startDate switches paging from sequence to a time anchor
   // (mutually exclusive server-side; reads forward).
-  const jumpStartMs = parseStartDate(filters.startDate)
+  const jumpStartMs = parseLocalTime(filters.startDate)
   const jumpActive = jumpStartMs != null
 
   const effectiveDirection = jumpActive

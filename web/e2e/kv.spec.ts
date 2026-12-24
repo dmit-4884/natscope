@@ -15,7 +15,7 @@ test.describe('KV store', () => {
     await page.getByRole('button', { name: 'Limits' }).click()
     await page.getByLabel('Max Value Size').fill('65536')
     await page.getByLabel('Max Bytes', { exact: true }).fill('1048576')
-    await page.getByLabel('TTL (nanoseconds)').fill('3600000000000')
+    await page.getByLabel('TTL', { exact: true }).fill('1h')
 
     await page.getByRole('button', { name: 'Storage Options' }).click()
     await page.getByLabel('Storage Type').click()
@@ -73,9 +73,9 @@ test.describe('KV store', () => {
     await page.goto(env.at('/kv/new'))
     await page.getByPlaceholder('my-kv-bucket').fill(bucket)
     await page.getByRole('button', { name: 'Limits' }).click()
-    await page.getByLabel('Key TTL marker (ns)').fill('5')
-    await expect(page.getByTestId('create-blocked-reason')).toContainText('Key TTL marker: At least')
-    await page.getByLabel('Key TTL marker (ns)').fill('1000000000')
+    await page.getByLabel('Key TTL marker').fill('5ms')
+    await expect(page.getByTestId('create-blocked-reason')).toContainText('Fix the value of Key TTL marker first.')
+    await page.getByLabel('Key TTL marker').fill('1s')
     await page.getByRole('button', { name: 'Create KV Store' }).click()
     await expect(page).toHaveURL(new RegExp(`/kv/${bucket}$`))
 

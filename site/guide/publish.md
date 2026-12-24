@@ -58,7 +58,7 @@ An option the stream or server cannot take is disabled with the reason next to i
 
 ## Publish timeout
 
-**Settings → Preferences → Publish** sets the JetStream ack timeout in seconds.
+**Settings → Preferences → Publish** sets how long to wait for the JetStream ack, like `10s` or `1m`.
 
 ## Templates and history
 

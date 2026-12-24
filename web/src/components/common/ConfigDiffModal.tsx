@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import * as Diff from 'diff'
 import { ConnectionTarget } from '@/components/connections/ConnectionTarget'
 import { Modal, Button, SubmitButton } from '@/components/ui'
+import { readableConfig } from '@/utils/jsonConfig'
 import { stableJson } from '@/utils/stableJson'
 
 interface ConfigDiffModalProps {
@@ -35,8 +36,8 @@ export default function ConfigDiffModal({
   isLoading = false,
 }: ConfigDiffModalProps) {
   const { leftLines, rightLines, hasChanges } = useMemo(() => {
-    const originalJson = stableJson(originalConfig, 2)
-    const newJson = stableJson(newConfig, 2)
+    const originalJson = stableJson(readableConfig(originalConfig), 2)
+    const newJson = stableJson(readableConfig(newConfig), 2)
 
     const changes = Diff.diffLines(originalJson, newJson)
 

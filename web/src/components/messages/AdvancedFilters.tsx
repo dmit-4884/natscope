@@ -1,20 +1,14 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import { CloseIcon, SearchIcon, Toggle } from '@/components/ui'
+import { CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
-import { parseIntOr } from '@/utils/numbers'
+import { minutesAgoLocal, parseLocalTime, repeatedTimeNote, skippedTimeError, toLocalInput } from '@/utils/localTime'
 import { validateSubject } from '../streams/config/streamConfigUtils'
-import { toDatetimeLocal, minutesAgoLocal } from './jumpToTime'
 import { EMPTY_FILTERS } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
 const ANCHOR_GAP_PX = 4
 /** With less room than this under its button the panel takes the whole height, over the button. */
 const MIN_ANCHORED_HEIGHT_PX = 320
-
-/** A stream sequence from what is typed: from 1 up to the largest whole number JavaScript holds. */
-function toSequence(text: string): number | null {
-  return text ? Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, parseIntOr(text, 1))) : null
-}
 
 interface AdvancedFiltersProps {
   filters: FilterValues
@@ -33,6 +27,9 @@ export default function AdvancedFilters({
   onClose,
 }: AdvancedFiltersProps) {
   const [localFilters, setLocalFilters] = useState<FilterValues>(filters)
+  const [wrongFields, setWrongFields] = useState<string[]>([])
+  /** Counts the resets: each one starts the fields anew, mistakes included. */
+  const [resets, setResets] = useState(0)
   const [showSubjectSuggestions, setShowSubjectSuggestions] = useState(false)
   const subjectInputRef = useRef<HTMLInputElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -107,14 +104,19 @@ export default function AdvancedFilters({
 
   const subjectError = validateSubject(localFilters.subject)
 
+  const startError = skippedTimeError(localFilters.startDate)
+  const startNote = repeatedTimeNote(parseLocalTime(localFilters.startDate))
+  const cannotApply = !!subjectError || !!startError || wrongFields.length > 0
+
   const handleApply = () => {
-    if (subjectError) return
+    if (cannotApply) return
     onFiltersChange(localFilters)
     onClose()
   }
 
   const handleReset = () => {
     setLocalFilters(EMPTY_FILTERS)
+    setResets((count) => count + 1)
     onFiltersChange(EMPTY_FILTERS)
   }
 
@@ -263,7 +265,7 @@ export default function AdvancedFilters({
         </div>
 
         {!live && (
-        <>
+        <FieldErrors key={resets} onChange={setWrongFields}>
         {/* Start Sequence Filter */}
         <div>
           <label htmlFor="filter-start-sequence" className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1.5">
@@ -272,14 +274,14 @@ export default function AdvancedFilters({
             </svg>
             Start Sequence
           </label>
-          <input
+          <NumberField
             id="filter-start-sequence"
-            type="number"
+            optional
             min={1}
-            value={localFilters.startSequence ?? ''}
-            onChange={(e) => setLocalFilters({ ...localFilters, startSequence: toSequence(e.target.value) })}
+            max={Number.MAX_SAFE_INTEGER}
+            value={localFilters.startSequence}
+            onChange={(startSequence) => setLocalFilters({ ...localFilters, startSequence })}
             placeholder="e.g., 1000"
-            className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
         </div>
 
@@ -287,14 +289,14 @@ export default function AdvancedFilters({
           <label htmlFor="filter-stop-sequence" className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1.5">
             Stop at Sequence
           </label>
-          <input
+          <NumberField
             id="filter-stop-sequence"
-            type="number"
+            optional
             min={1}
-            value={localFilters.stopSequence ?? ''}
-            onChange={(e) => setLocalFilters({ ...localFilters, stopSequence: toSequence(e.target.value) })}
+            max={Number.MAX_SAFE_INTEGER}
+            value={localFilters.stopSequence}
+            onChange={(stopSequence) => setLocalFilters({ ...localFilters, stopSequence })}
             placeholder="e.g., 500"
-            className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
           <p className="mt-1 text-xs text-content-muted">The search reads from the start toward this sequence, then stops.</p>
         </div>
@@ -331,7 +333,7 @@ export default function AdvancedFilters({
                 type="time"
                 value={localFilters.startDate?.split('T')[1] ?? ''}
                 onChange={(e) => {
-                  const date = localFilters.startDate?.split('T')[0] || toDatetimeLocal(new Date()).split('T')[0]
+                  const date = localFilters.startDate?.split('T')[0] || toLocalInput(new Date()).split('T')[0]
                   setLocalFilters({
                     ...localFilters,
                     startDate: e.target.value ? `${date}T${e.target.value}` : localFilters.startDate,
@@ -341,11 +343,16 @@ export default function AdvancedFilters({
               />
             </div>
           </div>
+          {startError ? (
+            <p role="alert" className="mt-1 text-xs text-status-error-text">{startError}</p>
+          ) : (
+            startNote && <p className="mt-1 text-xs text-status-warning-text">{startNote}</p>
+          )}
           {/* Quick select buttons */}
           <div className="flex gap-1 mt-2">
             <button
               type="button"
-              onClick={() => setLocalFilters({ ...localFilters, startDate: toDatetimeLocal(new Date()) })}
+              onClick={() => setLocalFilters({ ...localFilters, startDate: toLocalInput(new Date()) })}
               data-testid="jump-now"
               className="px-2 py-1 text-xs bg-accent-muted text-accent-text hover:bg-blue-200 rounded font-medium"
             >
@@ -388,16 +395,14 @@ export default function AdvancedFilters({
           <label htmlFor="filter-stop-date" className="flex items-center gap-2 text-sm font-medium text-gray-700 mb-1.5">
             Stop at Date & Time
           </label>
-          <input
+          <DateTimeField
             id="filter-stop-date"
-            type="datetime-local"
             value={localFilters.stopDate ?? ''}
-            onChange={(e) => setLocalFilters({ ...localFilters, stopDate: e.target.value || null })}
-            className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
+            onChange={(stopDate) => setLocalFilters({ ...localFilters, stopDate: stopDate || null })}
           />
           <p className="mt-1 text-xs text-content-muted">Messages published after this minute (or before it, newest first) are left out.</p>
         </div>
-        </>
+        </FieldErrors>
         )}
       </div>
 
@@ -420,7 +425,7 @@ export default function AdvancedFilters({
           </button>
           <button
             type="submit"
-            disabled={!!subjectError}
+            disabled={cannotApply}
             className="disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-sm bg-accent text-content-inverse hover:bg-accent-hover rounded-md"
           >
             Apply

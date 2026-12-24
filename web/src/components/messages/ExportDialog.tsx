@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import type { Message } from '@/types/nats'
-import { Modal, DownloadIcon } from '@/components/ui'
+import { FieldErrors, Modal, NumberField, DownloadIcon } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
 import { getErrorMessage } from '@/api/errors'
 import { getMessage, getMessages } from '@/api/messages'
@@ -23,6 +23,8 @@ const MAX_RANGE_LIMIT = 1_000_000
 
 /** Why an export of the list stopped when the dialog went away: nothing of it is saved then. */
 const DISMISSED = 'dismissed'
+
+const LIMIT_LABEL: Record<ExportScope, string> = { loaded: 'Message Limit', range: 'Range Limit (hard cap)' }
 
 const MAX_NAMED_RANGES = 3
 
@@ -86,6 +88,7 @@ export default function ExportDialog({
     rangeLimit: Math.min(msgPolicy.exportRangeLimit, MAX_RANGE_LIMIT),
   }))
   const patchOptions = (patch: Partial<ExportOptions>) => setOptions((prev) => ({ ...prev, ...patch }))
+  const [wrongFields, setWrongFields] = useState<string[]>([])
   const [isExporting, setIsExporting] = useState(false)
   // Range-export progress: number fetched so far.
   const [rangeProgress, setRangeProgress] = useState<number | null>(null)
@@ -247,7 +250,7 @@ export default function ExportDialog({
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Messages">
-      <>
+      <FieldErrors onChange={setWrongFields}>
         {/* Content */}
         <div className="px-6 py-4 space-y-5 overflow-y-auto">
           {/* Format Selection */}
@@ -373,30 +376,23 @@ export default function ExportDialog({
           {/* Limit */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              {options.scope === 'range' ? 'Range Limit (hard cap)' : 'Message Limit'}
+              {LIMIT_LABEL[options.scope]}
             </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                value={(options.scope === 'range' ? options.rangeLimit : options.limit) || ''}
-                onChange={(e) => {
-                  const key = options.scope === 'range' ? 'rangeLimit' : 'limit'
-                  if (!e.target.value) {
-                    patchOptions({ [key]: undefined })
-                    return
-                  }
-                  // Clamp to [1, MAX_RANGE_LIMIT] — zero/negative would silently
-                  // drop data, and the file is assembled in browser memory.
-                  const parsed = parseInt(e.target.value, 10)
-                  const clamped = Number.isFinite(parsed) ? Math.max(1, Math.min(parsed, MAX_RANGE_LIMIT)) : undefined
-                  patchOptions({ [key]: clamped })
-                }}
-                placeholder={options.scope === 'range' ? String(rangeLimit) : 'No limit'}
-                className="w-32 px-3 py-1.5 text-sm border border-border-strong rounded-md focus:ring-border-focus focus:border-border-focus"
+            <div className="flex items-start gap-2">
+              <NumberField
+                key={options.scope}
+                aria-label={LIMIT_LABEL[options.scope]}
+                size="sm"
+                className="w-40"
+                optional
                 min={1}
+                max={MAX_RANGE_LIMIT}
+                value={(options.scope === 'range' ? options.rangeLimit : options.limit) ?? null}
+                onChange={(limit) => patchOptions({ [options.scope === 'range' ? 'rangeLimit' : 'limit']: limit ?? undefined })}
+                placeholder={options.scope === 'range' ? String(rangeLimit) : 'No limit'}
                 data-testid="export-limit"
               />
-              <span className="text-sm text-content-tertiary">messages</span>
+              <span className="py-1.5 text-sm text-content-tertiary">messages</span>
             </div>
           </div>
         </div>
@@ -430,7 +426,7 @@ export default function ExportDialog({
             </button>
             <button
               onClick={handleExport}
-              disabled={isExporting || (options.scope !== 'range' && exportCount === 0)}
+              disabled={isExporting || wrongFields.length > 0 || (options.scope !== 'range' && exportCount === 0)}
               data-testid="export-confirm"
               className="px-4 py-2 text-sm font-medium text-content-inverse bg-accent hover:bg-accent-hover rounded-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
@@ -451,7 +447,7 @@ export default function ExportDialog({
             </button>
           </div>
         </div>
-      </>
+      </FieldErrors>
     </Modal>
   )
 }

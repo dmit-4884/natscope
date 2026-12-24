@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Input, NumberInput, ImmutableField, Dropdown } from '@/components/ui'
+import { DurationField, Input, Int64Field, NumberField, ImmutableField, Dropdown } from '@/components/ui'
 import type { ObjectBucketConfig } from '@/types/management'
+import { INT64_MAX } from '@/utils/numbers'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 
 interface ObjectBucketFormFieldsProps {
@@ -65,8 +66,10 @@ export function ObjectBucketFormFields({
           {/* Max Bytes */}
           <div>
             <label htmlFor="obj-max-bytes" className="block text-sm font-medium text-gray-700 mb-1">Max Bytes</label>
-            <NumberInput
+            <Int64Field
               id="obj-max-bytes"
+              min={-1}
+              max={INT64_MAX}
               value={value.max_bytes ?? -1}
               fallback={-1}
               onChange={(n) => updateField('max_bytes', n)}
@@ -76,14 +79,9 @@ export function ObjectBucketFormFields({
 
           {/* TTL */}
           <div>
-            <label htmlFor="obj-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL (nanoseconds)</label>
-            <NumberInput
-              id="obj-ttl"
-              value={value.ttl ?? 0}
-              fallback={0}
-              onChange={(n) => updateField('ttl', n)}
-            />
-            <p className="text-xs text-content-tertiary mt-1">0 for no expiry</p>
+            <label htmlFor="obj-ttl" className="block text-sm font-medium text-gray-700 mb-1">TTL</label>
+            <DurationField id="obj-ttl" value={value.ttl ?? 0} onChange={(ns) => updateField('ttl', ns)} />
+            <p className="text-xs text-content-tertiary mt-1">Like 7d, 12h or 30m. 0 for no expiry</p>
           </div>
         </div>
       </SectionPanel>
@@ -107,7 +105,7 @@ export function ObjectBucketFormFields({
 
             {/* Replicas */}
             <ImmutableField label="Replicas" isImmutable={isEditMode}>
-              <NumberInput
+              <NumberField
                 min={1}
                 max={5}
                 value={value.num_replicas ?? 1}

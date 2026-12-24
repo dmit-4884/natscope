@@ -78,8 +78,8 @@ function ackLimitIssue(consumer: ConsumerInfo, now: number): ConsumerIssue {
 
 function streamFillOf(stream: StreamInfo): number {
   const { max_msgs: maxMsgs, max_bytes: maxBytes } = stream.config
-  const byMsgs = maxMsgs > 0 ? stream.messages / maxMsgs : 0
-  const byBytes = maxBytes > 0 ? stream.bytes / maxBytes : 0
+  const byMsgs = maxMsgs > 0 ? stream.messages / Number(maxMsgs) : 0
+  const byBytes = maxBytes > 0 ? stream.bytes / Number(maxBytes) : 0
   return Math.max(byMsgs, byBytes)
 }
 
