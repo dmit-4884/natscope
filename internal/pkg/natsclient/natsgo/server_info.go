@@ -5,11 +5,13 @@ package natsgo
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"strconv"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	slogx "github.com/altessa-s/go-slogx"
 )
@@ -71,6 +73,9 @@ func (c *Client) GetServerInfo(ctx context.Context) (*entities.ServerInfo, error
 			Domain:        accountInfo.Domain,
 		}
 	} else {
+		if !errors.Is(err, errs.ErrJetStreamNotEnabled) {
+			info.JetstreamErr = err
+		}
 		c.logger.Debug("JetStream account info unavailable",
 			slog.String("connection_id", c.id), slogx.Error(err))
 	}
@@ -83,8 +88,9 @@ func (c *Client) GetServerInfo(ctx context.Context) (*entities.ServerInfo, error
 		info.Capabilities = computeCapabilities("", info.Jetstream, level)
 		return info, nil
 	}
-	_, apiLevel := c.conn.ConnectedServerJetStream()
-	info.Capabilities = computeCapabilities(info.Version, info.Jetstream, apiLevel)
+	enabled, apiLevel := c.conn.ConnectedServerJetStream()
+	// What the user may not ask, the server has told on connect.
+	info.Capabilities = computeCapabilities(info.Version, info.Jetstream || info.JetstreamErr != nil && enabled, apiLevel)
 
 	return info, nil
 }

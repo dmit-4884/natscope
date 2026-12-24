@@ -159,8 +159,8 @@ export default function ServerInfo({ connectionId, onClose }: Props) {
             <Card
               title="JetStream"
               badge={
-                <Badge variant={data.jetstream ? 'success' : 'default'} shape="pill" size="sm">
-                  {data.jetstream ? 'enabled' : 'disabled'}
+                <Badge variant={data.jetstream ? 'success' : data.jetstream_error ? 'warning' : 'default'} shape="pill" size="sm">
+                  {data.jetstream ? 'enabled' : data.jetstream_error ? 'unknown' : 'disabled'}
                 </Badge>
               }
             >
@@ -211,7 +211,11 @@ export default function ServerInfo({ connectionId, onClose }: Props) {
                   )}
                 </>
               ) : (
-                <div className="py-1.5 text-xs text-content-muted">Not available on this server</div>
+                <div className="py-1.5 text-xs text-content-muted break-words">
+                  {data.jetstream_error
+                    ? `Natscope cannot read the JetStream account: ${data.jetstream_error}`
+                    : 'Not enabled for this account'}
+                </div>
               )}
             </Card>
 

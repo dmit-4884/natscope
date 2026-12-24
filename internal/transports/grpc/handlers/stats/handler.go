@@ -116,5 +116,8 @@ func (h *Handler) GetServerInfo(
 		return nil, err
 	}
 	pb := convert.Convert(info, &natspb.ServerInfo{})
+	if info.JetstreamErr != nil {
+		pb.JetstreamError = grpchelpers.ErrorMessage(ctx, info.JetstreamErr)
+	}
 	return connect.NewResponse(&statspb.GetServerInfoResponse{ServerInfo: pb}), nil
 }

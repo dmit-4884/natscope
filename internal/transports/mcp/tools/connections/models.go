@@ -50,6 +50,7 @@ type serverView struct {
 	ClusterName  string            `json:"clusterName,omitempty"`
 	MaxPayload   int64             `json:"maxPayload"`
 	Jetstream    bool              `json:"jetstream"`
+	JetstreamErr string            `json:"jetstreamUnknown,omitempty" jsonschema:"why the server could not tell whether JetStream is enabled"`
 	AuthRequired bool              `json:"authRequired"`
 	TlsRequired  bool              `json:"tlsRequired"`
 	ConnectUrls  []string          `json:"clusterUrls,omitempty"`

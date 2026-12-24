@@ -14,6 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
+	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
 
@@ -43,5 +44,9 @@ func (t *Toolset) serverInfo(ctx context.Context, _ *mcp.CallToolRequest, in mcp
 	if err != nil {
 		return nil, serverView{}, err
 	}
-	return nil, *convert.Convert(info, &serverView{}), nil
+	view := convert.Convert(info, &serverView{}, convert.WithIgnoreFields("JetstreamErr"))
+	if info.JetstreamErr != nil {
+		view.JetstreamErr = grpchelpers.ErrorMessage(ctx, info.JetstreamErr)
+	}
+	return nil, *view, nil
 }

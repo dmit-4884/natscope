@@ -73,7 +73,7 @@ message ServerInfo {
   // Required. URL of the currently connected server.
   string connected_url = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
 
-  // Required. Whether JetStream is enabled on the server.
+  // Required. Whether JetStream is enabled for the account. False along with jetstream_error means unknown.
   bool jetstream = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   optional JetStreamAccountInfo js_account = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -84,6 +84,9 @@ message ServerInfo {
 
   // Optional. Version-gated feature support computed by the backend.
   optional ServerCapabilities capabilities = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. Why natscope could not tell whether JetStream is enabled, such as a missing permission.
+  string jetstream_error = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 message ClientStatistics {

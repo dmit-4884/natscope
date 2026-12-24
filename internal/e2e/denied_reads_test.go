@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
+	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
@@ -54,4 +55,34 @@ func TestListMessages_AnAccountThatMayNotReadGetsThePermission(t *testing.T) {
 		assert.ErrorContains(t, err, subject, method)
 		assert.Less(t, time.Since(start), 3*time.Second, method)
 	}
+}
+
+// TestGetServerInfo_TellsNoPermissionFromNoJetStream asks a server with JetStream as a user who may not ask it, and one
+// without JetStream.
+func TestGetServerInfo_TellsNoPermissionFromNoJetStream(t *testing.T) {
+	env := setupE2E(t)
+	with := startNATSWithOptions(t, func(o *server.Options) {
+		o.JetStream = true
+		o.StoreDir = t.TempDir()
+		o.Users = []*server.User{{Username: "u", Password: "pw", Permissions: &server.Permissions{
+			Publish: &server.SubjectPermission{Deny: []string{">"}},
+		}}}
+	})
+	without := startNATSWithOptions(t, func(*server.Options) {})
+	info := func(connID string) *natstypes.ServerInfo {
+		resp, err := env.stats.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{ConnectionId: connID}))
+		require.NoError(t, err)
+		return resp.Msg.GetServerInfo()
+	}
+
+	denied := info(createTestConnection(t, env, "denied", with.ClientURL(), &natstypes.AuthConfig{
+		Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
+	}))
+	assert.False(t, denied.GetJetstream())
+	assert.Equal(t, `no permission to publish to "$JS.API.INFO"`, denied.GetJetstreamError())
+	assert.True(t, denied.GetCapabilities().GetMessageTtl(), "what the server supports does not depend on the user")
+
+	absent := info(createTestConnection(t, env, "absent", without.ClientURL(), nil))
+	assert.False(t, absent.GetJetstream())
+	assert.Empty(t, absent.GetJetstreamError())
 }

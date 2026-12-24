@@ -23,6 +23,8 @@ export interface ServerInfoResponse {
   max_payload: number
   connected_url: string
   jetstream: boolean
+  /** Why it is unknown whether JetStream is enabled; `jetstream` is false then. */
+  jetstream_error?: string
   auth_required: boolean
   tls_required: boolean
   connect_urls: string[]
@@ -78,6 +80,7 @@ export async function getServerInfo(
     max_payload: Number(info.maxPayload),
     connected_url: info.connectedUrl,
     jetstream: info.jetstream,
+    jetstream_error: info.jetstreamError || undefined,
     auth_required: info.authRequired,
     tls_required: info.tlsRequired,
     connect_urls: info.connectUrls,

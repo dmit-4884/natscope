@@ -13,6 +13,7 @@ type ServerInfo struct {
 	ClusterName  string
 	MaxPayload   int64
 	ConnectedUrl string
+	// Jetstream is false along with JetstreamErr when it is unknown.
 	Jetstream    bool
 	AuthRequired bool
 	TlsRequired  bool
@@ -20,6 +21,9 @@ type ServerInfo struct {
 
 	// ClientStats holds client connection statistics.
 	ClientStats *ClientStatistics
+
+	// JetstreamErr is why it is unknown whether JetStream is enabled, such as a missing permission.
+	JetstreamErr error
 
 	// JsAccount holds JetStream account stats (nil if JetStream unavailable).
 	JsAccount *JetStreamAccountInfo
