@@ -11,6 +11,8 @@ enum ConflictKind {
   CONFLICT_KIND_SAME_SHAPE = 2;
   // One type name defined two different ways.
   CONFLICT_KIND_DIFFERENT_SHAPE = 3;
+  // One file path with the same definitions in both sources.
+  CONFLICT_KIND_SAME_FILE = 4;
 }
 
 // Harmless duplicate or real clash.

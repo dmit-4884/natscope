@@ -171,7 +171,7 @@ func TestApplyRoots(t *testing.T) {
 			pf("proto/a.proto", "A"),
 			pf("proto/vendor/b.proto", "B"),
 		}
-		srcs, targets, diags := applyRoots(files, []string{"proto", "proto/vendor"}, true)
+		srcs, targets, diags := applyRoots(files, []string{"proto", "proto/vendor"}, nil)
 		assert.Equal(t, "A", srcs["a.proto"])
 		assert.Equal(t, "B", srcs["b.proto"])
 		assert.Equal(t, []string{"a.proto", "b.proto"}, targets)
@@ -180,18 +180,21 @@ func TestApplyRoots(t *testing.T) {
 
 	t.Run("file outside roots kept under full path when fallback on", func(t *testing.T) {
 		files := []entities.ProtoFileEntry{pf("tools/x.proto", "X")}
-		srcs, targets, _ := applyRoots(files, []string{"proto"}, true)
+		srcs, targets, _ := applyRoots(files, []string{"proto"}, nil)
 		assert.Equal(t, "X", srcs["tools/x.proto"])
 		assert.Equal(t, []string{"tools/x.proto"}, targets)
 	})
 
-	t.Run("file outside roots skipped with info when fallback off (buf mode)", func(t *testing.T) {
-		files := []entities.ProtoFileEntry{pf("tools/x.proto", "X"), pf("proto/a.proto", "A")}
-		srcs, targets, diags := applyRoots(files, []string{"proto"}, false)
+	t.Run("file outside roots skipped with info and what its module excludes (buf mode)", func(t *testing.T) {
+		files := []entities.ProtoFileEntry{pf("tools/x.proto", "X"), pf("proto/a.proto", "A"), pf("proto/skip/a.proto", "A2")}
+		srcs, targets, diags := applyRoots(files, []string{"proto"}, []BufModule{{Root: "proto", Excludes: []string{"proto/skip"}}})
 		assert.NotContains(t, srcs, "tools/x.proto")
 		assert.Equal(t, []string{"a.proto"}, targets)
-		require.Len(t, diags, 1)
+		require.Len(t, diags, 2)
 		assert.Equal(t, entities.DiagnosticInfo, diags[0].Severity)
+		assert.Equal(t, entities.CompileDiagnostic{
+			Severity: entities.DiagnosticInfo, File: "proto/skip/a.proto", Message: "excluded by the buf config; skipped",
+		}, diags[1])
 	})
 
 	t.Run("key collision identical content deduplicated with info", func(t *testing.T) {
@@ -199,7 +202,7 @@ func TestApplyRoots(t *testing.T) {
 			pf("a/x.proto", "same"),
 			pf("b/x.proto", "same"),
 		}
-		srcs, targets, diags := applyRoots(files, []string{"a", "b"}, true)
+		srcs, targets, diags := applyRoots(files, []string{"a", "b"}, nil)
 		assert.Len(t, srcs, 1)
 		assert.Equal(t, []string{"x.proto"}, targets)
 		require.Len(t, diags, 1)
@@ -211,7 +214,7 @@ func TestApplyRoots(t *testing.T) {
 			pf("a/x.proto", "AAA"),
 			pf("b/x.proto", "BBB"),
 		}
-		_, _, diags := applyRoots(files, []string{"a", "b"}, true)
+		_, _, diags := applyRoots(files, []string{"a", "b"}, nil)
 		errs := errorDiags(diags)
 		require.Len(t, errs, 1)
 		assert.Contains(t, errs[0].Message, "collision")
@@ -222,7 +225,7 @@ func TestApplyRoots(t *testing.T) {
 		files := []entities.ProtoFileEntry{
 			pf("third_party/google/protobuf/timestamp.proto", "vendored"),
 		}
-		srcs, _, _ := applyRoots(files, []string{"third_party"}, true)
+		srcs, _, _ := applyRoots(files, []string{"third_party"}, nil)
 		assert.Equal(t, "vendored", srcs["google/protobuf/timestamp.proto"])
 	})
 }
@@ -235,6 +238,16 @@ func TestResolveLayout(t *testing.T) {
 		assert.Equal(t, RootsOriginManual, l.Origin)
 		assert.Equal(t, []string{"custom"}, l.Roots)
 		assert.Contains(t, l.Srcs, "a.proto")
+	})
+
+	t.Run("a manual root that is not there is named", func(t *testing.T) {
+		files := []entities.ProtoFileEntry{pf("proto/a.proto", protoFile())}
+		l := ResolveLayout(files, []string{"./proto/", "/etc"}, nil)
+		assert.Equal(t, []string{"proto", "etc"}, l.Roots)
+		assert.Equal(t, []string{"etc"}, l.Missing)
+		require.Len(t, l.Diags, 1)
+		assert.Equal(t, entities.DiagnosticWarning, l.Diags[0].Severity)
+		assert.Contains(t, l.Diags[0].Message, `"etc"`)
 	})
 
 	t.Run("buf config wins over inference", func(t *testing.T) {

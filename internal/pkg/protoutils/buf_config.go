@@ -6,159 +6,131 @@ package protoutils
 import (
 	"path"
 	"slices"
-	"sort"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
 // BufLayout is the module layout from buf config files.
 type BufLayout struct {
-	// Slash-relative module roots below the source root.
-	Roots []string
-	// SourceRoot reports a module at the source root itself, which owns every file no other root holds.
-	SourceRoot bool
+	// Modules by root, slash-relative and "" for the source root, in the order of the configs.
+	Modules []BufModule
 	// Raw buf.lock contents (possibly several in a workspace).
 	Locks [][]byte
 }
 
-// DetectBufLayout derives module roots from collected configs; found=false
-// means no buf config. Shallowest buf.work.yaml wins, else union of buf.yaml roots.
+// BufModule is one module of a buf config. All paths count from the source root.
+type BufModule struct {
+	Root string
+	// Includes, when set, are the only directories of the module that belong to it.
+	Includes []string
+	// Excludes are directories of the module that do not belong to it.
+	Excludes []string
+}
+
+// has reports whether the module holds a file below its root.
+func (m BufModule) has(file string) bool {
+	in := func(dir string) bool { return UnderDir(file, dir) }
+	return (len(m.Includes) == 0 || slices.ContainsFunc(m.Includes, in)) && !slices.ContainsFunc(m.Excludes, in)
+}
+
+// UnderDir reports whether file is dir or lies under it; "" is the source root.
+func UnderDir(file, dir string) bool {
+	return dir == "" || file == dir || strings.HasPrefix(file, dir+"/")
+}
+
+// bufConfig is what decides the layout in buf.yaml (v1 and v2) and buf.work.yaml.
+type bufConfig struct {
+	Modules []struct {
+		Path     string   `yaml:"path"`
+		Includes []string `yaml:"includes"`
+		Excludes []string `yaml:"excludes"`
+	} `yaml:"modules"`
+	Build struct {
+		Excludes []string `yaml:"excludes"`
+	} `yaml:"build"`
+	Directories []string `yaml:"directories"`
+}
+
+// parseBufConfig reads a config; one that is not valid YAML names nothing, like an empty one.
+func parseBufConfig(content string) bufConfig {
+	var c bufConfig
+	if yaml.Unmarshal([]byte(content), &c) != nil {
+		return bufConfig{}
+	}
+	return c
+}
+
+// DetectBufLayout derives the modules from collected configs; found=false means no buf config. The shallowest
+// buf.work.yaml picks the modules, else every buf.yaml adds its own.
 func DetectBufLayout(configs []entities.ProtoFileEntry) (*BufLayout, bool) {
-	var works, bufs []entities.ProtoFileEntry
+	var work *entities.ProtoFileEntry
 	layout := &BufLayout{}
-	for _, c := range configs {
+	for i, c := range configs {
 		switch path.Base(c.Path) {
 		case "buf.work.yaml":
-			works = append(works, c)
+			if work == nil || strings.Count(c.Path, "/") < strings.Count(work.Path, "/") {
+				work = &configs[i]
+			}
 		case "buf.yaml":
-			bufs = append(bufs, c)
+			layout.addModules(path.Dir(c.Path), parseBufConfig(c.Content))
 		case "buf.lock":
 			layout.Locks = append(layout.Locks, []byte(c.Content))
 		}
 	}
-	if len(works) == 0 && len(bufs) == 0 {
-		return nil, false
-	}
-
-	if len(works) > 0 {
-		sort.Slice(works, func(i, j int) bool {
-			return strings.Count(works[i].Path, "/") < strings.Count(works[j].Path, "/")
-		})
-		w := works[0]
-		for _, d := range yamlListItems(w.Content, "directories") {
-			layout.Roots = append(layout.Roots, joinRelDir(path.Dir(w.Path), d))
+	if work != nil {
+		described := layout.Modules
+		layout.Modules = nil
+		for _, d := range parseBufConfig(work.Content).Directories {
+			module := BufModule{Root: joinRelDir(path.Dir(work.Path), d)}
+			if i := slices.IndexFunc(described, func(m BufModule) bool { return m.Root == module.Root }); i >= 0 {
+				module = described[i]
+			}
+			layout.add(module)
 		}
-		return layout.normalized(), true
-	}
-
-	for _, b := range bufs {
-		dir := path.Dir(b.Path)
-		mods := bufModulePaths(b.Content)
-		if len(mods) == 0 {
-			// v1 module, or v2 without modules: rooted at config's dir.
-			layout.Roots = append(layout.Roots, joinRelDir(dir, "."))
-			continue
-		}
-		for _, m := range mods {
-			layout.Roots = append(layout.Roots, joinRelDir(dir, m))
+		if len(layout.Modules) == 0 {
+			layout.add(BufModule{})
 		}
 	}
-	return layout.normalized(), true
+	return layout, len(layout.Modules) > 0
 }
 
-// normalized moves the source root out of Roots into SourceRoot. A config that names no module at all is a module
-// at the source root.
-func (l *BufLayout) normalized() *BufLayout {
-	l.SourceRoot = len(l.Roots) == 0 || slices.Contains(l.Roots, "")
-	l.Roots = NormalizeRoots(l.Roots)
-	return l
+// addModules adds the modules of the buf.yaml in dir. A v1 config, or a v2 one without modules, is a module at dir.
+func (l *BufLayout) addModules(dir string, c bufConfig) {
+	join := func(paths []string) []string {
+		out := make([]string, 0, len(paths))
+		for _, p := range paths {
+			out = append(out, joinRelDir(dir, p))
+		}
+		return out
+	}
+	if len(c.Modules) == 0 {
+		l.add(BufModule{Root: joinRelDir(dir, "."), Excludes: join(c.Build.Excludes)})
+		return
+	}
+	for _, m := range c.Modules {
+		l.add(BufModule{Root: joinRelDir(dir, m.Path), Includes: join(m.Includes), Excludes: join(m.Excludes)})
+	}
 }
 
-// joinRelDir joins a slash-relative dir ("." for root) with a child, returning
-// a slash-relative result without leading "./".
+func (l *BufLayout) add(m BufModule) {
+	if !slices.ContainsFunc(l.Modules, func(known BufModule) bool { return known.Root == m.Root }) {
+		l.Modules = append(l.Modules, m)
+	}
+}
+
+// joinRelDir joins a slash-relative dir ("." for root) with a child; the source root is "".
 func joinRelDir(dir, child string) string {
-	if dir == "." {
-		dir = ""
-	}
-	child = strings.Trim(strings.TrimSpace(child), "/")
-	if child == "." {
-		child = ""
-	}
-	switch {
-	case dir == "":
-		return child
-	case child == "":
-		return dir
-	default:
-		return dir + "/" + child
-	}
+	return cleanRelPath(dir + "/" + strings.TrimSpace(child))
 }
 
-// yamlListItems extracts scalar "- value" items under a top-level "key:" list
-// in a minimal YAML doc, until the first non-list line. Quotes/comments stripped.
-func yamlListItems(content, key string) []string {
-	var out []string
-	inKey := false
-	for raw := range strings.SplitSeq(content, "\n") {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if strings.HasPrefix(trimmed, key+":") && !strings.HasPrefix(raw, " ") {
-			inKey = true
-			continue
-		}
-		if !inKey {
-			continue
-		}
-		if after, ok := strings.CutPrefix(trimmed, "- "); ok {
-			v := strings.TrimSpace(after)
-			v = stripScalar(v)
-			if v != "" {
-				out = append(out, v)
-			}
-			continue
-		}
-		// Any non-item line ends the list.
-		inKey = false
+// cleanRelPath makes a path written by hand slash-relative to the source root, which is "".
+func cleanRelPath(p string) string {
+	p = path.Clean(strings.Trim(strings.TrimSpace(strings.ReplaceAll(p, "\\", "/")), "/"))
+	if p == "." {
+		return ""
 	}
-	return out
-}
-
-// bufModulePaths extracts modules[].path from a buf.yaml v2 document.
-func bufModulePaths(content string) []string {
-	var out []string
-	inModules := false
-	for raw := range strings.SplitSeq(content, "\n") {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
-		}
-		if strings.HasPrefix(trimmed, "modules:") && !strings.HasPrefix(raw, " ") {
-			inModules = true
-			continue
-		}
-		if !inModules {
-			continue
-		}
-		// Top-level key ends the modules block.
-		if !strings.HasPrefix(raw, " ") && !strings.HasPrefix(trimmed, "- ") {
-			inModules = false
-			continue
-		}
-		item := strings.TrimPrefix(trimmed, "- ")
-		if k, v, ok := splitKV(item); ok && k == "path" {
-			v = stripScalar(v)
-			if v != "" {
-				out = append(out, v)
-			}
-		}
-	}
-	return out
-}
-
-// stripScalar removes trailing " #" comments and surrounding quotes.
-func stripScalar(v string) string {
-	return strings.TrimSpace(unquoteScalar(v))
+	return p
 }

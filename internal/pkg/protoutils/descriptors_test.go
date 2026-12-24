@@ -101,11 +101,54 @@ func TestFindConflicts(t *testing.T) {
 			},
 		},
 		{
-			name: "one file shipped twice",
+			name: "one file held twice",
 			inputs: func(t *testing.T) []SchemaInput {
 				set := setOf(t, fileWith("common.proto", "c", message("Common")))
-				return []SchemaInput{{SourceID: "a", Bytes: set}, {SourceID: "b", Bytes: set}}
+				own := []string{"common.proto"}
+				return []SchemaInput{{SourceID: "a", Bytes: set, OwnFiles: own}, {SourceID: "b", Bytes: set, OwnFiles: own}}
 			},
+			want: []entities.SchemaConflict{{
+				Kind: entities.ConflictSameFile, Severity: entities.SeverityInfo, Symbol: "common.proto",
+				First:  entities.SchemaRef{SourceID: "a", File: "common.proto"},
+				Second: entities.SchemaRef{SourceID: "b", File: "common.proto"},
+				Reason: "two sources hold the same file",
+			}},
+		},
+		{
+			name: "one file imported by both",
+			inputs: func(t *testing.T) []SchemaInput {
+				set := setOf(t, fileWith("common.proto", "c", message("Common")))
+				return []SchemaInput{{SourceID: "a", Bytes: set, OwnFiles: []string{"common.proto"}}, {SourceID: "b", Bytes: set}}
+			},
+		},
+		{
+			name: "another compiler wrote the same definitions",
+			inputs: func(t *testing.T) []SchemaInput {
+				ours := fileWith("common.proto", "c", message("Common", "order_id", "x2_y"))
+				theirs := proto.CloneOf(ours)
+				theirs.Options = &descriptorpb.FileOptions{GoPackage: new("example.com/c")}
+				theirs.MessageType[0].Field[0].JsonName = new("orderId")
+				theirs.MessageType[0].Field[1].JsonName = new("x2Y")
+				theirs.ProtoReflect().SetUnknown([]byte{0xd2, 0xf6, 0x03, 0x00})
+				return []SchemaInput{{SourceID: "a", Bytes: setOf(t, ours)}, {SourceID: "b", Bytes: setOf(t, theirs)}}
+			},
+		},
+		{
+			name: "a JSON name set by hand",
+			inputs: func(t *testing.T) []SchemaInput {
+				theirs := fileWith("common.proto", "c", message("Common", "order_id"))
+				theirs.MessageType[0].Field[0].JsonName = new("ORDER")
+				return []SchemaInput{
+					{SourceID: "a", Bytes: setOf(t, fileWith("common.proto", "c", message("Common", "order_id")))},
+					{SourceID: "b", Bytes: setOf(t, theirs)},
+				}
+			},
+			want: []entities.SchemaConflict{{
+				Kind: entities.ConflictFileContent, Severity: entities.SeverityError, Symbol: "common.proto",
+				First:  entities.SchemaRef{SourceID: "a", File: "common.proto"},
+				Second: entities.SchemaRef{SourceID: "b", File: "common.proto"},
+				Reason: "the file has different content in two sources",
+			}},
 		},
 		{
 			name: "comments differ",

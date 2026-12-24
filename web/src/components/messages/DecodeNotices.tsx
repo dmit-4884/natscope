@@ -19,7 +19,7 @@ function IssueList({ issues }: { issues: DecodeIssue[] }) {
   const listed = issues.slice(0, MAX_LISTED)
   const more = issues.length - listed.length
   return (
-    <ul className="mt-1 font-mono text-xs break-all">
+    <ul className="mt-1 font-mono text-xs break-words">
       {listed.map((issue, i) => (
         <li key={i}>{issue.kind === 'unknown_field' ? unknownField(issue) : `${issue.path || 'value'}: ${issue.detail}`}</li>
       ))}
@@ -53,7 +53,7 @@ export function DecodeNotices({ notes, messageType, totalBytes, error }: Props) 
           data-testid="decode-partial"
         >
           The rest does not decode as {type}; the Wire tab shows where it breaks.
-          <span className="block mt-1 font-mono text-xs break-all">{error}</span>
+          <span className="block mt-1 font-mono text-xs break-words">{error}</span>
         </Alert>
       )}
       {invalid.length > 0 && (

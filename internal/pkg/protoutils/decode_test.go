@@ -147,7 +147,7 @@ func TestSchema_DecodeKeepsTheFieldsAroundABadValue(t *testing.T) {
 			field: "at", want: `{"seconds":"1790000000000","nanos":0}`,
 			issue: entities.DecodeIssue{
 				Kind: entities.IssueInvalidValue, Path: "at",
-				Detail: "google.protobuf.Timestamp has no JSON form, so its fields are shown: seconds out of range 1790000000000",
+				Detail: "not a valid google.protobuf.Timestamp, so its plain fields are shown: seconds out of range 1790000000000",
 			},
 		},
 		{
@@ -155,7 +155,7 @@ func TestSchema_DecodeKeepsTheFieldsAroundABadValue(t *testing.T) {
 			field: "took", want: `{"seconds":"1","nanos":-1}`,
 			issue: entities.DecodeIssue{
 				Kind: entities.IssueInvalidValue, Path: "took",
-				Detail: "google.protobuf.Duration has no JSON form, so its fields are shown: signs of seconds and nanos do not match",
+				Detail: "not a valid google.protobuf.Duration, so its plain fields are shown: signs of seconds and nanos do not match",
 			},
 		},
 		{
@@ -163,7 +163,7 @@ func TestSchema_DecodeKeepsTheFieldsAroundABadValue(t *testing.T) {
 			field: "mask", want: `{"paths":["fooBar"]}`,
 			issue: entities.DecodeIssue{
 				Kind: entities.IssueInvalidValue, Path: "mask",
-				Detail: `google.protobuf.FieldMask has no JSON form, so its fields are shown: paths contains irreversible value "fooBar"`,
+				Detail: `not a valid google.protobuf.FieldMask, so its plain fields are shown: paths contains irreversible value "fooBar"`,
 			},
 		},
 		{

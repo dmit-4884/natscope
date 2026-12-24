@@ -11,7 +11,7 @@ import (
 )
 
 // importRe matches a proto import statement on comment-stripped source.
-var importRe = regexp.MustCompile(`\bimport\s*(?:public\s+|weak\s+)?"([^"]+)"`)
+var importRe = regexp.MustCompile(`\bimport\s*(?:public\s+|weak\s+|option\s+)?"([^"]+)"`)
 
 // ExtractImports returns import paths in declaration order; comments stripped
 // first so commented-out imports never match.

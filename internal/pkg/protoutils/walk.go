@@ -70,6 +70,8 @@ type WalkResult struct {
 	Files   []entities.ProtoFileEntry
 	Configs []entities.ProtoFileEntry
 	Skipped []SkippedFile
+	// Excluded are the ExcludePrefixes that matched something.
+	Excluded []string
 }
 
 // WalkProtoTree walks root and returns every .proto file with slash-relative
@@ -127,17 +129,17 @@ func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
 				}
 			}
 			if slices.Contains(excludePrefixes, rel) {
+				res.Excluded = append(res.Excluded, rel)
 				res.Skipped = append(res.Skipped, SkippedFile{Path: rel, Reason: "excluded by prefix"})
 				return filepath.SkipDir
 			}
 			return nil
 		}
 
-		// Files: excluded prefix may also point at a single file.
-		for _, pref := range excludePrefixes {
-			if rel == pref || strings.HasPrefix(rel, pref+"/") {
-				return nil // directory-level skip already reported
-			}
+		// An excluded path can be a single file too.
+		if slices.Contains(excludePrefixes, rel) {
+			res.Excluded = append(res.Excluded, rel)
+			return nil
 		}
 
 		isProto := strings.HasSuffix(d.Name(), ".proto")

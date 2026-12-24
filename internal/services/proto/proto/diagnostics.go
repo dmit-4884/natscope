@@ -23,6 +23,10 @@ type collectingReporter struct {
 }
 
 func (r *collectingReporter) Error(err reporter.ErrorWithPos) error {
+	// A broken file of edition 2024 is reported for what is wrong with it, not for its edition.
+	if isUnsupportedEdition(err) {
+		return nil
+	}
 	r.errs = append(r.errs, err)
 	return nil
 }
@@ -96,20 +100,22 @@ func autoWalkHint(missing string, layout *protoutils.ResolvedLayout) string {
 	sort.Strings(sameBase)
 
 	switch {
+	case len(layout.Missing) > 0:
+		return fmt.Sprintf("the source has no directory %s: correct its Import Roots", strings.Join(layout.Missing, ", "))
 	case len(sameBase) > 0:
 		roots := strings.Join(layout.Roots, ", ")
 		if roots == "" {
 			roots = "<source root>"
 		}
 		return fmt.Sprintf(
-			"file exists at import path %q (detected roots: %s, origin: %s) — "+
-				"the repo mixes import styles; rewrite the import relative to a root, or set ImportRoots on the source",
+			"the file is there under the import path %q (roots: %s, %s). The source mixes import styles: "+
+				"write the import relative to a root, or set the Import Roots of the source",
 			sameBase[0], roots, layout.Origin)
 	case strings.HasPrefix(missing, "google/protobuf/"):
 		return "well-known types resolve automatically; if this fails, a vendored copy may be shadowing them"
 	default:
 		return fmt.Sprintf(
-			"%q was not found in the source (origin: %s) — vendor it, add the buf dependency to buf.lock, or set ImportRoots",
+			"%q is not in the source (roots: %s): add the file, name its buf module in buf.lock, or set the Import Roots of the source",
 			missing, layout.Origin)
 	}
 }

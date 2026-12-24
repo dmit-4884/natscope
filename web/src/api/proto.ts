@@ -209,7 +209,7 @@ export async function getProtoMessageExample(
   }
 }
 
-export type ConflictKind = 'file_content' | 'same_shape' | 'different_shape'
+export type ConflictKind = 'file_content' | 'same_file' | 'same_shape' | 'different_shape'
 
 export interface SchemaRef {
   sourceId: string
@@ -236,6 +236,7 @@ const CONFLICT_KINDS: Record<PbConflictKind, ConflictKind> = {
   [PbConflictKind.UNSPECIFIED]: 'different_shape',
   [PbConflictKind.FILE_CONTENT]: 'file_content',
   [PbConflictKind.SAME_SHAPE]: 'same_shape',
+  [PbConflictKind.SAME_FILE]: 'same_file',
   [PbConflictKind.DIFFERENT_SHAPE]: 'different_shape',
 }
 

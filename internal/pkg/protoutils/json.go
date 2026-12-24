@@ -116,7 +116,7 @@ func (w *jsonWriter) formatted(m protoreflect.Message) {
 	// protojson mixes no-break spaces into its errors.
 	reason := strings.TrimPrefix(strings.ReplaceAll(err.Error(), "\u00a0", " "), "proto: ")
 	reason = strings.TrimLeft(strings.TrimPrefix(reason, string(m.Descriptor().FullName())), ":. ")
-	w.invalidf(0, "%s has no JSON form, so its fields are shown: %s", m.Descriptor().FullName(), reason)
+	w.invalidf(0, "not a valid %s, so its plain fields are shown: %s", m.Descriptor().FullName(), reason)
 	w.out = append(w.out, '{')
 	w.fields(m, nil)
 	w.out = append(w.out, '}')

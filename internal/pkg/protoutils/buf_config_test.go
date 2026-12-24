@@ -16,6 +16,55 @@ func cfg(p, content string) entities.ProtoFileEntry {
 	return entities.ProtoFileEntry{Path: p, Content: content}
 }
 
+func bufRoots(l *BufLayout) []string {
+	roots := make([]string, 0, len(l.Modules))
+	for _, m := range l.Modules {
+		roots = append(roots, m.Root)
+	}
+	return roots
+}
+
+func TestDetectBufLayout_Excludes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		configs []entities.ProtoFileEntry
+		want    []BufModule
+	}{
+		{
+			name:    "v2 counts them from the config",
+			configs: []entities.ProtoFileEntry{cfg("api/buf.yaml", "version: v2\nmodules:\n  - path: proto\n    includes: [proto/a, proto/b]\n    excludes:\n      - proto/a/skip\n")},
+			want:    []BufModule{{Root: "api/proto", Includes: []string{"api/proto/a", "api/proto/b"}, Excludes: []string{"api/proto/a/skip"}}},
+		},
+		{
+			name:    "v1 keeps them under build",
+			configs: []entities.ProtoFileEntry{cfg("proto/buf.yaml", "version: v1\nbuild:\n  excludes: [skip]\n")},
+			want:    []BufModule{{Root: "proto", Includes: nil, Excludes: []string{"proto/skip"}}},
+		},
+		{
+			name: "a v1 workspace keeps those of its modules",
+			configs: []entities.ProtoFileEntry{
+				cfg("buf.work.yaml", "version: v1\ndirectories: [a, b]\n"), cfg("b/buf.yaml", "version: v1\nbuild:\n  excludes:\n    - skip\n"),
+			},
+			want: []BufModule{{Root: "a"}, {Root: "b", Excludes: []string{"b/skip"}}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			layout, ok := DetectBufLayout(tt.configs)
+			require.True(t, ok)
+			require.Len(t, layout.Modules, len(tt.want))
+			for i, want := range tt.want {
+				got := layout.Modules[i]
+				assert.Equal(t, want.Root, got.Root)
+				assert.ElementsMatch(t, want.Includes, got.Includes)
+				assert.ElementsMatch(t, want.Excludes, got.Excludes)
+			}
+		})
+	}
+}
+
 func TestDetectBufLayout(t *testing.T) {
 	t.Run("no configs -> not found", func(t *testing.T) {
 		_, ok := DetectBufLayout(nil)
@@ -28,20 +77,20 @@ func TestDetectBufLayout(t *testing.T) {
 		layout, ok := DetectBufLayout([]entities.ProtoFileEntry{cfg("buf.yaml",
 			"version: v2\nmodules:\n  - path: proto\n  - path: vendor/protos\nlint:\n  use:\n    - STANDARD\n")})
 		require.True(t, ok)
-		assert.Equal(t, []string{"proto", "vendor/protos"}, layout.Roots)
+		assert.Equal(t, []string{"proto", "vendor/protos"}, bufRoots(layout))
 	})
 
 	t.Run("buf.yaml v2 without modules -> module at its dir", func(t *testing.T) {
 		layout, ok := DetectBufLayout([]entities.ProtoFileEntry{cfg("buf.yaml", "version: v2\nlint:\n  use:\n    - STANDARD\n")})
 		require.True(t, ok)
-		assert.Empty(t, layout.Roots) // root "" — implicit source root
+		assert.Equal(t, []string{""}, bufRoots(layout))
 	})
 
 	t.Run("buf.yaml v2 in subdir resolves module paths relative to it", func(t *testing.T) {
 		layout, ok := DetectBufLayout([]entities.ProtoFileEntry{cfg("api/buf.yaml",
 			"version: v2\nmodules:\n  - path: protos\n")})
 		require.True(t, ok)
-		assert.Equal(t, []string{"api/protos"}, layout.Roots)
+		assert.Equal(t, []string{"api/protos"}, bufRoots(layout))
 	})
 
 	t.Run("buf.yaml v1 -> root is its dir", func(t *testing.T) {
@@ -49,7 +98,7 @@ func TestDetectBufLayout(t *testing.T) {
 			cfg("proto/buf.yaml", "version: v1\nname: buf.build/acme/x\n"),
 		})
 		require.True(t, ok)
-		assert.Equal(t, []string{"proto"}, layout.Roots)
+		assert.Equal(t, []string{"proto"}, bufRoots(layout))
 	})
 
 	t.Run("buf.work.yaml wins over buf.yaml files", func(t *testing.T) {
@@ -59,7 +108,7 @@ func TestDetectBufLayout(t *testing.T) {
 			cfg("vendor/buf.yaml", "version: v1\n"),
 		})
 		require.True(t, ok)
-		assert.Equal(t, []string{"apis", "vendor"}, layout.Roots)
+		assert.Equal(t, []string{"apis", "vendor"}, bufRoots(layout))
 	})
 
 	t.Run("shallowest buf.work.yaml is authoritative", func(t *testing.T) {
@@ -68,7 +117,7 @@ func TestDetectBufLayout(t *testing.T) {
 			cfg("buf.work.yaml", "version: v1\ndirectories:\n  - top\n"),
 		})
 		require.True(t, ok)
-		assert.Equal(t, []string{"top"}, layout.Roots)
+		assert.Equal(t, []string{"top"}, bufRoots(layout))
 	})
 
 	t.Run("multiple v1 buf.yaml union", func(t *testing.T) {
@@ -77,7 +126,7 @@ func TestDetectBufLayout(t *testing.T) {
 			cfg("b/buf.yaml", "version: v1\n"),
 		})
 		require.True(t, ok)
-		assert.ElementsMatch(t, []string{"a", "b"}, layout.Roots)
+		assert.ElementsMatch(t, []string{"a", "b"}, bufRoots(layout))
 	})
 
 	t.Run("locks collected", func(t *testing.T) {
@@ -93,13 +142,13 @@ func TestDetectBufLayout(t *testing.T) {
 	t.Run("malformed yaml -> found with empty roots", func(t *testing.T) {
 		layout, ok := DetectBufLayout([]entities.ProtoFileEntry{cfg("buf.yaml", ":::garbage:::")})
 		require.True(t, ok)
-		assert.Empty(t, layout.Roots)
+		assert.Equal(t, []string{""}, bufRoots(layout))
 	})
 
 	t.Run("quoted and commented values", func(t *testing.T) {
 		layout, ok := DetectBufLayout([]entities.ProtoFileEntry{cfg("buf.work.yaml",
 			"version: v1\ndirectories:\n  - \"apis\" # main\n")})
 		require.True(t, ok)
-		assert.Equal(t, []string{"apis"}, layout.Roots)
+		assert.Equal(t, []string{"apis"}, bufRoots(layout))
 	})
 }

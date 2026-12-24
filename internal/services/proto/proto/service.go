@@ -133,6 +133,7 @@ func (s *Service) recomputeConflicts(ctx context.Context) {
 			SourceID: snap.SourceID,
 			Revision: snap.Revision,
 			Bytes:    snap.Descriptor.DescriptorSet,
+			OwnFiles: snap.Descriptor.TargetFiles,
 		})
 	}
 	if err := s.conflictsStorage.ReplaceAll(ctx, protoutils.FindConflicts(inputs)); err != nil {

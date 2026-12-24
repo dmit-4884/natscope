@@ -32,8 +32,14 @@ func TestAutoWalkHint(t *testing.T) {
 		assert.Contains(t, h, "well-known")
 	})
 
+	t.Run("import roots that are not there", func(t *testing.T) {
+		wrong := *layout
+		wrong.Missing = []string{"nope"}
+		assert.Contains(t, autoWalkHint("common/types.proto", &wrong), "no directory nope")
+	})
+
 	t.Run("genuinely missing", func(t *testing.T) {
 		h := autoWalkHint("nowhere/else.proto", layout)
-		assert.Contains(t, h, "ImportRoots")
+		assert.Contains(t, h, "Import Roots")
 	})
 }

@@ -27,7 +27,7 @@ func TestCompileResolved(t *testing.T) {
 			{Path: "proto/common/types.proto", Content: "syntax = \"proto3\";\npackage common;\nmessage T { string id = 1; }\n"},
 			{Path: "proto/api/svc.proto", Content: "syntax = \"proto3\";\npackage api;\nimport \"common/types.proto\";\nmessage S { common.T t = 1; }\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, nil, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.False(t, out.HasErrors())
 		assert.Len(t, out.FDS, 2)
@@ -40,7 +40,7 @@ func TestCompileResolved(t *testing.T) {
 			{Path: "third_party/acme/base.proto", Content: "syntax = \"proto3\";\npackage acme;\nmessage B { int32 x = 1; }\n"},
 			{Path: "api/svc.proto", Content: "syntax = \"proto3\";\npackage api;\nimport \"acme/base.proto\";\nmessage S { acme.B b = 1; }\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, nil, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.False(t, out.HasErrors())
 		assert.Contains(t, out.Roots, "third_party")
@@ -50,7 +50,7 @@ func TestCompileResolved(t *testing.T) {
 		files := []entities.ProtoFileEntry{
 			{Path: "a.proto", Content: "syntax = \"proto3\";\nimport \"google/protobuf/timestamp.proto\";\nmessage A { google.protobuf.Timestamp at = 1; }\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, nil, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.False(t, out.HasErrors())
 	})
@@ -59,7 +59,7 @@ func TestCompileResolved(t *testing.T) {
 		files := []entities.ProtoFileEntry{
 			{Path: "a.proto", Content: "syntax = \"proto3\";\nimport \"nope/missing.proto\";\nmessage A {}\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, nil, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		require.True(t, out.HasErrors())
 		assert.Nil(t, out.FDS)
@@ -78,7 +78,7 @@ func TestCompileResolved(t *testing.T) {
 			{Path: "a.proto", Content: "syntax = \"proto3\";\nmessage A { brokenfield }\n"},
 			{Path: "b.proto", Content: "syntax = \"proto3\";\nmessage B { also broken }\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, nil, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		errs := 0
 		for _, d := range out.Diags {
@@ -96,10 +96,29 @@ func TestCompileResolved(t *testing.T) {
 			{Path: "gen/dup.proto", Content: "syntax = \"proto3\";\npackage p;\nmessage D {}\n"},
 			{Path: "src/dup.proto", Content: "syntax = \"proto3\";\npackage p;\nmessage D {}\n"},
 		}
-		out, err := s.compile(t.Context(), srcEx, files, nil, "")
+		out, err := s.compile(t.Context(), srcEx, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.False(t, out.HasErrors())
 		assert.Len(t, out.FDS, 1)
+	})
+
+	t.Run("excluded paths that match nothing are named", func(t *testing.T) {
+		srcEx := &entities.ProtoSource{Name: "t", SourceType: entities.SourceTypeLocal, Enabled: true,
+			ExcludePrefixes: []string{"./gen", "nothere", "walked", "walked/deep"}}
+		files := []entities.ProtoFileEntry{
+			{Path: "gen/a.proto", Content: "syntax = \"proto3\";\nmessage A {}\n"},
+			{Path: "b.proto", Content: "syntax = \"proto3\";\nmessage B {}\n"},
+		}
+		out, err := s.compile(t.Context(), srcEx, &entities.ProtoFileSet{Files: files, Excluded: []string{"walked"}}, "")
+		require.NoError(t, err)
+		assert.Len(t, out.FDS, 1)
+		var warnings []string
+		for _, d := range out.Diags {
+			if d.Severity == entities.DiagnosticWarning {
+				warnings = append(warnings, d.Message)
+			}
+		}
+		assert.Equal(t, []string{`"nothere", one of the Exclude Prefixes, matches no .proto file of the source`}, warnings)
 	})
 
 	t.Run("all files excluded is an error not silent success", func(t *testing.T) {
@@ -108,7 +127,7 @@ func TestCompileResolved(t *testing.T) {
 		files := []entities.ProtoFileEntry{
 			{Path: "gen/a.proto", Content: "syntax = \"proto3\";\nmessage A {}\n"},
 		}
-		out, err := s.compile(t.Context(), srcEx, files, nil, "")
+		out, err := s.compile(t.Context(), srcEx, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.True(t, out.HasErrors(), "0 targets from non-empty input = error")
 	})
@@ -120,7 +139,7 @@ func TestCompileResolved(t *testing.T) {
 		configs := []entities.ProtoFileEntry{
 			{Path: "buf.yaml", Content: "version: v2\nmodules:\n  - path: protos\n"},
 		}
-		out, err := s.compile(t.Context(), src, files, configs, "")
+		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files, Configs: configs}, "")
 		require.NoError(t, err)
 		assert.Equal(t, protoutils.RootsOriginBuf, out.Origin)
 		assert.Equal(t, []string{"protos"}, out.Roots)
@@ -132,7 +151,7 @@ func TestCompileResolved(t *testing.T) {
 		files := []entities.ProtoFileEntry{
 			{Path: "weird/x.proto", Content: "syntax = \"proto3\";\nmessage X {}\n"},
 		}
-		out, err := s.compile(t.Context(), srcMan, files, nil, "")
+		out, err := s.compile(t.Context(), srcMan, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
 		assert.Equal(t, protoutils.RootsOriginManual, out.Origin)
 	})

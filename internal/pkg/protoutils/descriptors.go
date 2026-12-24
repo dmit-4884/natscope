@@ -5,6 +5,7 @@ package protoutils
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -18,11 +19,15 @@ type SchemaInput struct {
 	SourceID string
 	Revision string
 	Bytes    []byte
+	// OwnFiles are the files of the source itself; the others came along as imports.
+	OwnFiles []string
 }
 
 type owner struct {
 	ref   entities.SchemaRef
 	shape []byte
+	own   bool
+	types []namedShape
 }
 
 type namedShape struct {
@@ -32,12 +37,14 @@ type namedShape struct {
 
 var conflictReasons = map[entities.ConflictKind]string{
 	entities.ConflictFileContent:    "the file has different content in two sources",
+	entities.ConflictSameFile:       "two sources hold the same file",
 	entities.ConflictSameShape:      "two sources define the type identically",
 	entities.ConflictDifferentShape: "two sources define the type differently",
 }
 
-// FindConflicts reports clashes between the inputs: one file path with different content, or one type name
-// defined twice. Comments never count as a difference.
+// FindConflicts reports what the inputs hold twice: one file path, or one type name in two files. Only definitions count:
+// comments, the options of a file and what the compiler that built a descriptor set adds to it are no difference. A file
+// both sources merely import is no news either.
 func FindConflicts(inputs []SchemaInput) entities.SchemaConflicts {
 	var out entities.SchemaConflicts
 	files := make(map[string]owner)
@@ -45,24 +52,27 @@ func FindConflicts(inputs []SchemaInput) entities.SchemaConflicts {
 
 	for _, in := range inputs {
 		fds := &descriptorpb.FileDescriptorSet{}
-		if len(in.Bytes) == 0 || proto.Unmarshal(in.Bytes, fds) != nil {
+		if len(in.Bytes) == 0 || (proto.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(in.Bytes, fds) != nil {
 			continue
 		}
 		for _, file := range fds.File {
-			file.SourceCodeInfo = nil
 			name := file.GetName()
 			ref := entities.SchemaRef{SourceID: in.SourceID, Revision: in.Revision, File: name}
-			content := shapeOf(file)
+			current := owner{ref: ref, own: slices.Contains(in.OwnFiles, name), types: topLevelTypes(file)}
 
 			if first, ok := files[name]; ok {
-				if !bytes.Equal(first.shape, content) && !strings.HasPrefix(name, "google/") {
+				switch same := slices.EqualFunc(first.types, current.types, equalShapes); {
+				case strings.HasPrefix(name, "google/"):
+				case !same:
 					out = append(out, newConflict(entities.ConflictFileContent, name, first.ref, ref))
+				case first.own && current.own:
+					out = append(out, newConflict(entities.ConflictSameFile, name, first.ref, ref))
 				}
 				continue
 			}
-			files[name] = owner{ref: ref, shape: content}
+			files[name] = current
 
-			for _, t := range topLevelTypes(file) {
+			for _, t := range current.types {
 				first, ok := types[t.name]
 				if !ok {
 					types[t.name] = owner{ref: ref, shape: t.shape}
@@ -81,7 +91,7 @@ func FindConflicts(inputs []SchemaInput) entities.SchemaConflicts {
 
 func newConflict(kind entities.ConflictKind, symbol string, first, second entities.SchemaRef) *entities.SchemaConflict {
 	severity := entities.SeverityError
-	if kind == entities.ConflictSameShape {
+	if kind == entities.ConflictSameShape || kind == entities.ConflictSameFile {
 		severity = entities.SeverityInfo
 	}
 	return &entities.SchemaConflict{
@@ -94,19 +104,59 @@ func newConflict(kind entities.ConflictKind, symbol string, first, second entiti
 	}
 }
 
+func equalShapes(a, b namedShape) bool {
+	return a.name == b.name && bytes.Equal(a.shape, b.shape)
+}
+
 func topLevelTypes(file *descriptorpb.FileDescriptorProto) []namedShape {
 	pkg := file.GetPackage()
+	// The same fields encode differently under another syntax, edition or default features.
+	dialect := append([]byte(strings.TrimPrefix(file.GetSyntax(), "proto2")+file.GetEdition().String()), shapeOf(file.GetOptions().GetFeatures())...)
+	shaped := func(name string, m proto.Message) namedShape {
+		return namedShape{qualifiedName(pkg, name), slices.Concat(dialect, shapeOf(m))}
+	}
 	out := make([]namedShape, 0, len(file.GetMessageType())+len(file.GetEnumType())+len(file.GetService()))
 	for _, m := range file.GetMessageType() {
-		out = append(out, namedShape{qualifiedName(pkg, m.GetName()), shapeOf(m)})
+		dropDefaultJSONNames(m)
+		out = append(out, shaped(m.GetName(), m))
 	}
 	for _, e := range file.GetEnumType() {
-		out = append(out, namedShape{qualifiedName(pkg, e.GetName()), shapeOf(e)})
+		out = append(out, shaped(e.GetName(), e))
 	}
 	for _, s := range file.GetService() {
-		out = append(out, namedShape{qualifiedName(pkg, s.GetName()), shapeOf(s)})
+		out = append(out, shaped(s.GetName(), s))
 	}
 	return out
+}
+
+// dropDefaultJSONNames drops the JSON names a field has anyway: protoc and buf write them out, protocompile does not.
+func dropDefaultJSONNames(m *descriptorpb.DescriptorProto) {
+	for _, f := range slices.Concat(m.GetField(), m.GetExtension()) {
+		if f.GetJsonName() == defaultJSONName(f.GetName()) {
+			f.JsonName = nil
+		}
+	}
+	for _, nested := range m.GetNestedType() {
+		dropDefaultJSONNames(nested)
+	}
+}
+
+// defaultJSONName is the lowerCamelCase of a field name by the rule of protoc.
+func defaultJSONName(name string) string {
+	out := make([]byte, 0, len(name))
+	upper := false
+	for _, c := range []byte(name) {
+		if c == '_' {
+			upper = true
+			continue
+		}
+		if upper && c >= 'a' && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		upper = false
+		out = append(out, c)
+	}
+	return string(out)
 }
 
 func shapeOf(m proto.Message) []byte {

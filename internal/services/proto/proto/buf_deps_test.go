@@ -191,7 +191,7 @@ message User {
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}
 
-		out, err := svc.compile(t.Context(), localSrc, files, nil, src)
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: files}, src)
 		require.NoError(t, err, "proto that imports buf/validate/validate.proto must compile when buf cache is populated")
 		require.False(t, out.HasErrors())
 		require.NotEmpty(t, out.FDS)
@@ -205,9 +205,9 @@ message User {
 		src := t.TempDir() // no buf.lock
 		svc := newBareService()
 
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err)
 		require.True(t, out.HasErrors(), "without buf.lock we have no way to locate BSR deps")
 		assert.Contains(t, summarizeDiagnostics(out.Diags), "validate.proto")
@@ -222,9 +222,9 @@ message User {
 		writeBufLock(t, src, bufLockV2Single(strings.Repeat("0", 32), fixtureDigestB5))
 
 		svc := newBareService()
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err)
 		require.True(t, out.HasErrors(), "lock commit not in cache must cause compile failure")
 	})
@@ -240,9 +240,9 @@ message User {
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
 
 		svc := newBareService()
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err)
 		require.True(t, out.HasErrors(), "module.yaml is the cache validity marker — without it, treat as missing")
 	})
@@ -258,9 +258,9 @@ message User {
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
 		svc := newBareService()
 
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err, "compiler must honor files_dir specified in module.yaml")
 		require.False(t, out.HasErrors())
 		require.NotEmpty(t, out.FDS)
@@ -284,9 +284,9 @@ import "google/api/annotations.proto";
 message Ping { string id = 1; }
 `
 		svc := newBareService()
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/api/ping.proto", Content: userProto},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err)
 		require.False(t, out.HasErrors())
 		require.NotEmpty(t, out.FDS)
@@ -301,9 +301,9 @@ message Ping { string id = 1; }
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB4))
 
 		svc := newBareService()
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err, "shake256 (b4) digest in lock must map to b4 cache dir")
 		require.False(t, out.HasErrors())
 	})
@@ -336,9 +336,9 @@ message WithId {
 }
 `
 		svc := newBareService()
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/api/with_id.proto", Content: userProto},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err)
 		require.False(t, out.HasErrors())
 		require.NotEmpty(t, out.FDS)
@@ -361,9 +361,9 @@ message WithId {
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
 		svc := newBareService()
 
-		out, err := svc.compile(t.Context(), localSrc, []entities.ProtoFileEntry{
+		out, err := svc.compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
-		}, nil, src)
+		}}, src)
 		require.NoError(t, err, "XDG_CACHE_HOME/buf must be discovered without BUF_CACHE_DIR")
 		require.False(t, out.HasErrors())
 	})

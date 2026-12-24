@@ -74,7 +74,7 @@ func (s *Service) buildFiles(
 	diskRoot, digest string,
 ) (*build, error) {
 	b := &build{files: len(fileSet.Files), diags: diags}
-	out, err := s.compile(ctx, src, fileSet.Files, fileSet.Configs, diskRoot)
+	out, err := s.compile(ctx, src, fileSet, diskRoot)
 	if err != nil {
 		b.problem = err.Error()
 		return b, coreerrs.WrapOperation(err, "compile proto files")

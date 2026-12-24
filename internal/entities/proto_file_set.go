@@ -11,7 +11,9 @@ type ProtoFileSet struct {
 	Revision string
 	Files    []ProtoFileEntry
 	// Configs are buf.yaml, buf.work.yaml and buf.lock files.
-	Configs   []ProtoFileEntry
+	Configs []ProtoFileEntry
+	// Excluded are the excluded paths of the source that the reading of its files left out already.
+	Excluded  []string
 	FetchedAt time.Time
 }
 

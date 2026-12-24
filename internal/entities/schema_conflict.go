@@ -10,6 +10,9 @@ const (
 	// ConflictFileContent is one file path with different content.
 	ConflictFileContent ConflictKind = "file_content"
 
+	// ConflictSameFile is one file path with the same definitions in both sources.
+	ConflictSameFile ConflictKind = "same_file"
+
 	// ConflictSameShape is one type name defined identically twice.
 	ConflictSameShape ConflictKind = "same_shape"
 

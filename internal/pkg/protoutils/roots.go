@@ -5,27 +5,23 @@ package protoutils
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
-	"github.com/altessa-s/go-atlas-core/collections/slices"
-
 	"github.com/dmit-4884/natscope/internal/entities"
+
+	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 )
 
-// NormalizeRoots canonicalizes root prefixes: backslashes -> slashes, trim
-// surrounding slashes/whitespace, drop empties and dupes. First occurrence wins.
+// NormalizeRoots makes paths of a source written by hand slash-relative to its root ("./gen/" is "gen"), without the
+// root itself and duplicates. First occurrence wins.
 func NormalizeRoots(in []string) []string {
 	var out []string
-	seen := map[string]bool{}
 	for _, r := range in {
-		r = strings.TrimSpace(strings.ReplaceAll(r, "\\", "/"))
-		r = strings.Trim(r, "/")
-		if r == "" || r == "." || seen[r] {
-			continue
+		if r = cleanRelPath(r); r != "" && !slices.Contains(out, r) {
+			out = append(out, r)
 		}
-		seen[r] = true
-		out = append(out, r)
 	}
 	return out
 }
@@ -43,6 +39,7 @@ const (
 type ResolvedLayout struct {
 	Origin  RootsOrigin
 	Roots   []string          // roots; implicit "" never listed
+	Missing []string          // manual roots that hold no file
 	Srcs    map[string]string // canonical import path -> content
 	Targets []string          // sorted compile targets (canonical keys)
 	Locks   [][]byte          // raw buf.lock contents, when captured
@@ -60,17 +57,26 @@ func ResolveLayout(
 		return &ResolvedLayout{Diags: []entities.CompileDiagnostic{{
 			Severity: entities.DiagnosticError,
 			Message:  "no .proto files to compile",
-			Hint:     "check the source path and ExcludePrefixes",
+			Hint:     "check the path of the source and its Exclude Prefixes",
 		}}}
 	}
 
 	locks := collectLocks(configs)
 
 	if roots := NormalizeRoots(manualRoots); len(roots) > 0 {
-		srcs, targets, diags := applyRoots(files, roots, true)
+		srcs, targets, diags := applyRoots(files, roots, nil)
+		missing := UnmatchedPaths(roots, files)
+		for _, r := range missing {
+			diags = append(diags, entities.CompileDiagnostic{
+				Severity: entities.DiagnosticWarning,
+				Message:  fmt.Sprintf("the source has no .proto files in %q, one of its Import Roots", r),
+				Hint:     "Import Roots are directories inside the source, like proto",
+			})
+		}
 		return &ResolvedLayout{
 			Origin:  RootsOriginManual,
 			Roots:   roots,
+			Missing: missing,
 			Srcs:    srcs,
 			Targets: targets,
 			Locks:   locks,
@@ -79,10 +85,14 @@ func ResolveLayout(
 	}
 
 	if buf, ok := DetectBufLayout(configs); ok {
-		srcs, targets, diags := applyRoots(files, buf.Roots, buf.SourceRoot)
+		roots := make([]string, 0, len(buf.Modules))
+		for _, m := range buf.Modules {
+			roots = append(roots, m.Root)
+		}
+		srcs, targets, diags := applyRoots(files, roots, buf.Modules)
 		return &ResolvedLayout{
 			Origin:  RootsOriginBuf,
-			Roots:   buf.Roots,
+			Roots:   NormalizeRoots(roots),
 			Srcs:    srcs,
 			Targets: targets,
 			Locks:   buf.Locks,
@@ -91,7 +101,7 @@ func ResolveLayout(
 	}
 
 	roots, infDiags := inferRoots(files)
-	srcs, targets, applyDiags := applyRoots(files, roots, true)
+	srcs, targets, applyDiags := applyRoots(files, roots, nil)
 	return &ResolvedLayout{
 		Origin: RootsOriginInferred, Roots: roots,
 		Srcs: srcs, Targets: targets, Locks: locks,
@@ -100,7 +110,7 @@ func ResolveLayout(
 }
 
 func collectLocks(configs []entities.ProtoFileEntry) [][]byte {
-	return slices.ToWithFilter(configs,
+	return atlasslices.ToWithFilter(configs,
 		func(c entities.ProtoFileEntry) bool { return strings.HasSuffix(c.Path, "buf.lock") },
 		func(c entities.ProtoFileEntry) []byte { return []byte(c.Content) },
 	)
@@ -150,7 +160,7 @@ func inferRoots(files []entities.ProtoFileEntry) ([]string, []entities.CompileDi
 				Severity: entities.DiagnosticWarning,
 				Message: fmt.Sprintf("import %q matches multiple files (%s); using %q",
 					imp, strings.Join(candidates, ", "), chosen),
-				Hint: "if the wrong file was chosen, set ImportRoots on the source",
+				Hint: "if the wrong file was chosen, set the Import Roots of the source",
 			})
 		}
 		rootSet[chosen[:len(chosen)-len(suffix)]] = true
@@ -186,12 +196,23 @@ func allSameContent(paths []string, contentByPath map[string]string) bool {
 	return true
 }
 
-// applyRoots resolves each file's canonical import path by stripping its
-// longest matching root; keepOutside=false skips unmatched files (INFO diag).
+// UnmatchedPaths returns the paths that none of the files is or lies under.
+func UnmatchedPaths(paths []string, files []entities.ProtoFileEntry) []string {
+	var out []string
+	for _, p := range paths {
+		if !slices.ContainsFunc(files, func(f entities.ProtoFileEntry) bool { return UnderDir(f.Path, p) }) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// applyRoots resolves each file's canonical import path by stripping its longest matching root. A file outside every root
+// keeps its path, unless the roots are those of buf modules: then it is skipped with a note, like one its module excludes.
 func applyRoots(
 	files []entities.ProtoFileEntry,
 	roots []string,
-	keepOutside bool,
+	modules []BufModule,
 ) (map[string]string, []string, []entities.CompileDiagnostic) {
 	sorted := append([]string(nil), roots...)
 	sort.Slice(sorted, func(i, j int) bool { return len(sorted[i]) > len(sorted[j]) })
@@ -202,23 +223,23 @@ func applyRoots(
 	var diags []entities.CompileDiagnostic
 
 	for _, f := range files {
-		key, matched := "", false
-		for _, r := range sorted {
-			if strings.HasPrefix(f.Path, r+"/") {
-				key, matched = f.Path[len(r)+1:], true
-				break
-			}
+		key := f.Path
+		root := slices.IndexFunc(sorted, func(r string) bool { return UnderDir(f.Path, r) })
+		if root >= 0 {
+			key = strings.TrimPrefix(f.Path[len(sorted[root]):], "/")
 		}
-		if !matched {
-			if !keepOutside {
-				diags = append(diags, entities.CompileDiagnostic{
-					Severity: entities.DiagnosticInfo,
-					File:     f.Path,
-					Message:  "file is outside the configured buf module roots; skipped",
-				})
+		if len(modules) > 0 {
+			skipped := ""
+			switch {
+			case root < 0:
+				skipped = "outside the modules of the buf config; skipped"
+			case !slices.ContainsFunc(modules, func(m BufModule) bool { return m.Root == sorted[root] && m.has(f.Path) }):
+				skipped = "excluded by the buf config; skipped"
+			}
+			if skipped != "" {
+				diags = append(diags, entities.CompileDiagnostic{Severity: entities.DiagnosticInfo, File: f.Path, Message: skipped})
 				continue
 			}
-			key = f.Path
 		}
 		if owner, dup := keyOwner[key]; dup {
 			if srcs[key] == f.Content {
@@ -236,7 +257,7 @@ func applyRoots(
 					"import path collision: %q resolves to both %s and %s with different contents",
 					key, owner, f.Path,
 				),
-				Hint: "rename one of the files, or configure ImportRoots/ExcludePrefixes on the source",
+				Hint: "rename one of the files, or set the Import Roots or Exclude Prefixes of the source",
 			})
 			continue
 		}

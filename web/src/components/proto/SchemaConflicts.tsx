@@ -6,6 +6,7 @@ const KIND_TEXT: Record<ConflictKind, string> = {
   different_shape:
     'Two sources define this type differently. Each mapping names its source, so decoding stays right, but pickers list the type twice.',
   same_shape: 'Two sources define this type identically, usually a shared file vendored twice.',
+  same_file: 'Two sources hold this file with the same definitions, usually a shared file vendored twice. Pickers list its types twice.',
   file_content: 'Two sources ship different versions of this file.',
 }
 

@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/bufbuild/protocompile"
 	"github.com/bufbuild/protocompile/linker"
@@ -56,25 +55,34 @@ func (o *compileOutput) HasErrors() bool {
 func (s *Service) compile(
 	ctx context.Context,
 	src *entities.ProtoSource,
-	files []entities.ProtoFileEntry,
-	configs []entities.ProtoFileEntry,
+	fileSet *entities.ProtoFileSet,
 	diskRoot string,
 ) (*compileOutput, error) {
-	files, excludedCount := filterExcluded(files, protoutils.NormalizeRoots(src.ExcludePrefixes))
+	excludes := protoutils.NormalizeRoots(src.ExcludePrefixes)
+	files, excludedCount := filterExcluded(fileSet.Files, excludes)
 
-	layout := protoutils.ResolveLayout(files, src.ImportRoots, configs)
+	layout := protoutils.ResolveLayout(files, src.ImportRoots, fileSet.Configs)
 	out := &compileOutput{Diags: layout.Diags, Roots: layout.Roots, Origin: layout.Origin}
 	if excludedCount > 0 {
 		out.Diags = append(out.Diags, entities.CompileDiagnostic{
 			Severity: entities.DiagnosticInfo,
-			Message:  fmt.Sprintf("%d file(s) excluded by ExcludePrefixes %v", excludedCount, src.ExcludePrefixes),
+			Message:  fmt.Sprintf("%d file(s) excluded by Exclude Prefixes %v", excludedCount, src.ExcludePrefixes),
+		})
+	}
+	for _, p := range protoutils.UnmatchedPaths(excludes, fileSet.Files) {
+		if slices.ContainsFunc(fileSet.Excluded, func(dir string) bool { return protoutils.UnderDir(p, dir) }) {
+			continue
+		}
+		out.Diags = append(out.Diags, entities.CompileDiagnostic{
+			Severity: entities.DiagnosticWarning,
+			Message:  fmt.Sprintf("%q, one of the Exclude Prefixes, matches no .proto file of the source", p),
 		})
 	}
 	if len(layout.Targets) == 0 && len(files)+excludedCount > 0 {
 		out.Diags = append(out.Diags, entities.CompileDiagnostic{
 			Severity: entities.DiagnosticError,
 			Message:  "no compile targets after resolution",
-			Hint:     "all files excluded (ExcludePrefixes) or outside buf modules — check the source configuration",
+			Hint:     "every file is excluded or outside the buf modules: check the Exclude Prefixes and the buf config of the source",
 		})
 	}
 	if out.HasErrors() {
@@ -95,7 +103,7 @@ func (s *Service) compile(
 	if len(bufDeps) > 0 {
 		resolvers = append(resolvers, &protocompile.SourceResolver{ImportPaths: bufDeps, Accessor: confinedAccessor(bufDeps)})
 	}
-	resolver := protocompile.WithStandardImports(resolvers)
+	resolver := protocompile.WithStandardImports(editionResolver{resolvers})
 
 	rep := &collectingReporter{}
 	compiler := protocompile.Compiler{
@@ -186,7 +194,7 @@ func filterExcluded(files []entities.ProtoFileEntry, prefixes []string) ([]entit
 	excluded := 0
 	for _, f := range files {
 		drop := slices.ContainsFunc(prefixes, func(p string) bool {
-			return f.Path == p || strings.HasPrefix(f.Path, p+"/")
+			return protoutils.UnderDir(f.Path, p)
 		})
 		if drop {
 			excluded++

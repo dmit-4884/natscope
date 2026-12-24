@@ -26,7 +26,10 @@ Go to **Settings → Proto Files** and click **Add source**. Pick one of four ki
 - **Upload**: drop `.proto` files, a folder, or a compiled descriptor set (`buf build -o set.binpb` or
   `protoc --descriptor_set_out --include_imports`). Uploading again stores a new version.
 
-Compilation resolves `buf.lock` dependencies from the buf module cache and ships the well-known types.
+Natscope compiles `proto2`, `proto3` and editions 2023 and 2024. It takes the modules and their `excludes` from
+`buf.yaml` or `buf.work.yaml`, resolves `buf.lock` dependencies from the buf module cache and ships the well-known types.
+Without a buf config it finds the import roots on its own; **Import Roots** and **Exclude Prefixes** in the source settings
+override that, and a path there that matches nothing shows up as a warning.
 When it fails, the diagnostics name the file, the line and the missing import, and the previous schema
 keeps decoding.
 
@@ -141,7 +144,8 @@ mappings that decode with it and an example JSON payload, which doubles as a sta
 
 ## Conflicts
 
-When two enabled sources define the same file path with different content, or the same type name,
+When two enabled sources hold the same file path or the same type name,
 **Settings → Proto Files** lists them under **Schema conflicts**. A **Clash** means the two definitions
-differ; a **Duplicate** means they match, usually a shared file vendored twice. Each mapping names its
+differ; a **Duplicate** means they match, usually a shared file vendored twice. Comments, file options and the way a
+descriptor set was built make no difference. Each mapping names its
 source, so decoding stays correct either way, but type pickers list a clashing type twice.

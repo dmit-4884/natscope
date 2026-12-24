@@ -75,7 +75,7 @@ func (s *Service) compileLocal(ctx context.Context, sourceID string, onlyChanged
 		}
 	}
 
-	fileSet := &entities.ProtoFileSet{Revision: LocalRevision, Files: walk.Files, Configs: walk.Configs}
+	fileSet := &entities.ProtoFileSet{Revision: LocalRevision, Files: walk.Files, Configs: walk.Configs, Excluded: walk.Excluded}
 	b, err := s.buildFiles(ctx, source, fileSet, append(unwatched, skippedToDiagnostics(walk.Skipped)...), *source.LocalPath, digest)
 	if err != nil {
 		s.recordCompile(ctx, source.Id, b)

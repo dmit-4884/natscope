@@ -31,6 +31,11 @@ func TestExtractImports(t *testing.T) {
 			want:    []string{"a/b.proto"},
 		},
 		{
+			name:    "import option",
+			content: `import option "a/b.proto";`,
+			want:    []string{"a/b.proto"},
+		},
+		{
 			name:    "no space before quote",
 			content: `import"a.proto";`,
 			want:    []string{"a.proto"},

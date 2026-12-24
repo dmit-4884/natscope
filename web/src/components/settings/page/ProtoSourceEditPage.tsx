@@ -600,14 +600,12 @@ export default function ProtoSourceEditPage({ mode }: Props) {
                 {compileErr && <Alert variant="error">{compileErr}</Alert>}
                 {compileOut && (
                   <>
-                    <div
-                      className={`text-xs px-3 py-2 rounded ${
-                        compileOut.valid ? 'bg-status-success-bg text-green-700' : 'bg-surface-secondary text-content-secondary'
-                      }`}
-                    >
-                      Compiled: {plural(compileOut.fileDescriptors, 'file descriptor')},{' '}
-                      {plural(compileOut.messageTypes, 'message type')}
-                    </div>
+                    {compileOut.valid && (
+                      <div className="text-xs px-3 py-2 rounded bg-status-success-bg text-green-700">
+                        Compiled: {plural(compileOut.fileDescriptors, 'file descriptor')},{' '}
+                        {plural(compileOut.messageTypes, 'message type')}
+                      </div>
+                    )}
                     {compileOut.diagnostics.length > 0 && (
                       <CompileDiagnosticsList diagnostics={compileOut.diagnostics} />
                     )}

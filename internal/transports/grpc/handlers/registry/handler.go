@@ -114,6 +114,7 @@ func (h *Handler) GetSchemaStatus(
 var conflictKinds = map[entities.ConflictKind]protopb.ConflictKind{
 	entities.ConflictFileContent:    protopb.ConflictKind_CONFLICT_KIND_FILE_CONTENT,
 	entities.ConflictSameShape:      protopb.ConflictKind_CONFLICT_KIND_SAME_SHAPE,
+	entities.ConflictSameFile:       protopb.ConflictKind_CONFLICT_KIND_SAME_FILE,
 	entities.ConflictDifferentShape: protopb.ConflictKind_CONFLICT_KIND_DIFFERENT_SHAPE,
 }
 

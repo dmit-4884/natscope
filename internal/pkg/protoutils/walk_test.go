@@ -70,7 +70,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"gen/a.proto":     "generated",
 			"gen/sub/b.proto": "generated",
 		})
-		res, err := WalkProtoTree(root, WalkOptions{ExcludePrefixes: []string{"gen"}})
+		res, err := WalkProtoTree(root, WalkOptions{ExcludePrefixes: []string{"./gen/", "nothere"}})
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"keep.proto"}, entryPaths(res.Files))
 		require.Len(t, res.Skipped, 1)
