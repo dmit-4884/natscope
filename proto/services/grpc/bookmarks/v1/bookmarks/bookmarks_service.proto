@@ -1,0 +1,82 @@
+syntax = "proto3";
+package natscope.bookmarks.v1;
+option go_package = "github.com/dmit-4884/natscope/proto/gen/services/grpc/bookmarks/v1/bookmarks;grpc_bookmarks";
+
+import "buf/validate/validate.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "types/bookmarks/bookmarks_bookmark.proto";
+
+// Provides bookmarks on the messages of the streams of a connection. They live in Natscope, not in NATS, so a read-only
+// connection has them too.
+service BookmarksService {
+  // Lists every bookmark of a connection, last added first.
+  rpc ListBookmarks(ListBookmarksRequest) returns (ListBookmarksResponse) {}
+
+  // Bookmarks a stored message. A message that has a bookmark keeps it, and the answer carries that one.
+  rpc CreateBookmark(CreateBookmarkRequest) returns (CreateBookmarkResponse) {}
+
+  // Changes the note of a bookmark.
+  rpc UpdateBookmark(UpdateBookmarkRequest) returns (UpdateBookmarkResponse) {}
+
+  // Deletes a bookmark; the message stays.
+  rpc DeleteBookmark(DeleteBookmarkRequest) returns (DeleteBookmarkResponse) {}
+}
+
+// Defines the request message for listing bookmarks.
+message ListBookmarksRequest {
+  // Required. Identifier of the connection.
+  string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+}
+
+// Defines the response message for listing bookmarks.
+message ListBookmarksResponse {
+  repeated .natscope.types.bookmarks.Bookmark bookmarks = 1;
+}
+
+// Defines the request message for bookmarking a message.
+message CreateBookmarkRequest {
+  // Required. Identifier of the connection to read the stream through.
+  string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+
+  // Required. Stream of the message.
+  string stream_name = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Required. Sequence of the message.
+  uint64 sequence = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).uint64.gt = 0];
+
+  // Required. Time of the message the user looks at, in milliseconds. The request fails when the stream has a message of
+  // another time under this sequence, because then it was made anew.
+  google.protobuf.Timestamp message_time = 4 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true];
+
+  // Optional. What the user wrote about the message.
+  string note = 5 [(buf.validate.field).string.max_len = 2000];
+}
+
+// Defines the response message for bookmarking a message.
+message CreateBookmarkResponse {
+  .natscope.types.bookmarks.Bookmark bookmark = 1;
+}
+
+// Defines the request message for changing the note of a bookmark.
+message UpdateBookmarkRequest {
+  // Required. Identifier of the bookmark.
+  string id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+
+  // Required. The new note; empty removes it.
+  string note = 2 [(buf.validate.field).string.max_len = 2000];
+}
+
+// Defines the response message for changing the note of a bookmark.
+message UpdateBookmarkResponse {
+  .natscope.types.bookmarks.Bookmark bookmark = 1;
+}
+
+// Defines the request message for deleting a bookmark.
+message DeleteBookmarkRequest {
+  // Required. Identifier of the bookmark.
+  string id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
+}
+
+// Defines the response message for deleting a bookmark.
+message DeleteBookmarkResponse {}

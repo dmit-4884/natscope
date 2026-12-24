@@ -1,0 +1,39 @@
+syntax = "proto3";
+package natscope.types.bookmarks;
+option go_package = "github.com/dmit-4884/natscope/proto/gen/types/bookmarks;bookmarkspb";
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+// Defines a mark on a stored message, kept to find the message again.
+message Bookmark {
+  // Identifier. Server-minted UUID.
+  string id = 1 [(google.api.field_behavior) = IDENTIFIER];
+
+  // Required. Connection the stream was read through.
+  string connection_id = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. Stream of the message.
+  string stream_name = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. When the stream was created. A stream made anew under the same name has another time, and other messages.
+  google.protobuf.Timestamp stream_created_at = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. Sequence of the message in the stream.
+  uint64 sequence = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. Subject of the message.
+  string subject = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. When the stream stored the message.
+  google.protobuf.Timestamp message_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. What the user wrote about the message.
+  string note = 8;
+
+  // Output only. Creation timestamp.
+  google.protobuf.Timestamp created_at = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. Last update timestamp.
+  google.protobuf.Timestamp updated_at = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

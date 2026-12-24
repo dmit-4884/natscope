@@ -6,14 +6,18 @@ package migrations_test
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
+	"github.com/dmit-4884/natscope/internal/storages/migrations"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
+	bookmarks "github.com/dmit-4884/natscope/internal/storages/bookmarks/sqlite/sqlcgen"
 	connections "github.com/dmit-4884/natscope/internal/storages/connections/sqlite/sqlcgen"
 	history "github.com/dmit-4884/natscope/internal/storages/history/sqlite/sqlcgen"
 	mappings "github.com/dmit-4884/natscope/internal/storages/mappings/sqlite/sqlcgen"
@@ -53,6 +57,10 @@ func TestPages_ReadTheirIndex(t *testing.T) {
 	db := storagetest.Open(t)
 
 	tests := map[string]func(q *planner) error{
+		"bookmarks": func(q *planner) error {
+			_, err := bookmarks.New(q).ListBookmarks(t.Context(), "c")
+			return err
+		},
 		"connections": func(q *planner) error {
 			_, err := connections.New(q).PageConnections(t.Context(), connections.PageConnectionsParams{})
 			return err
@@ -80,4 +88,34 @@ func TestPages_ReadTheirIndex(t *testing.T) {
 		require.Len(t, q.steps, 1, table)
 		assert.Contains(t, q.steps[0], "USING INDEX "+table+"_newest")
 	}
+}
+
+// TestBookmarks_KeepsTheHeadersOfTheHistory opens a database of the version before, where a header had one value.
+func TestBookmarks_KeepsTheHeadersOfTheHistory(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "natscope.db")
+	before := fstest.MapFS{}
+	for _, name := range []string{"000001_init.sql", "000002_drop_subscription_mode.sql"} {
+		text, err := migrations.FS.ReadFile(name)
+		require.NoError(t, err)
+		before[name] = &fstest.MapFile{Data: text}
+	}
+	db, err := sqlitedb.Open(t.Context(), path, before)
+	require.NoError(t, err)
+	for id, headers := range map[string]string{"a": `{"X-Trace":"1, 2","b":""}`, "b": `{}`} {
+		_, err = db.Queryer(t.Context()).ExecContext(t.Context(), `INSERT INTO publish_history
+			(id, connection_url, stream, subject, encoding_type, message_type, payload, payload_truncated, payload_size, success, duplicate, headers, created_at)
+			VALUES (?, '', '', '', '', '', '', 0, 0, 1, 0, ?, 0)`, id, headers)
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.Close())
+
+	db, err = sqlitedb.Open(t.Context(), path, migrations.FS)
+	require.NoError(t, err)
+	defer db.Close()
+	entries, err := history.New(db.Queryer(t.Context())).PageEntries(t.Context(), history.PageEntriesParams{AfterKey: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	assert.Empty(t, entries[0].Headers)
+	assert.Equal(t, sqlitedb.StringLists{"X-Trace": {"1, 2"}, "b": {""}}, entries[1].Headers)
 }

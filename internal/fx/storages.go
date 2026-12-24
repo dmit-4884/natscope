@@ -16,6 +16,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
+	"github.com/dmit-4884/natscope/internal/storages/bookmarks"
 	"github.com/dmit-4884/natscope/internal/storages/connections"
 	"github.com/dmit-4884/natscope/internal/storages/history"
 	"github.com/dmit-4884/natscope/internal/storages/layouts"
@@ -29,6 +30,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/storages/templates"
 
 	slogx "github.com/altessa-s/go-slogx"
+	bookmarkssqlite "github.com/dmit-4884/natscope/internal/storages/bookmarks/sqlite"
 	connectionssqlite "github.com/dmit-4884/natscope/internal/storages/connections/sqlite"
 	historysqlite "github.com/dmit-4884/natscope/internal/storages/history/sqlite"
 	layoutssqlite "github.com/dmit-4884/natscope/internal/storages/layouts/sqlite"
@@ -48,6 +50,7 @@ const dataDirPerm = 0o700
 func StoragesModule() fx.Option {
 	return fx.Module("storages",
 		fx.Provide(newDatabase),
+		fx.Provide(fx.Annotate(bookmarkssqlite.New, fx.As(new(bookmarks.Storage)))),
 		fx.Provide(fx.Annotate(connectionssqlite.New, fx.As(new(connections.Storage)))),
 		fx.Provide(fx.Annotate(historysqlite.New, fx.As(new(history.Storage)))),
 		fx.Provide(fx.Annotate(layoutssqlite.New, fx.As(new(layouts.Storage)))),

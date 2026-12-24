@@ -16,6 +16,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
+	bookmarkssvc "github.com/dmit-4884/natscope/internal/services/bookmarks"
+	bookmarksService "github.com/dmit-4884/natscope/internal/services/bookmarks/bookmarks"
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionsService "github.com/dmit-4884/natscope/internal/services/connections/connections"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
@@ -57,6 +59,7 @@ func ServicesModule() fx.Option {
 			fx.As(new(protosvc.SourceManager)),
 		)),
 		fx.Provide(fx.Annotate(newConnectionsService, fx.As(new(connectionssvc.Service)))),
+		fx.Provide(fx.Annotate(bookmarksService.New, fx.As(new(bookmarkssvc.Service)))),
 		fx.Provide(fx.Annotate(mappingsService.New, fx.As(new(mappingssvc.Service)))),
 		fx.Provide(fx.Annotate(historyService.New, fx.As(new(historysvc.Service)))),
 		fx.Provide(fx.Annotate(settingsService.New, fx.As(new(settingssvc.Service)))),

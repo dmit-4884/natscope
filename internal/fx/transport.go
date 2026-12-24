@@ -17,6 +17,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/bookmarks"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/codec"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/connections"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/discovery"
@@ -76,7 +77,8 @@ func TransportsModule() fx.Option {
 		fx.Provide(newHTTPServer),
 		fx.Invoke(func(_ *httpserver.Server) {}),
 
-		// Connect handlers — all 16 collected via the connect-handlers group.
+		// Connect handlers, collected via the connect-handlers group.
+		fx.Provide(AsConnectHandler(bookmarks.New)),
 		fx.Provide(AsConnectHandler(connections.New)),
 		fx.Provide(AsConnectHandler(streams.New)),
 		fx.Provide(AsConnectHandler(messages.New)),

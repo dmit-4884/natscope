@@ -30,6 +30,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 
 	fxmodules "github.com/dmit-4884/natscope/internal/fx"
+	bookmarksconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/bookmarks/v1/bookmarks/grpc_bookmarksconnect"
 	historyconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/history/v1/history/grpc_historyconnect"
 	mappingsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings/grpc_mappingsconnect"
 	connectionsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections/grpc_nats_connectionsconnect"
@@ -57,6 +58,7 @@ type e2eEnv struct {
 	// app lets shutdown tests call Stop directly.
 	app *fx.App
 
+	bookmarks   bookmarksconnect.BookmarksServiceClient
 	connections connectionsconnect.ConnectionsServiceClient
 	streams     streamsconnect.StreamsServiceClient
 	messages    messagesconnect.MessagesServiceClient
@@ -152,6 +154,7 @@ func setupE2EWith(t *testing.T, configure func(*appconfig.Config)) *e2eEnv {
 		natsURL:     natsURL,
 		baseURL:     baseURL,
 		app:         app,
+		bookmarks:   bookmarksconnect.NewBookmarksServiceClient(hc, baseURL),
 		connections: connectionsconnect.NewConnectionsServiceClient(hc, baseURL),
 		streams:     streamsconnect.NewStreamsServiceClient(hc, baseURL),
 		messages:    messagesconnect.NewMessagesServiceClient(hc, baseURL),
