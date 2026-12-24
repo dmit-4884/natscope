@@ -5,6 +5,8 @@ package protoutils
 
 import (
 	"cmp"
+	"iter"
+	"slices"
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -39,6 +41,66 @@ func summary(d protoreflect.Descriptor, kind entities.SchemaTypeKind, members in
 		MemberCount: int32(members), //nolint:gosec // bounded by descriptor size
 	}
 }
+
+// Search finds the types that hold query in their name or comment, or in those of a field, value or method.
+func (s *Schema) Search(query string) []entities.TypeMatch {
+	query = strings.ToLower(strings.Join(strings.Fields(query), " "))
+	var out []entities.TypeMatch
+	add := func(d protoreflect.Descriptor, members iter.Seq[protoreflect.Descriptor]) {
+		if member, ok := find(d, members, query); ok {
+			out = append(out, entities.TypeMatch{FullName: string(d.FullName()), Member: member})
+		}
+	}
+	for _, md := range s.Messages {
+		add(md, all[protoreflect.FieldDescriptor](md.Fields()))
+	}
+	for _, ed := range s.Enums {
+		add(ed, all[protoreflect.EnumValueDescriptor](ed.Values()))
+	}
+	for _, sd := range s.Services {
+		add(sd, all[protoreflect.MethodDescriptor](sd.Methods()))
+	}
+	return out
+}
+
+func all[D protoreflect.Descriptor](list interface {
+	Len() int
+	Get(i int) D
+}) iter.Seq[protoreflect.Descriptor] {
+	return func(yield func(protoreflect.Descriptor) bool) {
+		for i := range list.Len() {
+			if !yield(list.Get(i)) {
+				return
+			}
+		}
+	}
+}
+
+func find(d protoreflect.Descriptor, members iter.Seq[protoreflect.Descriptor], query string) (member string, ok bool) {
+	holds := func(texts ...string) bool {
+		return slices.ContainsFunc(texts, func(text string) bool { return strings.Contains(strings.ToLower(text), query) })
+	}
+	if holds(string(d.FullName()), oneLine(Comment(d))) {
+		return "", true
+	}
+	for m := range members {
+		names := []string{string(m.Name())}
+		if fd, isField := m.(protoreflect.FieldDescriptor); isField {
+			names = append(names, fd.JSONName())
+		}
+		comment := oneLine(Comment(m))
+		if !holds(append(names, comment)...) {
+			continue
+		}
+		if comment == "" {
+			return names[0], true
+		}
+		return names[0] + ": " + comment, true
+	}
+	return "", false
+}
+
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
 
 // Describe returns a type and, with reachable, every message and enum its fields or methods lead to.
 func (s *Schema) Describe(fullName string, reachable bool) (*entities.TypeDescription, bool) {

@@ -40,6 +40,7 @@ func (s *Service) UploadSchema(
 		return nil, nil, err
 	}
 	defer unlock()
+	defer s.activity.build(sourceID)()
 
 	src, err := s.uploadSource(ctx, sourceID)
 	if err != nil {
@@ -63,6 +64,40 @@ func (s *Service) UploadSchema(
 	return updated, b.outcome(), err
 }
 
+// CreateUploaded creates an upload source together with its schema, or neither when that does not compile.
+func (s *Service) CreateUploaded(
+	ctx context.Context,
+	in *entities.ProtoSourceCreate,
+	upload entities.SchemaUpload,
+) (*entities.ProtoSource, *entities.CompileOutcome, error) {
+	if err := s.ValidateCreateSource(in); err != nil {
+		return nil, nil, err
+	}
+	if in.SourceType != entities.SourceTypeUpload {
+		return nil, nil, errs.InvalidRequest("only a source of the upload type takes uploaded schemas")
+	}
+	b, fileSet, err := s.buildUpload(ctx, newSource(in), upload)
+	if err != nil {
+		return nil, nil, err
+	}
+	if b.schema == nil {
+		return nil, b.outcome(), nil
+	}
+	source, err := s.CreateSource(ctx, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	b.schema.SourceID = source.Id
+	if fileSet != nil {
+		fileSet.SourceID = source.Id
+	}
+	if err = s.install(ctx, source.Id, b, fileSet, nil); err != nil {
+		return nil, nil, errors.Join(err, s.DeleteSource(context.WithoutCancel(ctx), source.Id))
+	}
+	source, err = s.GetSource(ctx, source.Id)
+	return source, b.outcome(), err
+}
+
 // BuildUpload builds the schema of upload as UploadSchema would for source, without storing anything.
 func (s *Service) BuildUpload(
 	ctx context.Context,
@@ -81,7 +116,7 @@ func (s *Service) BuildUpload(
 
 // UploadRevision is the revision the schema of upload gets.
 func (s *Service) UploadRevision(upload entities.SchemaUpload) (string, error) {
-	if len(upload.DescriptorSet) == 0 {
+	if upload.DescriptorSet == nil {
 		files, configs, _ := sortUpload(upload.Files)
 		return uploadRevision(files, configs), nil
 	}
@@ -132,8 +167,8 @@ func (s *Service) buildUpload(
 	src *entities.ProtoSource,
 	upload entities.SchemaUpload,
 ) (*build, *entities.ProtoFileSet, error) {
-	if len(upload.DescriptorSet) > 0 {
-		return buildUploadedSet(src.Id, upload.DescriptorSet), nil, nil
+	if upload.DescriptorSet != nil {
+		return withMessages(buildUploadedSet(src.Id, upload.DescriptorSet)), nil, nil
 	}
 	files, configs, diags := sortUpload(upload.Files)
 	if hasErrors(diags) {
@@ -147,7 +182,15 @@ func (s *Service) buildUpload(
 		FetchedAt: time.Now().UTC(),
 	}
 	b, err := s.buildFiles(ctx, src, fileSet, diags, "", "")
-	return b, fileSet, err
+	return withMessages(b), fileSet, err
+}
+
+// withMessages fails a build that came out without a message type, as nothing decodes with it.
+func withMessages(b *build) *build {
+	if b.schema == nil || len(b.schema.MessageTypes) > 0 {
+		return b
+	}
+	return failedBuild(append(b.diags, uploadError("", "the upload defines no message type, so nothing would decode with it")), b.files)
 }
 
 func buildUploadedSet(sourceID string, data []byte) *build {

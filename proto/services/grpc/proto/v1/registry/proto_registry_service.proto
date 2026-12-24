@@ -12,6 +12,9 @@ service RegistryService {
   // Lists the messages, enums and services of one source, or of every enabled source.
   rpc ListTypes(ListTypesRequest) returns (ListTypesResponse) {}
 
+  // Finds the types of the enabled sources by their names, fields, values, methods and comments.
+  rpc SearchTypes(SearchTypesRequest) returns (SearchTypesResponse) {}
+
   // Describes a message, enum or service, optionally with every type it reaches.
   rpc DescribeType(DescribeTypeRequest) returns (DescribeTypeResponse) {}
 
@@ -31,6 +34,17 @@ message ListTypesRequest {
 // Response for ListTypes.
 message ListTypesResponse {
   repeated .natscope.types.proto.SchemaType types = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for SearchTypes.
+message SearchTypesRequest {
+  // Text to look for, in any case.
+  string query = 1 [(buf.validate.field).required = true, (google.api.field_behavior) = REQUIRED];
+}
+
+// Response for SearchTypes.
+message SearchTypesResponse {
+  repeated .natscope.types.proto.TypeMatch matches = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for DescribeType.

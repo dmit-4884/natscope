@@ -43,9 +43,11 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 
 func (h *Handler) sourceToProto(s *entities.ProtoSource) *protopb.ProtoSource {
 	pb := convert.Convert(s, &protopb.ProtoSource{},
-		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("SelectedRef"))
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("SelectedRef", "Building", "WatchProblem"))
 	pb.SourceType = sourceTypeToProto(s.SourceType)
 	pb.HasToken = s.Token != nil
+	activity := h.protoService.Activity(s)
+	pb.Building, pb.WatchProblem = activity.Building, activity.WatchProblem
 	if s.SelectedRef != nil {
 		pb.SelectedRef = refToProto(*s.SelectedRef)
 	}
@@ -118,6 +120,27 @@ func diagnosticsToProto(diags []entities.CompileDiagnostic) []*protopb.CompileDi
 	return slices.To(diags, diagnosticToProto)
 }
 
+// uploadFromProto reads an uploaded schema; ok is false when there is none. A set without bytes is one all the same.
+func uploadFromProto(content any) (upload entities.SchemaUpload, ok bool) {
+	var files *sourcespb.UploadedFiles
+	switch c := content.(type) {
+	case *sourcespb.CreateSourceRequest_DescriptorSet:
+		return entities.SchemaUpload{DescriptorSet: append([]byte{}, c.DescriptorSet...)}, true
+	case *sourcespb.UploadSchemaRequest_DescriptorSet:
+		return entities.SchemaUpload{DescriptorSet: append([]byte{}, c.DescriptorSet...)}, true
+	case *sourcespb.CreateSourceRequest_Files:
+		files = c.Files
+	case *sourcespb.UploadSchemaRequest_Files:
+		files = c.Files
+	default:
+		return upload, false
+	}
+	upload.Files = slices.To(files.GetFiles(), func(f *sourcespb.UploadedFile) entities.ProtoFileEntry {
+		return entities.ProtoFileEntry{Path: f.GetPath(), Content: f.GetContent()}
+	})
+	return upload, true
+}
+
 // CreateSource creates a new proto source.
 func (h *Handler) CreateSource(
 	ctx context.Context,
@@ -129,10 +152,21 @@ func (h *Handler) CreateSource(
 		return nil, errs.InvalidRequest("unknown source type")
 	}
 	createReq := convert.Convert(in, &entities.ProtoSourceCreate{},
-		convert.WithIgnoreFields("SourceType"),
+		convert.WithIgnoreFields("SourceType", "Content"),
 	)
 	createReq.SourceType = sourceType
 
+	if upload, ok := uploadFromProto(in.Content); ok {
+		source, outcome, err := h.protoService.CreateUploaded(ctx, createReq, upload)
+		if err != nil {
+			return nil, err
+		}
+		resp := &sourcespb.CreateSourceResponse{Outcome: outcomeToProto(outcome)}
+		if source != nil {
+			resp.Source = h.sourceToProto(source)
+		}
+		return connect.NewResponse(resp), nil
+	}
 	source, err := h.protoService.CreateSource(ctx, createReq)
 	if err != nil {
 		return nil, err
@@ -323,10 +357,7 @@ func (h *Handler) UploadSchema(
 	ctx context.Context,
 	req *connect.Request[sourcespb.UploadSchemaRequest],
 ) (*connect.Response[sourcespb.UploadSchemaResponse], error) {
-	upload := entities.SchemaUpload{DescriptorSet: req.Msg.GetDescriptorSet()}
-	for _, f := range req.Msg.GetFiles().GetFiles() {
-		upload.Files = append(upload.Files, entities.ProtoFileEntry{Path: f.GetPath(), Content: f.GetContent()})
-	}
+	upload, _ := uploadFromProto(req.Msg.Content)
 	source, outcome, err := h.protoService.UploadSchema(ctx, req.Msg.SourceId, upload)
 	if err != nil {
 		return nil, err
@@ -335,4 +366,13 @@ func (h *Handler) UploadSchema(
 		Source:  h.sourceToProto(source),
 		Outcome: outcomeToProto(outcome),
 	}), nil
+}
+
+// GetVersions tells whether anything about the sources changed.
+func (h *Handler) GetVersions(
+	context.Context,
+	*connect.Request[sourcespb.GetVersionsRequest],
+) (*connect.Response[sourcespb.GetVersionsResponse], error) {
+	v := h.protoService.Versions()
+	return connect.NewResponse(&sourcespb.GetVersionsResponse{Sources: v.Sources, Schemas: v.Schemas}), nil
 }

@@ -6,11 +6,9 @@ package proto
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -40,30 +38,6 @@ func (e *codecError) Error() string { return e.msg }
 
 func (e *codecError) Unwrap() error { return e.cause }
 
-// snapshotError describes a snapshot resolution failure for sourceID.
-func snapshotError(sourceID string, err error) error {
-	var msg string
-	switch {
-	case errors.Is(err, errs.ErrMappingSourceNotFound):
-		msg = fmt.Sprintf("Proto source '%s' not found.", sourceID)
-	case errors.Is(err, errs.ErrMappingSourceDisabled):
-		msg = fmt.Sprintf("Proto source '%s' is disabled.", sourceID)
-	case errors.Is(err, errs.ErrMappingSelectionMissing):
-		msg = fmt.Sprintf("Proto source '%s' has no active schema yet.", sourceID)
-	default:
-		msg = fmt.Sprintf("Failed to resolve proto source '%s': %v", sourceID, err)
-	}
-	return &codecError{msg: msg, cause: err}
-}
-
-// typeNotFoundError describes a message type missing from a source snapshot.
-func typeNotFoundError(messageType, sourceID string) error {
-	return &codecError{
-		msg:   fmt.Sprintf("Proto type '%s' not found in source '%s'.", messageType, sourceID),
-		cause: errs.ErrProtoMessageNotFound,
-	}
-}
-
 // jsonConvertError describes JSON that does not fit messageType.
 func jsonConvertError(messageType string, err error) error {
 	return &codecError{msg: fmt.Sprintf("Cannot convert JSON to '%s': %v", messageType, err), cause: err}
@@ -79,11 +53,11 @@ type encoded struct {
 func (s *Service) encode(ctx context.Context, req entities.CodecRequest) (*encoded, error) {
 	snap, err := s.snapshotForRequest(ctx, req)
 	if err != nil {
-		return nil, snapshotError(req.SourceID, err)
+		return nil, err
 	}
 	md, ok := snap.Schema.Message(req.MessageType)
 	if !ok {
-		return nil, typeNotFoundError(req.MessageType, snap.SourceID)
+		return nil, typeMissing(snap, req.MessageType)
 	}
 	message, err := jsonToBinary(snap.Schema, md, req.MessageType, req.JSON)
 	if err != nil {
@@ -132,11 +106,11 @@ func (s *Service) Validate(
 
 	snap, err := s.snapshotForRequest(ctx, req)
 	if err != nil {
-		return &entities.ValidationResult{Valid: false, Error: snapshotError(req.SourceID, err).Error()}, nil
+		return &entities.ValidationResult{Valid: false, Error: err.Error()}, nil
 	}
 	md, ok := snap.Schema.Message(req.MessageType)
 	if !ok {
-		return &entities.ValidationResult{Valid: false, Error: typeNotFoundError(req.MessageType, snap.SourceID).Error()}, nil
+		return &entities.ValidationResult{Valid: false, Error: typeMissing(snap, req.MessageType).Error()}, nil
 	}
 	return snap.Schema.Validate(md, data), nil
 }

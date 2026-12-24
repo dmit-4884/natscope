@@ -81,6 +81,25 @@ func TestSchema_Summaries(t *testing.T) {
 	assert.NotContains(t, byName, "shop.Order.StatusesEntry", "map entries are not types of their own")
 }
 
+func TestSchema_Search(t *testing.T) {
+	t.Parallel()
+	schema := describeSchema(t)
+	tests := map[string]map[string]string{
+		"IN CENTS":           {"shop.Order": "total: In cents."},
+		"createdat":          {"shop.Order": "created_at"},
+		"streams orders":     {"shop.Orders": "Watch: Streams orders."},
+		"customer. spans":    {"shop.Order": ""},
+		"nothing like this ": {},
+	}
+	for query, want := range tests {
+		got := map[string]string{}
+		for _, m := range schema.Search(query) {
+			got[m.FullName] = m.Member
+		}
+		assert.Equal(t, want, got, query)
+	}
+}
+
 func TestSchema_Describe(t *testing.T) {
 	t.Parallel()
 	schema := describeSchema(t)

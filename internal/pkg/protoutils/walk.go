@@ -4,6 +4,7 @@
 package protoutils
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -76,8 +77,8 @@ type WalkResult struct {
 
 // WalkProtoTree walks root and returns every .proto file with slash-relative
 // paths. A root that is itself a symlink is followed, as the user chose it. Per-entry
-// I/O errors become Skipped entries; only a dead root errors out.
-func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
+// I/O errors become Skipped entries; only a dead root errors out, and ctx when it ends first.
+func WalkProtoTree(ctx context.Context, root string, opts WalkOptions) (*WalkResult, error) {
 	if info, err := os.Stat(root); err != nil {
 		return nil, coreerrs.WrapOperation(err, "walk root")
 	} else if !info.IsDir() {
@@ -112,6 +113,12 @@ func WalkProtoTree(root string, opts WalkOptions) (*WalkResult, error) {
 		}
 		rel = filepath.ToSlash(rel)
 
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil && p == root {
+			return err
+		}
 		if err != nil {
 			res.Skipped = append(res.Skipped, SkippedFile{Path: rel, Reason: "io error: " + err.Error()})
 			return nil

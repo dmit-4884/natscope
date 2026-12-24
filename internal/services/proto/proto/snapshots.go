@@ -6,6 +6,7 @@ package proto
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -15,34 +16,72 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-func (s *Service) mappingSource(ctx context.Context, sourceID string) (*entities.ProtoSource, error) {
-	src, err := s.sourcesStorage.Get(ctx, sourceID)
-	if errors.Is(err, errs.ErrProtoSourceNotFound) {
-		return nil, errs.ErrMappingSourceNotFound
-	}
-	return src, err
-}
-
 func (s *Service) snapshotForSource(ctx context.Context, sourceID string) (*registry.Snapshot, error) {
 	return s.snapshotAt(ctx, sourceID, "")
 }
 
+// snapshotAt returns the schema of a source with a fingerprint, or its active one. Without a schema, the error is a
+// SchemaError that says what is missing and where to mend it.
 func (s *Service) snapshotAt(ctx context.Context, sourceID, fingerprint string) (*registry.Snapshot, error) {
-	src, err := s.mappingSource(ctx, sourceID)
+	src, err := s.sourcesStorage.Get(ctx, sourceID)
+	if errors.Is(err, errs.ErrProtoSourceNotFound) {
+		return nil, &errs.SchemaError{Description: "The proto source was deleted: pick another one.", Cause: errs.ErrMappingSourceNotFound}
+	}
 	if err != nil {
 		return nil, err
 	}
-	if !src.Enabled {
-		return nil, errs.ErrMappingSourceDisabled
+	snap, err := s.findSnapshot(ctx, src, fingerprint)
+	if err != nil {
+		return nil, schemaError(src, fingerprint, err)
 	}
-	if fingerprint != "" {
-		return s.registryCache.GetByFingerprint(ctx, sourceID, fingerprint)
-	}
+	named := *snap
+	named.SourceName = src.Name
+	return &named, nil
+}
+
+func (s *Service) findSnapshot(ctx context.Context, src *entities.ProtoSource, fingerprint string) (*registry.Snapshot, error) {
 	revision, err := activeRevision(src)
-	if err != nil {
+	switch {
+	case !src.Enabled:
+		return nil, errs.ErrMappingSourceDisabled
+	case fingerprint != "":
+		return s.registryCache.GetByFingerprint(ctx, src.Id, fingerprint)
+	case err != nil:
 		return nil, err
 	}
-	return s.registryCache.GetOrBuild(ctx, sourceID, revision)
+	return s.registryCache.GetOrBuild(ctx, src.Id, revision)
+}
+
+// firstSchema tells how a source of each type gets its first schema.
+var firstSchema = map[entities.SourceType]string{
+	entities.SourceTypeGit:    "pick a tag, branch or commit",
+	entities.SourceTypeBSR:    "pick a label or commit",
+	entities.SourceTypeUpload: "upload one",
+	entities.SourceTypeLocal:  "compile it",
+}
+
+func schemaError(src *entities.ProtoSource, fingerprint string, err error) error {
+	out := &errs.SchemaError{Cause: err}
+	switch {
+	case errors.Is(err, errs.ErrMappingSourceDisabled):
+		out.Description = fmt.Sprintf("The proto source %q is off: turn it on in Settings, Proto Files.", src.Name)
+	case errors.Is(err, errs.ErrMappingDescriptorMissing) && fingerprint != "":
+		out.Description = fmt.Sprintf("The proto source %q does not have the pinned schema version %.12s any more: "+
+			"pick another version in the mapping.", src.Name, fingerprint)
+	case errors.Is(err, errs.ErrMappingSelectionMissing), errors.Is(err, errs.ErrMappingDescriptorMissing):
+		out.Description = fmt.Sprintf("The proto source %q has no compiled schema: %s in Settings, Proto Files.", src.Name, firstSchema[src.SourceType])
+	default:
+		out.Description = fmt.Sprintf("The schema of the proto source %q cannot be read: %v.", src.Name, err)
+	}
+	return out
+}
+
+// typeMissing says that a schema has no message type of the name.
+func typeMissing(snap *registry.Snapshot, messageType string) error {
+	return &errs.SchemaError{
+		Description: fmt.Sprintf("The proto source %q has no message type %s: check the name, or bring the source up to date.", snap.SourceName, messageType),
+		Cause:       errs.ErrProtoMessageNotFound,
+	}
 }
 
 func (s *Service) snapshotForRequest(ctx context.Context, req entities.CodecRequest) (*registry.Snapshot, error) {

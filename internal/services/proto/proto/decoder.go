@@ -52,10 +52,12 @@ func (d *decoder) Decode(ctx context.Context, subject string, data []byte) *enti
 		snap, err := d.snapshot(ctx, m)
 		if err != nil {
 			return &entities.DecodeResult{
-				Status: entities.DecodeFailed, MessageType: m.MessageType, SourceID: m.SourceID, Error: err.Error(),
+				Status: entities.DecodeFailed, MessageType: m.MessageType, SourceID: m.SourceID, Error: err.Error(), MappingPattern: m.Pattern,
 			}
 		}
-		return decodeWith(snap, data, m.MessageType, m.Framing)
+		r := decodeWith(snap, data, m.MessageType, m.Framing)
+		r.MappingPattern = m.Pattern
+		return r
 	}
 	if d.detect && entities.DetectContentType(data) == entities.ContentTypeBinary {
 		return d.decodeDetected(ctx, subject, data)

@@ -54,6 +54,17 @@ func (h *Handler) ListTypes(
 	return connect.NewResponse(&registrypb.ListTypesResponse{Types: slices.To(types, typeToProto)}), nil
 }
 
+// SearchTypes finds types by their names, members and comments.
+func (h *Handler) SearchTypes(
+	ctx context.Context,
+	req *connect.Request[registrypb.SearchTypesRequest],
+) (*connect.Response[registrypb.SearchTypesResponse], error) {
+	matches := h.protoService.SearchTypes(ctx, req.Msg.Query)
+	return connect.NewResponse(&registrypb.SearchTypesResponse{
+		Matches: slices.To(matches, func(m entities.TypeMatch) *protopb.TypeMatch { return convert.Convert(m, &protopb.TypeMatch{}) }),
+	}), nil
+}
+
 // DescribeType describes a message, enum or service of a source.
 func (h *Handler) DescribeType(
 	ctx context.Context,

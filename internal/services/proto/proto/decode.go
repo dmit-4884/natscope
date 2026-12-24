@@ -31,7 +31,7 @@ func (s *Service) Decode(ctx context.Context, req entities.CodecRequest) (*entit
 	if err != nil {
 		return &entities.DecodeResult{
 			Status: entities.DecodeFailed, MessageType: req.MessageType, SourceID: req.SourceID,
-			Error: snapshotError(req.SourceID, err).Error(),
+			Error: err.Error(),
 		}, nil
 	}
 	return decodeWith(snap, req.Data, req.MessageType, req.Framing), nil
@@ -52,7 +52,7 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 	r := &entities.DecodeResult{Status: entities.DecodeFailed, MessageType: messageType, SourceID: snap.SourceID}
 	md, ok := snap.Schema.Message(messageType)
 	if !ok {
-		r.Error = fmt.Sprintf("Proto type '%s' not found in source '%s' (revision '%s').", messageType, snap.SourceID, snap.Revision)
+		r.Error = typeMissing(snap, messageType).Error()
 		return r
 	}
 	msg, offset, err := protoutils.Unframe(data, framing)

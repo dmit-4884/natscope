@@ -21,11 +21,11 @@ func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCrea
 	if err := s.ValidateCreateSource(in); err != nil {
 		return nil, err
 	}
-	source := convert.Convert(in, entities.ProtoSourceNew())
-	source.Enabled = !in.Disabled
+	source := newSource(in)
 	if err := s.sourcesStorage.Save(ctx, source); err != nil {
 		return nil, err
 	}
+	s.activity.sourcesChanged()
 	if watchable(source) {
 		s.watchAndBuild(ctx, source.Id)
 	}
@@ -34,6 +34,12 @@ func (s *Service) CreateSource(ctx context.Context, in *entities.ProtoSourceCrea
 		slog.String("name", source.Name),
 		slog.String("type", string(source.SourceType)))
 	return source, nil
+}
+
+func newSource(in *entities.ProtoSourceCreate) *entities.ProtoSource {
+	source := convert.Convert(in, entities.ProtoSourceNew())
+	source.Enabled = !in.Disabled
+	return source
 }
 
 // forgetSource drops what the service holds in memory for a source that was deleted or changed as a whole.
@@ -62,7 +68,7 @@ func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 		if in.LocalPath == nil {
 			return errs.InvalidRequest("a local source needs the path of its directory")
 		}
-		return nil
+		return checkAbsolute(*in.LocalPath)
 	case entities.SourceTypeUpload:
 		return nil
 	case entities.SourceTypeBSR:
@@ -101,6 +107,11 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		in.Token = nil // Don't copy empty string into the entity's Token.
 	}
 
+	if in.LocalPath != nil {
+		if err := checkAbsolute(*in.LocalPath); err != nil {
+			return nil, err
+		}
+	}
 	if in.Repository != nil {
 		stored, err := s.sourcesStorage.Get(ctx, in.Id)
 		if err != nil {
@@ -108,7 +119,7 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		}
 		switch stored.SourceType {
 		case entities.SourceTypeGit:
-			keepsToken := stored.Token != nil && !removeToken && stored.SharesServer(*in.Repository)
+			keepsToken := (stored.Token != nil || stored.SecretsMissing) && !removeToken && stored.SharesServer(*in.Repository)
 			named := *in.Repository == stored.Repository || keepsToken || !removeToken && sameUser(*in.Repository, stored.Repository)
 			repository, token, err := liftRepositoryToken(*in.Repository, in.Token, named)
 			if err != nil {
@@ -128,7 +139,7 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 	current, err := s.sourcesStorage.Update(ctx, in.Id, func(src *entities.ProtoSource) {
 		oldPath := ptr.Unwrap(src.LocalPath)
 		if removeToken || in.Repository != nil && !src.SharesServer(*in.Repository) {
-			src.Token = nil
+			src.DropToken()
 		}
 		src.ApplyUpdate(in)
 		moved = ptr.Unwrap(src.LocalPath) != oldPath
@@ -137,6 +148,7 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		return nil, err
 	}
 
+	s.activity.sourcesChanged()
 	if moved && current.SourceType == entities.SourceTypeLocal {
 		s.watchAndBuild(ctx, current.Id)
 	}
@@ -228,6 +240,7 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 		s.fileWatcher.Unwatch(sourceID)
 	}
 
+	s.activity.sourcesChanged()
 	s.logger.InfoContext(ctx, "watcher state changed",
 		slog.String("id", sourceID),
 		slog.Bool("watcher_enabled", enabled))
@@ -248,6 +261,9 @@ func (s *Service) ValidateRepository(
 			return nil, err
 		}
 		if stored.SourceType == in.SourceType && stored.SharesServer(in.Repository) {
+			if stored.SecretsMissing {
+				return &entities.RepositoryValidation{Error: new(errs.ErrProtoSourceSecretsMissing.Error())}, nil
+			}
 			token = stored.Token
 		}
 	}

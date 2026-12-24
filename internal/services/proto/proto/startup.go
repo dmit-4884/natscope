@@ -41,7 +41,7 @@ func (s *Service) Start(ctx context.Context) {
 }
 
 func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, startupCompileTimeout)
+	ctx, cancel := corecontext.ApplyTimeout(ctx, buildTimeout)
 	defer cancel()
 
 	tracksRef := src.SourceType == entities.SourceTypeGit || src.SourceType == entities.SourceTypeBSR
@@ -80,7 +80,7 @@ func (s *Service) catchUpInBackground(ctx context.Context, sourceID string) {
 	bg := context.WithoutCancel(ctx)
 	go func() {
 		defer panics.Handle(bg)
-		ctx, cancel := corecontext.ApplyTimeout(bg, startupCompileTimeout)
+		ctx, cancel := corecontext.ApplyTimeout(bg, buildTimeout)
 		defer cancel()
 		s.catchUp(ctx, sourceID)
 	}()

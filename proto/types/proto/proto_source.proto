@@ -63,6 +63,16 @@ message ProtoSource {
 
   // Whether an access token for the server of the repository is stored.
   bool has_token = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The token the source was saved with is not in the secret vault any more. Natscope does not contact the server of the
+  // repository until it is entered again or removed.
+  bool secrets_missing = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A schema of the source is being fetched or compiled right now.
+  bool building = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Why changes in the watched directory go unnoticed; empty while natscope watches it, or is not asked to.
+  string watch_problem = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Kind of a Git or BSR ref.

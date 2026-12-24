@@ -333,7 +333,7 @@ func TestRefreshSource_FollowsMovedBranch(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, entities.DecodeFailed, pinned.Status, "the pinned old schema has no Refund")
-	assert.Contains(t, pinned.Error, "not found")
+	assert.Contains(t, pinned.Error, "has no message type shop.Refund")
 
 	_, err = env.svc.DescribeType(t.Context(), src.Id, oldFingerprint, "shop.Refund", false)
 	require.ErrorIs(t, err, errs.ErrProtoTypeNotFound, "describing follows the pin too")
@@ -868,14 +868,23 @@ func TestValidateLocalPath(t *testing.T) {
 	assert.True(t, got.Valid)
 	assert.Equal(t, 2, got.ProtoFileCount, ".git and node_modules are not counted")
 
-	filePath := filepath.Join(t.TempDir(), "not-a-dir.proto")
-	require.NoError(t, os.WriteFile(filePath, []byte(`syntax = "proto3";`), 0o644))
-	for _, path := range []string{"/nonexistent/path/xyz", t.TempDir(), filePath} {
+	file, empty := filepath.Join(valid, "test.proto"), t.TempDir()
+	closed := filepath.Join(t.TempDir(), "closed")
+	require.NoError(t, os.Mkdir(closed, 0))
+	for path, want := range map[string]string{
+		"/nonexistent/xyz": "there is no directory /nonexistent/xyz",
+		empty:              "there are no .proto files in " + empty,
+		file:               file + " is a file: enter the directory that holds it",
+		"proto":            "enter the full path of the directory: natscope does not know where proto begins",
+		"~/proto":          "enter the full path of the directory: natscope does not know where ~/proto begins",
+		closed:             "natscope may not read " + closed + ": give the user it runs as access",
+	} {
+		if path == closed && os.Geteuid() == 0 {
+			continue // root may read every directory
+		}
 		got, err := svc.ValidateLocalPath(t.Context(), path)
 		require.NoError(t, err)
-		assert.False(t, got.Valid)
-		require.NotNil(t, got.Error)
-		assert.Equal(t, localPathInvalidMessage, *got.Error, "failure modes are indistinguishable")
+		assert.Equal(t, &entities.LocalPathValidation{Error: &want}, got, path)
 	}
 }
 

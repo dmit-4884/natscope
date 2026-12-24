@@ -6,7 +6,6 @@ package proto
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -16,78 +15,55 @@ import (
 func (s *Service) MappingHealth(ctx context.Context, ids []string) ([]entities.SubjectMappingHealth, error) {
 	out := make([]entities.SubjectMappingHealth, len(ids))
 	for i, id := range ids {
-		h, err := s.computeOneHealth(ctx, id)
+		problem, err := s.mappingProblem(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		out[i] = h
+		out[i] = entities.SubjectMappingHealth{Id: id, Health: healthOf(problem)}
+		if problem != nil {
+			out[i].Detail = problem.Error()
+		}
 	}
 	return out, nil
 }
 
-func (s *Service) computeOneHealth(ctx context.Context, id string) (entities.SubjectMappingHealth, error) {
-	res := entities.SubjectMappingHealth{Id: id, Health: entities.MappingHealthOK}
-
+// mappingProblem tells why payloads do not decode through a mapping, nil when they do.
+func (s *Service) mappingProblem(ctx context.Context, id string) (problem, err error) {
 	m, err := s.mappingsService.Get(ctx, id)
+	if errors.Is(err, errs.ErrMappingNotFound) {
+		return &errs.SchemaError{Description: "This mapping was deleted.", Cause: err}, nil
+	}
 	if err != nil {
-		if !errors.Is(err, errs.ErrMappingNotFound) {
-			return res, err
-		}
-		res.Health = entities.MappingHealthMappingMissing
-		res.Detail = "mapping not found"
-		return res, nil
+		return nil, err
 	}
-
-	if m.SourceID == "" {
-		res.Health = entities.MappingHealthSourceMissing
-		res.Detail = "mapping has no source_id"
-		return res, nil
-	}
-
-	src, err := s.sourcesStorage.Get(ctx, m.SourceID)
-	if err != nil {
-		res.Health = entities.MappingHealthSourceMissing
-		res.Detail = fmt.Sprintf("source %q not found", m.SourceID)
-		return res, nil
-	}
-	if !src.Enabled {
-		res.Health = entities.MappingHealthSourceDisabled
-		res.Detail = fmt.Sprintf("source %q is disabled", src.Name)
-		return res, nil
-	}
-
-	version := mappingVersionLabel(m)
 	snap, err := s.resolveDescriptorForMapping(ctx, m)
+	if _, ok := errors.AsType[*errs.SchemaError](err); ok {
+		return err, nil
+	}
 	if err != nil {
-		switch {
-		case errors.Is(err, errs.ErrMappingSelectionMissing):
-			res.Health = entities.MappingHealthSelectionMissing
-			res.Detail = fmt.Sprintf("source %q has no active schema yet", src.Name)
-		case errors.Is(err, errs.ErrMappingSourceDisabled):
-			res.Health = entities.MappingHealthSourceDisabled
-			res.Detail = fmt.Sprintf("source %q is disabled", src.Name)
-		case errors.Is(err, errs.ErrMappingSourceNotFound):
-			res.Health = entities.MappingHealthSourceMissing
-			res.Detail = fmt.Sprintf("source %q not found", m.SourceID)
-		default:
-			res.Health = entities.MappingHealthDescriptorMissing
-			res.Detail = fmt.Sprintf("no compiled descriptor for source %q at %s", src.Name, version)
-		}
-		return res, nil
+		return nil, err
 	}
 	if _, ok := snap.Schema.Messages[m.MessageType]; !ok {
-		res.Health = entities.MappingHealthTypeMissing
-		res.Detail = fmt.Sprintf("type %q not present in source %q at %s", m.MessageType, src.Name, version)
+		return typeMissing(snap, m.MessageType), nil
 	}
-	return res, nil
+	return nil, nil //nolint:nilnil // no problem is what a healthy mapping has
 }
 
-// mappingVersionLabel describes the schema a mapping decodes with: its pin, else the active one.
-func mappingVersionLabel(m *entities.SubjectMapping) string {
+func healthOf(problem error) entities.MappingHealth {
 	switch {
-	case m.PinnedFingerprint != nil && *m.PinnedFingerprint != "":
-		return fmt.Sprintf("pinned fingerprint %q", *m.PinnedFingerprint)
+	case problem == nil:
+		return entities.MappingHealthOK
+	case errors.Is(problem, errs.ErrMappingNotFound):
+		return entities.MappingHealthMappingMissing
+	case errors.Is(problem, errs.ErrMappingSourceNotFound):
+		return entities.MappingHealthSourceMissing
+	case errors.Is(problem, errs.ErrMappingSourceDisabled):
+		return entities.MappingHealthSourceDisabled
+	case errors.Is(problem, errs.ErrMappingSelectionMissing):
+		return entities.MappingHealthSelectionMissing
+	case errors.Is(problem, errs.ErrProtoMessageNotFound):
+		return entities.MappingHealthTypeMissing
 	default:
-		return "the active version"
+		return entities.MappingHealthDescriptorMissing
 	}
 }

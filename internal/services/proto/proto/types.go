@@ -36,6 +36,21 @@ func (s *Service) ListTypes(ctx context.Context, sourceID string) ([]entities.Sc
 	return out, nil
 }
 
+// SearchTypes finds the types of every enabled source that hold query, in the order of ListTypes.
+func (s *Service) SearchTypes(ctx context.Context, query string) []entities.TypeMatch {
+	var out []entities.TypeMatch
+	for _, snap := range s.activeSnapshots(ctx) {
+		for _, m := range snap.Schema.Search(query) {
+			m.SourceID = snap.SourceID
+			out = append(out, m)
+		}
+	}
+	slices.SortFunc(out, func(a, b entities.TypeMatch) int {
+		return cmp.Or(strings.Compare(a.FullName, b.FullName), strings.Compare(a.SourceID, b.SourceID))
+	})
+	return out
+}
+
 // DescribeType describes a message, enum or service of a source schema; reachable adds every type it leads to.
 func (s *Service) DescribeType(
 	ctx context.Context,

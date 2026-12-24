@@ -15,7 +15,9 @@ import (
 
 // Snapshot is an immutable parsed view of one stored schema.
 type Snapshot struct {
-	SourceID    string
+	SourceID string
+	// SourceName is filled in by whoever takes the snapshot from the cache, because a source can be renamed.
+	SourceName  string
 	Revision    string
 	Descriptor  *entities.ProtoDescriptor
 	Schema      *protoutils.Schema

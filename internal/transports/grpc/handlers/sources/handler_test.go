@@ -111,6 +111,19 @@ func (m *mockProtoService) SetWatcher(_ context.Context, _ string, _ bool) (*ent
 	return m.watcherResult, m.watcherErr
 }
 
+func (m *mockProtoService) Activity(*entities.ProtoSource) entities.ProtoSourceActivity {
+	return entities.ProtoSourceActivity{Building: true, WatchProblem: "too many files"}
+}
+
+func (m *mockProtoService) CreateUploaded(
+	_ context.Context, _ *entities.ProtoSourceCreate, upload entities.SchemaUpload,
+) (*entities.ProtoSource, *entities.CompileOutcome, error) {
+	if len(upload.DescriptorSet) == 0 {
+		return nil, &entities.CompileOutcome{}, nil
+	}
+	return entities.ProtoSourceNew(), &entities.CompileOutcome{Valid: true}, nil
+}
+
 func (m *mockProtoService) UploadSchema(
 	_ context.Context,
 	_ string,
@@ -479,6 +492,26 @@ func TestHandler_SetWatcher(t *testing.T) {
 		_, err := handler.SetWatcher(t.Context(), connect.NewRequest(&sourcespb.SetWatcherRequest{SourceId: "x"}))
 		assert.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
 	})
+}
+
+func TestHandler_CreateSource_WithItsSchema(t *testing.T) {
+	t.Parallel()
+	create := func(set []byte) *sourcespb.CreateSourceResponse {
+		resp, err := New(&mockProtoService{}).CreateSource(t.Context(), connect.NewRequest(&sourcespb.CreateSourceRequest{
+			Name: "up", SourceType: protopb.SourceType_SOURCE_TYPE_UPLOAD, Content: &sourcespb.CreateSourceRequest_DescriptorSet{DescriptorSet: set},
+		}))
+		require.NoError(t, err)
+		return resp.Msg
+	}
+
+	refused := create(nil)
+	assert.Nil(t, refused.Source)
+	assert.False(t, refused.Outcome.Valid)
+
+	created := create([]byte{1})
+	assert.True(t, created.Outcome.Valid)
+	assert.True(t, created.Source.Building)
+	assert.Equal(t, "too many files", created.Source.WatchProblem)
 }
 
 func TestHandler_UploadSchema(t *testing.T) {

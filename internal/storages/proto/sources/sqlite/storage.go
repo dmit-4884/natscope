@@ -155,12 +155,18 @@ func (s *Storage) add(ctx context.Context, change *vaulted.Change, sources []*en
 	return nil
 }
 
-// put saves source and the secrets that differ from those it had before.
+// put saves source and the secrets that differ from those it had before. A source whose token is lost stays marked until
+// it gets a new one or its mark is cleared.
 func (s *Storage) put(ctx context.Context, change *vaulted.Change, before vaulted.Set, source *entities.ProtoSource) error {
-	key, err := change.Put(ctx, before, secretsOf(source))
+	if before.Lost() && !source.SecretsMissing {
+		before = vaulted.Set{}
+	}
+	secrets := secretsOf(source)
+	key, err := change.Put(ctx, before, secrets)
 	if err != nil {
 		return err
 	}
+	source.SecretsMissing = vaulted.Set{Key: key, Values: secrets}.Lost()
 	params, err := fromSource(source)
 	if err != nil {
 		return err
@@ -187,7 +193,11 @@ func (s *Storage) load(ctx context.Context, row sqlcgen.SourceRow) (*entities.Pr
 		return nil, set, dbErrors.Translate(err)
 	}
 	source, err := toSource(row, set.Values)
-	return source, set, err
+	if err != nil {
+		return nil, set, err
+	}
+	source.SecretsMissing = set.Lost()
+	return source, set, nil
 }
 
 // loadAll leaves out a row that is deleted meanwhile.

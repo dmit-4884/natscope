@@ -25,16 +25,6 @@ func (w *fakeWatcher) fail(err error) {
 	w.err = err
 }
 
-func warnings(diags []entities.CompileDiagnostic) []string {
-	var out []string
-	for _, d := range diags {
-		if d.Severity == entities.DiagnosticWarning {
-			out = append(out, d.Message)
-		}
-	}
-	return out
-}
-
 func TestSetWatcher_ADisabledSourceIsWatchedOnceEnabled(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
@@ -101,34 +91,17 @@ func TestSetWatcher_AChangeThatIsNotSavedStopsTheWatch(t *testing.T) {
 	assert.False(t, watcher.isWatching(src.Id))
 }
 
-func TestCompileLocal_WarnsWhileChangesGoUnnoticed(t *testing.T) {
+func TestActivity_TellsWhyChangesGoUnnoticed(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
 	src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
-	lastWarnings := func() []string {
-		stored, err := env.svc.GetSource(t.Context(), src.Id)
-		require.NoError(t, err)
-		require.NotNil(t, stored.LastCompile)
-		return warnings(stored.LastCompile.Diagnostics)
-	}
-
 	env.watcher.fail(errs.InvalidRequest("too many files"))
-	_, outcome, err := env.svc.RefreshSource(t.Context(), src.Id)
-	require.NoError(t, err)
-	assert.Empty(t, warnings(outcome.Diagnostics), "the watcher is off")
+	assert.Empty(t, env.svc.Activity(src).WatchProblem, "the watcher is off")
 
-	src, err = env.sources.Update(t.Context(), src.Id, func(src *entities.ProtoSource) { src.WatcherEnabled = true })
-	require.NoError(t, err)
-	env.svc.catchUp(t.Context(), src.Id)
-	want := []string{"file changes go unnoticed: too many files"}
-	assert.Equal(t, want, lastWarnings(), "the same files are compiled again for the warning")
-	_, outcome, err = env.svc.RefreshSource(t.Context(), src.Id)
-	require.NoError(t, err)
-	assert.Equal(t, want, warnings(outcome.Diagnostics))
-
+	src.WatcherEnabled = true
+	assert.Equal(t, "too many files", env.svc.Activity(src).WatchProblem)
 	env.watcher.fail(nil)
-	env.svc.catchUp(t.Context(), src.Id)
-	assert.Empty(t, lastWarnings(), "the same files are compiled again to take the warning back")
+	assert.Empty(t, env.svc.Activity(src).WatchProblem)
 }
 
 // healingWatcher stands for a directory that fits by the time of the next try.
@@ -149,10 +122,10 @@ func TestCompileLocal_TriesAFailedWatchAgain(t *testing.T) {
 	watcher.fail(errs.InvalidRequest("too many files"))
 	env.svc.fileWatcher = watcher
 
-	outcome, err := env.svc.compileLocal(t.Context(), src.Id, false)
+	_, err = env.svc.compileLocal(t.Context(), src.Id, false)
 
 	require.NoError(t, err)
-	assert.Empty(t, warnings(outcome.Diagnostics))
+	assert.Empty(t, env.svc.Activity(src).WatchProblem)
 	assert.Equal(t, dir, watcher.path(src.Id))
 }
 

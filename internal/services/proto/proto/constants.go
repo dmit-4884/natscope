@@ -21,5 +21,11 @@ const (
 	// LocalRevision is the revision of a local directory source's schema.
 	LocalRevision = "local"
 
-	startupCompileTimeout = 5 * time.Minute
+	// buildTimeout caps a build nobody waits for.
+	buildTimeout = 5 * time.Minute
+
+	bytesPerMB = 1 << 20
+
+	// pathCheckTimeout caps the look into a directory while somebody waits for it.
+	pathCheckTimeout = 10 * time.Second
 )

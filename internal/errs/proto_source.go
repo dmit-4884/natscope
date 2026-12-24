@@ -12,6 +12,9 @@ var (
 	// ErrProtoSourceNameAlreadyInUse is returned when source name is already taken.
 	ErrProtoSourceNameAlreadyInUse = errors.New("proto source: name already in use")
 
+	// ErrProtoSourceSecretsMissing is returned when the token of a source is not in the secret vault any more.
+	ErrProtoSourceSecretsMissing = errors.New("the access token of this source is lost: enter it again in the settings of the source, or remove it")
+
 	// ErrProtoRefNotFound is returned when a tag, branch, label or commit does not exist.
 	ErrProtoRefNotFound = errors.New("proto ref: not found")
 

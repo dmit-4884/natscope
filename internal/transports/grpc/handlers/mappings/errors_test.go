@@ -30,11 +30,6 @@ func TestStatusErrorConvert(t *testing.T) {
 		{"MappingNotFound", errs.ErrMappingNotFound, codes.NotFound, "MAPPING_NOT_FOUND"},
 		{"MappingPatternAlreadyInUse", errs.ErrMappingPatternAlreadyInUse, codes.AlreadyExists, "MAPPING_PATTERN_ALREADY_IN_USE"},
 		{"MappingSourceIDRequired", errs.ErrMappingSourceIDRequired, codes.InvalidArgument, "MAPPING_SOURCE_ID_REQUIRED"},
-		{"MappingSourceNotFound", errs.ErrMappingSourceNotFound, codes.FailedPrecondition, "MAPPING_SOURCE_NOT_FOUND"},
-		{"MappingSourceDisabled", errs.ErrMappingSourceDisabled, codes.FailedPrecondition, "MAPPING_SOURCE_DISABLED"},
-		{"MappingSelectionMissing", errs.ErrMappingSelectionMissing, codes.FailedPrecondition, "MAPPING_SELECTION_MISSING"},
-		{"MappingDescriptorMissing", errs.ErrMappingDescriptorMissing, codes.FailedPrecondition, "MAPPING_DESCRIPTOR_MISSING"},
-		{"MessageTypeNotInSource", errs.ErrMessageTypeNotInSource, codes.FailedPrecondition, "MESSAGE_TYPE_NOT_IN_SOURCE"},
 		// Fallback
 		{"ProtoMessageNotFound_viaFallback", errs.ErrProtoMessageNotFound, codes.NotFound, "PROTO_MESSAGE_NOT_FOUND"},
 	}

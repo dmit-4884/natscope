@@ -42,7 +42,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"x/readme.md":       "not a proto",
 			"x/y/data.protobuf": "wrong ext",
 		})
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 		assert.ElementsMatch(t,
 			[]string{"a.proto", "x/b.proto", "x/y/z/deep.proto"},
@@ -59,7 +59,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"sub/node_modules/dep/x.proto": "npm",
 			"sub/ok2.proto":                "syntax",
 		})
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"ok.proto", "sub/ok2.proto"}, entryPaths(res.Files))
 	})
@@ -70,7 +70,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"gen/a.proto":     "generated",
 			"gen/sub/b.proto": "generated",
 		})
-		res, err := WalkProtoTree(root, WalkOptions{ExcludePrefixes: []string{"./gen/", "nothere"}})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{ExcludePrefixes: []string{"./gen/", "nothere"}})
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"keep.proto"}, entryPaths(res.Files))
 		require.Len(t, res.Skipped, 1)
@@ -84,7 +84,7 @@ func TestWalkProtoTree(t *testing.T) {
 		require.NoError(t, os.WriteFile(secret, []byte("TOP-SECRET"), 0o600))
 		require.NoError(t, os.Symlink(secret, filepath.Join(root, "leak.proto")))
 
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 
 		assert.ElementsMatch(t, []string{"real.proto"}, entryPaths(res.Files))
@@ -107,7 +107,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"small.proto": "syntax",
 			"big.proto":   strings.Repeat("x", 1024*1024+1),
 		})
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 		assert.ElementsMatch(t, []string{"small.proto"}, entryPaths(res.Files))
 		require.Len(t, res.Skipped, 1)
@@ -123,7 +123,7 @@ func TestWalkProtoTree(t *testing.T) {
 			"a.proto":      "syntax",
 			"buf.gen.yaml": "not collected",
 		})
-		res, err := WalkProtoTree(root, WalkOptions{CollectConfigs: true})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{CollectConfigs: true})
 		require.NoError(t, err)
 		assert.ElementsMatch(t,
 			[]string{"buf.yaml", "buf.lock", "sub/buf.yaml"},
@@ -132,19 +132,19 @@ func TestWalkProtoTree(t *testing.T) {
 
 	t.Run("configs not collected by default", func(t *testing.T) {
 		root := writeTree(t, map[string]string{"buf.yaml": "version: v2", "a.proto": "s"})
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 		assert.Empty(t, res.Configs)
 	})
 
 	t.Run("missing root is an error", func(t *testing.T) {
-		_, err := WalkProtoTree(filepath.Join(t.TempDir(), "nope"), WalkOptions{})
+		_, err := WalkProtoTree(t.Context(), filepath.Join(t.TempDir(), "nope"), WalkOptions{})
 		assert.Error(t, err)
 	})
 
 	t.Run("reads the content", func(t *testing.T) {
 		root := writeTree(t, map[string]string{"a.proto": "12345"})
-		res, err := WalkProtoTree(root, WalkOptions{})
+		res, err := WalkProtoTree(t.Context(), root, WalkOptions{})
 		require.NoError(t, err)
 		require.Len(t, res.Files, 1)
 		assert.Equal(t, "12345", res.Files[0].Content)
@@ -159,7 +159,7 @@ func TestWalkProtoTree_FollowsASymlinkedRootOnly(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "protos")
 	require.NoError(t, os.Symlink(root, link))
 
-	res, err := WalkProtoTree(link, WalkOptions{})
+	res, err := WalkProtoTree(t.Context(), link, WalkOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"x/a.proto"}, entryPaths(res.Files))
 	assert.Equal(t, []SkippedFile{{Path: "linked", Reason: "symlink skipped"}}, res.Skipped)
@@ -172,7 +172,7 @@ func TestWalkProtoTree_TotalFileLimit(t *testing.T) {
 	}
 	root := writeTree(t, files)
 
-	_, err := WalkProtoTree(root, WalkOptions{MaxTotalFiles: 3})
+	_, err := WalkProtoTree(t.Context(), root, WalkOptions{MaxTotalFiles: 3})
 
 	require.ErrorIs(t, err, ErrWalkLimitExceeded)
 }
@@ -185,7 +185,7 @@ func TestWalkProtoTree_TotalByteLimit(t *testing.T) {
 	}
 	root := writeTree(t, files)
 
-	_, err := WalkProtoTree(root, WalkOptions{MaxTotalBytes: 2000})
+	_, err := WalkProtoTree(t.Context(), root, WalkOptions{MaxTotalBytes: 2000})
 
 	require.ErrorIs(t, err, ErrWalkLimitExceeded)
 }
@@ -197,7 +197,7 @@ func TestWalkProtoTree_WithinLimits(t *testing.T) {
 		"c.proto": "syntax",
 	})
 
-	res, err := WalkProtoTree(root, WalkOptions{MaxTotalFiles: 3, MaxTotalBytes: 1 << 20})
+	res, err := WalkProtoTree(t.Context(), root, WalkOptions{MaxTotalFiles: 3, MaxTotalBytes: 1 << 20})
 
 	require.NoError(t, err)
 	assert.Len(t, res.Files, 3)

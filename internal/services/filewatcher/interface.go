@@ -13,7 +13,7 @@ type ChangeCallback func(ctx context.Context, sourceID string)
 // Service watches local directories for changes of .proto files and buf configs.
 type Service interface {
 	// Watch starts watching a directory for changes of .proto files and buf configs. An error leaves changes unnoticed;
-	// Err returns it too.
+	// Err returns it too. A directory that is not there yet is no error here, as it is watched once it appears.
 	Watch(sourceID string, dirPath string) error
 
 	// Err tells why changes in a source's directory go unnoticed, nil when they do not.

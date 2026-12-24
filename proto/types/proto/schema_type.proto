@@ -90,3 +90,11 @@ message SchemaMethod {
   string comment = 6;
   bool deprecated = 7;
 }
+
+// Type a search found.
+message TypeMatch {
+  string source_id = 1;
+  string full_name = 2;
+  // The field, value or method the text is in, with its comment; empty when the name or the comment of the type has it.
+  string member = 3;
+}

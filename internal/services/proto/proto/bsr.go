@@ -62,7 +62,7 @@ func (s *Service) buildBSRRevision(ctx context.Context, src *entities.ProtoSourc
 	}
 	schema, err := s.bsrRegistry.Schema(ctx, m, ptr.Unwrap(src.Token), ref.Revision)
 	if err != nil {
-		return &build{problem: err.Error()}, err
+		return &build{}, err
 	}
 	set, parsed, err := protoutils.NormalizeDescriptorSet(schema.DescriptorSet)
 	if err != nil {

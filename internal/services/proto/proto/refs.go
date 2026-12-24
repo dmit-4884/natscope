@@ -6,7 +6,9 @@ package proto
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -19,10 +21,20 @@ func (s *Service) ListRefs(ctx context.Context, sourceID string) ([]entities.Pro
 	if err != nil {
 		return nil, err
 	}
-	if src.SourceType == entities.SourceTypeBSR {
+	switch {
+	case src.SecretsMissing:
+		return nil, errs.ErrProtoSourceSecretsMissing
+	case src.SourceType == entities.SourceTypeBSR:
 		return s.bsrRefs(ctx, src)
+	default:
+		return s.gitFetcher.ListRefs(ctx, src.AuthenticatedURL())
 	}
-	return s.gitFetcher.ListRefs(ctx, src.AuthenticatedURL())
+}
+
+// finishing lets a build that was asked for run to its end when the caller leaves, as the page tells how it went to
+// whoever comes back.
+func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
 }
 
 // SelectRef points a Git or BSR source at a ref; compile errors come back in the outcome.
@@ -31,6 +43,9 @@ func (s *Service) SelectRef(ctx context.Context, sourceID, ref string) (*entitie
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx, cancel := finishing(ctx)
+	defer cancel()
+	defer s.activity.build(sourceID)()
 	resolved, err := s.resolveRef(ctx, src, ref)
 	if err != nil {
 		return nil, nil, err
@@ -45,6 +60,9 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 		return nil, nil, err
 	}
 
+	ctx, cancel := finishing(ctx)
+	defer cancel()
+	defer s.activity.build(sourceID)()
 	var outcome *entities.CompileOutcome
 	switch src.SourceType {
 	case entities.SourceTypeGit, entities.SourceTypeBSR:
@@ -98,11 +116,40 @@ func (s *Service) refSource(ctx context.Context, sourceID string) (*entities.Pro
 	return src, nil
 }
 
-func (s *Service) resolveRef(ctx context.Context, src *entities.ProtoSource, ref string) (entities.ProtoRef, error) {
-	if src.SourceType == entities.SourceTypeBSR {
-		return s.resolveBSRRef(ctx, src, ref)
+// resolveRef finds the commit of ref. The source keeps on record why that did not work out.
+func (s *Service) resolveRef(ctx context.Context, src *entities.ProtoSource, ref string) (resolved entities.ProtoRef, err error) {
+	switch {
+	case src.SecretsMissing:
+		err = errs.ErrProtoSourceSecretsMissing
+	case src.SourceType == entities.SourceTypeBSR:
+		resolved, err = s.resolveBSRRef(ctx, src, ref)
+	default:
+		resolved, err = s.gitFetcher.ResolveRef(ctx, src.AuthenticatedURL(), ref)
 	}
-	return s.gitFetcher.ResolveRef(ctx, src.AuthenticatedURL(), ref)
+	if err != nil {
+		s.recordCompile(ctx, src.Id, &build{problem: notLoaded(ref, err)})
+	}
+	return resolved, err
+}
+
+// notLoaded says why the files of a version are not here.
+func notLoaded(ref string, err error) string {
+	ref = strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/tags/")
+	reason := err.Error()
+	for _, known := range []error{
+		errs.ErrGitRepositoryNotFound, errs.ErrGitAccessDenied, errs.ErrGitRepositoryEmpty, errs.ErrGitUnreachable,
+	} {
+		if errors.Is(err, known) {
+			reason = known.Error()
+		}
+	}
+	if errors.Is(err, errs.ErrProtoRefNotFound) {
+		reason = "the repository has no such tag, branch, label or commit"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		reason = fmt.Sprintf("it took longer than %d minutes", int(buildTimeout.Minutes()))
+	}
+	return fmt.Sprintf("the version %q was not loaded: %s", ref, reason)
 }
 
 // switchRef makes ref the selected version of a source and its schema the active one. A refresh passes the source as it
@@ -149,7 +196,8 @@ func (s *Service) activateRef(ctx context.Context, src *entities.ProtoSource, re
 	stored, err := s.descriptorsStorage.Get(ctx, src.Id, ref.Revision)
 	switch {
 	case err == nil && (src.SourceType == entities.SourceTypeBSR || stored.CompileSettings == compileSettings(src)):
-		err = s.activate(ctx, src.Id, stored, func(src *entities.ProtoSource) { src.SelectedRef = &ref })
+		b := &build{schema: stored, files: len(stored.TargetFiles)}
+		err = s.activate(ctx, src.Id, stored, func(src *entities.ProtoSource) { src.SelectedRef, src.LastCompile = &ref, b.result() })
 		return &entities.CompileOutcome{Valid: true, MessageTypes: len(stored.MessageTypes)}, err
 	case err != nil && !errors.Is(err, errs.ErrProtoDescriptorNotFound):
 		return nil, err
@@ -164,12 +212,15 @@ func (s *Service) activateRef(ctx context.Context, src *entities.ProtoSource, re
 	}
 	if err != nil {
 		if b != nil {
+			b.problem = notLoaded(ref.Name, err)
 			s.recordCompile(ctx, src.Id, b)
 		}
 		return nil, err
 	}
 	if b.schema != nil {
 		ref.Revision = b.schema.Revision
+	} else {
+		b.problem = fmt.Sprintf("the version %q does not compile", ref.Name)
 	}
 	return b.outcome(), s.install(ctx, src.Id, b, fetched, &ref)
 }
@@ -185,7 +236,7 @@ func (s *Service) buildGitRevision(
 	case errors.Is(err, errs.ErrProtoFileSetNotFound):
 		res, fetchErr := s.gitFetcher.Fetch(ctx, src.AuthenticatedURL(), ref)
 		if fetchErr != nil {
-			return &build{problem: fetchErr.Error()}, nil, fetchErr
+			return &build{}, nil, fetchErr
 		}
 		fileSet = &entities.ProtoFileSet{
 			SourceID:  src.Id,

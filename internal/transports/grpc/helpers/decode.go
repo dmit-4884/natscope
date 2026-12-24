@@ -66,6 +66,8 @@ func DecodeResultToProto(r *entities.DecodeResult) *protopb.DecodeResult {
 		}),
 		IssueCount: int32(r.IssueCount), //nolint:gosec // bounded by the payload size
 		Framing:    FramingToProto(r.Framing),
+
+		MappingPattern: r.MappingPattern,
 	}
 }
 

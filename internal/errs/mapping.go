@@ -27,9 +27,6 @@ var (
 	// ErrMappingDescriptorMissing is returned when the schema a mapping resolves to is not stored.
 	ErrMappingDescriptorMissing = errors.New("mapping: compiled schema missing")
 
-	// ErrMessageTypeNotInSource is returned when a message type is not present in the active snapshot of the mapping's source.
-	ErrMessageTypeNotInSource = errors.New("mapping: message type not in source snapshot")
-
 	// ErrMappingPatternRequired is returned when pattern is empty after trimming.
 	ErrMappingPatternRequired = errors.New("mapping: pattern is required")
 
@@ -39,3 +36,15 @@ var (
 	// ErrMappingDuplicateInBatch is returned when a batch repeats a (pattern, source_id) key.
 	ErrMappingDuplicateInBatch = errors.New("mapping: duplicate (pattern, source_id) in batch")
 )
+
+// SchemaError tells the user why there is no schema or type to read a payload with, and where to mend it. Cause is one
+// of the sentinels, for errors.Is.
+type SchemaError struct {
+	Description string
+	Cause       error
+}
+
+// Error implements the error interface.
+func (e *SchemaError) Error() string { return e.Description }
+
+func (e *SchemaError) Unwrap() error { return e.Cause }

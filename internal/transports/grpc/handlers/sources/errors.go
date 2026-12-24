@@ -21,6 +21,8 @@ func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
 		return grpchelpers.NewStatus(codes.NotFound, "proto source not found", "PROTO_SOURCE_NOT_FOUND")
 	case errors.Is(err, errs.ErrProtoSourceNameAlreadyInUse):
 		return grpchelpers.NewStatus(codes.AlreadyExists, "proto source name already in use", "PROTO_SOURCE_NAME_ALREADY_IN_USE")
+	case errors.Is(err, errs.ErrProtoSourceSecretsMissing):
+		return grpchelpers.NewStatus(codes.FailedPrecondition, errs.ErrProtoSourceSecretsMissing.Error(), "PROTO_SOURCE_SECRETS_MISSING")
 	case errors.Is(err, errs.ErrProtoRefNotFound):
 		return grpchelpers.NewStatus(codes.NotFound, "ref not found", "PROTO_REF_NOT_FOUND")
 	}

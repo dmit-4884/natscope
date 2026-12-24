@@ -158,7 +158,7 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 		return nil, err
 	}
 
-	walk, err := protoutils.WalkProtoTree(tempDir, protoutils.WalkOptions{CollectConfigs: true, MaxFileSize: MaxFileSize})
+	walk, err := protoutils.WalkProtoTree(ctx, tempDir, protoutils.WalkOptions{CollectConfigs: true, MaxFileSize: MaxFileSize})
 	if err != nil {
 		return nil, coreerrs.WrapOperation(err, "walk repository")
 	}

@@ -27,6 +27,8 @@ type DecodeResult struct {
 	SourceID    string
 	// Auto marks a type found by detection rather than a mapping.
 	Auto bool
+	// MappingPattern is the subject pattern of the mapping that gave MessageType, empty when no mapping did.
+	MappingPattern string
 	// Error says why there is no Decoded, or why the bytes from ValidBytes on are not in it.
 	Error string
 	// ValidBytes is where in the payload reading stopped; the payload size when it did not. It is 0 for a compressed

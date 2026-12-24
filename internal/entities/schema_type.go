@@ -93,3 +93,12 @@ type SchemaMethod struct {
 	Comment         string
 	Deprecated      bool
 }
+
+// TypeMatch is a type a search found.
+type TypeMatch struct {
+	SourceID string
+	FullName string
+	// Member is the field, value or method the text is in, with its comment; empty when the name or the comment of the
+	// type has it.
+	Member string
+}

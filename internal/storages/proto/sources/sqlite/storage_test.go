@@ -222,6 +222,38 @@ func TestDelete_TakesEverythingOfTheSource(t *testing.T) {
 	require.ErrorIs(t, storage.Delete(t.Context(), gone.Id), errs.ErrProtoSourceNotFound)
 }
 
+func TestLostToken_StaysMarkedUntilEnteredAgain(t *testing.T) {
+	t.Parallel()
+	edits := map[string]struct {
+		edit func(s *entities.ProtoSource)
+		want bool
+	}{
+		"another name":    {edit: func(s *entities.ProtoSource) { s.Name = "renamed" }, want: true},
+		"the token again": {edit: func(s *entities.ProtoSource) { s.Token = new("again") }},
+		"no token":        {edit: func(s *entities.ProtoSource) { s.DropToken() }},
+	}
+	for name, tt := range edits {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			storage, vault := newStorage(t)
+			saved := source("private")
+			require.NoError(t, storage.Save(t.Context(), saved))
+			assert.False(t, saved.SecretsMissing)
+			vault.Clear()
+			got, err := storage.Get(t.Context(), saved.Id)
+			require.NoError(t, err)
+			assert.True(t, got.SecretsMissing)
+
+			updated, err := storage.Update(t.Context(), saved.Id, tt.edit)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, updated.SecretsMissing)
+			got, err = storage.Get(t.Context(), saved.Id)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.SecretsMissing)
+		})
+	}
+}
+
 func TestLockedVault_KeepsSourceAndTokenTogether(t *testing.T) {
 	t.Parallel()
 	db, vault := storagetest.Open(t), secrets.NewMemory()

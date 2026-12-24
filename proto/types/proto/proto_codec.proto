@@ -38,6 +38,8 @@ message DecodeResult {
   int32 issue_count = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Wrapper of the payload: the detected one when auto is set, else the one the mapping should name.
   Framing framing = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Subject pattern of the mapping that gave message_type; empty when no mapping did.
+  string mapping_pattern = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // A way a value of a payload can be missing from its decoded form.

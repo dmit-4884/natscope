@@ -21,6 +21,9 @@ type Registry interface {
 	// ListTypes returns the messages, enums and services of one source, or of every enabled source when sourceID is empty.
 	ListTypes(ctx context.Context, sourceID string) ([]entities.SchemaType, error)
 
+	// SearchTypes finds the types of the enabled sources that hold query in a name or a comment.
+	SearchTypes(ctx context.Context, query string) []entities.TypeMatch
+
 	// DescribeType describes a type of a source, with every type it reaches when reachable is set;
 	// ErrProtoTypeNotFound if absent.
 	DescribeType(ctx context.Context, sourceID, fingerprint, fullName string, reachable bool) (*entities.TypeDescription, error)
@@ -84,6 +87,18 @@ type SourceManager interface {
 	// CreateSource creates a proto source; ErrProtoSourceNameAlreadyInUse if name
 	// is taken.
 	CreateSource(ctx context.Context, in *entities.ProtoSourceCreate) (*entities.ProtoSource, error)
+
+	// CreateUploaded creates an upload source together with its schema. When that does not compile there is no source, and
+	// the outcome says why.
+	CreateUploaded(
+		ctx context.Context, in *entities.ProtoSourceCreate, upload entities.SchemaUpload,
+	) (*entities.ProtoSource, *entities.CompileOutcome, error)
+
+	// Activity tells what goes on with a source right now.
+	Activity(source *entities.ProtoSource) entities.ProtoSourceActivity
+
+	// Versions changes with the sources and their schemas.
+	Versions() entities.ProtoVersions
 
 	// Import saves sources with their schemas and deletes others, in the transaction on ctx. finish makes the changes take
 	// effect, fetches the versions of Git and BSR sources and returns what did not work out; call it after the commit.

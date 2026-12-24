@@ -186,9 +186,14 @@ func StatusErrorConvert(_ context.Context, err error) error {
 
 	// Per-handler errors are matched upstream; here we handle only the common set.
 	for _, m := range commonDomainErrors {
-		if errors.Is(err, m.src) {
-			return statusFromMapping(m.out)
+		if !errors.Is(err, m.src) {
+			continue
 		}
+		out := m.out
+		if schemaErr, ok := errors.AsType[*errs.SchemaError](err); ok && schemaErr != nil {
+			out.msg = schemaErr.Description
+		}
+		return statusFromMapping(out)
 	}
 
 	// Structured JetStream API error: services/nats wraps it into

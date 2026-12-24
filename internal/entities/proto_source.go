@@ -83,6 +83,15 @@ type ProtoSource struct {
 
 	// ActiveSchema is the schema the source decodes with.
 	ActiveSchema *SchemaRevision
+
+	// SecretsMissing means the token the source was saved with is not in the vault; set by the storage. Clear it to save
+	// the source as one that has no token.
+	SecretsMissing bool
+}
+
+// DropToken makes the source one without a token, whether the vault still has the old one or not.
+func (s *ProtoSource) DropToken() {
+	s.Token, s.SecretsMissing = nil, false
 }
 
 // ProtoSourceNew creates a new ProtoSource with generated Id and timestamps.
@@ -140,8 +149,9 @@ func (s *ProtoSource) SharesServer(repository string) bool {
 func (s *ProtoSource) Replaced(in *ProtoSourceCreate) (next *ProtoSource, dropped bool) {
 	next = new(*s)
 	sameType := in.SourceType == s.SourceType
+	next.DropToken()
 	if next.Token = in.Token; next.Token == nil && sameType && s.SharesServer(in.Repository) {
-		next.Token = s.Token
+		next.Token, next.SecretsMissing = s.Token, s.SecretsMissing
 	}
 	if !sameType {
 		next.SelectedRef, next.ActiveSchema, next.LastCompile = nil, nil, nil
@@ -185,6 +195,22 @@ func (s *ProtoSource) FullRef() string {
 	default:
 		return ref.Name
 	}
+}
+
+// ProtoSourceActivity is what goes on with a source right now; nothing of it is stored.
+type ProtoSourceActivity struct {
+	// Building means a schema of the source is being fetched or compiled.
+	Building bool
+	// WatchProblem says why changes in the watched directory go unnoticed, empty while they do not.
+	WatchProblem string
+}
+
+// ProtoVersions tells one state of the sources from another.
+type ProtoVersions struct {
+	// Sources changes when a source does, and when a build of one starts or ends.
+	Sources string
+	// Schemas changes when payloads start to decode with other schemas.
+	Schemas string
 }
 
 // ProtoSources is a slice of ProtoSource pointers.

@@ -8,7 +8,7 @@ import "types/proto/proto_source.proto";
 
 // Provides operations for managing protobuf file sources (Git repos, local dirs).
 service SourcesService {
-  // Creates a new protobuf source.
+  // Creates a new protobuf source. An upload source can bring its schema along; it is not created when that does not compile.
   rpc CreateSource(CreateSourceRequest) returns (CreateSourceResponse) {}
 
   // Retrieves a single protobuf source by its unique identifier.
@@ -49,6 +49,9 @@ service SourcesService {
 
   // Makes uploaded .proto files, or a compiled descriptor set, the schema of an upload source.
   rpc UploadSchema(UploadSchemaRequest) returns (UploadSchemaResponse) {}
+
+  // Tells whether anything about the sources changed, cheap enough to ask every few seconds.
+  rpc GetVersions(GetVersionsRequest) returns (GetVersionsResponse) {}
 }
 
 // --- Create ---
@@ -86,10 +89,21 @@ message CreateSourceRequest {
   // Optional. Slash-relative path prefixes excluded from compilation
   // entirely (e.g. "gen", "pb"). No implicit defaults.
   repeated string exclude_prefixes = 8;
+
+  // Optional. The schema of a new upload source.
+  oneof content {
+    // .proto files and buf configs.
+    UploadedFiles files = 9;
+    // Output of `buf build` or `protoc --include_imports --descriptor_set_out`.
+    bytes descriptor_set = 10 [(buf.validate.field).bytes.max_len = 25165824];
+  }
 }
 
 message CreateSourceResponse {
+  // Unset when the uploaded schema did not compile.
   .natscope.types.proto.ProtoSource source = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Set for a source created with its schema.
+  CompileOutcome outcome = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // --- Get ---
@@ -282,4 +296,15 @@ message UploadedFile {
 message UploadSchemaResponse {
   .natscope.types.proto.ProtoSource source = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   CompileOutcome outcome = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// --- Versions ---
+
+message GetVersionsRequest {}
+
+message GetVersionsResponse {
+  // Another value than before means that some source changed, or a build of one started or ended.
+  string sources = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Another value than before means that payloads decode with other schemas.
+  string schemas = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
