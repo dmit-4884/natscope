@@ -246,13 +246,14 @@ func TestListServices_MatchesEndpointsToProtoMethods(t *testing.T) {
 			}},
 			"shop.v1.AdminService": {FullName: "shop.v1.AdminService", Methods: []*entities.SchemaMethod{
 				{Name: "Ping", InputType: "shop.v1.AdminPing", OutputType: "shop.v1.Pong"},
+				{Name: "List", InputType: "shop.v1.ListAdmins", OutputType: "shop.v1.Admins"},
 			}},
 		},
 	}
 	nats := &fakeDiscoverer{infos: []entities.MicroReport{{Name: "orders", ID: "a", Endpoints: []entities.MicroEndpoint{
 		{Name: "createorder", Subject: "orders.create"},
 		{Name: "Ping", Subject: "orders.ping"},
-		{Name: "Unknown", Subject: "orders.unknown"},
+		{Name: "list", Subject: "orders.list"},
 	}}}}
 
 	got, err := New(nats, registry).ListServices(t.Context(), "conn", false)
@@ -266,6 +267,6 @@ func TestListServices_MatchesEndpointsToProtoMethods(t *testing.T) {
 	}, endpoints[0].ProtoMethod, "method names match case-insensitively")
 	require.NotNil(t, endpoints[1].ProtoMethod, "an ambiguous method name is settled by the service name")
 	assert.Equal(t, "shop.v1.OrderService", endpoints[1].ProtoMethod.Service)
-	assert.Nil(t, endpoints[2].ProtoMethod)
+	assert.Nil(t, endpoints[2].ProtoMethod, "the only List there is belongs to another service")
 	assert.Equal(t, endpoints[0].ProtoMethod, got.Services[0].Instances[0].Endpoints[0].ProtoMethod)
 }

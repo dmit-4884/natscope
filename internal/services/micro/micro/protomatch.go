@@ -65,16 +65,12 @@ func (idx methodIndex) annotate(services []entities.MicroService) {
 	}
 }
 
+// match finds the method of the Protobuf service an endpoint belongs to. Both names have to agree: almost every schema has
+// a List or a Get, and a method of another service would encode requests the endpoint cannot read.
 func (idx methodIndex) match(serviceName, endpointName string) *entities.ProtoMethodMatch {
-	candidates := idx[strings.ToLower(endpointName)]
-	if len(candidates) == 1 {
-		found := candidates[0]
-		return &found
-	}
-
 	want := normalizeServiceName(serviceName)
 	var found *entities.ProtoMethodMatch
-	for _, c := range candidates {
+	for _, c := range idx[strings.ToLower(endpointName)] {
 		if normalizeServiceName(simpleName(c.Service)) != want {
 			continue
 		}

@@ -40,8 +40,9 @@ Click a service to see:
 - Its request rate, error share and average time for the last window, with the totals since the instances
   started below them.
 - **Endpoints**: the subject each one listens on, its queue group when it is not the default `q`, metadata,
-  and its rate, errors and average time. An endpoint whose name matches a unary method of a Protobuf service in your
-  [schema sources](/guide/protobuf) shows that method. An endpoint without a queue group is answered by
+  and its rate, errors and average time. An endpoint shows a unary method of a Protobuf service in your
+  [schema sources](/guide/protobuf) when both names match: endpoint `list` of service `orders` is `OrderService.List`,
+  and not `InvoiceService.List`. An endpoint without a queue group is answered by
   every instance.
 - **Last errors**: the last error of each endpoint, with the instance and version that reported it.
 - **Instances**: each running copy with its version, rate, errors, start time, how long it took to
