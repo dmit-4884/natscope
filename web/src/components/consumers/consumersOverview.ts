@@ -87,6 +87,12 @@ export function sortRows(rows: ConsumerRow[], { key, direction }: ConsumerSort):
   return [...rows].sort((a, b) => sign * compareBy(key, a, b) || compareByHealth(a, b))
 }
 
+/** The rows in the order of `keys`; those it does not have come last. */
+export function inOrder(rows: ConsumerRow[], keys: string[]): ConsumerRow[] {
+  const place = new Map(keys.map((key, i) => [key, i]))
+  return [...rows].sort((a, b) => (place.get(a.key) ?? keys.length) - (place.get(b.key) ?? keys.length))
+}
+
 export function filterRows(rows: ConsumerRow[], query: string, problemsOnly: boolean): ConsumerRow[] {
   const needle = query.trim().toLowerCase()
   return rows.filter((row) => {

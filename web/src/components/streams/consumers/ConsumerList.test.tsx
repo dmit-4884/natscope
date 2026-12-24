@@ -26,6 +26,7 @@ function renderList(overrides: Partial<Parameters<typeof ConsumerList>[0]> = {})
         isFetching={false}
         onRefetch={vi.fn()}
         onSelect={onSelect}
+        readAt={0}
         {...overrides}
       />
     </MemoryRouter>,
@@ -51,5 +52,18 @@ describe('ConsumerList', () => {
     renderList({ consumers: [], isLoading: true })
 
     expect(screen.queryByText('0 consumers')).not.toBeInTheDocument()
+  })
+})
+
+describe('ConsumerList rows', () => {
+  it('marks a push consumer whether or not somebody subscribes to it', () => {
+    renderList({ consumers: [{ ...billing, config: { deliver_subject: 'deliver.billing' } }] })
+    expect(screen.getByText('Push')).toBeInTheDocument()
+  })
+
+  it('shows every filter and groups the digits', () => {
+    renderList({ consumers: [{ ...billing, num_pending: 12_000, config: { filter_subjects: ['orders.eu', 'orders.us'] } }] })
+    expect(screen.getByText('orders.eu, orders.us')).toBeInTheDocument()
+    expect(screen.getByText('12,000 pending')).toBeInTheDocument()
   })
 })

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { StreamRelationKind, StreamRelationNode } from '@/types/nats'
-import { FitViewIcon, MinusIcon, PlusIcon, WarningIcon } from '@/components/ui'
+import { FitViewIcon, MinusIcon, PlusIcon, SearchableSelect, WarningIcon } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { localStore } from '@/utils/safeStorage'
 import Tooltip from '../../common/Tooltip'
-import type { EdgePath, GraphLayout } from './graph'
+import { NODE_HEIGHT, NODE_WIDTH, type EdgePath, type GraphLayout } from './graph'
 import { RelationDetails, type PanelPosition } from './RelationDetails'
 import { RelationNodeCard } from './RelationNodeCard'
 import { RELATION_KINDS, RELATION_STYLES, linkChip, linkProblem } from './relationStyles'
@@ -37,9 +37,12 @@ interface View {
 }
 
 const clampZoom = (k: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k))
+/** From this many nodes on, one is easier to find by its name than by looking. */
+const FIND_FROM = 8
 
 function zoomAt(view: View, k: number, px: number, py: number): View {
-  const next = clampZoom(k)
+  // A graph that was fitted below the limit goes no further down, and up from where it is.
+  const next = k < view.k ? Math.min(view.k, clampZoom(k)) : Math.min(MAX_ZOOM, k)
   return { k: next, x: px - ((px - view.x) * next) / view.k, y: py - ((py - view.y) * next) / view.k }
 }
 
@@ -59,6 +62,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
   const lastSize = useRef<{ width: number; height: number } | null>(null)
   const [view, setView] = useState<View>({ x: PADDING, y: PADDING, k: 1 })
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
+  const [foundId, setFoundId] = useState<string | null>(null)
   const [detailsPosition, setDetailsPosition] = useState<PanelPosition | null>(storedDetailsPosition)
   const markerId = useId()
 
@@ -83,7 +87,8 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
       setView({ x: PADDING, y: PADDING, k: 1 })
       return
     }
-    const k = clampZoom(Math.min(1, (width - 2 * PADDING) / content.width, (height - 2 * PADDING) / content.height))
+    // As small as it takes: what does not fit is not in view at all.
+    const k = Math.min(1, (width - 2 * PADDING) / content.width, (height - 2 * PADDING) / content.height)
     setView({ k, x: (width - content.width * k) / 2, y: (height - content.height * k) / 2 })
   }, [])
 
@@ -94,6 +99,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
   useLayoutEffect(() => {
     fit()
     setSelectedKey(null)
+    setFoundId(null)
   }, [fitKey, fit])
 
   useLayoutEffect(() => {
@@ -137,13 +143,32 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
     return () => observer.disconnect()
   }, [fit])
 
+  const names = useMemo(() => {
+    const broken = new Set(layout.edges.filter((e) => linkProblem(e.edge) === 'error').flatMap((e) => (e.edge.from === rootId ? e.edge.to : e.edge.from)))
+    return layout.nodes
+      .map(({ node }) => ({ value: node.id, label: broken.has(node.id) ? `${node.name} · error` : node.name, isBroken: broken.has(node.id) }))
+      .sort((a, b) => Number(b.isBroken) - Number(a.isBroken) || a.label.localeCompare(b.label))
+  }, [layout, rootId])
+
+  /** Brings a node to the middle, large enough to read. */
+  const find = (id: string) => {
+    const box = layout.nodes.find((b) => b.node.id === id)
+    const rect = containerRef.current?.getBoundingClientRect()
+    if (!box || !rect) return
+    setFoundId(id)
+    moveView((v) => {
+      const k = Math.max(v.k, 1)
+      return { k, x: rect.width / 2 - (box.x + NODE_WIDTH / 2) * k, y: rect.height / 2 - (box.y + NODE_HEIGHT / 2) * k }
+    })
+  }
+
   const zoomBy = (factor: number) => {
     const rect = containerRef.current?.getBoundingClientRect()
     moveView((v) => zoomAt(v, v.k * factor, (rect?.width ?? 0) / 2, (rect?.height ?? 0) / 2))
   }
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest('a, button, section')) return
+    if (e.button !== 0 || (e.target as Element).closest('a, button, section, input, [role="listbox"]')) return
     drag.current = { x: e.clientX, y: e.clientY }
     e.currentTarget.setPointerCapture?.(e.pointerId)
   }
@@ -239,7 +264,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
         </svg>
 
         {layout.nodes.map((b) => (
-          <RelationNodeCard key={b.node.id} node={b.node} x={b.x} y={b.y} isRoot={b.node.id === rootId} />
+          <RelationNodeCard key={b.node.id} node={b.node} x={b.x} y={b.y} isRoot={b.node.id === rootId} isFound={b.node.id === foundId} />
         ))}
 
         {layout.edges.map((e) => {
@@ -272,6 +297,12 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
           )
         })}
       </div>
+
+      {layout.nodes.length >= FIND_FROM && (
+        <div className="absolute left-3 top-3 w-56 cursor-auto" data-testid="relations-find">
+          <SearchableSelect label="Find a stream" options={names} value={foundId ?? undefined} onChange={find} placeholder="Find a stream" searchPlaceholder="Stream name" />
+        </div>
+      )}
 
       <div className="absolute bottom-3 left-3 flex flex-col overflow-hidden rounded-lg border border-border bg-surface-primary shadow-sm">
         <Tooltip content="Zoom in" position="right">

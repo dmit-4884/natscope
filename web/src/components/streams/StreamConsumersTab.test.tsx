@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { act, fireEvent, render, screen } from '@/test/utils'
 import type { ConsumerCreateRequest } from '@/types/management'
@@ -7,11 +7,17 @@ import { UnsavedChangesContext } from '../common/unsavedChanges'
 import StreamConsumersTab from './StreamConsumersTab'
 
 const policy = vi.hoisted(() => ({ readOnly: false }))
+/** Each test has a stream of its own, as the drafts outlive a tab. */
+const outlet = vi.hoisted(() => ({ streamName: 'ORDERS-0', tests: 0 }))
 const list = vi.hoisted(() => ({ isLoading: false, data: [] as ConsumerInfo[], updatedAt: 0, refetch: vi.fn() }))
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
-  useOutletContext: () => ({ scope: { connectionId: 'conn-1', streamName: 'ORDERS' }, connectionId: 'conn-1', streamName: 'ORDERS' }),
+  useOutletContext: () => ({
+    scope: { connectionId: 'conn-1', streamName: outlet.streamName },
+    connectionId: 'conn-1',
+    streamName: outlet.streamName,
+  }),
 }))
 
 vi.mock('@/contexts/connection', async (importOriginal) => ({
@@ -63,6 +69,11 @@ vi.mock('./consumers/ConsumerEditor', () => ({
   ),
 }))
 
+beforeEach(() => {
+  outlet.streamName = `ORDERS-${++outlet.tests}`
+  list.refetch.mockReset().mockResolvedValue(undefined)
+})
+
 function renderTab(readOnly: boolean, isLoading = false) {
   policy.readOnly = readOnly
   list.isLoading = isLoading
@@ -108,7 +119,7 @@ describe('StreamConsumersTab opened through a consumer link', () => {
     list.isLoading = false
     list.data = [consumer('worker')]
     list.updatedAt = 1
-    list.refetch.mockClear()
+    list.refetch.mockReturnValue(new Promise(() => {}))
     const view = render(tabAt('/?consumer=audit'))
 
     expect(list.refetch).toHaveBeenCalled()
@@ -124,7 +135,6 @@ describe('StreamConsumersTab opened through a consumer link', () => {
     policy.readOnly = false
     list.isLoading = true
     list.updatedAt = 0
-    list.refetch.mockClear()
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     render(tabAt('/?consumer=ghost'))
@@ -134,15 +144,16 @@ describe('StreamConsumersTab opened through a consumer link', () => {
     errors.mockRestore()
   })
 
-  it('lets go of a linked consumer the fresh list does not have', () => {
+  it('says that a linked consumer is gone once the fresh list does not have it', async () => {
     policy.readOnly = false
     list.isLoading = false
     list.data = [consumer('worker')]
     list.updatedAt = 1
-    const view = render(tabAt('/?consumer=gone'))
+    render(tabAt('/?consumer=gone'))
 
-    list.updatedAt = 2
-    view.rerender(tabAt('/?consumer=gone'))
+    expect(await screen.findByText('Consumer "gone" not found')).toBeInTheDocument()
+    expect(list.refetch).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getAllByRole('button', { name: 'All consumers' })[0])
     expect(screen.getByText(/Select a consumer/)).toBeInTheDocument()
   })
 })
@@ -189,6 +200,25 @@ describe('StreamConsumersTab with an edited draft', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
     fireEvent.change(screen.getByLabelText('Create New Consumer'), { target: { value: 'mine' } })
     fireEvent.click(screen.getByRole('link', { name: /audit/ }))
+    expect(screen.getByLabelText('Create New Consumer')).toHaveValue('mine')
+  })
+
+  it('keeps the edit when somebody deletes the consumer, and offers to create it again', async () => {
+    policy.readOnly = false
+    list.isLoading = false
+    list.data = [consumer('worker'), consumer('audit')]
+    list.updatedAt = 1
+    const view = render(tabAt('/'))
+    fireEvent.click(screen.getByRole('link', { name: /worker/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByLabelText('worker'), { target: { value: 'mine' } })
+
+    list.data = [consumer('audit')]
+    list.updatedAt = 2
+    view.rerender(tabAt('/'))
+
+    expect(await screen.findByText(/Your changes were not saved/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Create it again' }))
     expect(screen.getByLabelText('Create New Consumer')).toHaveValue('mine')
   })
 })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import { getAccessDenial } from '@/api/errors'
 import type { UnreadableStream } from '@/api/stats'
@@ -22,7 +22,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { downloadBlob } from '@/utils/download'
-import { formatDateTime, formatTime } from '@/utils/formatters'
+import { formatCount, formatDateTime, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { useConnectionPaths } from '@/contexts/connection'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
@@ -35,6 +35,7 @@ import {
   DEFAULT_SORT,
   filterRows,
   formatAgo,
+  inOrder,
   isConsumerSortKey,
   nextSort,
   rowsToCsv,
@@ -50,8 +51,8 @@ const WHAT_IS_IT =
 function Count({ value, max }: { value: number; max?: number }) {
   return (
     <span className="tabular-nums whitespace-nowrap">
-      {value.toLocaleString()}
-      {max != null && max > 0 && <span className="text-content-muted"> / {max.toLocaleString()}</span>}
+      {formatCount(value)}
+      {max != null && max > 0 && <span className="text-content-muted"> / {formatCount(max)}</span>}
     </span>
   )
 }
@@ -190,7 +191,14 @@ export default function ConsumersPage() {
   const denial = data ? null : getAccessDenial(error)
 
   const allRows = useMemo(() => (data ? buildRows(data, dataUpdatedAt) : []), [data, dataUpdatedAt])
-  const rows = useMemo(() => sortRows(filterRows(allRows, query, problemsOnly), sort), [allRows, query, problemsOnly, sort])
+  const sorted = useMemo(() => sortRows(filterRows(allRows, query, problemsOnly), sort), [allRows, query, problemsOnly, sort])
+  // While the pointer is over the rows they keep their places, for a click to open the one the user looks at.
+  const [held, setHeld] = useState<string[] | null>(null)
+  const rows = useMemo(() => (held ? inOrder(sorted, held) : sorted), [held, sorted])
+  const holdOver = (event: MouseEvent) => {
+    const isOverRows = event.target instanceof Element && event.target.closest('tbody') !== null
+    if (isOverRows !== (held !== null)) setHeld(isOverRows ? rows.map((row) => row.key) : null)
+  }
   const tableColumns = useMemo(() => columns(dataUpdatedAt), [dataUpdatedAt])
 
   const stuck = allRows.filter((r) => r.state === 'stuck').length
@@ -237,7 +245,7 @@ export default function ConsumersPage() {
           <StaleNotice error={error} data-testid="consumers-refresh-failed" />
           {data.unreadable.length > 0 && <UnreadableNotice streams={data.unreadable} />}
         </div>
-        {allRows.length === 0 ? (
+        {allRows.length === 0 && data.unreadable.length > 0 ? null : allRows.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
             <EmptyState
               size="lg"
@@ -263,7 +271,7 @@ export default function ConsumersPage() {
                 Problems only ({stuck + warned})
               </label>
             </div>
-            <div className="relative flex-1 min-h-0 overflow-auto border-t border-border">
+            <div className="relative flex-1 min-h-0 overflow-auto border-t border-border" onMouseMove={holdOver} onMouseLeave={() => setHeld(null)}>
               {rows.length > 0 ? (
                 <DataTable className="table-fixed" columns={tableColumns} items={rows} rowKey={(r) => r.key} onRowClick={open} rowHref={hrefOf}
                   sort={sort}

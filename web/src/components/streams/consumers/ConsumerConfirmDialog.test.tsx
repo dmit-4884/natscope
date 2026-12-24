@@ -18,7 +18,7 @@ function Dialog({ initial, onChange }: { initial: ConsumerConfirmAction; onChang
     setAction(next)
     onChange?.(next)
   }
-  return <ConsumerConfirmDialog action={action} onChange={change} onCancel={vi.fn()} onConfirm={vi.fn()} />
+  return <ConsumerConfirmDialog action={action} onChange={change} onCancel={vi.fn()} onConfirm={vi.fn()} onDontAskAgain={vi.fn()} />
 }
 
 describe('ConsumerConfirmDialog, pause', () => {
@@ -57,7 +57,7 @@ function resetAction(resetSequence: number | undefined, deliverPolicy = 'all'): 
 describe('ConsumerConfirmDialog, reset', () => {
   it('allows a reset without a sequence', () => {
     render(
-      <ConsumerConfirmDialog action={resetAction(undefined)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      <ConsumerConfirmDialog action={resetAction(undefined)} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} onDontAskAgain={vi.fn()} />,
     )
 
     expect(screen.getByRole('heading', { name: 'Reset Consumer' })).toBeInTheDocument()
@@ -85,7 +85,7 @@ describe('ConsumerConfirmDialog, reset', () => {
 
   it('disables the sequence for a deliver policy the server cannot rewind', () => {
     render(
-      <ConsumerConfirmDialog action={resetAction(undefined, 'last')} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} />,
+      <ConsumerConfirmDialog action={resetAction(undefined, 'last')} onChange={vi.fn()} onCancel={vi.fn()} onConfirm={vi.fn()} onDontAskAgain={vi.fn()} />,
     )
 
     expect(screen.getByLabelText('Start from stream sequence (optional)')).toBeDisabled()
@@ -93,5 +93,39 @@ describe('ConsumerConfirmDialog, reset', () => {
       screen.getByText('Only consumers delivering all messages, or from a start sequence or time, can reset to a sequence.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reset' })).not.toBeDisabled()
+  })
+})
+
+describe('ConsumerConfirmDialog, delete', () => {
+  const position = (overrides: Partial<ConsumerInfo>) =>
+    ({ name: 'orders-worker', num_pending: 0, num_ack_pending: 0, ...overrides }) as ConsumerInfo
+  const ask = (target: ConsumerInfo, retention?: string) => {
+    const onDontAskAgain = vi.fn()
+    render(
+      <ConsumerConfirmDialog
+        action={{ type: 'delete', consumer: target }}
+        retention={retention}
+        onChange={vi.fn()}
+        onCancel={vi.fn()}
+        onConfirm={vi.fn().mockResolvedValue(undefined)}
+        onDontAskAgain={onDontAskAgain}
+      />,
+    )
+    return onDontAskAgain
+  }
+
+  it('says what goes with the consumer and what a new one does', () => {
+    ask(position({ num_pending: 1200, num_ack_pending: 1, delivered: { consumer_seq: 40, stream_seq: 55 } }), 'limits')
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('it has delivered up to message #55')
+    expect(dialog).toHaveTextContent('1,200 messages have not been delivered yet. 1 message waits for an ack.')
+    expect(dialog).toHaveTextContent('delivers the whole stream once more')
+    expect(dialog).not.toHaveTextContent('is deleted too')
+  })
+
+  it('warns that an interest stream drops what only this consumer wanted', () => {
+    ask(position({}), 'interest')
+    expect(screen.getByRole('dialog')).toHaveTextContent('what waits for this one alone is deleted too')
   })
 })

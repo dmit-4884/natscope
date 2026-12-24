@@ -44,11 +44,13 @@ interface RelationNodeCardProps {
   x: number
   y: number
   isRoot: boolean
+  /** The user has just looked it up. */
+  isFound?: boolean
 }
 
-export function RelationNodeCard({ node, x, y, isRoot }: RelationNodeCardProps) {
+export function RelationNodeCard({ node, x, y, isRoot, isFound = false }: RelationNodeCardProps) {
   const paths = useConnectionPaths()
-  const box = 'absolute flex flex-col gap-1.5 overflow-hidden rounded-lg border px-3 py-2.5 text-left'
+  const box = cn('absolute flex flex-col gap-1.5 overflow-hidden rounded-lg border px-3 py-2.5 text-left', isFound && 'ring-2 ring-accent ring-offset-2')
   const style = { left: x, top: y, width: NODE_WIDTH, height: NODE_HEIGHT }
 
   if (node.kind === 'external') {

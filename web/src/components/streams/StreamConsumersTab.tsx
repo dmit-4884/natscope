@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import type { ConsumerInfo, Message } from '@/types/nats'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
@@ -14,7 +14,7 @@ import {
   useUnpinConsumer,
   useStreamDetail,
 } from '@/contexts/streams'
-import { Button, PlusIcon, SkeletonRows, UsersIcon } from '@/components/ui'
+import { Button, EmptyState, PlusIcon, SkeletonRows, UsersIcon } from '@/components/ui'
 import { useConnectionPaths, useConnectionPolicy, useServerCapabilities } from '@/contexts/connection'
 import { useConfirmation } from '@/contexts/settings'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
@@ -71,7 +71,6 @@ export default function StreamConsumersTab() {
     refetch,
     isFetching,
     dataUpdatedAt,
-    errorUpdatedAt,
   } = useConsumers(connectionId, streamName)
   const { data: streamDetail } = useStreamDetail(streamName, connectionId)
   const issues = useMemo(
@@ -79,8 +78,6 @@ export default function StreamConsumersTab() {
     [consumers, streamDetail, dataUpdatedAt],
   )
 
-  // Resolve live consumer from persisted name; null if deleted server-side
-  // (selection reset below).
   const selectedConsumer = useMemo<ConsumerInfo | null>(() => {
     if (!selectedName) return null
     return consumers.find((c) => c.name === selectedName) ?? null
@@ -89,13 +86,16 @@ export default function StreamConsumersTab() {
   const formValue = formDraft ?? defaultConsumerConfig
   const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
 
+  const update = useMemo(
+    () => (formDraft && formBase && isEditing ? toConsumerUpdateRequest(formBase, formDraft) : null),
+    [formDraft, formBase, isEditing],
+  )
   const pendingUpdate = useMemo((): Review | null => {
-    if (!formDraft || !formBase || !selectedConsumer || !isEditing) return null
-    const update = toConsumerUpdateRequest(formBase, formDraft)
+    if (!update || !selectedConsumer) return null
     const current = consumerToConfig(selectedConsumer)
     return { name: selectedConsumer.name, update, current, next: applyConsumerUpdate(current, update), expectedInfo: selectedConsumer.raw_json }
-  }, [formDraft, formBase, selectedConsumer, isEditing])
-  const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.update).length > 0
+  }, [update, selectedConsumer])
+  const hasChanges = !!update && Object.keys(update).length > 0
 
   const leave = useLeave()
   const draftChanged = isCreating
@@ -110,25 +110,10 @@ export default function StreamConsumersTab() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedConsumer = searchParams.get('consumer')
-  const answeredAt = Math.max(dataUpdatedAt, errorUpdatedAt)
-  const [linkedAt, setLinkedAt] = useState<number | null>(null)
-  // The draft renders ahead of the state of this component, so what reacts to the draft looks here.
-  const awaitedAt = useRef<number | null>(null)
-  const awaitFreshList = () => {
-    awaitedAt.current = answeredAt
-    setLinkedAt(answeredAt)
-  }
-  const awaitingLink = linkedAt !== null && answeredAt <= linkedAt
   const handledLink = useRef<string | null>(null)
   const openLink = (name: string) => {
     if (name === selectedName && isEditing) return
-    leaveDraft(() => {
-      const listed = consumers.some((c) => c.name === name)
-      if (!listed) awaitFreshList()
-      showConsumer(name)
-      if (listed) return
-      if (!isLoading) void refetch()
-    })
+    leaveDraft(() => showConsumer(name))
   }
   const latestOpenLink = useRef(openLink)
   useLayoutEffect(() => {
@@ -174,17 +159,14 @@ export default function StreamConsumersTab() {
 
   const deleteConfirmation = useConfirmation('deleteConsumer')
 
-  // Delete consumer + clear selection; shared by confirm-dialog and
-  const performDeleteConsumer = async (consumer: ConsumerInfo): Promise<boolean> => {
+  const performDeleteConsumer = async (consumer: ConsumerInfo): Promise<void> => {
     try {
       await deleteConsumer.mutateAsync(consumer.name)
       if (selectedName === consumer.name) {
         setEditorState({ selectedName: null, isEditing: false, formDraft: null, formBase: null })
       }
-      return true
     } catch {
-      // onError already toasted; swallow to avoid unhandled rejection.
-      return false
+      /* toasted by the mutation hook */
     }
   }
 
@@ -196,13 +178,16 @@ export default function StreamConsumersTab() {
     setConfirmAction({ type: 'delete', consumer })
   }
 
-  // Drop a stale selection if the consumer no longer exists upstream.
+  // The list may be older than the link or the name in the draft, so it is asked once more before the consumer counts as gone.
+  const [missing, setMissing] = useState<string | null>(null)
+  const isAbsent = !!selectedName && !isLoading && !selectedConsumer
+  const checkAbsent = useCallback((name: string) => void refetch().finally(() => setMissing(name)), [refetch])
   useEffect(() => {
-    const awaiting = awaitedAt.current !== null && answeredAt <= awaitedAt.current
-    if (selectedName && !isLoading && !awaiting && consumers.length > 0 && !selectedConsumer) {
-      setEditorState({ selectedName: null, isEditing: false, formDraft: null, formBase: null })
-    }
-  }, [selectedName, isLoading, answeredAt, consumers.length, selectedConsumer, setEditorState])
+    if (isAbsent && missing !== selectedName) checkAbsent(selectedName)
+  }, [isAbsent, missing, selectedName, checkAbsent])
+
+  const createAgain = () =>
+    setEditorState({ isCreating: true, isEditing: false, selectedName: null, formDraft: { ...formValue, name: selectedName ?? '' }, formBase: null })
 
   useEffect(() => {
     if (isCreating && !formDraft) setEditorState({ formDraft: defaultConsumerConfig })
@@ -223,8 +208,6 @@ export default function StreamConsumersTab() {
   const handleCreate = async () => {
     try {
       const created = await createConsumer.mutateAsync(formValue)
-      // The list on screen does not hold the new consumer until its next answer.
-      awaitFreshList()
       setEditorState({ isCreating: false, formDraft: null, selectedName: created.name })
     } catch {
       /* toasted by the mutation hook; keep the editor open */
@@ -245,13 +228,7 @@ export default function StreamConsumersTab() {
   const handleConfirmAction = async () => {
     if (!confirmAction) return
     if (confirmAction.type === 'delete') {
-      // Persist the opt-out only after a successful delete, so a failed op
-      // never silently disables prompts.
-      const didDisable = confirmAction.dontAskAgain ?? false
-      const succeeded = await performDeleteConsumer(confirmAction.consumer)
-      if (didDisable && succeeded) {
-        deleteConfirmation.disable()
-      }
+      await performDeleteConsumer(confirmAction.consumer)
     } else if (confirmAction.type === 'pause') {
       const pauseUntil = new Date(Date.now() + (confirmAction.pauseNs ?? DEFAULT_PAUSE_NS) / 1_000_000)
       try {
@@ -302,6 +279,7 @@ export default function StreamConsumersTab() {
         onSelect={(consumer) => leaveDraft(() => showConsumer(consumer.name))}
         onCreate={readOnly ? undefined : () => leaveDraft(startCreating)}
         issues={issues}
+        readAt={dataUpdatedAt}
       />
 
       <div className={`flex-1 flex-col min-h-0 min-w-0 md:flex ${detailOpen ? 'flex' : 'hidden'}`}>
@@ -326,7 +304,7 @@ export default function StreamConsumersTab() {
             priorityUnsupportedReason={unpinUnsupportedReason}
             prioritizedUnsupportedReason={prioritizedUnsupportedReason}
           />
-        ) : isLoading || (awaitingLink && !selectedConsumer) ? (
+        ) : isLoading || (isAbsent && missing !== selectedName && !isLoadingError) ? (
           <SkeletonRows count={6} rowClassName="h-10" className="p-6" />
         ) : selectedConsumer ? (
           isEditing && !readOnly ? (
@@ -383,13 +361,30 @@ export default function StreamConsumersTab() {
                   connectionId={connectionId}
                   streamName={streamName}
                   consumer={selectedConsumer}
-                  firstSeq={streamDetail?.state?.first_seq}
-                  streamSubjects={streamDetail?.subjects}
+                  stream={streamDetail}
                   onOpenMessage={openMessage}
                 />
               }
             />
           )
+        ) : isAbsent && !isLoadingError ? (
+          <EmptyState
+            icon={<UsersIcon className="w-full h-full" />}
+            title={`Consumer "${selectedName}" not found`}
+            description={
+              hasChanges
+                ? `It is no longer on stream ${streamName}. Your changes were not saved: you can create it again with them.`
+                : `It is not on stream ${streamName}: it may have been deleted, or the server removed it after nobody used it for a while.`
+            }
+            action={
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => leaveDraft(() => showConsumer(null))}>
+                  All consumers
+                </Button>
+                {hasChanges && !readOnly && <Button onClick={createAgain}>Create it again</Button>}
+              </div>
+            }
+          />
         ) : (
           <div className="flex-1 flex items-center justify-center text-content-tertiary">
             <div className="text-center">
@@ -411,9 +406,11 @@ export default function StreamConsumersTab() {
       {confirmAction && (
         <ConsumerConfirmDialog
           action={confirmAction}
+          retention={streamDetail?.config.retention}
           onChange={setConfirmAction}
           onCancel={() => setConfirmAction(null)}
           onConfirm={handleConfirmAction}
+          onDontAskAgain={deleteConfirmation.disable}
         />
       )}
 

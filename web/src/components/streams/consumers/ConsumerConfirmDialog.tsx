@@ -1,8 +1,9 @@
 import { DurationField, Int64Field } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
-import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
 import type { ConsumerInfo } from '@/types/nats'
+import { formatCount } from '@/utils/formatters'
 import { UINT64_MAX, type Int } from '@/utils/numbers'
+import { plural } from '@/utils/plural'
 
 const MINUTE = 60_000_000_000
 export const DEFAULT_PAUSE_NS = 5 * MINUTE
@@ -19,8 +20,6 @@ export interface ConsumerConfirmAction {
   pauseNs?: number
   /** Reset only; null keeps the ack floor. */
   resetSequence?: Int | null
-  /** Delete only: persist "skip this confirmation next time". */
-  dontAskAgain?: boolean
 }
 
 interface Props {
@@ -28,32 +27,50 @@ interface Props {
   onChange: (next: ConsumerConfirmAction) => void
   onCancel: () => void
   onConfirm: () => Promise<void>
+  /** What the stream keeps its messages for. */
+  retention?: string
+  /** Delete only: skips this question from now on. */
+  onDontAskAgain: () => void
 }
 
 const VERBS: Record<ConsumerConfirmType, string> = { delete: 'Delete', pause: 'Pause', reset: 'Reset' }
 
-/**
- * Consumers are recoverable, so delete uses a simple confirm (+
- * don't-ask-again), not type-to-confirm.
- */
-export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }: Props) {
+export function ConsumerConfirmDialog({ action, retention, onChange, onCancel, onConfirm, onDontAskAgain }: Props) {
   const verb = VERBS[action.type]
   const name = <strong className="break-all">{action.consumer.name}</strong>
+  const { delivered, num_pending: pending, num_ack_pending: unacked } = action.consumer
 
   if (action.type === 'delete') {
     return (
       <ConnectionConfirm
         isOpen
         title={`${verb} Consumer`}
-        description={<span>This will delete the consumer {name}. It can be recreated if needed.</span>}
+        description={
+          <>
+            <p>
+              This deletes the consumer {name} with its position
+              {(delivered?.consumer_seq ?? 0) > 0 && ` (it has delivered up to message #${delivered!.stream_seq})`}.
+            </p>
+            {pending + unacked > 0 && (
+              <p className="mt-2">
+                {pending > 0 && <>{plural(pending, 'message has', 'messages have', formatCount)} not been delivered yet. </>}
+                {unacked > 0 && <>{plural(unacked, 'message waits', 'messages wait', formatCount)} for an ack.</>}
+              </p>
+            )}
+            {retention === 'interest' && (
+              <p className="mt-2">
+                The stream keeps a message only while some consumer still wants it, so what waits for this one alone is deleted too.
+              </p>
+            )}
+            <p className="mt-2">
+              A consumer created again under this name starts anew: with deliver policy all it delivers the whole stream once more, with
+              new it leaves out what is waiting now.
+            </p>
+          </>
+        }
         confirmLabel={verb}
         tone="danger"
-        extra={
-          <DontAskAgainCheckbox
-            checked={action.dontAskAgain ?? false}
-            onChange={(v) => onChange({ ...action, dontAskAgain: v })}
-          />
-        }
+        onDontAskAgain={onDontAskAgain}
         onCancel={onCancel}
         onConfirm={onConfirm}
       />

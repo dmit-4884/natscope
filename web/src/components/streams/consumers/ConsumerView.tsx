@@ -5,12 +5,12 @@ import Tooltip from '@/components/common/Tooltip'
 import JsonViewer from '@/components/common/JsonViewer'
 import { stringifyJson } from '@/utils/json'
 import type { ConsumerInfo } from '@/types/nats'
-import { formatDateTime, formatNsDuration } from '@/utils/formatters'
+import { formatCount, formatDateTime, formatNsDuration } from '@/utils/formatters'
 import { consumerConfigToNatsCli } from '../natsCli'
 import { StatCard, ConfigRow } from './consumerHelpers'
 import { getFilterSubjectsArray } from './consumerUtils'
 import { ConsumerPriority } from './ConsumerPriority'
-import type { ConsumerIssue } from './consumerHealth'
+import { consumerKind, type ConsumerIssue } from './consumerHealth'
 
 interface Props {
   consumer: ConsumerInfo
@@ -69,6 +69,7 @@ export function ConsumerView({
   const isPaused = consumer.paused === true
   const pauseUntilLabel = formatPauseUntil(consumer.pause_until)
   const filterSubjects = getFilterSubjectsArray(consumer)
+  const maxAckPending = consumer.config?.max_ack_pending
 
   return (
     <>
@@ -76,6 +77,11 @@ export function ConsumerView({
         <div className="min-w-0">
           <div className="flex items-center gap-2 min-w-0">
             <h3 className="font-semibold text-content-primary truncate" title={consumer.name}>{consumer.name}</h3>
+            {consumerKind(consumer) === 'push' && (
+              <Badge variant="primary" size="sm">
+                Push
+              </Badge>
+            )}
             {!consumer.config?.durable_name && (
               <Tooltip content="No durable name — the server removes this consumer after the inactivity threshold">
                 <Badge variant="default" size="sm">
@@ -208,14 +214,27 @@ export function ConsumerView({
                   />
                   <ConfigRow
                     label="Max Ack Pending"
-                    value={String(consumer.config?.max_ack_pending ?? '-')}
+                    value={maxAckPending == null ? '-' : maxAckPending < 0 ? 'Unlimited' : formatCount(maxAckPending)}
                     hint="Maximum number of outstanding unacknowledged messages allowed"
                   />
-                  <ConfigRow
-                    label="Max Waiting"
-                    value={String(consumer.config?.max_waiting ?? '-')}
-                    hint="Maximum number of waiting pull requests (pull consumers only)"
-                  />
+                  {consumer.config?.deliver_subject ? (
+                    <>
+                      <ConfigRow label="Deliver Subject" value={consumer.config.deliver_subject} mono hint="Where this push consumer sends its messages" />
+                      {consumer.config.deliver_group && (
+                        <ConfigRow label="Deliver Group" value={consumer.config.deliver_group} mono hint="The queue group whose members share the messages" />
+                      )}
+                      <ConfigRow label="Flow Control" value={consumer.config.flow_control ? 'On' : 'Off'} hint="The server slows down for a subscriber that does not keep up" />
+                      {!!consumer.config.idle_heartbeat && (
+                        <ConfigRow label="Idle Heartbeat" value={formatNsDuration(consumer.config.idle_heartbeat)} hint="How often the server says that it is there when it has nothing to deliver" />
+                      )}
+                    </>
+                  ) : (
+                    <ConfigRow
+                      label="Max Waiting"
+                      value={consumer.config?.max_waiting ? formatCount(consumer.config.max_waiting) : '-'}
+                      hint="Maximum number of waiting pull requests"
+                    />
+                  )}
                   {consumer.config?.inactive_threshold && (
                     <ConfigRow
                       label="Inactive Threshold"

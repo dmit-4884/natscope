@@ -6,6 +6,8 @@ import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 export const CONSUMERS_REFRESH_MS = 5000
 
 const CONSUMERS_REFRESH_PER_FETCH = 10
+/** Every read asks for the streams again that this NATS user may not read, and the server logs each refusal. */
+const REFUSED_REFRESH_MS = 60_000
 
 export function useConsumersOverview(connectionId: string | null, { autoRefresh }: { autoRefresh: boolean }) {
   /**
@@ -26,7 +28,12 @@ export function useConsumersOverview(connectionId: string | null, { autoRefresh 
       answersMs.current = [Date.now() - started, ...answersMs.current].slice(0, 2)
       return overview
     },
-    refetchInterval: autoRefresh ? (_data, error) => (getAccessDenial(error) ? false : pauseMs()) : false,
+    refetchInterval: autoRefresh
+      ? (data, error) => {
+          if (getAccessDenial(error)) return false
+          return data?.unreadable.some(({ access }) => access) ? Math.max(REFUSED_REFRESH_MS, pauseMs()) : pauseMs()
+        }
+      : false,
     staleTime: 0,
   })
 }

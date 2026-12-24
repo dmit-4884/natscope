@@ -5,9 +5,11 @@ import type { ReactNode } from 'react'
 import * as api from '@/api/management'
 import { toast } from '@/utils/toast'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import { useResetConsumer, useUnpinConsumer } from './useConsumerMutations'
+import { useDeleteConsumer, usePauseConsumer, useResetConsumer, useUnpinConsumer } from './useConsumerMutations'
 
 vi.mock('@/api/management', () => ({
+  deleteConsumer: vi.fn(),
+  pauseConsumer: vi.fn(),
   resetConsumer: vi.fn(),
   unpinConsumer: vi.fn(),
 }))
@@ -100,5 +102,25 @@ describe('useUnpinConsumer', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true))
     expect(toast.error).toHaveBeenCalledWith('Failed to unpin: consumer not found')
+  })
+})
+
+describe('a consumer action whose answer got lost', () => {
+  it('reads the consumers again after a pause and after a delete', async () => {
+    vi.mocked(api.pauseConsumer).mockRejectedValue(new Error('Failed to fetch'))
+    vi.mocked(api.deleteConsumer).mockRejectedValue(new Error('Failed to fetch'))
+    const listKey = { queryKey: [CONNECTION_QUERY_PREFIX, 'conn-1', 'consumers', 'ORDERS'] }
+
+    const pausing = setup()
+    const pause = renderHook(() => usePauseConsumer('conn-1', 'ORDERS'), { wrapper: pausing.wrapper }).result
+    pause.current.mutate({ name: 'worker', pauseUntil: new Date(0) })
+    await waitFor(() => expect(pause.current.isError).toBe(true))
+    expect(pausing.invalidate).toHaveBeenCalledWith(listKey)
+
+    const deleting = setup()
+    const remove = renderHook(() => useDeleteConsumer('conn-1', 'ORDERS'), { wrapper: deleting.wrapper }).result
+    remove.current.mutate('worker')
+    await waitFor(() => expect(remove.current.isError).toBe(true))
+    expect(deleting.invalidate).toHaveBeenCalledWith(listKey)
   })
 })

@@ -167,7 +167,7 @@ export function RelationDetails({ edge, nodes, position, onMove, onClose }: Rela
         {state && (
           <>
             <Row label="Lag">
-              {state.active_ns < 0 ? 'Unknown' : state.lag === 0 ? 'Caught up' : `${formatCount(state.lag)} messages behind`}
+              {state.active_ns < 0 || state.error ? 'Unknown' : state.lag === 0 ? 'Caught up' : `${formatCount(state.lag)} messages behind`}
             </Row>
             <Row label="Last seen">
               <span className={cn(state.active_ns < 0 && 'text-status-warning-text')}>{lastSeen(state.active_ns)}</span>

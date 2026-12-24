@@ -2,11 +2,15 @@ import { Link } from 'react-router-dom'
 import { Button, Badge, Spinner, EmptyState, QueryErrorState, SearchInput, PlusIcon, RefreshIcon, UsersIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { isPlainClick } from '@/utils/clicks'
+import { formatCount, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import type { ConsumerInfo } from '@/types/nats'
 import { useConnectionPaths } from '@/contexts/connection'
 import { ConsumerStatus } from './ConsumerStatus'
-import type { ConsumerIssue } from './consumerHealth'
+import { consumerKind, type ConsumerIssue } from './consumerHealth'
+import { getFilterSubjectsArray } from './consumerUtils'
+
+const filterText = (consumer: ConsumerInfo) => getFilterSubjectsArray(consumer).join(', ')
 
 const CONSUMER_ICON = <UsersIcon className="w-full h-full" />
 
@@ -27,6 +31,8 @@ interface Props {
   issues?: Record<string, ConsumerIssue[]>
   /** The details are open: phones show them instead of the list. */
   detailOpen?: boolean
+  /** When the list was read; 0 before that. */
+  readAt: number
 }
 
 export function ConsumerList({
@@ -44,6 +50,7 @@ export function ConsumerList({
   onCreate,
   issues,
   detailOpen = false,
+  readAt,
 }: Props) {
   const paths = useConnectionPaths()
   const filtered = consumers.filter((c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -61,7 +68,8 @@ export function ConsumerList({
         />
         <div className="flex items-center justify-between">
           <span className="text-xs text-content-tertiary">
-            {isLoading || isMissing ? '' : plural(filtered.length, 'consumer')}
+            {isLoading || isMissing ? '' : plural(filtered.length, 'consumer', undefined, formatCount)}
+            {readAt > 0 && <span className="text-content-muted"> · {formatTime(readAt)}</span>}
           </span>
           <div className="flex items-center gap-1">
             <Tooltip content="Refresh">
@@ -113,7 +121,7 @@ export function ConsumerList({
                       Ephemeral
                     </Badge>
                   )}
-                  {consumer.push_bound && (
+                  {consumerKind(consumer) === 'push' && (
                     <Badge variant="primary" size="sm">
                       Push
                     </Badge>
@@ -126,11 +134,13 @@ export function ConsumerList({
                 </div>
               </div>
               <div className="text-xs text-content-tertiary flex gap-3">
-                <span>{consumer.num_pending} pending</span>
-                <span>{consumer.num_ack_pending} unacked</span>
+                <span>{formatCount(consumer.num_pending)} pending</span>
+                <span>{formatCount(consumer.num_ack_pending)} unacked</span>
               </div>
-              {consumer.config?.filter_subject && (
-                <div className="text-xs text-content-muted mt-1 truncate font-mono">{consumer.config.filter_subject}</div>
+              {filterText(consumer) && (
+                <div className="text-xs text-content-muted mt-1 truncate font-mono" title={filterText(consumer)}>
+                  {filterText(consumer)}
+                </div>
               )}
               {issues?.[consumer.name]?.length ? (
                 <div className="mt-1.5">

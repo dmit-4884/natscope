@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { render as renderWithClient, screen, fireEvent, waitFor } from '@/test/utils'
 import { getNextMessage } from '@/api/messages'
-import type { ConsumerInfo, Message } from '@/types/nats'
+import type { ConsumerInfo, Message, StreamInfo } from '@/types/nats'
 import { ConsumerPosition } from './ConsumerPosition'
 
 vi.mock('@/api/messages', async (importOriginal) => ({
@@ -121,27 +121,38 @@ describe('ConsumerPosition oldest unacknowledged', () => {
   })
 })
 
+const streamFrom = (firstSeq: number): StreamInfo => ({
+  name: 'ORDERS',
+  subjects: ['orders.>'],
+  messages: 10,
+  bytes: 100,
+  consumer_count: 1,
+  created: 0,
+  config: { name: 'ORDERS', retention: 'limits' },
+  state: { messages: 10, bytes: 100, first_seq: firstSeq, last_seq: firstSeq + 9, first_ts: 0, last_ts: 0 },
+})
+
 describe('ConsumerPosition lost messages', () => {
   it('says which messages left the stream before the consumer reached them', () => {
     const behind = consumer({ num_pending: 0, num_ack_pending: 0, config: { ack_policy: 'explicit' } })
-    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} firstSeq={40} onOpenMessage={vi.fn()} />)
+    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} stream={streamFrom(40)} onOpenMessage={vi.fn()} />)
 
     expect(screen.getByTestId('consumer-lost')).toHaveTextContent('Messages #21–#39 left the stream before this consumer reached them.')
   })
 
   it('stays quiet when the consumer is ahead of the stream start', () => {
-    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={consumer({ num_pending: 0, num_ack_pending: 0 })} firstSeq={5} onOpenMessage={vi.fn()} />)
+    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={consumer({ num_pending: 0, num_ack_pending: 0 })} stream={streamFrom(5)} onOpenMessage={vi.fn()} />)
 
     expect(screen.queryByTestId('consumer-lost')).not.toBeInTheDocument()
   })
 })
 
 describe('ConsumerPosition lost messages for a new consumer', () => {
-  it('does not claim losses before the first delivery', () => {
-    const fresh = consumer({ num_pending: 0, num_ack_pending: 0, delivered: { consumer_seq: 0, stream_seq: 0 } })
-    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={fresh} firstSeq={40} onOpenMessage={vi.fn()} />)
+  it('names what went before the first delivery', () => {
+    const fresh = consumer({ num_pending: 0, num_ack_pending: 0, config: { ack_policy: 'explicit' }, delivered: { consumer_seq: 0, stream_seq: 38 } })
+    render(<ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={fresh} stream={streamFrom(40)} onOpenMessage={vi.fn()} />)
 
-    expect(screen.queryByTestId('consumer-lost')).not.toBeInTheDocument()
+    expect(screen.getByTestId('consumer-lost')).toHaveTextContent('Message #39 left the stream before this consumer reached it.')
   })
 })
 
@@ -149,7 +160,7 @@ describe('ConsumerPosition lost messages for a filtered consumer', () => {
   it('makes no claim when the filter skips some of the stream subjects', () => {
     const behind = consumer({ num_pending: 0, num_ack_pending: 0 })
     render(
-      <ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} firstSeq={40} streamSubjects={['orders.>']} onOpenMessage={vi.fn()} />,
+      <ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} stream={streamFrom(40)} onOpenMessage={vi.fn()} />,
     )
 
     expect(screen.queryByTestId('consumer-lost')).not.toBeInTheDocument()
@@ -158,7 +169,7 @@ describe('ConsumerPosition lost messages for a filtered consumer', () => {
   it('names the gap when the filter takes the whole stream', () => {
     const behind = consumer({ num_pending: 0, num_ack_pending: 0, config: { ack_policy: 'explicit', filter_subject: 'orders.>' } })
     render(
-      <ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} firstSeq={40} streamSubjects={['orders.>']} onOpenMessage={vi.fn()} />,
+      <ConsumerPosition connectionId="conn-1" streamName="ORDERS" consumer={behind} stream={streamFrom(40)} onOpenMessage={vi.fn()} />,
     )
 
     expect(screen.getByTestId('consumer-lost')).toHaveTextContent('Messages #21–#39 left the stream')

@@ -4,20 +4,20 @@ import { buttonClassName, Spinner } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { useNextMessage } from '@/contexts/messages'
 import { describePermission } from '@/shared/domain/access'
-import type { ConsumerInfo, Message } from '@/types/nats'
+import type { ConsumerInfo, Message, StreamInfo } from '@/types/nats'
 import { isPlainClick } from '@/utils/clicks'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatters'
 import { historyId, sequenceLabel } from '@/shared/domain/sequence'
 import { useConnectionPaths } from '@/contexts/connection'
-import { getFilterSubjectsArray, seesWholeStream } from './consumerUtils'
+import { lostMessages, sequenceRange } from './consumerHealth'
+import { getFilterSubjectsArray } from './consumerUtils'
 
 interface Props {
   connectionId: string
   streamName: string
   consumer: ConsumerInfo
-  firstSeq?: number
-  streamSubjects?: string[]
+  stream?: StreamInfo
   onOpenMessage: (message: Message) => void
 }
 
@@ -52,9 +52,9 @@ function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, 
       return <span className="text-content-tertiary">It is no longer in the stream.</span>
     }
     return (
-      <span className="flex items-center gap-2 min-w-0">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
         <span className="font-mono font-medium text-content-primary">#{sequenceLabel(message)}</span>
-        <span className="font-mono text-content-secondary truncate" title={message.subject}>
+        <span className="font-mono text-content-secondary break-all" title={message.subject}>
           {message.subject}
         </span>
         <span className="text-content-tertiary whitespace-nowrap">{formatDateTime(message.timestamp)}</span>
@@ -75,18 +75,19 @@ function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, 
   }
 
   return (
-    <div className="flex items-center gap-3 py-1.5 text-sm min-h-9">
+    <div className="flex flex-col gap-1 py-1.5 text-sm min-h-9 sm:flex-row sm:items-center sm:gap-3">
       <Tooltip content={hint}>
-        <span className="w-44 shrink-0 text-content-tertiary cursor-help underline decoration-dotted underline-offset-2" tabIndex={0}>
+        <span className="w-fit shrink-0 sm:w-44 text-content-tertiary cursor-help underline decoration-dotted underline-offset-2" tabIndex={0}>
           {label}
         </span>
       </Tooltip>
-      <div className="flex-1 min-w-0">{value()}</div>
+      <div className="min-w-0 sm:flex-1">{value()}</div>
     </div>
   )
 }
 
-export function ConsumerPosition({ connectionId, streamName, consumer, firstSeq, streamSubjects, onOpenMessage }: Props) {
+export function ConsumerPosition({ connectionId, streamName, consumer, stream, onOpenMessage }: Props) {
+  const lost = lostMessages(consumer, stream)
   const subjects = getFilterSubjectsArray(consumer)
   const delivered = consumer.delivered?.stream_seq ?? 0
   const ackFloor = consumer.ack_floor?.stream_seq ?? 0
@@ -129,12 +130,10 @@ export function ConsumerPosition({ connectionId, streamName, consumer, firstSeq,
             ? 'Nothing delivered yet'
             : `Delivered up to #${delivered} · ${(consumer.ack_floor?.consumer_seq ?? 0) === 0 ? 'nothing done in order yet' : `done up to #${ackFloor}`}`}
         </p>
-        {firstSeq != null &&
-          (consumer.delivered?.consumer_seq ?? 0) > 0 &&
-          delivered + 1 < firstSeq &&
-          seesWholeStream(consumer, streamSubjects) && (
+        {lost && (
           <p className="mt-1 text-xs text-status-warning-text" data-testid="consumer-lost">
-            Messages #{delivered + 1}–#{firstSeq - 1} left the stream before this consumer reached them.
+            {lost[0] === lost[1] ? 'Message' : 'Messages'} {sequenceRange(lost)} left the stream before this consumer reached{' '}
+            {lost[0] === lost[1] ? 'it' : 'them'}.
           </p>
         )}
       </div>

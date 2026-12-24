@@ -81,6 +81,12 @@ function push<K, V>(map: Map<K, V[]>, key: K, value: V) {
   else map.set(key, [value])
 }
 
+/** The server takes a while to report that the origin of a link is gone, and keeps the last numbers meanwhile. */
+function withoutOrigin(edge: StreamRelationEdge): StreamRelationEdge {
+  if (edge.kind === 'republish' || edge.state?.error) return edge
+  return { ...edge, state: { lag: 0, active_ns: -1, ...edge.state, error: 'stream not found' } }
+}
+
 export function neighborhood(
   relations: StreamRelations,
   rootId: string,
@@ -88,7 +94,9 @@ export function neighborhood(
   hidden: ReadonlySet<StreamRelationKind>,
 ): Neighborhood {
   const byId = new Map(relations.nodes.map((n) => [n.id, n]))
-  const shown = relations.edges.filter((e) => !hidden.has(e.kind) && e.from !== e.to && byId.has(e.from) && byId.has(e.to))
+  const shown = relations.edges
+    .filter((e) => !hidden.has(e.kind) && e.from !== e.to && byId.has(e.from) && byId.has(e.to))
+    .map((e) => (byId.get(e.from)?.kind === 'missing' ? withoutOrigin(e) : e))
   const adjacent = new Map<string, string[]>()
   for (const e of shown) {
     push(adjacent, e.from, e.to)

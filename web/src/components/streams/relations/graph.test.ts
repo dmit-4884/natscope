@@ -95,3 +95,13 @@ describe('layoutGraph', () => {
     expect(layoutGraph(neighborhood(g, 'A', 1, none)).width).toBeGreaterThan(2 * NODE_WIDTH)
   })
 })
+
+describe('a link whose origin is gone', () => {
+  it('counts as broken before the server reports it', () => {
+    const relations = graph({ ...edge('source', 'SRC', 'COPY'), state: { lag: 0, active_ns: 3_000_000_000 } })
+    relations.nodes[0].kind = 'missing'
+
+    const [link] = neighborhood(relations, 'COPY', 1, none).edges
+    expect(link.state).toMatchObject({ error: 'stream not found' })
+  })
+})

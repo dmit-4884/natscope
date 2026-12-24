@@ -244,3 +244,35 @@ describe('ConsumersPage rows', () => {
     expect(within(screen.getByRole('link', { name: /^fresh on/ }).closest('tr')!).getByText('never')).toBeInTheDocument()
   })
 })
+
+describe('ConsumersPage while the numbers move', () => {
+  it('keeps the rows in place under the pointer and sorts them again once it leaves', async () => {
+    const of = (billing: number, mailer: number) =>
+      overview({ consumers: [consumer('billing', 'ORDERS', { num_pending: billing, num_waiting: 1 }), consumer('mailer', 'EVENTS', { num_pending: mailer, num_waiting: 1 })] })
+    mockedOverview.mockResolvedValue(of(40, 7))
+    renderPage()
+    await screen.findByText('billing')
+    fireEvent.click(screen.getByRole('button', { name: 'Pending' }))
+    const names = () => rows().map((r) => within(r).getAllByText(/^(billing|mailer)$/)[0].textContent)
+    expect(names()).toEqual(['billing', 'mailer'])
+
+    fireEvent.mouseMove(screen.getByText('billing'))
+    mockedOverview.mockResolvedValue(of(5, 7))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(within(rows()[0]).getByText('5')).toBeInTheDocument())
+    expect(names()).toEqual(['billing', 'mailer'])
+
+    fireEvent.mouseLeave(screen.getByRole('table').parentElement!)
+    expect(names()).toEqual(['mailer', 'billing'])
+  })
+
+  it('does not call a list empty that it may not read', async () => {
+    mockedOverview.mockResolvedValue(
+      overview({ consumers: [], streams: [], unreadable: [{ stream: 'SECURED', error: 'refused' }] as ConsumersOverview['unreadable'] }),
+    )
+    renderPage()
+
+    expect(await screen.findByTestId('consumers-unreadable')).toHaveTextContent('SECURED')
+    expect(screen.queryByText('No consumers yet')).not.toBeInTheDocument()
+  })
+})

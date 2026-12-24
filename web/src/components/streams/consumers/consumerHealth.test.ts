@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
-import { compareByHealth, consumerIssues, consumerKind, consumerState } from './consumerHealth'
+import { compareByHealth, consumerIssues, consumerKind, consumerState, lostMessages } from './consumerHealth'
 
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 0)
 
@@ -107,8 +107,30 @@ describe('consumerIssues', () => {
     expect(consumerIssues(startsNew, stream(), NOW)[0].detail).toContain('no client has pulled yet')
   })
 
-  it('does not guess when the server no longer knows the last delivery', () => {
-    expect(kinds(consumer({ num_pending: 5, delivered: { consumer_seq: 3, stream_seq: 3 } }))).toEqual([])
+  it('says that nobody pulls after a restart of the server, which forgets the last delivery', () => {
+    const forgotten = consumer({ num_pending: 5, delivered: { consumer_seq: 3, stream_seq: 3 } })
+    const issues = consumerIssues(forgotten, stream(), NOW)
+    expect(issues.map((i) => i.kind)).toEqual(['nobody_pulling'])
+    expect(issues[0].detail).toContain('restarted since the last delivery')
+    expect(kinds({ ...forgotten, num_waiting: 1 })).toEqual([])
+  })
+
+  it('does not call silent clients busy for the whole of a long ack wait', () => {
+    const at = (silentFor: number) =>
+      consumerIssues(
+        consumer({
+          num_pending: 50,
+          num_ack_pending: 5,
+          config: { ack_policy: 'explicit', max_ack_pending: 5, ack_wait: 30 * 60_000_000_000 },
+          ack_floor: { consumer_seq: 5, stream_seq: 5, last_active: NOW - silentFor },
+        }),
+        stream(),
+        NOW,
+      )[0]
+    expect(at(10_000)).toMatchObject({ kind: 'at_ack_limit', detail: expect.stringContaining('still acking') as string })
+    expect(at(69_000)).toMatchObject({ kind: 'at_ack_limit', detail: expect.stringContaining('The last ack came 1m 9s ago') as string })
+    expect(at(69_000).detail).toContain('or gone')
+    expect(at(31 * 60_000)).toMatchObject({ kind: 'ack_limit', severity: 'error' })
   })
 
   it('measures idleness on the server clock when it has one', () => {
@@ -199,47 +221,90 @@ describe('consumerIssues lost messages', () => {
     const issues = consumerIssues(behind, stream({ max_msgs: 100 }, 95, 1_000, 906), NOW)
     expect(issues.map((i) => i.kind)).toEqual(['stream_full'])
     expect(issues[0].label).toBe('Losing messages')
-    expect(issues[0].detail).toContain('already dropped messages #801–#905')
+    expect(issues[0].detail).toContain('Messages #801–#905 went before this consumer reached them')
   })
 })
 
-describe('consumerIssues lost messages for a new consumer', () => {
-  it('does not claim losses for a consumer that has not delivered anything', () => {
-    const fresh = consumer({ num_pending: 90, num_waiting: 1, delivered: { consumer_seq: 0, stream_seq: 0 } })
-    const issues = consumerIssues(fresh, stream({ max_msgs: 100 }, 95, 1_000, 906), NOW)
-    expect(issues[0].label).toBe('May lose messages')
+describe('lostMessages', () => {
+  const full = stream({ max_msgs: 100 }, 100, 1_000, 81)
+  // As NATS reports a consumer that has delivered nothing: it stands before the first message it was created for.
+  const fresh = (streamSeq: number, config: ConsumerInfo['config'] = {}) =>
+    consumer({ num_pending: 100, delivered: { consumer_seq: 0, stream_seq: streamSeq }, ack_floor: { consumer_seq: 0, stream_seq: streamSeq }, config })
+
+  it('counts what went before a consumer that has delivered nothing yet', () => {
+    expect(lostMessages(fresh(60), full)).toEqual([61, 80])
+    expect(lostMessages(fresh(0), full)).toEqual([1, 80])
+    expect(lostMessages(fresh(80), full)).toBeNull()
+    const losing = consumerIssues(fresh(60), full, NOW).find((i) => i.kind === 'stream_full')
+    expect(losing).toMatchObject({ label: 'Losing messages', detail: expect.stringContaining('Messages #61–#80 went before') as string })
+  })
+
+  it('raises no alarm for a filtered consumer, of which nobody knows whether it lost anything', () => {
+    const filtered = fresh(60, { filter_subject: 'orders.eu' })
+    expect(lostMessages(filtered, full)).toBeNull()
+    expect(kinds(filtered, full)).toEqual(['nobody_pulling'])
+    expect(lostMessages(fresh(60, { filter_subject: 'orders.>' }), full)).toEqual([61, 80])
+  })
+
+  it('warns of messages that expire before the consumer gets to them', () => {
+    const aging = stream({ max_age: 3_600_000_000_000 }, 100, 1_000, 81)
+    const losing = consumerIssues(fresh(60), aging, NOW).find((i) => i.kind === 'stream_full')
+    expect(losing?.detail).toContain('drops messages older than 1h')
   })
 })
 
-describe('consumerIssues lost messages for a filtered consumer', () => {
-  const full = stream({ max_msgs: 100 }, 95, 1_000, 906)
-  const behind = (filter: string) =>
-    consumer({ num_pending: 1, num_waiting: 1, config: { filter_subject: filter }, delivered: { consumer_seq: 5, stream_seq: 5, last_active: NOW } })
+describe('consumerIssues of messages given up on', () => {
+  const drained = (maxDeliver: number, overrides: Partial<ConsumerInfo>) =>
+    consumer({ config: { ack_policy: 'explicit', max_deliver: maxDeliver }, ...overrides })
+  const last_active = NOW - 1_000
 
-  it('warns that messages matching its filter may be lost once the stream dropped what lies before its position', () => {
-    const issues = consumerIssues(behind('orders.eu'), full, NOW)
-    expect(issues.map((i) => i.kind)).toEqual(['stream_full'])
-    expect(issues[0].label).toBe('Losing messages')
-    expect(issues[0].detail).toContain('#6–#905')
-    expect(issues[0].detail).toContain('matching its filter')
+  it('counts messages that ran out of attempts, though nothing waits for an ack', () => {
+    const issues = consumerIssues(
+      drained(2, { num_redelivered: 10, delivered: { consumer_seq: 20, stream_seq: 10, last_active }, ack_floor: { consumer_seq: 0, stream_seq: 0 } }),
+      stream(),
+      NOW,
+    )
+    expect(issues.map((i) => i.kind)).toEqual(['gave_up'])
+    expect(issues[0].detail).toContain('10 messages ran out of delivery attempts without an ack (max deliver: 2 attempts)')
   })
 
-  it('warns a filtered consumer that never delivered, while its filtered backlog may sit among the oldest', () => {
-    const fresh = consumer({ num_pending: 1_500_000, num_waiting: 1, config: { filter_subject: 'orders.eu' }, delivered: { consumer_seq: 0, stream_seq: 0 } })
-    const issues = consumerIssues(fresh, full, NOW)
-    expect(issues.map((i) => i.kind)).toEqual(['stream_full'])
-    expect(issues[0].label).toBe('May lose messages')
-    expect(issues[0].detail).toContain('1,500,000')
-    expect(issues[0].detail).not.toContain('The next message for this consumer is among the oldest')
+  it('still counts them once later messages are acknowledged and the floor has moved on', () => {
+    const later = drained(2, { num_redelivered: 10, delivered: { consumer_seq: 25, stream_seq: 15, last_active }, ack_floor: { consumer_seq: 25, stream_seq: 15 } })
+    expect(kinds(later)).toEqual(['gave_up'])
   })
 
-  it('stays quiet for a filtered consumer well ahead of the head of the stream', () => {
-    const ahead = consumer({ num_pending: 1, num_waiting: 1, config: { filter_subject: 'orders.eu' }, delivered: { consumer_seq: 5, stream_seq: 990, last_active: NOW } })
-    expect(kinds(ahead, full)).toEqual([])
+  it('knows that there are some when a single attempt leaves no count', () => {
+    const once = drained(1, { delivered: { consumer_seq: 10, stream_seq: 10, last_active }, ack_floor: { consumer_seq: 0, stream_seq: 0 } })
+    expect(consumerIssues(once, stream(), NOW)[0].detail).toContain('Some messages ran out')
   })
 
-  it('still warns when its filter takes every subject of the stream', () => {
-    expect(kinds(behind('orders.>'), full)).toEqual(['stream_full'])
+  it('leaves consumers alone that acknowledge everything or need no acks', () => {
+    expect(kinds(drained(2, {}))).toEqual([])
+    expect(kinds(consumer({ config: { ack_policy: 'none', max_deliver: 1 }, ack_floor: { consumer_seq: 0, stream_seq: 0 } }))).toEqual([])
+  })
+})
+
+describe('consumerIssues of a consumer nothing can reach', () => {
+  const filtered = (filter: string) => consumer({ config: { filter_subject: filter } })
+
+  it('finds a filter that no subject of the stream matches', () => {
+    const issues = consumerIssues(filtered('order.created'), stream(), NOW)
+    expect(issues).toMatchObject([{ kind: 'no_subject', severity: 'error' }])
+    expect(issues[0].detail).toContain('Stream ORDERS takes orders.>, and none of it matches the filter order.created')
+    expect(kinds(filtered('orders.*.eu'), stream())).toEqual([])
+    expect(kinds(consumer({ config: { filter_subjects: ['order.a', 'orders.b'] } }), stream())).toEqual([])
+  })
+
+  it('does not judge a stream that takes the subjects of others', () => {
+    expect(kinds(filtered('payments.a'), stream({ sources: [{ name: 'PAYMENTS' }] }))).toEqual([])
+    expect(kinds(filtered('payments.a'), stream({ mirror: { name: 'PAYMENTS' } }))).toEqual([])
+  })
+
+  it('says where a consumer starts whose first message is not there yet', () => {
+    const later = consumer({ config: { opt_start_seq: 99_999 }, delivered: { consumer_seq: 0, stream_seq: 99_998 }, ack_floor: { consumer_seq: 0, stream_seq: 99_998 } })
+    const issues = consumerIssues(later, stream({}, 1200), NOW)
+    expect(issues.map((i) => i.kind)).toEqual(['starts_later'])
+    expect(issues[0].detail).toContain('Delivery starts with message #99999, and stream ORDERS is at #1200: the 98,798 messages before')
   })
 })
 
