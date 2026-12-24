@@ -107,9 +107,7 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   MESSAGE_TEMPLATE_NAME_REQUIRED: 'Template name is required',
   SETTINGS_NOT_FOUND: 'Settings not found',
   LIVE_NO_SUBSCRIPTIONS: 'No live subscriptions could be created',
-  WORKSPACE_INVALID_FILE: 'Invalid workspace file',
   WORKSPACE_UNKNOWN_SECTION: 'Unknown workspace section',
-  WORKSPACE_SECTION_INVALID: 'Invalid workspace section payload',
   // Generic
   NOT_FOUND: 'Not found',
   DUPLICATE_ENTITY: 'Already exists',

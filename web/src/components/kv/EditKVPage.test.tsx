@@ -92,7 +92,7 @@ describe('EditKVPage', () => {
 
     expect(await screen.findByTestId('edit-notice')).toHaveTextContent('changed outside this form: History, TTL')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(/history/i)).toHaveValue(9)
+    expect(screen.getByLabelText(/history/i)).toHaveValue('9')
     expect(screen.getByLabelText(/description/i)).toHaveValue('mine')
 
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
