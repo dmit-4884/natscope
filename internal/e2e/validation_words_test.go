@@ -74,5 +74,5 @@ func TestValidationSpeaksInWords(t *testing.T) {
 	_, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{Name: "a\u200bb", Urls: []string{"localhost"}}))
 	assert.Equal(t, "remove the control or invisible characters", refusal(err))
 	_, err = env.templates.CreateTemplate(t.Context(), connect.NewRequest(&templatespb.CreateTemplateRequest{Name: "t", Headers: []*natspb.MessageHeader{{Name: "a b", Values: []string{"x"}}}}))
-	assert.Equal(t, "a header has a name without spaces, line breaks or colons", refusal(err))
+	assert.Equal(t, "a header name has letters, digits and !#$%&'*+-.^_`|~ only", refusal(err))
 }

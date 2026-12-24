@@ -48,7 +48,10 @@ func TestRules(t *testing.T) {
 		})},
 		{name: "template with a header of two lines", err: rules.Template(&entities.MessageTemplateCreate{
 			Name: "order", Headers: map[string][]string{"A": {"x"}, "B": {"a\nb"}},
-		}), want: "header 2: a header value is one line"},
+		}), want: `header "B": a header value is one line`},
+		{name: "template with a header name no message can have", err: rules.Template(&entities.MessageTemplateCreate{
+			Name: "order", Headers: map[string][]string{"A": {"x"}, "X-Кир": {"y"}},
+		}), want: `header "X-Кир": a header name has letters, digits`},
 		{name: "template with a space in the subject", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a b"}), want: "subject: a subject has no spaces"},
 		{name: "template with an empty part", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a..b"}), want: "subject: "},
 		{name: "template with > in the middle", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a.>.b"}), want: "subject: "},

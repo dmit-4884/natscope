@@ -66,17 +66,21 @@ func (Rules) Settings(in *entities.UserSettingsUpdate) error {
 
 var itemPath = regexp.MustCompile(`^(urls|headers)\[(\d+)\]$`)
 
-// itemNames says what an item of a list is.
-var itemNames = map[string]string{"urls": "server", "headers": "header"}
-
-// fieldName is the name of a field for the reader of a workspace file, such as "server 1" for urls[0].
-func fieldName(path string) string {
+// fieldName is the name of a field for the reader of a workspace file, such as "server 1" for urls[0]. A header goes by
+// its own name, as the file has no order of headers.
+func fieldName(path string, req proto.Message) string {
 	if path == "urls" {
 		return "server address"
 	}
 	if m := itemPath.FindStringSubmatch(path); m != nil {
-		if index, err := strconv.Atoi(m[2]); err == nil {
-			return fmt.Sprintf("%s %d", itemNames[m[1]], index+1)
+		index, err := strconv.Atoi(m[2])
+		template, isTemplate := req.(*templatespb.CreateTemplateRequest)
+		switch {
+		case err != nil:
+		case m[1] == "urls":
+			return fmt.Sprintf("server %d", index+1)
+		case isTemplate && index < len(template.Headers):
+			return fmt.Sprintf("header %q", template.Headers[index].GetName())
 		}
 	}
 	return strings.NewReplacer("_", " ", ".", " ").Replace(path)
@@ -87,7 +91,7 @@ func check(req proto.Message) error {
 	err := protovalidate.Validate(req)
 	if broken, ok := errors.AsType[*protovalidate.ValidationError](err); ok && len(broken.Violations) > 0 {
 		violation := broken.Violations[0].Proto
-		field := fieldName(protovalidate.FieldPathString(violation.GetField()))
+		field := fieldName(protovalidate.FieldPathString(violation.GetField()), req)
 		switch violation.GetRuleId() {
 		case "required", "repeated.min_items":
 			return errs.InvalidRequest("the %s is missing", field)

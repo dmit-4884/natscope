@@ -53,7 +53,7 @@ message CreateTemplateRequest {
   repeated .natscope.types.nats.MessageHeader headers = 5 [(buf.validate.field).repeated = {
     max_items: 100,
     items: {
-      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_name", message: "a header name has letters, digits and !#$%&'*+-.^_`|~ only", expression: "this.name.size() <= 256 && this.name.matches(r\"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$\")"},
       cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];
@@ -88,7 +88,7 @@ message HeadersPatch {
   repeated .natscope.types.nats.MessageHeader values = 1 [(buf.validate.field).repeated = {
     max_items: 100,
     items: {
-      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_name", message: "a header name has letters, digits and !#$%&'*+-.^_`|~ only", expression: "this.name.size() <= 256 && this.name.matches(r\"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$\")"},
       cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];
@@ -156,7 +156,7 @@ message TemplateBulkCreateItem {
   repeated .natscope.types.nats.MessageHeader headers = 5 [(buf.validate.field).repeated = {
     max_items: 100,
     items: {
-      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_name", message: "a header name has letters, digits and !#$%&'*+-.^_`|~ only", expression: "this.name.size() <= 256 && this.name.matches(r\"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$\")"},
       cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];

@@ -12,6 +12,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
@@ -52,8 +53,8 @@ func (h *headerValues) UnmarshalJSON(data []byte) error {
 		values := []string{}
 		if json.Unmarshal(text, &one) == nil {
 			values = []string{one}
-		} else if err := json.Unmarshal(text, &values); err != nil {
-			return err
+		} else if json.Unmarshal(text, &values) != nil {
+			return errs.InvalidRequest("the value of the header %q is neither a text nor a list of texts", name)
 		}
 		(*h)[name] = values
 	}

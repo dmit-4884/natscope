@@ -12,11 +12,13 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	slicesx "slices"
@@ -51,7 +53,13 @@ func decodeItems[T any](raw json.RawMessage) (items []T, problem string) {
 	if p.Version > sectionVersion {
 		return nil, sectionNewer
 	}
-	if p.Items == nil || json.Unmarshal(p.Items, &items) != nil {
+	if p.Items == nil {
+		return nil, sectionDamaged
+	}
+	if err := json.Unmarshal(p.Items, &items); err != nil {
+		if named, ok := errors.AsType[*errs.InvalidRequestError](err); ok {
+			return nil, named.Reason
+		}
 		return nil, sectionDamaged
 	}
 	return items, ""

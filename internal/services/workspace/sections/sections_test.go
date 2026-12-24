@@ -744,5 +744,7 @@ func TestTemplateHeaders_ReadAsTheyAreWritten(t *testing.T) {
 	written, err := json.Marshal(headers)
 	require.NoError(t, err)
 	assert.JSONEq(t, text, string(written))
-	assert.Error(t, json.Unmarshal([]byte(`{"One":1}`), &headers))
+
+	_, problem := decodeItems[templateItem](json.RawMessage(`{"version":1,"items":[{"name":"t","headers":{"X-N":1}}]}`))
+	assert.Equal(t, `the value of the header "X-N" is neither a text nor a list of texts`, problem)
 }
