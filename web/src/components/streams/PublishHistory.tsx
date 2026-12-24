@@ -135,6 +135,7 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
     data: history = [],
     isLoading: isLoadingAll,
     error: allError,
+    isLoadingError: isAllMissing,
     refetch: refetchAll,
   } = usePublishHistory(connectionId, {
     pageSize: HISTORY_PAGE_SIZE,
@@ -143,13 +144,14 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
     data: historyForStream = [],
     isLoading: isLoadingStream,
     error: streamError,
+    isLoadingError: isStreamMissing,
     refetch: refetchStream,
   } = usePublishHistory(connectionId, {
     pageSize: HISTORY_PAGE_SIZE,
     stream: !showAllStreams && streamName ? streamName : undefined,
   })
   const isLoading = showAllStreams ? isLoadingAll : isLoadingAll || isLoadingStream
-  const error = allError ?? (showAllStreams ? null : streamError)
+  const error = isAllMissing ? allError : !showAllStreams && isStreamMissing ? streamError : null
   const refetch = () => Promise.all([refetchAll(), refetchStream()])
 
   const streamHistory = useMemo(() => {

@@ -29,6 +29,7 @@ export { Badge, type BadgeProps } from './Badge'
 export { Spinner, type SpinnerProps } from './Spinner'
 export { SkeletonRows, type SkeletonRowsProps } from './Skeleton'
 export { EmptyState, type EmptyStateProps } from './EmptyState'
+export { StaleNotice } from './StaleNotice'
 export { QueryErrorState, type QueryErrorStateProps } from './QueryErrorState'
 // Form components
 export { ImmutableField } from './ImmutableField'

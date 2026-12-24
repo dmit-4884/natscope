@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from 'react'
 import { toast } from '@/utils/toast'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import {
   useSettings,
   useUpdateSettings,
@@ -70,7 +70,7 @@ export default function SettingsTab() {
       toast.success('Settings saved')
       setEdits({})
     } catch (err) {
-      toast.error(`Failed to save settings: ${getErrorMessage(err)}`)
+      toast.error(describeFailure('save settings', err))
     }
   }
 
@@ -81,7 +81,7 @@ export default function SettingsTab() {
       setEdits({})
       setResets((count) => count + 1)
     } catch (err) {
-      toast.error(`Failed to reset settings: ${getErrorMessage(err)}`)
+      toast.error(describeFailure('reset settings', err))
     } finally {
       setConfirmReset(false)
     }

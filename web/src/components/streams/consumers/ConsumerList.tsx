@@ -19,6 +19,8 @@ interface Props {
   isLoading: boolean
   isFetching: boolean
   error?: unknown
+  /** The list never loaded, so nobody knows how many consumers there are. */
+  isMissing?: boolean
   onRefetch: () => void
   onSelect: (consumer: ConsumerInfo) => void
   onCreate?: () => void
@@ -36,6 +38,7 @@ export function ConsumerList({
   isLoading,
   isFetching,
   error,
+  isMissing = false,
   onRefetch,
   onSelect,
   onCreate,
@@ -58,7 +61,7 @@ export function ConsumerList({
         />
         <div className="flex items-center justify-between">
           <span className="text-xs text-content-tertiary">
-            {isLoading ? '' : plural(filtered.length, 'consumer')}
+            {isLoading || isMissing ? '' : plural(filtered.length, 'consumer')}
           </span>
           <div className="flex items-center gap-1">
             <Tooltip content="Refresh">
@@ -81,7 +84,7 @@ export function ConsumerList({
           <div className="flex items-center justify-center p-4">
             <Spinner size="sm" />
           </div>
-        ) : error ? (
+        ) : isMissing ? (
           <QueryErrorState error={error} onRetry={onRefetch} />
         ) : (
           filtered.map((consumer) => (
@@ -138,7 +141,7 @@ export function ConsumerList({
           ))
         )}
 
-        {!isLoading && !error && filtered.length === 0 && (
+        {!isLoading && !isMissing && filtered.length === 0 && (
           <EmptyState
             size="sm"
             icon={CONSUMER_ICON}

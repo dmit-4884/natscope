@@ -555,7 +555,7 @@ describe('PublishContent after a publish', () => {
 
   it.each([
     ['success' as const, () => Promise.resolve({ stream: 'ORDERS', sequence: 7 }), 'Message published to ORDERS on prod, sequence: 7'],
-    ['error' as const, () => Promise.reject(new Error('timeout')), 'Publishing to ORDERS on prod failed: timeout'],
+    ['error' as const, () => Promise.reject(new Error('timeout')), 'Failed to publish to ORDERS on prod: timeout'],
   ])('names the connection in a %s that comes after the user left', async (kind, answer, message) => {
     const { publishMessage } = await import('@/api/publish')
     const { toast } = await import('@/utils/toast')

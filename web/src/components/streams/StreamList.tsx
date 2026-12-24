@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Code } from '@connectrpc/connect'
 import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
-import { getErrorMessage, isErrorCode } from '@/api/errors'
+import { getErrorMessage } from '@/api/errors'
 
 const STREAMS_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -32,13 +31,8 @@ export default function StreamList({ connectionId }: StreamListProps) {
     return <SkeletonRows count={1} rowClassName="h-9" className="p-2" />
   }
 
-  if (error) {
-    const isConnectionError = isErrorCode(error, Code.Unavailable)
-    return (
-      <div className="p-4">
-        <ErrorAlert message={isConnectionError ? `NATS server unavailable` : `Failed to load streams: ${getErrorMessage(error)}`} />
-      </div>
-    )
+  if (error && !allNames) {
+    return <ErrorAlert className="m-4" message={`Failed to load streams: ${getErrorMessage(error)}`} onRetry={refetch} />
   }
 
   if (streams.length === 0) {

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { uploadObject, type ObjectUpload } from '@/api/objectTransfer'
 import type { ObjectBucketConfig } from '@/types/management'
 import { objectKeys } from '../queries/objectKeys'
@@ -18,7 +18,7 @@ export function useCreateObjectBucket(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create object bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('create object bucket', error))
     },
   })
 }
@@ -37,7 +37,7 @@ export function useDeleteObjectBucket(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete object bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete object bucket', error))
     },
   })
 }
@@ -55,7 +55,7 @@ export function useSealObjectBucket(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to seal object bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('seal object bucket', error))
     },
   })
 }
@@ -76,7 +76,7 @@ export function useUploadObject(connectionId: string | undefined, bucket: string
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to upload object: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('upload object', error))
     },
   })
 }
@@ -95,7 +95,7 @@ export function useDeleteObject(connectionId: string | undefined, bucket: string
       queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete object: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete object', error))
     },
   })
 }

@@ -9,6 +9,7 @@ import { historyId, sequenceLabel } from '@/shared/domain/sequence'
 import type { DeletedMessage, FilterValues, SelectedMessage } from '@/types/messages'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
+import { StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { RefreshIcon } from '@/components/ui'
 import {
@@ -355,7 +356,7 @@ export default function UnifiedMessageList({
         showFiltersPanel={showFiltersPanel}
         onToggleFiltersPanel={() => setShowFiltersPanel((v) => !v)}
         availableSubjects={availableSubjects}
-        messageCount={displayMessages.length}
+        messageCount={historyFailed && !historyData ? undefined : displayMessages.length}
         limit={limit}
         onLimitChange={setLimit}
         onRefetch={handleRefetch}
@@ -385,11 +386,8 @@ export default function UnifiedMessageList({
         />
       )}
 
-      {historyFailed && (
-        <div className="px-4 py-2">
-          <ErrorAlert message={getErrorMessage(error)} />
-        </div>
-      )}
+      {historyFailed && !historyData && <ErrorAlert className="mx-4 my-2" message={getErrorMessage(error)} onRetry={refetch} />}
+      {historyFailed && historyData && <StaleNotice error={error} className="mx-4 my-2" />}
       {mode === 'realtime' && (liveFilter.error ?? liveError) && (
         <div className="px-4 py-2">
           <ErrorAlert message={(liveFilter.error ?? liveError)!} />

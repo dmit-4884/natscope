@@ -96,6 +96,7 @@ function ObjectsTab() {
     data: objects = [],
     isLoading: objectsLoading,
     error: objectsError,
+    isLoadingError,
     refetch: refetchObjects,
   } = useObjects(connectionId, bucketName)
 
@@ -291,7 +292,7 @@ function ObjectsTab() {
               )}
             </div>
             <div className="text-xs text-content-tertiary">
-              {plural(filteredObjects.length, 'object')}
+              {!isLoadingError && plural(filteredObjects.length, 'object')}
             </div>
           </div>
 
@@ -300,7 +301,7 @@ function ObjectsTab() {
               <div className="flex items-center justify-center p-4">
                 <Spinner size="sm" />
               </div>
-            ) : objectsError ? (
+            ) : isLoadingError ? (
               <QueryErrorState error={objectsError} onRetry={() => void refetchObjects()} />
             ) : (
               <>

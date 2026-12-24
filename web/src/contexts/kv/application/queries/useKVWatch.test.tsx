@@ -172,7 +172,7 @@ describe('useKVWatch', () => {
     act(() => watch.fail!(new ConnectError('bucket not found', Code.NotFound)))
 
     await waitFor(() => expect(hook.result.current.status).toBe('stopped'))
-    expect(hook.result.current.error).toMatch(/bucket not found/)
+    expect(hook.result.current.error).toMatch(/Bucket not found/)
 
     act(() => hook.result.current.restart())
 

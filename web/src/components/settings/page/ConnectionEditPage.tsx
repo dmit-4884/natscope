@@ -7,7 +7,7 @@ import Tooltip from '@/components/common/Tooltip'
 import { useUnsavedChanges } from '@/components/common/unsavedChanges'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
-import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
+import { describeFailure, getErrorMessage, isOutcomeUnknown, stripErrorCodePrefix } from '@/api/errors'
 import {
   connectionMoved,
   inboxPrefixError,
@@ -32,6 +32,8 @@ import { settingsPaths } from '@/utils/paths'
 interface Props {
   mode: 'create' | 'edit'
 }
+
+const FORM_ID = 'connection-form'
 
 const blankFormData: ConnectionFormData = {
   name: '',
@@ -154,13 +156,13 @@ export default function ConnectionEditPage({ mode }: Props) {
   const isTestStale = !!testResult && testFormSnapshot !== null && testFormSnapshot !== JSON.stringify(form)
 
   const handleTest = async () => {
+    setError(null)
     const { urls, valid: urlsOk } = checkUrls()
     const nextInboxError = inboxPrefixError(form.inboxPrefix)
     setInboxError(nextInboxError)
     const nextJetStreamErrors = jetStreamTargetErrors(form.jetstreamDomain, form.jetstreamApiPrefix)
     setJetStreamErrors(nextJetStreamErrors)
     if (!urlsOk || nextInboxError || nextJetStreamErrors.domain || nextJetStreamErrors.prefix) return
-    setError(null)
     // Snapshot exactly what the user sent so we can detect later edits.
     const snap = JSON.stringify(form)
     try {
@@ -207,9 +209,9 @@ export default function ConnectionEditPage({ mode }: Props) {
   }
 
   const handleSave = async () => {
+    setError(null)
     const urls = validate()
     if (!urls) return
-    setError(null)
     try {
       if (isEdit && id) {
         const patch = connectionPatch(form, snapshot, existing?.connection)
@@ -233,8 +235,7 @@ export default function ConnectionEditPage({ mode }: Props) {
       release()
       navigate(settingsPaths.connections)
     } catch (err) {
-      const msg = getErrorMessage(err) || 'Save failed'
-      setError(msg)
+      setError(isOutcomeUnknown(err) ? describeFailure('save the connection', err) : getErrorMessage(err))
     }
   }
 
@@ -309,7 +310,7 @@ export default function ConnectionEditPage({ mode }: Props) {
             Cancel
           </Button>
           <Tooltip content={isEdit && !isDirty ? 'No changes to save' : ''}>
-            <SubmitButton onSubmit={handleSave} loading={isSaving} disabled={isEdit && !isDirty}>
+            <SubmitButton type="submit" form={FORM_ID} onSubmit={handleSave} loading={isSaving} disabled={isEdit && !isDirty}>
               {isEdit ? 'Save changes' : 'Create connection'}
             </SubmitButton>
           </Tooltip>
@@ -329,6 +330,7 @@ export default function ConnectionEditPage({ mode }: Props) {
             </Alert>
           )}
           <ConnectionForm
+            formId={FORM_ID}
             value={form}
             onChange={setForm}
             onCancel={handleCancel}

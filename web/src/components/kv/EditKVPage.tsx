@@ -62,7 +62,7 @@ export default function EditKVPage() {
   const release = useUnsavedChanges(changed || wrongFields.length > 0)
 
   if (isLoading) return <SkeletonRows count={6} rowClassName="h-12" className="p-6" />
-  if (error) return <QueryErrorState error={error} onRetry={() => refetch()} />
+  if (error && !buckets) return <QueryErrorState error={error} onRetry={() => refetch()} />
   if (!info || !original || !bucketName) {
     return (
       <EmptyState

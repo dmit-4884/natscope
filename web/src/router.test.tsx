@@ -71,7 +71,7 @@ async function open(path: string) {
 describe('the frame of the pages', () => {
   beforeEach(() => {
     vi.mocked(connectionsApi.getConnections).mockResolvedValue([saved('dev'), saved('eu', { label: { text: 'PROD', color: 'red' } })])
-    vi.mocked(getHealth).mockResolvedValue({ id: 'dev', url: 'nats://dev:4222', status: 'connected', is_connected: true, is_reconnecting: false })
+    vi.mocked(getHealth).mockResolvedValue({ url: 'nats://dev:4222', status: 'connected' })
   })
   afterEach(() => void vi.clearAllMocks())
 

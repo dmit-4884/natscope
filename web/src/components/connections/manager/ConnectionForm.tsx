@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRowKeys } from '@/hooks/useRowKeys'
+import { pickTextFile } from '@/utils/textFile'
 import { CloseIcon, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
 import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
@@ -11,6 +12,8 @@ import {
 } from './connectionFormData'
 
 interface Props {
+  /** Ties the submit button of the page to the form, for Enter in a field to press it. */
+  formId: string
   value: ConnectionFormData
   onChange: (value: ConnectionFormData) => void
   onCancel: () => void
@@ -31,20 +34,6 @@ const COLOR_NAMES: Record<LabelColor, string> = {
   red: 'Red',
 }
 
-function uploadFile(onChange: (value: string) => void) {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.onchange = (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onload = () => onChange(reader.result as string)
-      reader.readAsText(file)
-    }
-  }
-  input.click()
-}
-
 /** True when any TLS field carries user input. Drives "is TLS configured?" UX. */
 function hasTlsContent(tls: ConnectionFormData['tls']): boolean {
   return (
@@ -57,6 +46,7 @@ function hasTlsContent(tls: ConnectionFormData['tls']): boolean {
 }
 
 export function ConnectionForm({
+  formId,
   value,
   onChange,
   onCancel,
@@ -94,10 +84,15 @@ export function ConnectionForm({
   }
 
   return (
-    <div className="mb-4 bg-surface-primary rounded-lg border border-border overflow-hidden">
+    <form
+      id={formId}
+      noValidate
+      onSubmit={(e) => e.preventDefault()}
+      className="mb-4 bg-surface-primary rounded-lg border border-border overflow-hidden"
+    >
       <div className="px-4 py-3 bg-surface-secondary border-b border-border flex items-center justify-between">
         <h2 className="text-sm font-semibold text-gray-700">{mode === 'edit' ? 'Edit Connection' : 'New Connection'}</h2>
-        <button onClick={onCancel} aria-label="Cancel" className="text-content-muted hover:text-content-secondary">
+        <button type="button" onClick={onCancel} aria-label="Cancel" className="text-content-muted hover:text-content-secondary">
           <CloseIcon className="w-5 h-5" />
         </button>
       </div>
@@ -210,6 +205,7 @@ export function ConnectionForm({
               </div>
               {value.urls.length > 1 && (
                 <button
+                  type="button"
                   onClick={() => {
                     urlKeys.registerRemove(i)
                     update({ urls: value.urls.filter((_, idx) => idx !== i) })
@@ -223,6 +219,7 @@ export function ConnectionForm({
             </div>
           ))}
           <button
+            type="button"
             onClick={() => {
               urlKeys.registerAdd()
               update({ urls: [...value.urls, ''] })
@@ -315,7 +312,8 @@ export function ConnectionForm({
                 className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
-                onClick={() => uploadFile((v) => update({ nkeySeed: v }))}
+                type="button"
+                onClick={() => pickTextFile((v) => update({ nkeySeed: v }))}
                 className="text-xs text-accent hover:text-accent-text mt-1"
               >
                 Upload .nk file
@@ -333,7 +331,8 @@ export function ConnectionForm({
                 className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
-                onClick={() => uploadFile((v) => update({ credentials: v }))}
+                type="button"
+                onClick={() => pickTextFile((v) => update({ credentials: v }))}
                 className="text-xs text-accent hover:text-accent-text mt-1"
               >
                 Upload .creds file
@@ -389,7 +388,8 @@ export function ConnectionForm({
                   className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                 />
                 <button
-                  onClick={() => uploadFile((v) => updateTls({ caCert: v }))}
+                  type="button"
+                  onClick={() => pickTextFile((v) => updateTls({ caCert: v }))}
                   className="text-xs text-accent hover:text-accent-text mt-1"
                 >
                   Upload .pem / .crt
@@ -407,7 +407,8 @@ export function ConnectionForm({
                     className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                   />
                   <button
-                    onClick={() => uploadFile((v) => updateTls({ clientCert: v }))}
+                    type="button"
+                    onClick={() => pickTextFile((v) => updateTls({ clientCert: v }))}
                     className="text-xs text-accent hover:text-accent-text mt-1"
                   >
                     Upload .crt
@@ -423,7 +424,8 @@ export function ConnectionForm({
                     className="w-full px-3 py-2 border border-border-strong rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                   />
                   <button
-                    onClick={() => uploadFile((v) => updateTls({ clientKey: v }))}
+                    type="button"
+                    onClick={() => pickTextFile((v) => updateTls({ clientKey: v }))}
                     className="text-xs text-accent hover:text-accent-text mt-1"
                   >
                     Upload .key
@@ -526,6 +528,7 @@ export function ConnectionForm({
 
         <div className="flex gap-2">
           <button
+            type="button"
             onClick={() => {
               if (!isTesting) onTest()
             }}
@@ -547,6 +550,6 @@ export function ConnectionForm({
           </button>
         </div>
       </div>
-    </div>
+    </form>
   )
 }

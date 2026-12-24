@@ -1,14 +1,17 @@
 import { Link } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
 import { stripErrorCodePrefix } from '@/api/errors'
-import { LockClosedIcon, RowActionButton } from '@/components/ui'
+import { Badge, LockClosedIcon, RowActionButton } from '@/components/ui'
 import { formatDate } from '@/utils/formatters'
+import type { ConnectionStatus } from '@/contexts/connection'
 import { ConnectionBadges } from '../ConnectionBadges'
+import { STATUS_VIEW } from '../statusView'
 import { AUTH_LABELS } from './connectionFormData'
 
 interface Props {
   connection: SavedConnection
-  isActive: boolean
+  /** The state of the connection this tab works with; undefined for the others. */
+  status?: ConnectionStatus
   isPinging?: boolean
   /** The page the Connect button opens. */
   connectTo: string
@@ -36,7 +39,7 @@ function relativeTime(ms: number): string {
 
 export function ConnectionCard({
   connection,
-  isActive,
+  status,
   isPinging = false,
   connectTo,
   onPing,
@@ -56,27 +59,27 @@ export function ConnectionCard({
     (!!connection.tls.caCert || hasMtls || connection.tls.skipVerify || connection.tls.tlsFirst)
   const skipVerify = !!connection.tls?.skipVerify
 
-  // Status dot: active (green) takes priority over a failed last probe (red);
-  // otherwise neutral gray.
-  const dotClasses = isActive
-    ? 'bg-green-500 ring-green-200'
-    : meta && !meta.lastSuccess
-      ? 'bg-red-400 ring-red-100'
-      : 'bg-gray-300 ring-gray-100'
-  const dotLabel = isActive ? 'Connected' : meta && !meta.lastSuccess ? 'Connection failed' : 'Not connected'
+  const isActive = status !== undefined
+  const failed = meta && !meta.lastSuccess
+  // The live state of the tab's own connection says more than the last test of it.
+  const dot = isActive
+    ? { className: STATUS_VIEW[status].dot, label: STATUS_VIEW[status].label }
+    : failed
+      ? { className: 'bg-red-400', label: 'The last test failed' }
+      : { className: 'bg-gray-300', label: 'Not opened here' }
 
   return (
     <div
       className={`group relative rounded-lg border transition-all ${
-        isActive
+        status === 'connected'
           ? 'border-green-200 bg-status-success-bg/50 shadow-sm'
-          : meta && !meta.lastSuccess
+          : failed
             ? 'border-red-200 bg-status-error-bg/30 hover:shadow-sm'
             : 'border-border bg-surface-primary hover:border-border-strong hover:shadow-sm'
       }`}
     >
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <div role="img" aria-label={dotLabel} className={`w-2.5 h-2.5 rounded-full shrink-0 ring-2 ${dotClasses}`} />
+        <div role="img" aria-label={dot.label} className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot.className}`} />
 
         {/* min-w keeps the name readable; when space runs out the action
             cluster wraps onto its own row instead of crushing the text. */}
@@ -85,10 +88,9 @@ export function ConnectionCard({
             <span className="font-medium text-sm text-content-primary truncate" title={connection.name}>{connection.name}</span>
             <ConnectionBadges policy={{ readOnly: connection.readOnly, label: connection.label ?? null }} />
             {isActive && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-2xs bg-status-success-light text-green-700 rounded-full font-medium">
-                <span aria-hidden="true" className="w-1 h-1 rounded-full bg-green-500" />
-                Connected
-              </span>
+              <Badge variant={STATUS_VIEW[status].tone} size="sm">
+                {STATUS_VIEW[status].label}
+              </Badge>
             )}
           </div>
           {connection.description && (
@@ -150,7 +152,7 @@ export function ConnectionCard({
               The credentials of this connection are lost. Edit it to enter them again.
             </p>
           )}
-          {meta && !meta.lastSuccess && meta.lastError && (
+          {failed && meta.lastError && (
             <p
               className="text-2xs text-status-error-text mt-1 truncate"
               title={meta.lastError}

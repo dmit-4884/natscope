@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '@/utils/toast'
-import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
+import { describeFailure, getErrorMessage, isOutcomeUnknown, stripErrorCodePrefix } from '@/api/errors'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import type { AuthMethod, ServerTestResult } from '@/api/connections'
 import {
@@ -17,6 +17,7 @@ import {
 import { CloseIcon, EyeIcon, EyeOffIcon, Input, LogoIcon, PlusIcon, SubmitButton } from '@/components/ui'
 import { MainContent } from '@/components/common/MainContent'
 import { connectionPaths, settingsPaths } from '@/utils/paths'
+import { pickTextFile } from '@/utils/textFile'
 import { SavedConnectionList } from './SavedConnectionList'
 import { AUTH_LABELS } from './manager/connectionFormData'
 import { SERVERS_HINT, ServerTests } from './manager/ServerTests'
@@ -30,11 +31,13 @@ export default function ConnectionSelector() {
   }, [choosing])
   const lastId = lastConnectionId()
   const { data: savedConnections, isPending: loadingConnections } = useConnections()
-  const createConnectionMutation = useCreateConnection()
-  const testConnectionMutation = useTestConnection()
+  const createConnectionMutation = useCreateConnection({ silent: true })
+  const testConnectionMutation = useTestConnection({ silent: true })
 
   const [showNewForm, setShowNewForm] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** The last try to connect found no NATS behind the addresses. */
+  const [unreachable, setUnreachable] = useState(false)
   const [testedServers, setTestedServers] = useState<ServerTestResult[]>([])
 
   // New connection form state
@@ -77,22 +80,23 @@ export default function ConnectionSelector() {
     return servers
   }
 
+  /** Tells whether NATS takes the connection as typed, and shows why not. */
+  const checkConnection = async (urls: string[]) => {
+    const result = await testConnectionMutation.mutateAsync({ urls, auth: toApiAuthConfig(buildAuthConfig()) })
+    setTestedServers(result.servers)
+    if (!result.success) setError(result.error ? stripErrorCodePrefix(result.error) : 'Connection failed')
+    return result
+  }
+
   const handleTestConnection = async () => {
+    setError(null)
+    setUnreachable(false)
     const { urls, valid } = checkUrls()
     if (!valid) return
-    setError(null)
     try {
-      const result = await testConnectionMutation.mutateAsync({
-        urls,
-        auth: toApiAuthConfig(buildAuthConfig()),
-      })
-      setTestedServers(result.servers)
+      const result = await checkConnection(urls)
       if (result.success) {
         toast.success(`Connected to ${result.serverName || result.connectedUrl} (v${result.serverVersion}, RTT: ${result.rttMs}ms${result.jetstreamEnabled ? ', JetStream' : ''})`)
-      } else {
-        const msg = result.error ? stripErrorCodePrefix(result.error) : 'Connection failed'
-        toast.error(msg)
-        setError(msg)
       }
     } catch (err) {
       setError(getErrorMessage(err) || 'Test failed')
@@ -105,12 +109,18 @@ export default function ConnectionSelector() {
     return !blankButTyped
   }
 
-  const handleNewConnection = async () => {
+  /** Like a saved connection, a new one opens once NATS answers; `anyway` saves it for a server that is down now. */
+  const handleNewConnection = async (anyway: boolean) => {
+    setError(null)
+    setUnreachable(false)
     const nameOk = validateName()
     const { urls, valid } = checkUrls()
     if (!valid || !nameOk) return
-    setError(null)
     try {
+      if (!anyway && !(await checkConnection(urls)).success) {
+        setUnreachable(true)
+        return
+      }
       const savedConnection = await createConnectionMutation.mutateAsync({
         name: newName.trim() || urls[0],
         urls,
@@ -119,7 +129,7 @@ export default function ConnectionSelector() {
 
       navigate(connectionPaths(savedConnection.id).streams)
     } catch (err) {
-      setError(getErrorMessage(err) || 'Connection failed')
+      setError(isOutcomeUnknown(err) ? describeFailure('save the connection', err) : getErrorMessage(err))
     }
   }
 
@@ -135,20 +145,6 @@ export default function ConnectionSelector() {
     const updated = [...newUrls]
     updated[index] = value
     setNewUrls(updated)
-  }
-
-  const handleFileUpload = (setter: (v: string) => void) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0]
-      if (file) {
-        const reader = new FileReader()
-        reader.onload = () => setter(reader.result as string)
-        reader.readAsText(file)
-      }
-    }
-    input.click()
   }
 
   if (!choosing && lastId !== null) {
@@ -173,6 +169,7 @@ export default function ConnectionSelector() {
             <SavedConnectionList pageOf={(id) => connectionPaths(id).streams} />
 
             <button
+              type="button"
               onClick={() => setShowNewForm(true)}
               className="w-full px-4 py-3 bg-accent hover:bg-accent-hover text-content-inverse font-medium rounded-lg flex items-center justify-center gap-2 transition-colors"
             >
@@ -192,6 +189,7 @@ export default function ConnectionSelector() {
             <div className="px-4 py-3 bg-surface-secondary border-b border-border flex items-center justify-between">
               <h2 className="text-sm font-semibold text-gray-700">New Connection</h2>
               <button
+                type="button"
                 onClick={() => setShowNewForm(false)}
                 aria-label="Cancel"
                 className="text-content-muted hover:text-content-secondary"
@@ -199,10 +197,17 @@ export default function ConnectionSelector() {
                 <CloseIcon className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-4 space-y-4">
+            <form className="p-4 space-y-4" noValidate onSubmit={(e) => e.preventDefault()}>
               {error && (
-                <div className="px-3 py-2 bg-status-error-bg border border-red-200 rounded-lg text-status-error-text text-sm">
+                <div role="alert" className="px-3 py-2 bg-status-error-bg border border-red-200 rounded-lg text-status-error-text text-sm break-words">
                   {error}
+                  {unreachable && (
+                    <div className="mt-2">
+                      <SubmitButton variant="secondary" size="sm" onSubmit={() => handleNewConnection(true)}>
+                        Save and open it anyway
+                      </SubmitButton>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -240,6 +245,7 @@ export default function ConnectionSelector() {
                     </div>
                     {newUrls.length > 1 && (
                       <button
+                        type="button"
                         onClick={() => handleRemoveUrl(i)}
                         aria-label={`Remove server URL ${i + 1}`}
                         className="text-content-muted hover:text-red-500 px-2"
@@ -250,6 +256,7 @@ export default function ConnectionSelector() {
                   </div>
                 ))}
                 <button
+                  type="button"
                   onClick={handleAddUrl}
                   className="text-xs text-accent hover:text-accent-text flex items-center gap-1"
                 >
@@ -320,7 +327,7 @@ export default function ConnectionSelector() {
                     <textarea aria-label="NKey seed" value={newNkeySeed} onChange={(e) => setNewNkeySeed(e.target.value)}
                       placeholder="Paste NKey seed (SUAM...)" rows={3}
                       className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus" />
-                    <button onClick={() => handleFileUpload(setNewNkeySeed)}
+                    <button type="button" onClick={() => pickTextFile(setNewNkeySeed)}
                       className="text-xs text-accent hover:text-accent-text mt-1">Upload .nk file</button>
                   </div>
                 )}
@@ -330,7 +337,7 @@ export default function ConnectionSelector() {
                     <textarea aria-label="Credentials file contents" value={newCredentials} onChange={(e) => setNewCredentials(e.target.value)}
                       placeholder="Paste credentials file content" rows={4}
                       className="w-full px-3 py-2 border border-border-strong rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus" />
-                    <button onClick={() => handleFileUpload(setNewCredentials)}
+                    <button type="button" onClick={() => pickTextFile(setNewCredentials)}
                       className="text-xs text-accent hover:text-accent-text mt-1">Upload .creds file</button>
                   </div>
                 )}
@@ -341,6 +348,7 @@ export default function ConnectionSelector() {
               {/* Actions */}
               <div className="flex gap-2">
                 <button
+                  type="button"
                   onClick={handleTestConnection}
                   disabled={testConnectionMutation.isPending || newUrls.filter(Boolean).length === 0}
                   className="flex-1 px-4 py-2.5 border border-border-strong text-gray-700 font-medium rounded-lg hover:bg-surface-secondary disabled:opacity-50 transition-colors flex items-center justify-center gap-2 text-sm"
@@ -353,11 +361,11 @@ export default function ConnectionSelector() {
                   ) : null}
                   Test
                 </button>
-                <SubmitButton onSubmit={handleNewConnection} size="lg" className="flex-1 rounded-lg text-sm">
+                <SubmitButton type="submit" onSubmit={() => handleNewConnection(false)} size="lg" className="flex-1 rounded-lg text-sm">
                   Connect
                 </SubmitButton>
               </div>
-            </div>
+            </form>
           </div>
         )}
       </div>

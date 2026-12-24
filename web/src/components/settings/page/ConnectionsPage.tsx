@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from '@/utils/toast'
 import { mapWithLimit } from '@/utils/async'
 import { plural } from '@/utils/plural'
-import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
+import { describeFailure, getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import {
   Button,
   DestructiveConfirm,
@@ -19,6 +19,7 @@ import {
 import Tooltip from '@/components/common/Tooltip'
 import type { SavedConnection } from '@/api/connections'
 import {
+  useConnectionHealth,
   useConnections,
   useCreateConnection,
   useDeleteConnection,
@@ -34,13 +35,17 @@ import { connectionPaths, settingsPaths } from '@/utils/paths'
 import { SettingsPage } from './SettingsPage'
 
 const PING_CONCURRENCY = 5
+const NO_CONNECTIONS: SavedConnection[] = []
 
 export default function ConnectionsPage() {
   const navigate = useNavigate()
   const ctx = useOutletContext<ConnectionOutletContext | undefined>()
   const activeConnectionId = ctx?.currentConnection?.id
 
-  const { data: connections = [], isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useConnections()
+  const { status: activeStatus } = useConnectionHealth(activeConnectionId ?? null)
+
+  const { data: savedConnections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useConnections()
+  const connections = savedConnections ?? NO_CONNECTIONS
   const createConnectionMutation = useCreateConnection()
   const deleteConnectionMutation = useDeleteConnection()
   const duplicateConnectionMutation = useDuplicateConnection()
@@ -88,8 +93,7 @@ export default function ConnectionsPage() {
       const created = await duplicateConnectionMutation.mutateAsync({ id: connection.id, name })
       toast.success(`Duplicated as "${created.name}"`)
     } catch (err) {
-      const msg = getErrorMessage(err) || 'Duplicate failed'
-      toast.error(`${connection.name}: ${msg}`)
+      toast.error(describeFailure(`duplicate ${connection.name}`, err))
     }
   }
 
@@ -158,7 +162,7 @@ export default function ConnectionsPage() {
     <SettingsPage
       title="Connections"
       description="Manage saved NATS server connections"
-      meta={connectionsLoading ? null : plural(connections.length, 'saved connection')}
+      meta={savedConnections ? plural(connections.length, 'saved connection') : null}
       actions={
         <>
           <input
@@ -197,7 +201,7 @@ export default function ConnectionsPage() {
     >
       {connectionsLoading ? (
         <SkeletonRows className="p-4" />
-      ) : connectionsError ? (
+      ) : !savedConnections ? (
         <QueryErrorState error={connectionsError} onRetry={() => void refetchConnections()} />
       ) : connections.length === 0 ? (
         <EmptyState
@@ -216,7 +220,7 @@ export default function ConnectionsPage() {
             <ConnectionCard
               key={conn.id}
               connection={conn}
-              isActive={conn.id === activeConnectionId}
+              status={conn.id === activeConnectionId ? activeStatus : undefined}
               isPinging={pingingIds.has(conn.id)}
               connectTo={connectionPaths(conn.id).streams}
               onPing={pingingAll ? undefined : () => handlePingOne(conn)}
@@ -233,7 +237,7 @@ export default function ConnectionsPage() {
         description={
           pendingDelete ? (
             <span>
-              Permanently remove connection <strong>{pendingDelete.name}</strong>?
+              Permanently remove connection <strong className="break-all">{pendingDelete.name}</strong>?
               Saved credentials will be lost.
             </span>
           ) : null

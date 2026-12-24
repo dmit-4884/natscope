@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import type { MicroEndpoint } from '@/api/discovery'
-import { getErrorMessage } from '@/api/errors'
 import Tooltip from '@/components/common/Tooltip'
 import { useMicroServices } from '@/contexts/discovery'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
@@ -19,6 +18,7 @@ import {
   ServicesIcon,
   SkeletonRows,
   Toggle,
+  StaleNotice,
   WarningIcon,
 } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
@@ -154,12 +154,7 @@ export default function ServicesPage() {
     }
     return (
       <div className="flex-1 min-h-0 flex flex-col">
-        {error && (
-          <Notice testId="services-refresh-failed">
-            <WarningIcon className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            <span>The last refresh failed ({getErrorMessage(error)}); showing the previous answers.</span>
-          </Notice>
-        )}
+        {error && <StaleNotice error={error} className="mx-6 mt-3" data-testid="services-refresh-failed" />}
         {statsDenied && data.stats_access && (
           <Notice testId="stats-denied">
             <LockClosedIcon className="w-3.5 h-3.5 mt-0.5 shrink-0" />

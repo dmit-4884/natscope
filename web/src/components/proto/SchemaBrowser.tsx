@@ -15,7 +15,7 @@ interface Props {
 export default function SchemaBrowser({ sources }: Props) {
   const { search, setSearch, sourceFilter, setSourceFilter, showImported, setShowImported, selectedId, setSelectedId } =
     useSchemaBrowserStore()
-  const { data: types = [], isLoading, error, refetch } = useSchemaTypes()
+  const { data: types = [], isLoading, error, isLoadingError, refetch } = useSchemaTypes()
 
   const sourceNames = useMemo(() => new Map(sources.map((s) => [s.id, s.name])), [sources])
   const typeSources = useMemo(() => [...new Set(types.map((t) => t.sourceId))], [types])
@@ -41,7 +41,7 @@ export default function SchemaBrowser({ sources }: Props) {
   }
 
   if (isLoading) return <SkeletonRows count={6} />
-  if (error) return <QueryErrorState error={error} onRetry={() => void refetch()} />
+  if (isLoadingError) return <QueryErrorState error={error} onRetry={() => void refetch()} />
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4" data-testid="schema-browser">

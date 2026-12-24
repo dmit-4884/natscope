@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure, getErrorMessage } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import { formatDate, formatDateTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -52,7 +52,7 @@ function headerCount(h?: Record<string, string>): number {
 }
 
 export default function TemplatesPage() {
-  const { data: templates = [], isFetched: templatesLoaded, isLoading, error, refetch } = useTemplates()
+  const { data: templates = [], isFetched: templatesLoaded, isLoading, error, isLoadingError, refetch } = useTemplates()
   const createMutation = useCreateTemplate()
   const updateMutation = useUpdateTemplate()
   const deleteMutation = useDeleteTemplate()
@@ -142,7 +142,7 @@ export default function TemplatesPage() {
       toast.success(`${editing ? 'Updated' : 'Saved'} "${values.name}"`)
       closeModal()
     } catch (e) {
-      toast.error(`${editing ? 'Update' : 'Save'} failed: ${getErrorMessage(e)}`)
+      toast.error(describeFailure(editing ? 'update the template' : 'save the template', e))
     }
   }
 
@@ -174,7 +174,7 @@ export default function TemplatesPage() {
           })
           toast.success(`Deleted "${name}"`)
         },
-        onError: (e) => toast.error(`Delete failed: ${getErrorMessage(e)}`),
+        onError: (e) => toast.error(describeFailure('delete the template', e)),
       })
       setPendingDelete(null)
     } else if (pendingDelete.kind === 'bulk') {
@@ -200,7 +200,7 @@ export default function TemplatesPage() {
           setSelected(new Set())
           toast.success(`Cleared ${n} templates`)
         },
-        onError: (e) => toast.error(`Clear failed: ${getErrorMessage(e)}`),
+        onError: (e) => toast.error(describeFailure('delete the templates', e)),
       })
       setPendingDelete(null)
     }
@@ -223,7 +223,7 @@ export default function TemplatesPage() {
   const handleImport = (incoming: TemplateValues[]) => {
     bulkCreateMutation.mutate(incoming, {
       onSuccess: (n) => toast.success(`Imported ${plural(n, 'template')}`),
-      onError: (e) => toast.error(`Import failed: ${getErrorMessage(e)}`),
+      onError: (e) => toast.error(describeFailure('import the templates', e)),
     })
   }
 
@@ -362,7 +362,7 @@ export default function TemplatesPage() {
       <div className="flex-1 overflow-auto rounded-lg border border-border bg-surface-primary">
         {isLoading ? (
           <SkeletonRows className="p-4" />
-        ) : error ? (
+        ) : isLoadingError ? (
           <QueryErrorState error={error} onRetry={() => void refetch()} />
         ) : total === 0 ? (
           <TemplatesEmptyState onCreate={() => setModal({ kind: 'create', initial: {} })} />

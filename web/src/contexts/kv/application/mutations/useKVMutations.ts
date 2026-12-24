@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import type { KVBucketConfig, KVBucketSettings } from '@/types/management'
 import { kvKeys } from '../queries/kvKeys'
@@ -34,7 +34,7 @@ export function useCreateKVBucket(connectionId: string | undefined) {
       invalidateAllKVViews(queryClient, connectionId, bucket.bucket)
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create KV bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('create KV bucket', error))
     },
   })
 }
@@ -51,7 +51,7 @@ export function useUpdateKVBucket(connectionId: string | undefined) {
       invalidateAllKVViews(queryClient, connectionId, bucket.bucket)
     },
     onError: (error: Error) => {
-      toast.error(`Failed to update KV bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('update KV bucket', error))
     },
   })
 }
@@ -71,7 +71,7 @@ export function usePurgeKVBucket(connectionId: string | undefined) {
       invalidateAllKVViews(queryClient, connectionId, bucket)
     },
     onError: (error: Error) => {
-      toast.error(`Failed to clear KV bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('clear KV bucket', error))
     },
   })
 }
@@ -90,7 +90,7 @@ export function useDeleteKVBucket(connectionId: string | undefined) {
       invalidateAllKVViews(queryClient, connectionId)
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete KV bucket: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete KV bucket', error))
     },
   })
 }
@@ -124,7 +124,7 @@ export function usePutKVKey(connectionId: string | undefined, bucket: string | u
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
     onError: (error: Error, { key }) => {
-      toast.error(`Failed to save key: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('save key', error))
       // A refused write usually means the value moved on; load it so the user can see and rebase on it.
       queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
     },
@@ -147,7 +147,7 @@ export function useDeleteKVKey(connectionId: string | undefined, bucket: string 
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete key: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete key', error))
     },
   })
 }
@@ -168,7 +168,7 @@ export function usePurgeKVKey(connectionId: string | undefined, bucket: string |
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to purge key: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('purge key', error))
     },
   })
 }

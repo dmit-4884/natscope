@@ -4,8 +4,9 @@ import { downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure, getErrorMessage } from '@/api/errors'
 import { Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
+import ErrorAlert from '@/components/ui/ErrorAlert'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import { connectionMoved, useConnections } from '@/contexts/connection'
 import { sharedDataChanged } from '@/hooks/sharedData'
@@ -103,7 +104,7 @@ export default function WorkspacePage() {
       }
       closeConfirm()
     },
-    onError: (e) => toast.error(`Import failed: ${getErrorMessage(e)}`),
+    onError: (e) => toast.error(describeFailure('import the workspace', e)),
     // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
     // The report of the open file goes stale the same way.
     onSettled: () => sharedDataChanged(queryClient, 'everything'),
@@ -171,8 +172,8 @@ export default function WorkspacePage() {
         >
           {sectionsQuery.isLoading ? (
             <p className="text-sm text-content-muted">Loading sections…</p>
-          ) : sectionsQuery.isError ? (
-            <p className="text-sm text-status-error-text">Failed to load sections: {getErrorMessage(sectionsQuery.error)}</p>
+          ) : sectionsQuery.isLoadingError ? (
+            <ErrorAlert message={`Failed to load sections: ${getErrorMessage(sectionsQuery.error)}`} onRetry={sectionsQuery.refetch} />
           ) : sections.length === 0 ? (
             <p className="text-sm text-content-muted">No sections available.</p>
           ) : (

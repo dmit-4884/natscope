@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { getAccessDenial, getErrorMessage } from '@/api/errors'
+import { getAccessDenial } from '@/api/errors'
 import type { UnreadableStream } from '@/api/stats'
 import Tooltip from '@/components/common/Tooltip'
 import { useConsumersOverview } from '@/contexts/streams'
@@ -18,7 +18,7 @@ import {
   SkeletonRows,
   Toggle,
   UsersIcon,
-  WarningIcon,
+  StaleNotice,
   type DataTableColumn,
 } from '@/components/ui'
 import { downloadBlob } from '@/utils/download'
@@ -227,15 +227,7 @@ export default function ConsumersPage() {
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <div className="px-6 pt-3 space-y-2">
-          {error && (
-            <div
-              className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-text"
-              data-testid="consumers-refresh-failed"
-            >
-              <WarningIcon className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>The last refresh failed ({getErrorMessage(error)}); showing the previous numbers.</span>
-            </div>
-          )}
+          <StaleNotice error={error} data-testid="consumers-refresh-failed" />
           {data.unreadable.length > 0 && <UnreadableNotice streams={data.unreadable} />}
         </div>
         {allRows.length === 0 ? (

@@ -26,7 +26,7 @@ import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
 import { inexactSequenceText, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
 import type { DeletedMessage, SelectedMessage } from '@/types/messages'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure, getErrorMessage } from '@/api/errors'
 import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
 import PayloadViewer from './PayloadViewer'
 import { DecodeNotices } from './DecodeNotices'
@@ -199,7 +199,7 @@ function UnifiedMessageViewer({
         setDeleteOpen(false)
         onDeleted?.({ connectionId, streamName, sequence })
       } catch (err) {
-        toast.error(`Failed to delete: ${getErrorMessage(err)}`)
+        toast.error(describeFailure('delete the message', err))
       } finally {
         setDeleting(false)
       }
@@ -413,7 +413,7 @@ function UnifiedMessageViewer({
           setSavedMapping(true)
           toast.success(`Mapped ${pattern} to ${messageType}`)
         },
-        onError: (err) => toast.error(`Failed to save the mapping: ${getErrorMessage(err)}`),
+        onError: (err) => toast.error(describeFailure('save the mapping', err)),
       },
     )
   }

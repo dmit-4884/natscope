@@ -40,7 +40,7 @@ export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: 
   const createMappingMutation = useCreateMapping()
   const deleteMappingMutation = useDeleteMapping()
   const updateMappingMutation = useUpdateMapping()
-  const { data: items = [], isLoading: itemsLoading, error: itemsError, refetch: refetchItems } = useMappingItems()
+  const { data: items = [], isLoading: itemsLoading, error: itemsError, isLoadingError, refetch: refetchItems } = useMappingItems()
   const { data: sources = [] } = useProtoSources()
   const { streams } = useStreamEntities(connectionId)
 
@@ -224,7 +224,7 @@ export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: 
       <div className="flex-1 overflow-auto rounded-lg border border-border bg-surface-primary">
         {itemsLoading ? (
           <SkeletonRows className="p-4" />
-        ) : itemsError ? (
+        ) : isLoadingError ? (
           <QueryErrorState error={itemsError} onRetry={() => void refetchItems()} />
         ) : (
           <MappingTable

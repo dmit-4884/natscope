@@ -41,6 +41,7 @@ describe('ConnectionSelector', () => {
     vi.clearAllMocks()
     last.id = null
     api.getConnections.mockResolvedValue([])
+    api.testConnection.mockResolvedValue({ success: true, servers: [] } as unknown as connectionsApi.TestConnectionResponse)
   })
 
   const prod: connectionsApi.SavedConnection = {
@@ -88,7 +89,7 @@ describe('ConnectionSelector', () => {
     expect(screen.queryByText('streams page')).not.toBeInTheDocument()
   })
 
-  it('reports a failed create inline only — the global mutation handler owns the toast', async () => {
+  it('reports a failed create inline only', async () => {
     api.createConnection.mockRejectedValue(
       new ConnectError('connection name is required', Code.InvalidArgument),
     )
@@ -99,9 +100,38 @@ describe('ConnectionSelector', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
 
-    expect(await screen.findByText('connection name is required')).toBeInTheDocument()
+    expect(await screen.findByText('Connection name is required')).toBeInTheDocument()
     await waitFor(() => expect(api.createConnection).toHaveBeenCalledTimes(1))
     expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('checks a new connection before it opens, and saves one that does not answer only when asked to', async () => {
+    api.testConnection.mockResolvedValue({ success: false, error: 'Cannot connect to 127.0.0.1:4: connection refused', servers: [] } as unknown as connectionsApi.TestConnectionResponse)
+    api.createConnection.mockResolvedValue(prod)
+    openNewForm()
+    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: '127.0.0.1:4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(await screen.findByText(/connection refused/)).toBeInTheDocument()
+    expect(api.createConnection).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save and open it anyway' }))
+    await waitFor(() => expect(api.createConnection).toHaveBeenCalledTimes(1))
+  })
+
+  it('clears the error of the server once the form is sent again', async () => {
+    api.createConnection.mockRejectedValue(new ConnectError('connection name already in use', Code.AlreadyExists))
+    openNewForm()
+    const url = screen.getByLabelText('Server URL 1')
+    fireEvent.change(url, { target: { value: 'localhost' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByText('Connection name already in use')).toBeInTheDocument()
+
+    fireEvent.change(url, { target: { value: 'http://bad' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+
+    expect(screen.queryByText('Connection name already in use')).not.toBeInTheDocument()
+    expect(url).toBeInvalid()
   })
 
   it('reports a failed test inline only', async () => {
@@ -113,7 +143,7 @@ describe('ConnectionSelector', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Test' }))
 
-    expect(await screen.findByText('boom')).toBeInTheDocument()
+    expect(await screen.findByText('Boom')).toBeInTheDocument()
     expect(toast.error).not.toHaveBeenCalled()
   })
 
@@ -153,9 +183,7 @@ describe('ConnectionSelector', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Test' }))
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('nats: no servers available for connection'),
-    )
-    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('nats: no servers available for connection')).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

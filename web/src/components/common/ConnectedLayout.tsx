@@ -13,6 +13,7 @@ import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { isSettingsPath, settingsPaths } from '@/utils/paths'
 import { toast } from '@/utils/toast'
 import { Spinner } from '@/components/ui'
+import { ConnectionProblem } from '../connections/ConnectionProblem'
 import { ConnectionNotFoundPage } from '../connections/ConnectionNotFoundPage'
 import { SubscribeSessionProvider } from '../subscribe/SubscribeSessionProvider'
 import CompactHeader from './CompactHeader'
@@ -92,6 +93,7 @@ export default function ConnectedLayout() {
   return (
     <>
       <CompactHeader hasSidebar={!inSettings} />
+      {connectionId && !isMissing && <ConnectionProblem connectionId={connectionId} />}
 
       {/* The key starts the pages of another connection afresh. */}
       <SubscribeSessionProvider key={connectionId} connectionId={connectionId ?? ''}>

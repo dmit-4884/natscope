@@ -28,6 +28,7 @@ function Harness({ onChange }: { onChange: (v: ConnectionFormData) => void }) {
   const [value, setValue] = useState(blank)
   return (
     <ConnectionForm
+      formId="form"
       value={value}
       onChange={(v) => {
         setValue(v)
@@ -84,6 +85,7 @@ describe('ConnectionForm JetStream target', () => {
 
     rerender(
       <ConnectionForm
+      formId="form"
         value={blank}
         onChange={vi.fn()}
         onCancel={vi.fn()}

@@ -15,9 +15,10 @@
 import { ConnectError, Code } from '@connectrpc/connect'
 
 import { DomainError } from '@/shared'
-import { AccessDeniedError, type AccessCheck } from '@/shared/domain/access'
+import { AccessDeniedError, describePermission, type AccessCheck } from '@/shared/domain/access'
 import { ErrorInfoSchema } from '../gen/google/rpc/error_details_pb'
 import { BadRequestSchema } from '../gen/io/altessa/badrequest/v1/badrequest_pb'
+import { noAnswerOf } from './grpc/noAnswer'
 
 /** A single field-level validation failure reported by the server. */
 export interface ValidationViolation {
@@ -33,16 +34,16 @@ export interface ValidationViolation {
  * Domain reason codes (`ErrorInfo.reason`) -> human-readable labels. Covers every
  * code the backend emits, from the central table in
  * `internal/transports/grpc/helpers/errors.go` and the per-handler `NewStatus`
- * calls. A code absent here falls back to the server's own message.
+ * calls. A code absent here falls back to the server's own message: for some codes it says more than any label could,
+ * such as which server refused the connection or what is wrong with the request.
  */
 const DOMAIN_REASON_LABELS: Record<string, string> = {
   // NATS
   NATS_PERMISSION_VIOLATION: 'Permission denied',
   NATS_AUTHORIZATION_VIOLATION: 'NATS rejected the connection credentials',
-  NATS_TIMEOUT: 'Connection timed out',
+  NATS_TIMEOUT: 'NATS did not answer in time',
   NATS_NO_RESPONDERS: 'No responders on this subject',
-  NATS_CONNECTION_FAILED: 'NATS server unavailable',
-  NATS_CONNECTION_CLOSED: 'Connection closed',
+  NATS_CONNECTION_CLOSED: 'The connection to NATS is down',
   NATS_STREAM_NOT_FOUND: 'Stream not found',
   NATS_STREAM_NAME_IN_USE: 'Stream name already in use',
   NATS_CONSUMER_NOT_FOUND: 'Consumer not found',
@@ -113,7 +114,6 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   // Generic
   NOT_FOUND: 'Not found',
   DUPLICATE_ENTITY: 'Already exists',
-  INVALID_REQUEST: 'Invalid request',
   INVALID_LIST_CURSOR: 'Invalid list cursor',
   PERMISSION_DENIED: 'Permission denied',
   UNAUTHORIZED: 'Not authenticated',
@@ -157,6 +157,9 @@ const VALIDATION_REASON_LABELS: Record<string, string> = {
 
 /** Suffix the backend appends to a screaming-snake field name for required rules. */
 const REQUIRED_SUFFIX = '_REQUIRED'
+
+/** The codes whose message quotes the rule itself, such as a regular expression or the numbers of an enum. */
+const WORDLESS_CODES = new Set(['INVALID_FORMAT_REGEX', 'INVALID_ENUM_VALUE'])
 
 /** Used when a violation carries neither a message nor a known code. */
 const GENERIC_VIOLATION_LABEL = 'Invalid value'
@@ -225,7 +228,7 @@ export function getFieldErrors(error: unknown): Record<string, string> {
 export function describeViolation(violation: ValidationViolation): string {
   const field = humanizeFieldPath(violation.fieldPath)
   const detail = describeViolationDetail(violation)
-  return field ? `${field}: ${detail}` : detail
+  return field ? `${field}: ${detail}` : capitalize(detail)
 }
 
 /** Human-readable message from any error (ConnectError, Error, unknown). */
@@ -235,6 +238,12 @@ export function getErrorMessage(error: unknown): string {
   }
 
   if (error instanceof ConnectError) {
+    const noAnswer = noAnswerOf(error)
+    if (noAnswer) return noAnswer.message
+
+    const denial = getAccessDenial(error)
+    if (denial) return `Permission denied: the NATS user may not ${describePermission(denial)}`
+
     const reason = getErrorReason(error)
     if (reason && DOMAIN_REASON_LABELS[reason]) {
       return DOMAIN_REASON_LABELS[reason]
@@ -252,7 +261,7 @@ export function getErrorMessage(error: unknown): string {
 
     // Fall back to server message, stripping the [code] prefix Connect prepends.
     const serverMessage = stripNatsPrefix(stripErrorCodePrefix(error.message ?? ''))
-    if (serverMessage) return serverMessage
+    if (serverMessage) return capitalize(serverMessage)
 
     // Fall back to code label
     return CODE_LABELS[error.code] || `Error: ${Code[error.code]}`
@@ -264,6 +273,29 @@ export function getErrorMessage(error: unknown): string {
 
   return String(error)
 }
+
+/**
+ * True for a write that may have been carried out all the same: its answer was lost, or NATS kept silent about it. To say
+ * that it failed would be a guess.
+ */
+export function isOutcomeUnknown(error: unknown): boolean {
+  const noAnswer = noAnswerOf(error)
+  return noAnswer ? noAnswer.mayHaveRun : isErrorCode(error, Code.DeadlineExceeded)
+}
+
+/** True when nobody answered: natscope is down, NATS is, or the way to them. Such a call is worth another try later. */
+export function isLinkError(error: unknown): boolean {
+  return noAnswerOf(error) !== null || isErrorCode(error, Code.Unavailable) || isErrorCode(error, Code.DeadlineExceeded)
+}
+
+/** What to say about a write that failed; `action` completes "failed to", such as `delete stream`. */
+export function describeFailure(action: string, error: unknown): string {
+  if (!isOutcomeUnknown(error)) return `Failed to ${action}: ${getErrorMessage(error)}`
+  const silent = noAnswerOf(error) ? 'Natscope' : 'NATS'
+  return `${silent} did not answer, so it is unknown whether the request to ${action} went through. Check the current state before you repeat it.`
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Drops the `nats: ` prefix the NATS client puts on its error text. */
 function stripNatsPrefix(message: string): string {
@@ -320,7 +352,10 @@ function labelForNatsAPIError(error: ConnectError): string {
 
 /** The detail half of a violation: what was wrong, without naming the field. */
 function describeViolationDetail(violation: ValidationViolation): string {
-  return violation.message || labelForValidationCode(violation.code) || GENERIC_VIOLATION_LABEL
+  if (WORDLESS_CODES.has(violation.code)) return labelForValidationCode(violation.code)
+  // protovalidate starts each of its sentences with "value".
+  const message = violation.message.replace(/^value /, '')
+  return message || labelForValidationCode(violation.code) || GENERIC_VIOLATION_LABEL
 }
 
 /** Label for a validation reason code, including the dynamic required family. */
@@ -338,10 +373,28 @@ function summarizeViolations(violations: ValidationViolation[]): string {
   return rest.length > 0 ? `${summary} (+${rest.length} more)` : summary
 }
 
+/** The fields whose name on the screen differs from that in the request. */
+const FIELD_LABELS: Record<string, string> = {
+  urls: 'Server URL',
+  opt_start_seq: 'Start sequence',
+  max_msgs: 'Max messages',
+  max_msgs_per_subject: 'Max messages per subject',
+  max_msg_size: 'Max message size',
+  num_replicas: 'Replicas',
+  duplicates: 'Duplicate window',
+  back_off: 'Backoff',
+  max_request_batch: 'Max batch',
+  max_request_max_bytes: 'Max bytes',
+  max_request_expires: 'Max expires',
+  limit_marker_ttl: 'Key TTL marker',
+}
+
 /** "items[2].start_seq" -> "Start seq"; empty for message-level rules. */
 function humanizeFieldPath(fieldPath: string): string {
   const leaf = fieldPath.split('.').pop() ?? ''
-  const words = leaf.replace(/\[\d+\]/g, '').split('_').filter(Boolean)
+  const name = leaf.replace(/\[.+\]/g, '')
+  if (name in FIELD_LABELS) return FIELD_LABELS[name]
+  const words = name.split('_').filter(Boolean)
   if (words.length === 0) return ''
 
   const [first, ...rest] = words

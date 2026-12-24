@@ -37,12 +37,8 @@ export default function ObjectList({ connectionId }: ObjectListProps) {
     return <SkeletonRows count={1} rowClassName="h-9" className="p-2" />
   }
 
-  if (error) {
-    return (
-      <div className="p-4">
-        <ErrorAlert message={`Failed to load object stores: ${getErrorMessage(error)}`} />
-      </div>
-    )
+  if (error && !buckets) {
+    return <ErrorAlert className="m-4" message={`Failed to load object stores: ${getErrorMessage(error)}`} onRetry={refetch} />
   }
 
   if (bucketNames.length === 0) {

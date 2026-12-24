@@ -127,9 +127,9 @@ function ServiceMethods({ service, onOpen }: { service: SchemaService; onOpen: (
 }
 
 function MessageExample({ type }: { type: SchemaType }) {
-  const { data, isLoading, error } = useMessageExample(type.sourceId, type.fullName)
+  const { data, isLoading, error, refetch } = useMessageExample(type.sourceId, type.fullName)
   if (isLoading) return <SkeletonRows count={2} />
-  if (error) return <QueryErrorState error={error} />
+  if (error && !data) return <QueryErrorState error={error} onRetry={() => void refetch()} />
   const json = JSON.stringify(data ?? {}, null, 2)
   return (
     <div className="relative">
@@ -195,7 +195,7 @@ export function SchemaTypeDetail({ type, sourceName, onOpenType }: Props) {
 
       {isLoading ? (
         <SkeletonRows count={4} />
-      ) : error ? (
+      ) : error && !data ? (
         <QueryErrorState error={error} onRetry={() => void refetch()} />
       ) : (
         <>

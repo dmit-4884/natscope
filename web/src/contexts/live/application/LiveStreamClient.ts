@@ -1,6 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import type { LiveEvent, LiveSubscription } from '@/gen/services/grpc/nats/v1/live/nats_live_service_pb'
 import { toAccessCheck } from '@/api/access'
+import { getErrorMessage } from '@/api/errors'
 import { liveClient } from '@/api/grpc/clients'
 import type { AccessCheck } from '@/shared/domain/access'
 import { logger } from '@/utils/logger'
@@ -202,7 +203,7 @@ export class LiveStreamClient {
       }
     } catch (err: unknown) {
       const connectErr = ConnectError.from(err)
-      const errorMessage = connectErr.rawMessage || 'Stream error'
+      const errorMessage = getErrorMessage(connectErr)
 
       if (this.intentionalClose || connectErr.code === Code.Canceled) {
         return

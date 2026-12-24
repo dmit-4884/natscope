@@ -2,15 +2,16 @@ import { describe, it, expect, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
 import { render, screen } from '@/test/utils'
+import type { ConnectionStatus } from '@/contexts/connection'
 import { ConnectionCard } from './ConnectionCard'
 
 const tls = { caCert: 'CA', clientCert: 'CERT', hasClientKey: true, skipVerify: false, tlsFirst: false }
 
-function renderCard(settings: SavedConnection['tls'], secretsMissing?: boolean) {
+function renderCard(settings: SavedConnection['tls'], secretsMissing?: boolean, status?: ConnectionStatus) {
   const connection: SavedConnection = { id: 'c1', name: 'prod', urls: ['tls://prod:4222'], tls: settings, readOnly: false, secretsMissing, createdAt: 0, updatedAt: 0 }
   render(
     <MemoryRouter>
-      <ConnectionCard connection={connection} isActive={false} connectTo="/c/c1/streams" onPing={vi.fn()} onDuplicate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />
+      <ConnectionCard connection={connection} status={status} connectTo="/c/c1/streams" onPing={vi.fn()} onDuplicate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />
     </MemoryRouter>,
   )
 }
@@ -36,5 +37,22 @@ describe('ConnectionCard lost credentials', () => {
   it('stays quiet while they are stored', () => {
     renderCard(undefined)
     expect(screen.queryByText(/are lost/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ConnectionCard state', () => {
+  it('says Connected only while the connection of the tab is up', () => {
+    renderCard(undefined, false, 'connected')
+    expect(screen.getByRole('img', { name: 'Connected' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Connect' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['disconnected', 'Not connected'],
+    ['reconnecting', 'Reconnecting'],
+  ] as const)('shows the state %s as the header does', (status, label) => {
+    renderCard(undefined, false, status)
+    expect(screen.getByRole('img', { name: label })).toBeInTheDocument()
+    expect(screen.queryByText('Connected')).not.toBeInTheDocument()
   })
 })

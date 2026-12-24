@@ -16,7 +16,7 @@ interface Props {
 export function SavedConnectionList({ pageOf }: Props) {
   const navigate = useNavigate()
   const {
-    data: savedConnections = [],
+    data: savedConnections,
     isLoading: loadingConnections,
     error: connectionsError,
     refetch: refetchConnections,
@@ -57,7 +57,7 @@ export function SavedConnectionList({ pageOf }: Props) {
     )
   }
 
-  if (connectionsError) {
+  if (!savedConnections) {
     return (
       <QueryErrorState
         error={connectionsError}

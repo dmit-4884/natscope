@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
 import { useConnectionPaths, useConnectionPolicy } from '@/contexts/connection'
 import { getErrorMessage } from '@/api/errors'
-import { Alert, Spinner } from '@/components/ui'
+import { Alert, Spinner, StaleNotice } from '@/components/ui'
+import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useStreamDetail, useUpdateStream, useDeleteStream, usePurgeStream, useSealStream } from '@/contexts/streams'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
@@ -111,14 +112,13 @@ export default function StreamConfigTab() {
       </div>
     )
   }
-  if (error) {
+  if (!streamDetail) {
     return (
-      <div className="flex-1 flex items-center justify-center">
-        <Alert variant="error">Failed to load stream: {getErrorMessage(error)}</Alert>
+      <div className="flex-1 flex items-center justify-center p-4">
+        <ErrorAlert message={`Failed to load stream: ${getErrorMessage(error)}`} onRetry={refetch} />
       </div>
     )
   }
-  if (!streamDetail) return null
 
   // JSON-edit view fills the viewport (flex lets children grow); form/read-only
   // use a scrollable overflow-auto container.
@@ -129,6 +129,7 @@ export default function StreamConfigTab() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <StaleNotice error={error} className="m-3 mb-0" />
       <div className={innerClass}>
         {isEditing && formValue && !readOnly ? (
           <StreamConfigEditor

@@ -1,21 +1,26 @@
-export type ReportedHealthStatus = 'connected' | 'reconnecting' | 'disconnected'
+export type ReportedHealthStatus = 'connected' | 'not_responding' | 'reconnecting' | 'disconnected'
 
-export type ConnectionStatus = 'connecting' | ReportedHealthStatus
+/** `natscope_down`: natscope itself does not answer, so nothing is known about NATS. */
+export type ConnectionStatus = 'connecting' | 'natscope_down' | ReportedHealthStatus
 
 export interface ConnectionStatusInput {
   reported?: ReportedHealthStatus
   isPending: boolean
   hasError: boolean
-  isTransientError?: boolean
+  isNatscopeDown: boolean
+  /** Natscope lost the connection and keeps trying to get it back. */
+  isLinkLost: boolean
 }
 
 export function resolveConnectionStatus({
   reported,
   isPending,
   hasError,
-  isTransientError = false,
+  isNatscopeDown,
+  isLinkLost,
 }: ConnectionStatusInput): ConnectionStatus {
-  if (isTransientError) return 'reconnecting'
+  if (isNatscopeDown) return 'natscope_down'
+  if (isLinkLost) return 'reconnecting'
   if (hasError) return 'disconnected'
   if (isPending) return 'connecting'
   return reported ?? 'disconnected'

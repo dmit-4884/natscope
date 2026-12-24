@@ -1,7 +1,7 @@
 import { Badge, Button } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { useCreateMapping } from '@/contexts/mappings'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import type { KVProtoTarget } from './useKVProtoTarget'
 
@@ -21,7 +21,7 @@ export function KVProtoBar({ bucket, target, showRaw, onToggleRaw }: Props) {
       { pattern, messageType: target.messageType, sourceId: target.sourceId, framing: target.framing },
       {
         onSuccess: () => toast.success(`Mapped ${pattern} to ${target.messageType}`),
-        onError: (err) => toast.error(`Failed to save the mapping: ${getErrorMessage(err)}`),
+        onError: (err) => toast.error(describeFailure('save the mapping', err)),
       },
     )
 

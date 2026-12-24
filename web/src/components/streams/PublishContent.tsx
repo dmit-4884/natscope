@@ -5,7 +5,7 @@ import { useStillCurrent } from '@/hooks/useStillCurrent'
 import { useSubmit } from '@/hooks/useSubmit'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure, getErrorMessage } from '@/api/errors'
 import { publishMessage, validateJSON, type PublishRequest, type ValidationResult } from '@/api/publish'
 import { getProtoMessageExample } from '@/api/proto'
 import { getMessages } from '@/api/messages'
@@ -180,7 +180,7 @@ export default function PublishContent({
         toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
       }
     },
-    onError: (error, { streamName: stream, on }) => toast.error(`Publishing to ${stream}${on} failed: ${getErrorMessage(error)}`),
+    onError: (error, { streamName: stream, on }) => toast.error(describeFailure(`publish to ${stream}${on}`, error)),
     // After an error too: a publish that timed out may still have reached the stream.
     onSettled: (response, _error, sent) => {
       const connection = sent.request.connection_id

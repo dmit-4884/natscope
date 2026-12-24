@@ -40,6 +40,7 @@ import {
   tabPanelProps,
   type DestructiveConfirmProps,
 } from '@/components/ui'
+import ErrorAlert from '@/components/ui/ErrorAlert'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import { parseTtl } from '@/utils/duration'
 import Tooltip from '../common/Tooltip'
@@ -224,6 +225,7 @@ export default function KVStorePage() {
     data: keyHistory,
     isLoading: historyLoading,
     error: historyError,
+    refetch: refetchHistory,
   } = useKVKeyHistory(
     connectionId,
     bucketName,
@@ -576,12 +578,8 @@ export default function KVStorePage() {
                 <div className="flex items-center justify-center p-4">
                   <Spinner size="sm" />
                 </div>
-              ) : keysError ? (
-                <div className="p-3">
-                  <Alert variant="error">
-                    {getErrorMessage(keysError)}
-                  </Alert>
-                </div>
+              ) : keysError && !keyList ? (
+                <ErrorAlert className="m-3" message={getErrorMessage(keysError)} onRetry={refetchKeys} />
               ) : (
                 <>
                   {filteredKeys.map((key: string) => (
@@ -935,8 +933,8 @@ export default function KVStorePage() {
               <div className="flex items-center justify-center p-6">
                 <Spinner size="md" />
               </div>
-            ) : historyError ? (
-              <Alert variant="error">{getErrorMessage(historyError)}</Alert>
+            ) : historyError && !keyHistory ? (
+              <ErrorAlert message={getErrorMessage(historyError)} onRetry={refetchHistory} />
             ) : !keyHistory || keyHistory.length === 0 ? (
               <p className="text-sm text-content-tertiary text-center py-6">
                 No history available for this key

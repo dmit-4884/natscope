@@ -39,12 +39,8 @@ export default function KVList({ connectionId }: KVListProps) {
     return <SkeletonRows count={1} rowClassName="h-9" className="p-2" />
   }
 
-  if (error) {
-    return (
-      <div className="p-4">
-        <ErrorAlert message={`Failed to load KV stores: ${getErrorMessage(error)}`} />
-      </div>
-    )
+  if (error && !streamNames) {
+    return <ErrorAlert className="m-4" message={`Failed to load KV stores: ${getErrorMessage(error)}`} onRetry={refetch} />
   }
 
   if (buckets.length === 0) {

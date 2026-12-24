@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { NATS_API_ERROR_SUBJECTS_OVERLAP, getErrorMessage, getNatsApiErrorCode } from '@/api/errors'
+import { NATS_API_ERROR_SUBJECTS_OVERLAP, describeFailure, getNatsApiErrorCode } from '@/api/errors'
 import type { StreamsResponse } from '@/api/streams'
 import type {
   StreamCreateRequest,
@@ -11,14 +11,14 @@ import type {
 import { overlappingStreams } from '../../domain/overlappingStreams'
 import { streamKeys } from '../queries/streamKeys'
 
-function describeWriteFailure(error: unknown, subjects: string[] | undefined, loaded: StreamsResponse | undefined, except?: string): string {
+function describeWriteFailure(action: string, error: unknown, subjects: string[] | undefined, loaded: StreamsResponse | undefined, except?: string): string {
   if (getNatsApiErrorCode(error) === NATS_API_ERROR_SUBJECTS_OVERLAP) {
     const overlaps = overlappingStreams(subjects ?? [], loaded?.streams ?? [], except)
     if (overlaps.length > 0) {
-      return `Subjects overlap with ${overlaps.map((o) => `${o.name} (${o.subjects.join(', ')})`).join('; ')}`
+      return `Failed to ${action}: subjects overlap with ${overlaps.map((o) => `${o.name} (${o.subjects.join(', ')})`).join('; ')}`
     }
   }
-  return getErrorMessage(error)
+  return describeFailure(action, error)
 }
 
 export function useCreateStream(connectionId: string | undefined) {
@@ -34,7 +34,7 @@ export function useCreateStream(connectionId: string | undefined) {
     },
     onError: (error: Error, config) => {
       const loaded = queryClient.getQueryData<StreamsResponse>(streamKeys.list(connectionId))
-      toast.error(`Failed to create stream: ${describeWriteFailure(error, config.subjects, loaded)}`)
+      toast.error(describeWriteFailure('create stream', error, config.subjects, loaded))
     },
   })
 }
@@ -53,7 +53,7 @@ export function useUpdateStream(connectionId: string | undefined) {
     },
     onError: (error: Error, { name, config }) => {
       const loaded = queryClient.getQueryData<StreamsResponse>(streamKeys.list(connectionId))
-      toast.error(`Failed to update stream: ${describeWriteFailure(error, config.subjects, loaded, name)}`)
+      toast.error(describeWriteFailure('update stream', error, config.subjects, loaded, name))
     },
   })
 }
@@ -71,7 +71,7 @@ export function useDeleteStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, name) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete stream: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete stream', error))
     },
   })
 }
@@ -90,7 +90,7 @@ export function usePurgeStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, name) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to purge stream: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('purge stream', error))
     },
   })
 }
@@ -108,7 +108,7 @@ export function useSealStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, name) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to seal stream: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('seal stream', error))
     },
   })
 }

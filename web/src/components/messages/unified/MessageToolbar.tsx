@@ -18,7 +18,8 @@ interface Props {
   showFiltersPanel: boolean
   onToggleFiltersPanel: () => void
   availableSubjects: string[]
-  messageCount: number
+  /** Undefined while nobody knows it. */
+  messageCount: number | undefined
 
   // History-only
   limit: number
@@ -121,7 +122,7 @@ export function MessageToolbar(props: Props) {
             )}
           </div>
 
-          <span className="text-sm text-content-secondary whitespace-nowrap shrink-0">{plural(messageCount, 'message')}</span>
+          <span className="text-sm text-content-secondary whitespace-nowrap shrink-0">{messageCount !== undefined && plural(messageCount, 'message')}</span>
 
           <div className="min-w-0 flex-1 overflow-hidden">
             <FilterChips filters={applied} onRemoveFilter={onRemoveFilter} onClearAll={onClearAllFilters} />

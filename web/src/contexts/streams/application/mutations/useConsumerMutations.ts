@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
@@ -31,7 +31,7 @@ export function useCreateConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to create consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('create consumer', error))
     },
   })
 }
@@ -52,7 +52,7 @@ export function useUpdateConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to update consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('update consumer', error))
     },
   })
 }
@@ -76,7 +76,7 @@ export function useDeleteConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to delete consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('delete consumer', error))
     },
   })
 }
@@ -102,7 +102,7 @@ export function usePauseConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to pause consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('pause consumer', error))
     },
   })
 }
@@ -123,7 +123,7 @@ export function useResumeConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to resume consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('resume consumer', error))
     },
   })
 }
@@ -144,7 +144,7 @@ export function useResetConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to reset consumer: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('reset consumer', error))
     },
   })
 }
@@ -164,7 +164,7 @@ export function useUnpinConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(`Failed to unpin: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('unpin', error))
     },
   })
 }

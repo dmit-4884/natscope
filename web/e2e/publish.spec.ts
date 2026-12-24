@@ -113,7 +113,7 @@ test.describe('publish tab', () => {
     await setPayload(page, JSON.stringify({ marker, pad: 'x'.repeat(1500) }))
     await page.getByRole('button', { name: 'Publish Message' }).click()
 
-    await expect(page.locator('[data-sonner-toast]').getByText(/^Publishing to .+ on local failed: /)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]').getByText(/^Failed to publish to .+ on local: /)).toBeVisible()
 
     // Narrow the history list down to exactly this attempt (search runs over
     // payload JSON), then expand it — the error text must be shown.
@@ -362,7 +362,7 @@ test.describe('publish destination', () => {
     await recreateStream(env.connectionId, TWO, { subjects: ['e2edest.>'], maxMsgs: '100' })
 
     await page.getByRole('button', { name: 'Publish Message' }).click()
-    await expect(page.locator('[data-sonner-toast]').getByText(/^Publishing to .+ on local failed: /)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]').getByText(/^Failed to publish to .+ on local: /)).toBeVisible()
     expect(await streamMessageCount(env.connectionId, TWO)).toBe(0)
   })
 

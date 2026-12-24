@@ -13,13 +13,14 @@ import {
 } from '@/contexts/connection'
 import { ConnectionBadges } from '@/components/connections/ConnectionBadges'
 import { LABEL_STRIPE_CLASSES } from '@/components/connections/labelStyles'
+import { STATUS_VIEW } from '@/components/connections/statusView'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useDelayedTrue } from '@/hooks/useDelayedTrue'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { lastSettingsTab } from '@/components/settings/page/settingsNav'
-import { Badge, Button, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/components/ui'
+import { Badge, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { isPlainClick } from '@/utils/clicks'
 import { connectionPaths, HOME_PATH, isSettingsPath, settingsPaths } from '@/utils/paths'
@@ -27,20 +28,6 @@ import { SIDEBAR_PANEL_ID } from './Sidebar'
 import Tooltip from './Tooltip'
 
 const ServerInfo = lazy(() => import('../streams/ServerInfo'))
-
-const STATUS_LABELS: Record<ConnectionStatus, string> = {
-  connecting: 'Connecting',
-  connected: 'Connected',
-  reconnecting: 'Reconnecting',
-  disconnected: 'Not connected',
-}
-
-const STATUS_DOT_CLASSES: Record<ConnectionStatus, string> = {
-  connecting: 'bg-amber-500 animate-pulse',
-  connected: 'bg-green-500',
-  reconnecting: 'bg-amber-500 animate-pulse',
-  disconnected: 'bg-red-500',
-}
 
 const CONNECTING_DELAY_MS = 300
 
@@ -85,7 +72,6 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
     error: connectionsError,
     refetch: refetchConnections,
     isPending: isLoadingConnections,
-    isFetching: isFetchingConnections,
   } = useConnections()
 
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -189,8 +175,8 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
             {/* Status dot */}
             <div
               role="img"
-              aria-label={STATUS_LABELS[status]}
-              className={`w-2 h-2 rounded-full shrink-0 ${quietConnect ? 'bg-gray-300' : STATUS_DOT_CLASSES[status]}`}
+              aria-label={STATUS_VIEW[status].label}
+              className={`w-2 h-2 rounded-full shrink-0 ${quietConnect ? 'bg-gray-300' : STATUS_VIEW[status].dot}`}
             />
 
             {connection ? (
@@ -215,12 +201,12 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
 
             {connectionId && status !== 'connected' && !quietConnect && (
               <Badge
-                variant={status === 'disconnected' ? 'error' : 'warning'}
+                variant={STATUS_VIEW[status].tone}
                 size="sm"
                 className="shrink-0"
                 aria-hidden="true"
               >
-                {STATUS_LABELS[status]}
+                {STATUS_VIEW[status].label}
               </Badge>
             )}
 
@@ -249,16 +235,10 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
                       </div>
                     ) : !savedConnections ? (
                       <div className="p-3">
-                        <ErrorAlert message={`Failed to load the connections: ${getErrorMessage(connectionsError)}`} />
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="mt-2"
-                          loading={isFetchingConnections}
-                          onClick={() => void refetchConnections()}
-                        >
-                          Retry
-                        </Button>
+                        <ErrorAlert
+                          message={`Failed to load the connections: ${getErrorMessage(connectionsError)}`}
+                          onRetry={refetchConnections}
+                        />
                       </div>
                     ) : savedConnections.length > 0 ? (
                       savedConnections.map((conn) => {
@@ -280,7 +260,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
                             <div
                               role="img"
                               aria-label={isCurrent ? 'Active connection' : 'Inactive connection'}
-                              className={`w-2 h-2 rounded-full shrink-0 ${isCurrent ? 'bg-green-500' : 'bg-gray-300'}`}
+                              className={`w-2 h-2 rounded-full shrink-0 ${isCurrent ? STATUS_VIEW[status].dot : 'bg-gray-300'}`}
                             />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">

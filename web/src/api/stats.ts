@@ -5,16 +5,13 @@ import { statsClient } from './grpc/clients'
 import { toConsumerInfo, toStreamInfo } from './streams'
 
 export interface ConnectionHealth {
-  id: string
   url: string
-  status: 'connected' | 'reconnecting' | 'disconnected'
+  status: 'connected' | 'not_responding' | 'reconnecting' | 'disconnected'
   rtt?: string
-  error?: string
-  is_connected: boolean
-  is_reconnecting: boolean
   server_version?: string
 }
 
+const HEALTH_TIMEOUT_MS = 8_000
 
 export interface ServerInfoResponse {
   server_id: string
@@ -131,19 +128,13 @@ export async function getHealth(
   connectionId: string,
   signal?: AbortSignal,
 ): Promise<ConnectionHealth> {
-  const response = await statsClient.getHealth({ connectionId }, { signal })
-  const health = response.health
-  if (!health) {
-    return { id: connectionId, url: '', status: 'disconnected', is_connected: false, is_reconnecting: false }
-  }
+  // Natscope itself waits three seconds for NATS; silence for longer means that natscope hangs.
+  const { health } = await statsClient.getHealth({ connectionId }, { signal, timeoutMs: HEALTH_TIMEOUT_MS })
+  if (!health) return { url: '', status: 'disconnected' }
   return {
-    id: health.id,
     url: health.url,
-    status: health.isConnected ? 'connected' : health.isReconnecting ? 'reconnecting' : 'disconnected',
+    status: health.status as ConnectionHealth['status'],
     rtt: health.rtt || undefined,
-    error: health.error || undefined,
-    is_connected: health.isConnected,
-    is_reconnecting: health.isReconnecting,
     server_version: health.serverVersion || undefined,
   }
 }

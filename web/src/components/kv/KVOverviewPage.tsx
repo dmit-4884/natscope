@@ -3,7 +3,7 @@ import { useConnectionPolicy, useConnectionPaths } from '@/contexts/connection'
 import { useKVBuckets } from '@/contexts/kv'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { Badge, EmptyState, PlusIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
+import { Badge, EmptyState, PlusIcon, QueryErrorState, StaleNotice, SkeletonRows } from '@/components/ui'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
 const KV_ICON = (
@@ -16,7 +16,7 @@ export default function KVOverviewPage() {
   const paths = useConnectionPaths()
   const { readOnly } = useConnectionPolicy()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
-  const { data: buckets = [], isLoading, error, refetch } = useKVBuckets(connectionId)
+  const { data: buckets = [], isLoading, error, isLoadingError, refetch } = useKVBuckets(connectionId)
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-surface-primary">
@@ -39,9 +39,10 @@ export default function KVOverviewPage() {
       </div>
 
       <div className="flex-1 overflow-auto p-6">
+        {!isLoadingError && <StaleNotice error={error} className="mb-3" />}
         {isLoading ? (
           <SkeletonRows count={5} rowClassName="h-16" />
-        ) : error ? (
+        ) : isLoadingError ? (
           <QueryErrorState error={error} onRetry={() => refetch()} />
         ) : buckets.length === 0 ? (
           <EmptyState

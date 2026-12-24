@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { updateSidebarLayout, type SidebarChange, type SidebarLayout, type SidebarSection } from '@/api/connections'
 import { tellTabs } from '@/hooks/sharedData'
 import { toast } from '@/utils/toast'
@@ -30,7 +30,7 @@ export function useUpdateSidebarLayout(connectionId: string, section: SidebarSec
     },
     onError: (error) => {
       void queryClient.invalidateQueries({ queryKey })
-      toast.error(`Failed to save the sidebar order: ${getErrorMessage(error)}`)
+      toast.error(describeFailure('save the sidebar order', error))
     },
   })
 }

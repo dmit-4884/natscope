@@ -8,17 +8,16 @@ export const CONSUMERS_REFRESH_MS = 5000
 const CONSUMERS_REFRESH_PER_FETCH = 10
 
 export function useConsumersOverview(connectionId: string | null, { autoRefresh }: { autoRefresh: boolean }) {
+  /** How long the last answer took. A call that timed out says nothing about the work of the server. */
   const lastFetchMs = useRef(0)
   return useConnectionQuery({
     key: ['consumers-overview'],
     connectionId,
     fetcher: async (signal) => {
       const started = Date.now()
-      try {
-        return await getConsumersOverview(connectionId!, signal)
-      } finally {
-        lastFetchMs.current = Date.now() - started
-      }
+      const overview = await getConsumersOverview(connectionId!, signal)
+      lastFetchMs.current = Date.now() - started
+      return overview
     },
     refetchInterval: autoRefresh
       ? (_data, error) =>

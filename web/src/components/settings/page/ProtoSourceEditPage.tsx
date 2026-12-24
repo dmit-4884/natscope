@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Alert, Badge, Button, Input, SubmitButton, Toggle } from '@/components/ui'
 import { PageFrame } from '@/components/common/PageFrame'
 import { useUnsavedChanges } from '@/components/common/unsavedChanges'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure, getErrorMessage, isOutcomeUnknown } from '@/api/errors'
 import { plural } from '@/utils/plural'
 import {
   useCreateProtoSource,
@@ -265,7 +265,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
       release()
       navigate(settingsPaths.protoSources)
     } catch (err) {
-      setError(getErrorMessage(err) || 'Failed to save proto source')
+      setError(isOutcomeUnknown(err) ? describeFailure('save the source', err) : getErrorMessage(err))
     }
   }
 

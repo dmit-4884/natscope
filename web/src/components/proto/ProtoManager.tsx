@@ -36,7 +36,7 @@ function PackageIcon({ className }: { className?: string }) {
 export default function ProtoManager() {
   const [browserOpen, setBrowserOpen] = useState(true)
 
-  const { data: sources = [], isLoading: isLoadingSources, error: sourcesError, refetch: refetchSources } = useProtoSources()
+  const { data: sources = [], isLoading: isLoadingSources, error: sourcesError, isLoadingError, refetch: refetchSources } = useProtoSources()
   const { data: status } = useSchemaStatus()
   const conflicts = status?.conflicts ?? []
 
@@ -72,7 +72,7 @@ export default function ProtoManager() {
             <Spinner size="sm" />
             <span>Loading repositories...</span>
           </div>
-        ) : sourcesError ? (
+        ) : isLoadingError ? (
           <QueryErrorState error={sourcesError} onRetry={() => void refetchSources()} />
         ) : sources.length > 0 ? (
           <div className="space-y-3">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import { DestructiveConfirm, ChevronDownIcon, PencilIcon, TrashIcon, ClipboardIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
@@ -89,7 +89,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
       setShowSaveModal(false)
       toast.success(`Template "${values.name}" saved`)
     } catch (e) {
-      toast.error(`Failed to save: ${getErrorMessage(e)}`)
+      toast.error(describeFailure('save the template', e))
     }
   }
 
@@ -117,7 +117,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
     if (!t) return
     deleteMutation.mutate(t.id, {
       onSuccess: () => toast.success(`Deleted template "${t.name}"`),
-      onError: (err) => toast.error(`Failed to delete: ${getErrorMessage(err)}`),
+      onError: (err) => toast.error(describeFailure('delete the template', err)),
     })
     setPendingDelete(null)
   }

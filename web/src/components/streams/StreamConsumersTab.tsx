@@ -56,6 +56,7 @@ export default function StreamConsumersTab() {
     data: consumers = NO_CONSUMERS,
     isLoading,
     error: consumersError,
+    isLoadingError,
     refetch,
     isFetching,
     dataUpdatedAt,
@@ -276,6 +277,7 @@ export default function StreamConsumersTab() {
         isLoading={isLoading}
         isFetching={isFetching}
         error={consumersError}
+        isMissing={isLoadingError}
         onRefetch={() => refetch()}
         onSelect={(consumer) => leaveDraft(() => showConsumer(consumer.name))}
         onCreate={readOnly ? undefined : () => leaveDraft(startCreating)}

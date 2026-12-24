@@ -1,20 +1,15 @@
 import { getErrorMessage } from '@/api/errors'
 import { getServerInfo, type ServerInfoResponse } from '@/api/stats'
-import { useConnectionHealth, type ConnectionStatus } from '@/contexts/connection'
+import { STATUS_VIEW } from '@/components/connections/statusView'
+import { useConnectionHealth } from '@/contexts/connection'
 import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import { formatBytes, formatNumber } from '@/utils/formatters'
-import { Spinner, Alert, CloseIcon, Modal, Badge, CopyButton } from '@/components/ui'
+import ErrorAlert from '@/components/ui/ErrorAlert'
+import { Spinner, CloseIcon, Modal, Badge, CopyButton } from '@/components/ui'
 
 interface Props {
   connectionId: string
   onClose: () => void
-}
-
-const STATUS_META: Record<ConnectionStatus, { dot: string; text: string; label: string }> = {
-  connecting: { dot: 'bg-status-warning-border', text: 'text-status-warning-text', label: 'connecting' },
-  connected: { dot: 'bg-status-success-border', text: 'text-status-success-text', label: 'connected' },
-  reconnecting: { dot: 'bg-status-warning-border', text: 'text-status-warning-text', label: 'reconnecting' },
-  disconnected: { dot: 'bg-status-error-border', text: 'text-status-error-text', label: 'disconnected' },
 }
 
 type CapabilityFlag = Exclude<keyof NonNullable<ServerInfoResponse['capabilities']>, 'api_level'>
@@ -56,7 +51,7 @@ function limitHint(limit: number, format: (n: number) => string): string {
 }
 
 export default function ServerInfo({ connectionId, onClose }: Props) {
-  const { data, isLoading, error } = useConnectionQuery({
+  const { data, isLoading, error, refetch } = useConnectionQuery({
     key: ['serverInfo'],
     connectionId,
     fetcher: (signal) => getServerInfo(connectionId, signal),
@@ -91,11 +86,9 @@ export default function ServerInfo({ connectionId, onClose }: Props) {
           </div>
         )}
 
-        {error && (
+        {error && !data && (
           <div className="p-5">
-            <Alert variant="error">
-              <div className="text-sm">{getErrorMessage(error)}</div>
-            </Alert>
+            <ErrorAlert message={getErrorMessage(error)} onRetry={refetch} />
           </div>
         )}
 
@@ -118,9 +111,9 @@ export default function ServerInfo({ connectionId, onClose }: Props) {
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <div className="flex items-center gap-1.5">
-                  <div aria-hidden="true" className={`w-2 h-2 rounded-full ${STATUS_META[status].dot}`} />
-                  <span className={`text-xs font-medium ${STATUS_META[status].text}`}>
-                    {STATUS_META[status].label}
+                  <div aria-hidden="true" className={`w-2 h-2 rounded-full ${STATUS_VIEW[status].dot}`} />
+                  <span className={`text-xs font-medium ${STATUS_VIEW[status].text}`}>
+                    {STATUS_VIEW[status].label}
                     {status === 'connected' && rtt && ` · ${formatRtt(rtt)}`}
                   </span>
                 </div>
