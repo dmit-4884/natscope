@@ -8,21 +8,25 @@ export const CONSUMERS_REFRESH_MS = 5000
 const CONSUMERS_REFRESH_PER_FETCH = 10
 
 export function useConsumersOverview(connectionId: string | null, { autoRefresh }: { autoRefresh: boolean }) {
-  /** How long the last answer took. A call that timed out says nothing about the work of the server. */
-  const lastFetchMs = useRef(0)
+  /**
+   * How long the last two answers took. The quicker one tells the work of the server: a single slow answer, like a call
+   * that timed out, only says that the server was silent for a while.
+   */
+  const answersMs = useRef<number[]>([])
+  const pauseMs = () => {
+    const usualMs = answersMs.current.length > 0 ? Math.min(...answersMs.current) : 0
+    return Math.max(CONSUMERS_REFRESH_MS, usualMs * CONSUMERS_REFRESH_PER_FETCH)
+  }
   return useConnectionQuery({
     key: ['consumers-overview'],
     connectionId,
     fetcher: async (signal) => {
       const started = Date.now()
       const overview = await getConsumersOverview(connectionId!, signal)
-      lastFetchMs.current = Date.now() - started
+      answersMs.current = [Date.now() - started, ...answersMs.current].slice(0, 2)
       return overview
     },
-    refetchInterval: autoRefresh
-      ? (_data, error) =>
-          getAccessDenial(error) ? false : Math.max(CONSUMERS_REFRESH_MS, lastFetchMs.current * CONSUMERS_REFRESH_PER_FETCH)
-      : false,
+    refetchInterval: autoRefresh ? (_data, error) => (getAccessDenial(error) ? false : pauseMs()) : false,
     staleTime: 0,
   })
 }

@@ -74,6 +74,22 @@ describe('useConsumersOverview', () => {
     expect(getOverviewMock.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
+  it('keeps its pace after one answer that came late', async () => {
+    const overview = { consumers: [], streams: [], unreadable: [] }
+    getOverviewMock.mockResolvedValue(overview)
+    getOverviewMock.mockResolvedValueOnce(overview)
+    getOverviewMock.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(overview), 10_000)))
+    renderHook(() => useConsumersOverview('conn-1', { autoRefresh: true }), { wrapper: makeWrapper() })
+
+    await waitFor(() => expect(getOverviewMock).toHaveBeenCalledTimes(1))
+    await pollFor(1)
+    expect(getOverviewMock).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000 + CONSUMERS_REFRESH_MS + 1_000)
+    })
+    expect(getOverviewMock.mock.calls.length).toBeGreaterThanOrEqual(3)
+  })
+
   it('stops polling once the server refuses the listing', async () => {
     getOverviewMock.mockRejectedValue(
       new AccessDeniedError('refused', { status: 'denied', operation: 'publish', subject: '$JS.API.STREAM.LIST' }),
