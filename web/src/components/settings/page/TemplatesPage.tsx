@@ -243,8 +243,8 @@ export default function TemplatesPage() {
     try {
       await exportToClipboard(templates)
       toast.success('Templates copied to clipboard')
-    } catch {
-      toast.error('Failed to copy')
+    } catch (error) {
+      toast.error(getErrorMessage(error))
     }
   }
 

@@ -1,5 +1,8 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
+import { getErrorMessage } from '@/api/errors'
+import { writeClipboard } from '@/utils/clipboard'
 import { cn } from '@/utils/cn'
+import { toast } from '@/utils/toast'
 import Tooltip from '@/components/common/Tooltip'
 import { CheckIcon } from './icons'
 
@@ -71,14 +74,14 @@ export function CopyButton({
   const handleCopy = useCallback(async () => {
     try {
       const textToCopy = typeof value === 'function' ? value() : value
-      await navigator.clipboard.writeText(textToCopy)
+      await writeClipboard(textToCopy)
       setCopied(true)
       setError(false)
       onCopy?.()
       if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current)
       copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000)
     } catch (err) {
-      console.error('Failed to copy:', err)
+      toast.error(getErrorMessage(err))
       setError(true)
       if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current)
       errorTimeoutRef.current = setTimeout(() => setError(false), 2000)

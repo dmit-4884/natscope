@@ -1,4 +1,5 @@
 import type { MessageTemplate } from '@/contexts/templates'
+import { writeClipboard } from '@/utils/clipboard'
 import { downloadBlob } from '@/utils/download'
 
 const EXPORT_VERSION = 1
@@ -47,7 +48,7 @@ export function exportToFile(templates: MessageTemplate[]): void {
 }
 
 export async function exportToClipboard(templates: MessageTemplate[]): Promise<void> {
-  await navigator.clipboard.writeText(JSON.stringify(buildExport(templates), null, 2))
+  await writeClipboard(JSON.stringify(buildExport(templates), null, 2))
 }
 
 export function parseImport(text: string): ParsedImport {

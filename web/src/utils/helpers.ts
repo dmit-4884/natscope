@@ -1,3 +1,5 @@
+import { randomUuid } from './uuid'
+
 // Dynamic value templates for JSON editor
 export interface Helper {
   name: string
@@ -11,7 +13,7 @@ export const helpers: Helper[] = [
     name: 'UUID',
     template: '{{uuid}}',
     description: 'Random UUID v4',
-    generate: () => crypto.randomUUID(),
+    generate: randomUuid,
   },
   {
     name: 'Timestamp',
@@ -105,10 +107,11 @@ export function processHelpers(text: string, sharedValues?: Record<string, strin
   return result
 }
 
-export function jsonSyntaxError(value: string): string | null {
+/** What the JSON parser says about a text, whose placeholders count as filled in unless they are `literal`. */
+export function jsonSyntaxError(value: string, literal = false): string | null {
   if (!value.trim()) return null
   try {
-    JSON.parse(value.includes('{{') ? processHelpers(value) : value)
+    JSON.parse(!literal && value.includes('{{') ? processHelpers(value) : value)
     return null
   } catch (e) {
     return e instanceof Error ? e.message : 'Invalid JSON'

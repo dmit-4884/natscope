@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { describeFailure } from '@/api/errors'
 import type { Framing } from '@/api/framing'
+import { writeClipboard } from '@/utils/clipboard'
 import { downloadBlob } from '@/utils/download'
 import { useMappingItems, useImportMappings } from '@/contexts/mappings'
 import { exportFraming, importFraming, type ExportedFraming } from './framingExport'
@@ -67,7 +68,7 @@ export function useMappingImportExport(opts?: Options) {
   }
 
   const exportToClipboard = async (sourceId?: string) => {
-    await navigator.clipboard.writeText(JSON.stringify(buildExport(sourceId), null, 2))
+    await writeClipboard(JSON.stringify(buildExport(sourceId), null, 2))
   }
 
   const parseText = (text: string): ParseResult | ParseError => {

@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { randomUuid } from './uuid'
 import { helpers, jsonSyntaxError, processHelpers } from './helpers'
+
+vi.mock('./uuid', () => ({ randomUuid: vi.fn(() => '3f2b8c1e-0d4a-4f6b-9a7c-1e2d3c4b5a69') }))
 
 describe('helpers', () => {
   describe('helpers array', () => {
@@ -55,14 +58,12 @@ describe('helpers', () => {
   })
 
   describe('processHelpers', () => {
-    // Mock crypto.randomUUID and Date.now for deterministic tests
+    // Mock the UUIDs and Date.now for deterministic tests
     let uuidCounter: number
 
     beforeEach(() => {
       uuidCounter = 0
-      vi.spyOn(crypto, 'randomUUID').mockImplementation(
-        () => `00000000-0000-0000-0000-${String(++uuidCounter).padStart(12, '0')}` as `${string}-${string}-${string}-${string}-${string}`
-      )
+      vi.mocked(randomUuid).mockImplementation(() => `00000000-0000-0000-0000-${String(++uuidCounter).padStart(12, '0')}`)
     })
 
     afterEach(() => {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
+import { getErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui'
 import { useMappingItems } from '@/contexts/mappings'
 import { ConnectionsMappingsTab } from '@/components/connections/manager/ConnectionsMappingsTab'
@@ -7,6 +8,7 @@ import { ImportMappingsModal } from '@/components/mappings/ImportMappingsModal'
 import { ExportMappingsModal } from '@/components/mappings/ExportMappingsModal'
 import { useMappingImportExport } from '@/components/mappings/useMappingImportExport'
 import { plural } from '@/utils/plural'
+import { toast } from '@/utils/toast'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import { SettingsPage } from './SettingsPage'
 
@@ -32,6 +34,15 @@ export default function MappingsPage() {
     isCommitting,
   } = useMappingImportExport({ onImportSuccess: () => setShowImportModal(false) })
 
+  const copyAll = async () => {
+    try {
+      await exportToClipboard()
+      toast.success('Mappings copied to clipboard')
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
+
   return (
     <SettingsPage
       title="Mappings"
@@ -52,7 +63,7 @@ export default function MappingsPage() {
           <Button variant="secondary" onClick={() => setShowExportModal(true)}>
             Export
           </Button>
-          <Button variant="secondary" onClick={() => exportToClipboard()}>
+          <Button variant="secondary" onClick={() => void copyAll()}>
             Copy
           </Button>
         </>
