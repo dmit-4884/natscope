@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { DURATION_HINT, durationText, parseDuration } from '@/utils/duration'
 import { formatCount } from '@/utils/formatters'
-import { INT32_MAX, INT32_MIN, INT64_MAX, INT64_MIN, UINT64_MAX, type Int } from '@/utils/numbers'
+import { INT32_MAX, UINT64_MAX, type Int } from '@/utils/numbers'
 
 const text = z.string().optional()
 const flag = z.boolean().optional()

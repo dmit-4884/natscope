@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
 import { describeFailure } from '@/api/errors'
-import { uploadObject, type ObjectUpload } from '@/api/objectTransfer'
 import type { ObjectBucketConfig } from '@/types/management'
 import { objectKeys } from '../queries/objectKeys'
 
@@ -32,7 +31,7 @@ export function useDeleteObjectBucket(connectionId: string | undefined) {
     },
     onSuccess: (_, bucket) => {
       toast.success(`Object bucket "${bucket}" deleted`)
-      queryClient.removeQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
+      queryClient.removeQueries({ queryKey: objectKeys.bucket(connectionId, bucket), type: 'inactive' })
       queryClient.removeQueries({ queryKey: objectKeys.list(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
@@ -56,27 +55,6 @@ export function useSealObjectBucket(connectionId: string | undefined) {
     },
     onError: (error: Error) => {
       toast.error(describeFailure('seal object bucket', error))
-    },
-  })
-}
-
-export function useUploadObject(connectionId: string | undefined, bucket: string | undefined) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (upload: ObjectUpload) => {
-      if (!connectionId || !bucket) throw new Error('No connection or bucket')
-      return uploadObject(connectionId, bucket, upload)
-    },
-    onSuccess: (outcome, { file }) => {
-      if (outcome !== 'stored') return
-      toast.success(`Object "${file.name}" uploaded`)
-      queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.object(connectionId, bucket, file.name) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
-    },
-    onError: (error: Error) => {
-      toast.error(describeFailure('upload object', error))
     },
   })
 }

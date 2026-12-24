@@ -1,21 +1,15 @@
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 
-/**
- * Object store query keys. Must match the shape produced by `useConnectionQuery`:
- *   [CONNECTION_QUERY_PREFIX, connectionId, ...userKey]
- * Otherwise mutation invalidations silently miss the actual cache entries.
- */
+type Id = string | undefined
+
+/** The prefix is that of useConnectionQuery, so that an invalidation finds what the query hooks wrote. */
+const scoped = <Rest extends readonly unknown[]>(connectionId: Id, ...rest: Rest) =>
+  [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'objects', ...rest] as const
+
 export const objectKeys = {
-  all: [CONNECTION_QUERY_PREFIX] as const,
-  buckets: (connectionId: string | undefined) =>
-    [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'objects', 'buckets'] as const,
-  bucket: (connectionId: string | undefined, bucket: string | undefined) =>
-    [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'objects', 'bucket', bucket] as const,
-  list: (connectionId: string | undefined, bucket: string | undefined) =>
-    [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'objects', 'list', bucket] as const,
-  object: (
-    connectionId: string | undefined,
-    bucket: string | undefined,
-    name: string | undefined,
-  ) => [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'objects', 'object', bucket, name] as const,
+  buckets: (connectionId: Id) => scoped(connectionId, 'buckets'),
+  bucket: (connectionId: Id, bucket: Id) => scoped(connectionId, 'bucket', bucket),
+  list: (connectionId: Id, bucket: Id) => scoped(connectionId, 'list', bucket),
+  /** The content of every version of an object. */
+  object: (connectionId: Id, bucket: Id, name: Id) => scoped(connectionId, 'object', bucket, name),
 }

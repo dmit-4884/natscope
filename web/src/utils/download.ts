@@ -1,14 +1,19 @@
 import { toLocalInput } from './localTime'
 
-export function downloadBlob(content: BlobPart, filename: string, type = 'application/json'): void {
-  const blob = content instanceof Blob ? content : new Blob([content], { type })
-  const url = URL.createObjectURL(blob)
+/** Lets the browser save what an address answers with. */
+export function downloadFrom(url: string, filename: string): void {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
   document.body.appendChild(a)
   a.click()
-  document.body.removeChild(a)
+  a.remove()
+}
+
+export function downloadBlob(content: BlobPart, filename: string, type = 'application/json'): void {
+  const blob = content instanceof Blob ? content : new Blob([content], { type })
+  const url = URL.createObjectURL(blob)
+  downloadFrom(url, filename)
   URL.revokeObjectURL(url)
 }
 

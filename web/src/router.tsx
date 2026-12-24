@@ -29,7 +29,7 @@ const KVStorePage = lazyPage(() => import('./components/kv/KVStorePage'))
 const CreateKVPage = lazyPage(() => import('./components/kv/CreateKVPage'))
 const EditKVPage = lazyPage(() => import('./components/kv/EditKVPage'))
 const KVOverviewPage = lazyPage(() => import('./components/kv/KVOverviewPage'))
-const ObjectsTab = lazyPage(() => import('./components/management/objects/ObjectsTab'))
+const ObjectStorePage = lazyPage(() => import('./components/objects/ObjectStorePage'))
 const CreateObjectBucketPage = lazyPage(() => import('./components/objects/CreateObjectBucketPage'))
 const ObjectsOverviewPage = lazyPage(() => import('./components/objects/ObjectsOverviewPage'))
 const RequestPage = lazyPage(() => import('./components/request/RequestPage'))
@@ -48,7 +48,7 @@ export function preloadRoutes() {
     CreateKVPage,
     EditKVPage,
     KVOverviewPage,
-    ObjectsTab,
+    ObjectStorePage,
     CreateObjectBucketPage,
     ObjectsOverviewPage,
     RequestPage,
@@ -168,8 +168,8 @@ export const router = createBrowserRouter([
                 path: 'objects/:bucketName',
                 ...titled(({ bucketName }) => `${bucketName} · Objects`),
                 children: [
-                  { index: true, element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
-                  { path: 'view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
+                  { index: true, element: <KeyedByParam param="bucketName"><LazyRoute><ObjectStorePage /></LazyRoute></KeyedByParam> },
+                  { path: 'view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectStorePage /></LazyRoute></KeyedByParam> },
                 ],
               },
 
