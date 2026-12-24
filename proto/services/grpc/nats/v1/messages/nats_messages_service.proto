@@ -112,6 +112,9 @@ message GetMessageRequest {
 
   // Required. Sequence number of the message to retrieve.
   uint64 sequence = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).uint64.gt = 0];
+
+  // Optional. Caps the returned payload, e.g. to learn whether the message is still there; zero returns all of it.
+  int32 max_payload_bytes = 4 [(buf.validate.field).int32.gte = 0];
 }
 
 // Defines the response message for getting a single JetStream message.

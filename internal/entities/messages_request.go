@@ -32,6 +32,9 @@ type MessageGetRequest struct {
 	ConnectionID string
 	StreamName   string
 	Sequence     uint64
+
+	// MaxPayloadBytes caps the payload; 0 returns all of it.
+	MaxPayloadBytes int32
 }
 
 // MessageNextRequest is the input for the messages service's Next method.

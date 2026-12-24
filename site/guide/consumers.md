@@ -76,6 +76,9 @@ ack, or have not received it yet. Expand it to see each consumer:
 
 Consumers whose filter leaves the subject out are counted separately.
 
+Once the message has left the stream, the positions of the consumers tell nothing about it, and the line says that
+instead.
+
 ## Create a consumer
 
 1. Open a stream, go to the **Consumers** tab.

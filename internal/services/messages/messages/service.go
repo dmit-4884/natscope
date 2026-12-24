@@ -83,14 +83,14 @@ func decodeableMessages(msgs []*entities.Message, maxBytes int32) []*entities.Me
 	return out
 }
 
-// Get fetches and decodes a single message. Always returns the full payload —
-// it's the "load full" path, so no cap applies.
+// Get fetches and decodes a single message, with the full payload unless the request caps it.
 func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*entities.Message, error) {
 	msg, err := s.natsService.GetMessage(ctx, in.ConnectionID, in.StreamName, in.Sequence)
 	if err != nil {
 		return nil, err
 	}
 	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx))
+	truncateMessages([]*entities.Message{msg}, int(in.MaxPayloadBytes))
 	return msg, nil
 }
 

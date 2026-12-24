@@ -95,8 +95,12 @@ export async function getMessage(
   streamName: string,
   sequence: number,
   signal?: AbortSignal,
+  maxPayloadBytes?: number,
 ): Promise<Message> {
-  const response = await messagesClient.getMessage({ connectionId, streamName, sequence: toWireSequence(sequence) }, { signal })
+  const response = await messagesClient.getMessage(
+    { connectionId, streamName, sequence: toWireSequence(sequence), maxPayloadBytes },
+    { signal },
+  )
   if (!response.message) {
     throw new Error(`message ${sequence} not found in ${streamName}`)
   }
