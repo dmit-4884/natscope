@@ -442,6 +442,19 @@ type TestConnectionResult struct {
 	ConnectedURL      string
 	DiscoveredServers []string
 	Checks            []ConnectionCheck
+
+	// Servers holds the outcome for every tested URL, in the order of the request.
+	Servers []ServerTestResult
+}
+
+// ServerTestResult is what one server URL of a connection answered to the test.
+type ServerTestResult struct {
+	URL         string
+	Success     bool
+	Error       string
+	ServerID    string
+	ServerName  string
+	ClusterName string
 }
 
 // ConnectionCheckStep is a step of the connection diagnosis; values match proto enum

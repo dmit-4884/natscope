@@ -6,6 +6,7 @@ package natsgo
 import (
 	"context"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,23 +22,21 @@ import (
 // maxTestConnectionTimeout caps a single TestConnection call regardless of ctx, connect timeout or URL count.
 const maxTestConnectionTimeout = 30 * time.Second
 
-// TestConnection tests a NATS connection without saving or pooling it. Each server URL is diagnosed in order and
-// connected to on its own; the first one that connects wins, otherwise the one that got furthest explains the failure.
-// The call is bounded by maxTestConnectionTimeout and closes every dialed socket once ctx is done.
+// TestConnection tests a NATS connection without saving or pooling it. Every server URL is diagnosed and connected to on
+// its own, as the client may land on any of them. The first URL that connects describes the connection, otherwise the
+// one that got furthest explains the failure. The call is bounded by maxTestConnectionTimeout and closes every dialed
+// socket once ctx is done.
 func (d *Dialer) TestConnection(
 	ctx context.Context,
 	in *entities.TestConnectionRequest,
 ) (*entities.TestConnectionResult, error) {
-	result := &entities.TestConnectionResult{}
 	connectTimeout := testConnectTimeout(in.ConnectTimeout)
 
 	natsOpts, badStep, err := buildTestOptions(in, connectTimeout)
 	if err != nil {
-		result.Error = err.Error()
 		diag := newDiagnosis(connectTimeout)
 		diag.add(badStep, entities.CheckStatusFailed, err.Error(), "Fix this setting of the connection.", time.Now())
-		result.Checks = diag.result()
-		return result, nil
+		return &entities.TestConnectionResult{Error: err.Error(), Checks: diag.result()}, nil
 	}
 
 	ctx, cancel := corectx.WithMaxTimeout(ctx, maxTestConnectionTimeout)
@@ -46,38 +45,79 @@ func (d *Dialer) TestConnection(
 	cd := newCtxDialer(ctx, connectTimeout)
 	stop := context.AfterFunc(ctx, cd.closeAll)
 	defer stop()
-	denials := newDenialWatch()
-	natsOpts = append(natsOpts, nats.SetCustomDialer(cd), nats.SkipHostLookup(), nats.IgnoreDiscoveredServers(), nats.ErrorHandler(denials.record))
+	natsOpts = append(natsOpts, nats.SetCustomDialer(cd), nats.SkipHostLookup(), nats.IgnoreDiscoveredServers())
 
-	var best *diagnosis
-	bestURL := ""
-	for _, url := range in.URLs {
-		if spent(ctx) {
-			break
-		}
-		diag := diagnoseNetwork(ctx, url, in.TLS, connectTimeout)
-		if diag.reached || diag.slow {
-			if conn := diag.connect(ctx, url, natsOpts, in.Auth); conn != nil {
-				diag.connectedDespiteSlowness()
-				finishConnected(ctx, result, conn, diag, in, denials)
-				return result, nil
-			}
-		}
-		if best == nil || diag.progress() > best.progress() {
-			best, bestURL = diag, url
+	tests := make([]serverTest, len(in.URLs))
+	var wg sync.WaitGroup
+	for i, url := range in.URLs {
+		wg.Go(func() { tests[i] = testServer(ctx, url, in, natsOpts, connectTimeout) })
+	}
+	wg.Wait()
+
+	return summarize(tests), nil
+}
+
+// serverTest is the test of one server URL.
+type serverTest struct {
+	url    string
+	diag   *diagnosis
+	result *entities.TestConnectionResult
+}
+
+func testServer(
+	ctx context.Context,
+	url string,
+	in *entities.TestConnectionRequest,
+	opts []nats.Option,
+	connectTimeout time.Duration,
+) serverTest {
+	test := serverTest{url: natsutil.MaskURL(url), result: &entities.TestConnectionResult{}}
+	if spent(ctx) {
+		test.diag = newDiagnosis(connectTimeout)
+		test.diag.outOfTime = true
+	} else {
+		test.diag = diagnoseNetwork(ctx, url, in.TLS, connectTimeout)
+	}
+	if test.diag.reached || test.diag.slow {
+		denials := newDenialWatch()
+		if conn := test.diag.connect(ctx, url, append(slices.Clone(opts), nats.ErrorHandler(denials.record)), in.Auth); conn != nil {
+			test.diag.connectedDespiteSlowness()
+			finishConnected(ctx, test.result, conn, test.diag, in, denials)
+			return test
 		}
 	}
-	if best == nil {
-		best = newDiagnosis(connectTimeout)
-		best.outOfTime = true
+	test.result.Error = test.diag.failure()
+	test.result.Checks = test.diag.result()
+	return test
+}
+
+// summarize picks the test that speaks for the connection and lists what every server answered.
+func summarize(tests []serverTest) *entities.TestConnectionResult {
+	best := tests[0]
+	servers := make([]entities.ServerTestResult, len(tests))
+	for i, test := range tests {
+		servers[i] = entities.ServerTestResult{
+			URL:         test.url,
+			Success:     test.result.Success,
+			Error:       test.result.Error,
+			ServerID:    test.result.ServerID,
+			ServerName:  test.result.ServerName,
+			ClusterName: test.result.ClusterName,
+		}
+		if best.result.Success {
+			continue
+		}
+		if test.result.Success || test.diag.progress() > best.diag.progress() {
+			best = test
+		}
 	}
 
-	result.Error = best.failure()
-	if len(in.URLs) > 1 && bestURL != "" {
-		result.Error = natsutil.MaskURL(bestURL) + ": " + result.Error
+	result := best.result
+	if !result.Success && len(tests) > 1 {
+		result.Error = best.url + ": " + result.Error
 	}
-	result.Checks = best.result()
-	return result, nil
+	result.Servers = servers
+	return result
 }
 
 // testConnectTimeout is the connect timeout of a test, the default when unset or not positive.

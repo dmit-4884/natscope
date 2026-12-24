@@ -153,7 +153,7 @@ message ConnectionHealth {
   // Required. Unique identifier (UUID) of the connection.
   string id = 1 [(google.api.field_behavior) = IDENTIFIER];
 
-  // Required. NATS server URL this connection targets.
+  // Optional. URL of the server the connection is on now; empty while there is none.
   string url = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
 
   // Required. Current connection status as a human-readable string (e.g., "CONNECTED", "DISCONNECTED").

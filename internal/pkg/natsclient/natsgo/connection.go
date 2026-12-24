@@ -224,15 +224,13 @@ func (c *Client) observePulls(streamName, namePrefix string, onDenied func(error
 
 // Health returns health status (RTT + state) for the connection.
 func (c *Client) Health(_ context.Context) (*entities.ConnectionHealth, error) {
-	health := &entities.ConnectionHealth{
-		Id:  c.id,
-		URL: c.url,
-	}
+	health := &entities.ConnectionHealth{Id: c.id}
 
 	switch {
 	case c.IsConnected():
 		health.IsConnected = true
 		health.Status = "connected"
+		health.URL = natsutil.MaskURL(c.conn.ConnectedUrl())
 		health.ServerVersion = c.conn.ConnectedServerVersion()
 
 		start := time.Now()

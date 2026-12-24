@@ -5,8 +5,11 @@ package entities
 
 // ConnectionHealth is a health probe result for a saved connection.
 type ConnectionHealth struct {
-	Id             string
-	URL            string
+	Id string
+
+	// URL is the server the connection is on now, without credentials; empty while there is none.
+	URL string
+
 	Status         string
 	RTT            string
 	Error          string

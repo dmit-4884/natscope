@@ -408,6 +408,23 @@ func TestDiagnose_SeveralURLs(t *testing.T) {
 		assert.Equal(t, ok, check(t, res, entities.CheckStepTCP).Status)
 	})
 
+	t.Run("every server reports its own outcome", func(t *testing.T) {
+		t.Parallel()
+		dead, other := deadAddr(t), startTestServer(t, nil)
+
+		res := diagnoseURL(t, &entities.TestConnectionRequest{URLs: []string{good, dead, other}})
+
+		require.True(t, res.Success, res.Error)
+		require.Len(t, res.Servers, 3)
+		assert.Equal(t, []string{good, dead, other}, []string{res.Servers[0].URL, res.Servers[1].URL, res.Servers[2].URL})
+		assert.True(t, res.Servers[0].Success)
+		assert.False(t, res.Servers[1].Success)
+		assert.NotEmpty(t, res.Servers[1].Error)
+		assert.True(t, res.Servers[2].Success)
+		assert.Equal(t, res.ServerID, res.Servers[0].ServerID, "the first server that connects speaks for the connection")
+		assert.NotEqual(t, res.Servers[0].ServerID, res.Servers[2].ServerID)
+	})
+
 	t.Run("the server that got furthest explains the failure", func(t *testing.T) {
 		t.Parallel()
 		for range 5 {

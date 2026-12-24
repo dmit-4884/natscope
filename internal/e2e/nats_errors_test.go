@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +210,36 @@ func TestNATSErrors_HealthWhileReconnecting(t *testing.T) {
 		resp, err := env.stats.GetHealth(ctx, connect.NewRequest(&statspb.GetHealthRequest{ConnectionId: connID}))
 		return err == nil && resp.Msg.GetHealth().GetIsReconnecting() && resp.Msg.GetHealth().GetStatus() == "reconnecting"
 	}, 10*time.Second, 100*time.Millisecond)
+}
+
+// TestHealth_NamesTheServerOfTheMoment guards the header against naming a server the connection has left.
+func TestHealth_NamesTheServerOfTheMoment(t *testing.T) {
+	env := setupE2E(t)
+	ctx := t.Context()
+
+	servers := map[string]*server.Server{}
+	for range 2 {
+		srv := startNATSWithOptions(t, func(*server.Options) {})
+		servers[srv.ClientURL()] = srv
+	}
+	urls := slices.Collect(maps.Keys(servers))
+	resp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{Name: "two-servers", Urls: urls}))
+	require.NoError(t, err)
+	health := func() string {
+		answer, err := env.stats.GetHealth(ctx, connect.NewRequest(&statspb.GetHealthRequest{ConnectionId: resp.Msg.GetConnection().GetId()}))
+		if err != nil {
+			return ""
+		}
+		return answer.Msg.GetHealth().GetUrl()
+	}
+
+	first := health()
+	require.Contains(t, servers, first)
+	second := urls[1-slices.Index(urls, first)]
+
+	servers[first].Shutdown()
+
+	require.Eventually(t, func() bool { return health() == second }, 10*time.Second, 100*time.Millisecond)
 }
 
 func startNATSWithOptions(t *testing.T, configure func(*server.Options)) *server.Server {
