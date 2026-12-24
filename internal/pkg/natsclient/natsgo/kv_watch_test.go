@@ -115,7 +115,7 @@ func TestRelayKVChanges_DropsRevisionsFromBeforeTheWatch(t *testing.T) {
 	out := make(chan entities.KVChange, 4)
 	ctx, cancel := context.WithCancel(t.Context())
 
-	go relayKVChanges(ctx, "cfg", 10, w, out)
+	go relayKVChanges(ctx, 10, w, out)
 
 	got := nextChange(t, out)
 	assert.Equal(t, "new", got.Key, "a consumer reset replays the stream; revisions up to the start are not changes")
