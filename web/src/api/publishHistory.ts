@@ -23,36 +23,42 @@ export interface PublishHistoryEntry {
   created_at: number
 }
 
+type PbEntry = Awaited<ReturnType<typeof historyClient.listPublishHistory>>['entries'][number]
+
+const toEntry = (item: PbEntry): PublishHistoryEntry => ({
+  id: item.id,
+  connection_id: item.connectionId,
+  stream: item.stream,
+  subject: item.subject,
+  subject_pattern: item.subjectPattern,
+  encoding_type: item.encodingType,
+  message_type: item.messageType,
+  payload_json: item.payloadJson,
+  payload_size: item.payloadSize,
+  payload_truncated: item.payloadTruncated,
+  sequence: item.sequence != null ? Number(item.sequence) : undefined,
+  success: item.success,
+  duplicate: item.duplicate,
+  headers: toMessageHeaders(item.headers),
+  error: item.error,
+  created_at: tsToMillis(item.createdAt),
+})
+
+/** What the first look at the history takes, and the most the server puts into one page. */
+const [FIRST_PAGE, LARGEST_PAGE] = [200, 500]
+
+/** The newest entries, or all of them. */
 export async function getPublishHistory(
   connectionId: string,
-  stream?: string,
+  { stream, all }: { stream?: string; all: boolean },
   signal?: AbortSignal,
-  pageSize?: number,
-): Promise<PublishHistoryEntry[]> {
-  const response = await historyClient.listPublishHistory(
-    {
-      connectionId,
-      stream,
-      pageSize,
-    },
-    { signal },
-  )
-  return (response.entries || []).map(item => ({
-    id: item.id,
-    connection_id: item.connectionId,
-    stream: item.stream,
-    subject: item.subject,
-    subject_pattern: item.subjectPattern,
-    encoding_type: item.encodingType,
-    message_type: item.messageType,
-    payload_json: item.payloadJson,
-    payload_size: item.payloadSize,
-    payload_truncated: item.payloadTruncated,
-    sequence: item.sequence != null ? Number(item.sequence) : undefined,
-    success: item.success,
-    duplicate: item.duplicate,
-    headers: toMessageHeaders(item.headers),
-    error: item.error,
-    created_at: tsToMillis(item.createdAt),
-  }))
+): Promise<{ entries: PublishHistoryEntry[]; hasOlder: boolean }> {
+  const entries: PublishHistoryEntry[] = []
+  let pageToken = ''
+  do {
+    const page = await historyClient.listPublishHistory({ connectionId, stream, pageSize: all ? LARGEST_PAGE : FIRST_PAGE, pageToken }, { signal })
+    entries.push(...page.entries.map(toEntry))
+    pageToken = page.nextPageToken ?? ''
+  } while (all && pageToken)
+  return { entries, hasOlder: pageToken !== '' }
 }

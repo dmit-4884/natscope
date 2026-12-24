@@ -5,16 +5,19 @@ export type { PublishHistoryEntry }
 
 interface PublishHistoryOptions {
   stream?: string
-  pageSize?: number
+  /** Every entry there is, instead of the newest ones. */
+  all: boolean
 }
 
 export function usePublishHistory(
   connectionId: string | null | undefined,
-  { stream, pageSize }: PublishHistoryOptions = {},
+  { stream, all }: PublishHistoryOptions,
 ) {
   return useConnectionQuery({
-    key: ['publishHistory', stream ?? null],
+    key: ['publishHistory', stream ?? null, all],
+    // The entries on screen stay while the older ones come.
+    keepPreviousWhen: ([, previousStream]) => previousStream === (stream ?? null),
     connectionId: connectionId ?? null,
-    fetcher: (signal) => getPublishHistory(connectionId!, stream, signal, pageSize),
+    fetcher: (signal) => getPublishHistory(connectionId!, { stream, all }, signal),
   })
 }

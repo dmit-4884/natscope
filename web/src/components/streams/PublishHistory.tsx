@@ -13,10 +13,6 @@ import { formatJsonText } from '@/utils/jsonText'
 import { loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { extractWildcardValues, countWildcards } from './publish/subjectPatternUtils'
 
-const FIRST_PAGE = 200
-/** More than the server keeps, which is 1,000 and a few on top. */
-const EVERYTHING = 2000
-
 const ENCODING_LABELS: Record<string, string> = {
   json: 'JSON',
   protobuf: 'Protobuf',
@@ -129,12 +125,11 @@ export default function PublishHistory({ streamName, connectionId, onLoaded }: P
 
   const [showsOlder, setShowsOlder] = useState(false)
   // A search looks at everything there is.
-  const pageSize = showsOlder || searchTerm ? EVERYTHING : FIRST_PAGE
-  const { data: history, isLoading, error: historyError, isLoadingError, refetch } = usePublishHistory(connectionId, {
-    pageSize,
+  const { data: history, isLoading, isPlaceholderData: areOlderLoading, error: historyError, isLoadingError, refetch } = usePublishHistory(connectionId, {
+    all: showsOlder || searchTerm !== '',
     stream: !showAllStreams && streamName ? streamName : undefined,
   })
-  const streamHistory = history ?? NO_ENTRIES
+  const streamHistory = history?.entries ?? NO_ENTRIES
   const error = isLoadingError ? historyError : null
 
   const filteredHistory = useMemo(() => {
@@ -226,7 +221,7 @@ export default function PublishHistory({ streamName, connectionId, onLoaded }: P
           <QueryErrorState error={error} onRetry={() => void refetch()} />
         ) : filteredHistory.length === 0 ? (
           <div className="p-4 text-center text-content-tertiary text-sm">
-            {searchTerm ? 'No matching entries' : 'No publish history yet'}
+            {!searchTerm ? 'No publish history yet' : areOlderLoading ? 'Searching the older entries…' : 'No matching entries'}
           </div>
         ) : (
           <div className="divide-y">
@@ -298,9 +293,11 @@ export default function PublishHistory({ streamName, connectionId, onLoaded }: P
         )}
         {!isLoading && !error && streamHistory.length > 0 && (
           <div className="px-4 py-3 border-t text-xs text-content-tertiary" data-testid="history-extent">
-            {streamHistory.length >= pageSize ? (
+            {areOlderLoading ? (
+              'Loading the older entries…'
+            ) : history?.hasOlder ? (
               <>
-                These are the {pageSize} newest entries.{' '}
+                These are the {streamHistory.length} newest entries.{' '}
                 <button type="button" onClick={() => setShowsOlder(true)} className="text-accent hover:text-accent-hover underline">
                   Show older ones
                 </button>
