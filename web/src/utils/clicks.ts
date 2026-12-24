@@ -23,3 +23,18 @@ export function pressOncePerDoubleClick(): () => void {
   window.addEventListener('click', swallow, true)
   return () => window.removeEventListener('click', swallow, true)
 }
+
+/**
+ * Gives a clicked button the focus, as every browser but Safari does. Without it an open list would not hear Escape and the
+ * arrows, and a dialog would not know where to return the focus.
+ */
+export function focusClickedButton(): () => void {
+  const focus = (event: globalThis.MouseEvent) => {
+    // The keyboard clicks what has the focus already.
+    if (event.detail === 0 || !(event.target instanceof Element)) return
+    const button = event.target.closest('button')
+    if (button && document.activeElement !== button) button.focus({ preventScroll: true })
+  }
+  window.addEventListener('click', focus, true)
+  return () => window.removeEventListener('click', focus, true)
+}

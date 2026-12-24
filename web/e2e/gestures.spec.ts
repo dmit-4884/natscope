@@ -168,3 +168,24 @@ test('a part of the interface that did not load leaves the header and the menu',
   await page.locator('nav, aside').getByRole('link', { name: 'Subscribe' }).first().click()
   await expect(page.getByRole('heading', { name: 'Subscribe' })).toBeVisible()
 })
+
+test('the first Tab of the settings starts at the top of the page', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'Safari passes over links')
+  await page.goto('/settings/templates')
+  await expect(page.getByRole('heading', { name: 'Templates', exact: true })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused()
+})
+
+test('Tab stays in an open dialog, in a browser that passes over buttons too', async ({ page, env }) => {
+  await recreateStream(env.connectionId, STREAM, { subjects: ['e2e.gestures'] })
+  await page.goto(env.at(`/streams/${STREAM}/config`))
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  for (let press = 0; press < 6; press++) {
+    await page.keyboard.press('Tab')
+    await expect(dialog.locator(':focus')).toHaveCount(1)
+  }
+  await deleteStream(env.connectionId, STREAM)
+})

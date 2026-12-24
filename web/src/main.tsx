@@ -6,7 +6,7 @@ import { RouterProvider } from 'react-router-dom'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { createQueryClient } from './hooks/queryClient'
 import { preloadRoutes, router } from './router'
-import { pressOncePerDoubleClick } from './utils/clicks'
+import { focusClickedButton, pressOncePerDoubleClick } from './utils/clicks'
 import { dropOldDrafts } from './stores/drafts/draftStore'
 import './index.css'
 
@@ -22,6 +22,7 @@ window.onunhandledrejection = (event) => {
 }
 
 pressOncePerDoubleClick()
+focusClickedButton()
 
 const queryClient = createQueryClient()
 

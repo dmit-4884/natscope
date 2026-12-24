@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pressOncePerDoubleClick } from './clicks'
+import { focusClickedButton, pressOncePerDoubleClick } from './clicks'
 
 describe('pressOncePerDoubleClick', () => {
   let stop: () => void
@@ -39,5 +39,18 @@ describe('pressOncePerDoubleClick', () => {
     click('#add', 3)
     click('#text', 2)
     expect(pressed).toHaveBeenCalledTimes(5)
+  })
+})
+
+describe('focusClickedButton', () => {
+  it('focuses the button around the clicked icon, and leaves the keyboard alone', () => {
+    const stop = focusClickedButton()
+    document.body.innerHTML = '<button><i></i></button><p></p>'
+    const icon = document.querySelector('i')!
+    icon.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    expect(document.body).toHaveFocus()
+    icon.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    expect(document.querySelector('button')).toHaveFocus()
+    stop()
   })
 })

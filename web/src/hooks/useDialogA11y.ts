@@ -8,22 +8,37 @@ const FOCUSABLE_SELECTOR = [
   'select:not([disabled])',
   'textarea:not([disabled])',
   '[tabindex]:not([tabindex="-1"])',
+  '[contenteditable="true"]',
 ].join(',')
+
+/** Of the radio buttons of a group the Tab key stops at one only: the chosen one, or the first. */
+function isRadioStop(el: HTMLElement, container: HTMLElement): boolean {
+  if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || !el.name) return true
+  const group = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="radio"]')).filter((radio) => radio.name === el.name)
+  return el === (group.find((radio) => radio.checked) ?? group[0])
+}
 
 function getFocusable(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => !el.hasAttribute('disabled') && el.tabIndex !== -1,
+    (el) => !el.hasAttribute('disabled') && (el.tabIndex !== -1 || el.isContentEditable) && isRadioStop(el, container),
   )
 }
 
 const FORM_FIELD_SELECTOR = 'input, select, textarea'
 
 /** Focuses the first candidate that takes focus; a hidden or detached one does not. */
-function focusFirst(dialog: HTMLElement, candidates: (HTMLElement | null | undefined)[]) {
+function focusFirst(dialog: HTMLElement, candidates: (HTMLElement | null | undefined)[], from: Element | null = null) {
   for (const candidate of candidates) {
-    candidate?.focus()
-    if (dialog.contains(document.activeElement)) return
+    if (!candidate || candidate === from) continue
+    candidate.focus()
+    if (document.activeElement !== from && dialog.contains(document.activeElement)) return
   }
+}
+
+/** The stop after an element that is none itself, such as the dialog or a text the user clicked. */
+function nextStop(stops: HTMLElement[], from: Element | null): number {
+  const next = stops.findIndex((stop) => from !== null && from.compareDocumentPosition(stop) & Node.DOCUMENT_POSITION_FOLLOWING)
+  return Math.max(next, 0)
 }
 
 export function useDialogA11y<T extends HTMLElement>(isOpen: boolean, onClose: () => void) {
@@ -81,32 +96,23 @@ export function useDialogA11y<T extends HTMLElement>(isOpen: boolean, onClose: (
     }
   }, [isOpen])
 
+  // Every stop is set here and not left to the browser: Safari passes over buttons, and would leave the dialog for the page
+  // under it.
   const onKeyDown = useCallback((e: KeyboardEvent<T>) => {
-    if (e.key !== 'Tab') return
-
+    if (e.key !== 'Tab' || e.defaultPrevented) return
     const node = dialogRef.current
     if (!node) return
-
-    const focusables = getFocusable(node)
-    if (focusables.length === 0) {
-      e.preventDefault()
-      node.focus()
-      return
-    }
-
-    const first = focusables[0]
-    const last = focusables[focusables.length - 1]
     const active = document.activeElement as HTMLElement | null
+    // A popup of the dialog that lives outside it, such as an open list, sees to its own keys.
+    if (active && active !== document.body && !node.contains(active)) return
 
-    if (e.shiftKey) {
-      if (active === first || !node.contains(active)) {
-        e.preventDefault()
-        last.focus()
-      }
-    } else if (active === last) {
-      e.preventDefault()
-      first.focus()
-    }
+    e.preventDefault()
+    const stops = getFocusable(node)
+    const step = e.shiftKey ? -1 : 1
+    const at = active ? stops.indexOf(active) : -1
+    const first = at === -1 ? (e.shiftKey ? stops.length - 1 : nextStop(stops, active)) : at + step
+    const inOrder = stops.map((_, i) => stops[(((first + i * step) % stops.length) + stops.length) % stops.length])
+    focusFirst(node, [...inOrder, node], active)
   }, [])
 
   return { dialogRef, onKeyDown }

@@ -92,4 +92,29 @@ describe('useDialogA11y Escape', () => {
     fireEvent.keyDown(target, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
+
+  it('takes the Tab key around the dialog itself, one stop per group of radio buttons', async () => {
+    openDialog((close) => (
+      <Modal isOpen onClose={close} title="Rename" showCloseButton={false}>
+        <input aria-label="Name" />
+        <input type="radio" name="kind" aria-label="A" />
+        <input type="radio" name="kind" aria-label="B" defaultChecked />
+        <button type="button" disabled>
+          Locked
+        </button>
+        <button type="button">Save</button>
+      </Modal>
+    ))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus())
+    const tab = (shiftKey = false) => fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey })
+
+    tab()
+    expect(screen.getByLabelText('B')).toHaveFocus()
+    tab()
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus()
+    tab()
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+    tab(true)
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus()
+  })
 })
