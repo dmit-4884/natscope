@@ -6,7 +6,7 @@ import { formatCount } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { normalizeSubjects, ownMetadata, subjectRowError } from '../config/streamConfigUtils'
 import { CONSUMER_FIELDS } from './consumerFields'
-import { getFilterSubjectsArray, isOutOfReach } from './consumerUtils'
+import { describeStored, getFilterSubjectsArray, isOutOfReach } from './consumerUtils'
 
 type Settings = ConsumerCreateRequest
 
@@ -172,7 +172,7 @@ export function consumerWarnings(config: Settings, stream: StreamInfo | undefine
   const lost = (c.filter_subjects ?? []).filter((filter) => !subjectRowError(filter) && isOutOfReach([filter], stream))
   if (lost.length > 0) {
     warnings.push(
-      `Stream ${stream.name} takes ${stream.subjects.join(', ')}, and none of it matches ${lost.join(', ')}. ` +
+      `${describeStored(stream)}, and none of it matches ${lost.join(', ')}. ` +
         `Nothing will come from ${lost.length === 1 ? 'this filter' : 'these filters'}.`,
     )
   }

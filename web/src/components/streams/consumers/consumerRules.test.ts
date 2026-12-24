@@ -148,6 +148,14 @@ describe('consumerWarnings', () => {
     expect(consumerWarnings({ name: 'w', filter_subjects: ['x'] }, { ...stream, config: { ...stream.config, sources: [{ name: 'X' }] } }, true)).toEqual([])
     const transformed = { ...stream, config: { ...stream.config, subject_transform: { src: 'payments.>', dest: 'x.>' } } }
     expect(consumerWarnings({ name: 'w', filter_subjects: ['x.a'] }, transformed, true)).toEqual([])
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['payments.a'] }, transformed, true)[0]).toContain('stores its messages on x.>, and none of it matches payments.a')
+    const renamed = (dest: string, src = 'payments.*') => ({ ...stream, config: { ...stream.config, subject_transform: { src, dest } } })
+    // Messages the transform leaves alone keep their subject.
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['payments.a.b'] }, renamed('x.$1'), true)).toEqual([])
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['x.a.b'] }, renamed('x.{{wildcard(1)}}.{{partition(3,1)}}', 'payments.>'), true)).toEqual([])
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['x.a'] }, renamed('x.{{wildcard(1)}}.{{partition(3, 1)}}', 'payments.>'), true)).toHaveLength(1)
+    // How many parts a split makes nobody knows beforehand.
+    expect(consumerWarnings({ name: 'w', filter_subjects: ['y'] }, renamed('x.{{split(1,-)}}', 'payments.>'), true)).toEqual([])
   })
 
   it('says what a start beyond the end leaves out', () => {

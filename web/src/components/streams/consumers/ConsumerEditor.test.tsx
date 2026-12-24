@@ -192,6 +192,17 @@ describe('ConsumerEditor JSON view', () => {
     expect(currentValue()).not.toHaveProperty('ack_wait')
   })
 
+  it('keeps a consumer of nats consumer info ephemeral, and says that a pause does not come along', () => {
+    render(<Harness />)
+    const info = (config: object) => JSON.stringify({ stream_name: 'ORDERS', name: 'eph', config: { name: 'eph', ack_policy: 'explicit', ...config } })
+    typeJson(info({ inactive_threshold: 5_000_000_000 }))
+    expect(currentValue()).toMatchObject({ name: 'eph', ephemeral: true })
+
+    typeJson(info({ durable_name: 'eph', pause_until: '2999-01-01T00:00:00Z' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('"pause_until" is not taken over: remove it, create the consumer and pause it then')
+    expect(createButton()).toBeDisabled()
+  })
+
   it('shares its values with the form', () => {
     render(<Harness />)
     typeJson('{"name": "worker", "ephemeral": true, "backoff": ["1s", "5s"]}')

@@ -9,6 +9,7 @@ import {
 import { ONCE_ON, ONLY_AT_CREATION, schemaOf, type FieldDef, type FieldSet } from '@/components/common/forms/fields'
 import type { StreamConfig, StreamConsumerLimits, StreamPlacement, StreamRePublish, StreamSource, SubjectTransform } from '@/types/nats'
 import { goDuration } from '@/utils/duration'
+import { acceptingInfo } from '@/utils/jsonConfig'
 import { INT32_MAX, INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { shellQuote as sq } from '@/utils/shell'
 
@@ -187,4 +188,4 @@ export const STREAM_FIELDS: FieldSet<StreamConfig> = {
   },
 }
 
-export const streamConfigSchema = schemaOf(STREAM_FIELDS, 'name')
+export const streamConfigSchema = acceptingInfo(schemaOf(STREAM_FIELDS, 'name'))

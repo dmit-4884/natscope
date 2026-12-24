@@ -1,7 +1,7 @@
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
 import { formatCount, formatDateTime, formatDuration, formatNsDuration } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { getFilterSubjectsArray, isOutOfReach, seesWholeStream } from './consumerUtils'
+import { describeStored, getFilterSubjectsArray, isOutOfReach, seesWholeStream } from './consumerUtils'
 
 const IDLE_PULL_MS = 60_000
 /** Without an ack for this long nobody can say any more that the clients are at work. */
@@ -119,7 +119,7 @@ function noSubjectIssue(consumer: ConsumerInfo, stream: StreamInfo | undefined):
     severity: 'error',
     label: 'Filter matches nothing',
     detail:
-      `Stream ${stream.name} takes ${stream.subjects.join(', ')}, and none of it matches the filter ${filters.join(', ')}: ` +
+      `${describeStored(stream)}, and none of it matches the filter ${filters.join(', ')}: ` +
       'no new message reaches this consumer. Correct the filter or the subjects of the stream.',
   }
 }

@@ -1,7 +1,8 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import type { FormSection } from '@/components/common/forms/ConfigForm'
 import { ONLY_AT_CREATION, schemaOf, type FieldDef, type FieldSet } from '@/components/common/forms/fields'
 import type { ConsumerCreateRequest } from '@/types/management'
+import { acceptingInfo } from '@/utils/jsonConfig'
 import { INT32_MAX, INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { shellQuote as sq } from '@/utils/shell'
 import { ownMetadata } from '../config/streamConfigUtils'
@@ -162,15 +163,18 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
 }
 
 /** A configuration as NATS tells it, in the names of the form. What NATS wrote into it by itself is no setting. */
-function inOurNames(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
-  const { durable_name: durable, filter_subject: filter, pause_until: _paused, ...config } = value as Record<string, unknown>
-  if (durable) Object.assign(config, { name: config.name ?? durable, ephemeral: false })
+function inOurNames(value: Record<string, unknown>, isInfo: boolean, context: z.RefinementCtx): unknown {
+  const { durable_name: durable, filter_subject: filter, pause_until: paused, ...config } = value
+  if (typeof paused === 'string' && Date.parse(paused) > Date.now()) {
+    const message = 'is not taken over: remove it, create the consumer and pause it then'
+    context.addIssue({ code: 'custom', path: ['pause_until'], message, input: value })
+  }
+  if (durable || isInfo) Object.assign(config, { name: config.name ?? durable, ephemeral: !durable })
   if (filter) config.filter_subjects = [filter]
   if (Array.isArray(config.backoff) && config.backoff.length > 0 && config.ack_wait === config.backoff[0]) delete config.ack_wait
   if (typeof config.metadata === 'object') config.metadata = ownMetadata(config.metadata as Record<string, string>)
   return config
 }
 
-/** Takes what the JSON view writes, and the `config` of `nats consumer info --json`. */
-export const consumerConfigSchema: z.ZodType<ConsumerCreateRequest> = z.preprocess(inOurNames, schemaOf(CONSUMER_FIELDS, 'name'))
+/** Takes what the JSON view writes, and what `nats consumer info --json` prints. */
+export const consumerConfigSchema = acceptingInfo(schemaOf(CONSUMER_FIELDS, 'name'), inOurNames)

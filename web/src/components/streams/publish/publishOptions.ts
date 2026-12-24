@@ -10,18 +10,55 @@ export type ScheduleKind = PublishOptions['schedule']['kind']
 
 export const INCREMENT_HEADER = 'Nats-Incr'
 
-
 const CRON_MACROS = ['@yearly', '@annually', '@monthly', '@weekly', '@daily', '@midnight', '@hourly']
 
-/** Why NATS cannot read the expression, as far as its shape tells, or undefined. */
+interface CronField {
+  name: string
+  min: number
+  max: number
+  /** Stand for the numbers from `min` on. */
+  words?: string[]
+}
+
+const CRON_FIELDS: CronField[] = [
+  { name: 'second', min: 0, max: 59 },
+  { name: 'minute', min: 0, max: 59 },
+  { name: 'hour', min: 0, max: 23 },
+  { name: 'day of the month', min: 1, max: 31 },
+  { name: 'month', min: 1, max: 12, words: ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] },
+  { name: 'day of the week', min: 0, max: 6, words: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] },
+]
+
+/** Whether NATS reads the field: a list of numbers, ranges like 2-5 and steps like 0-30/5. */
+function isCronField(text: string, { min, max, words = [] }: CronField): boolean {
+  const numberOf = (part: string) => {
+    const word = words.indexOf(part.toLowerCase())
+    return word >= 0 ? min + word : /^\d+$/.test(part) ? Number(part) : NaN
+  }
+  // NATS passes over the empty items of a list, and over what follows the star of a range.
+  const items = text.split(',').filter(Boolean)
+  return items.length > 0 && items.every((item) => {
+    const [range, step, ...tooMany] = item.split('/')
+    if (tooMany.length > 0 || (step !== undefined && !(/^\d+$/.test(step) && Number(step) > 0))) return false
+    const ends = range.split('-')
+    if (ends[0] === '*' || ends[0] === '?') return true
+    const [from, to = from, ...more] = ends.map(numberOf)
+    return more.length === 0 && from >= min && to <= max && from <= to
+  })
+}
+
+/** Why NATS cannot read the expression, or undefined. */
 export function cronError(text: string): string | undefined {
   const cron = text.trim()
-  if (!cron || CRON_MACROS.includes(cron.toLowerCase())) return undefined
+  if (!cron || CRON_MACROS.includes(cron)) return undefined
   const fields = cron.split(/\s+/)
   if (cron.startsWith('@')) return `Enter six fields or one of ${CRON_MACROS.join(', ')}`
   if (fields.length !== 6) return `Enter six fields, from seconds to the day of the week; there ${fields.length === 1 ? 'is' : 'are'} ${fields.length}`
-  const wrong = fields.find((field) => !/^[\d*?/,A-Za-z-]+$/.test(field))
-  return wrong && `"${wrong}" is no part of a cron expression`
+  const wrong = CRON_FIELDS.findIndex((field, i) => !isCronField(fields[i], field))
+  if (wrong < 0) return undefined
+  const { name, min, max, words } = CRON_FIELDS[wrong]
+  const orWords = words ? ` or ${words[0].toUpperCase()} to ${words[words.length - 1].toUpperCase()}` : ''
+  return `The ${name} "${fields[wrong]}" is not right: enter ${min} to ${max}${orWords}, * for any, a range like 2-5 or a step like */2`
 }
 
 export function timeZoneError(text: string): string | undefined {

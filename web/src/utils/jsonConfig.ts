@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { durationText } from './duration'
 import { parseIntJson, stringifyJson } from './json'
 import { stableJson } from './stableJson'
@@ -78,7 +78,22 @@ function asObject(value: unknown): Record<string, unknown> | null {
 }
 
 /**
- * Reads a config typed as JSON, or the whole info of a stream or consumer that holds one. A field or a value the schema does not know is an error that names it, and so is a field
+ * Lets a schema take the info of a stream or consumer too, as `nats stream info --json` prints it, for the `config` in it.
+ * `read` turns the names NATS uses into those of the schema.
+ */
+export function acceptingInfo<T>(
+  schema: z.ZodType<T>,
+  read: (config: Record<string, unknown>, isInfo: boolean, context: z.RefinementCtx) => unknown = (config) => config,
+): z.ZodType<T> {
+  return z.preprocess((value, context) => {
+    const fields = asObject(value)
+    const config = asObject(fields?.config)
+    return fields ? read(config ?? fields, config !== null, context) : value
+  }, schema)
+}
+
+/**
+ * Reads a config typed as JSON. A field or a value the schema does not know is an error that names it, and so is a field
  * of `locked`, which holds the values the text cannot change.
  */
 export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: Record<string, unknown> = {}): ParsedJson<T> {
@@ -88,10 +103,12 @@ export function parseJsonConfig<T>(text: string, schema: z.ZodType<T>, locked: R
   } catch (error) {
     return { error: `JSON Error: ${(error as Error).message}` }
   }
-  const fields = asObject(asObject(raw)?.config) ?? asObject(raw)
+  const whole = asObject(raw)
+  const config = asObject(whole?.config)
+  const fields = config ?? whole
   const lockedKey = fields && Object.keys(locked).find((key) => key in fields && stableJson(fields[key]) !== stableJson(locked[key]))
   if (lockedKey) return { error: `"${lockedKey}" cannot be changed here` }
   const value = fields ? { ...fields, ...locked } : raw
-  const result = schema.safeParse(value)
+  const result = schema.safeParse(config ? { config: value } : value)
   return result.success ? { value: result.data } : { error: describeIssue(result.error.issues[0]) }
 }
