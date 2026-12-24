@@ -32,13 +32,16 @@ func TestRules(t *testing.T) {
 			Label: &entities.ConnectionLabel{Text: "PROD", Color: entities.LabelColorRed},
 		})},
 		{name: "connection without servers", err: rules.Connection(&entities.SavedConnectionCreate{Name: "prod"}), want: "urls: "},
+		{name: "connection with a wrong server", err: rules.Connection(&entities.SavedConnectionCreate{
+			Name: "prod", URLs: []string{"nats://h:4222", "http://h"},
+		}), want: "server 2: "},
 		{name: "connection with a long label", err: rules.Connection(&entities.SavedConnectionCreate{
 			Name: "prod", URLs: url, Label: &entities.ConnectionLabel{Text: strings.Repeat("x", 17)},
 		}), want: "label.text: "},
 		{name: "source", err: rules.Source(&entities.ProtoSourceCreate{Name: "shop", SourceType: entities.SourceTypeGit})},
 		{name: "source with a control character", err: rules.Source(&entities.ProtoSourceCreate{Name: "a\x00b"}), want: "name: "},
 		{name: "mapping", err: rules.Mapping(&entities.SubjectMappingCreate{Pattern: "a.>", MessageType: "T", SourceID: "s"})},
-		{name: "mapping without a type", err: rules.Mapping(&entities.SubjectMappingCreate{Pattern: "a.>", SourceID: "s"}), want: "message_type: "},
+		{name: "mapping without a type", err: rules.Mapping(&entities.SubjectMappingCreate{Pattern: "a.>", SourceID: "s"}), want: "message type: "},
 		{name: "template", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "orders.*", Data: "{}"})},
 		{name: "template without a name", err: rules.Template(&entities.MessageTemplateCreate{Subject: "orders.*"}), want: "name: "},
 		{name: "settings", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))}})},

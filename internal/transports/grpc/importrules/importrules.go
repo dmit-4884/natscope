@@ -8,6 +8,9 @@ package importrules
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"buf.build/go/protovalidate"
 
@@ -59,12 +62,24 @@ func (Rules) Settings(in *entities.UserSettingsUpdate) error {
 	return check(convert.Convert(in, &settingspb.UpdateSettingsRequest{}))
 }
 
+var serverPath = regexp.MustCompile(`^urls\[(\d+)\]$`)
+
+// fieldName is the name of a field for the reader of a workspace file, such as "server 1" for urls[0].
+func fieldName(path string) string {
+	if m := serverPath.FindStringSubmatch(path); m != nil {
+		if index, err := strconv.Atoi(m[1]); err == nil {
+			return fmt.Sprintf("server %d", index+1)
+		}
+	}
+	return strings.ReplaceAll(path, "_", " ")
+}
+
 // check names the first rule that req breaks.
 func check(req proto.Message) error {
 	err := protovalidate.Validate(req)
 	if broken, ok := errors.AsType[*protovalidate.ValidationError](err); ok && len(broken.Violations) > 0 {
 		violation := broken.Violations[0].Proto
-		return errs.InvalidRequest("%s: %s", protovalidate.FieldPathString(violation.GetField()), violation.GetMessage())
+		return errs.InvalidRequest("%s: %s", fieldName(protovalidate.FieldPathString(violation.GetField())), violation.GetMessage())
 	}
 	if err != nil {
 		return fmt.Errorf("check request rules: %w", err)
