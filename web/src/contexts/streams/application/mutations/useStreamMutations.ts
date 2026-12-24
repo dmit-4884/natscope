@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
+import { describeUpdateFailure } from '@/api/configChanged'
 import { NATS_API_ERROR_SUBJECTS_OVERLAP, describeFailure, getNatsApiErrorCode } from '@/api/errors'
 import type { StreamsResponse } from '@/api/streams'
 import type {
@@ -42,9 +43,9 @@ export function useCreateStream(connectionId: string | undefined) {
 export function useUpdateStream(connectionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ name, config }: { name: string; config: StreamUpdateRequest }) => {
+    mutationFn: ({ name, config, expectedInfo }: { name: string; config: StreamUpdateRequest; expectedInfo?: string }) => {
       if (!connectionId) throw new Error('No connection')
-      return api.updateStream(connectionId, name, config)
+      return api.updateStream(connectionId, name, config, expectedInfo)
     },
     onSuccess: (stream) => {
       toast.success(`Stream "${stream.name}" updated`)
@@ -53,7 +54,8 @@ export function useUpdateStream(connectionId: string | undefined) {
     },
     onError: (error: Error, { name, config }) => {
       const loaded = queryClient.getQueryData<StreamsResponse>(streamKeys.list(connectionId))
-      toast.error(describeWriteFailure('update stream', error, config.subjects, loaded, name))
+      toast.error(describeUpdateFailure('stream', error, (e) => describeWriteFailure('update stream', e, config.subjects, loaded, name)))
+      queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, name) })
     },
   })
 }

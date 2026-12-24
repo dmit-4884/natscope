@@ -31,14 +31,16 @@ describe('object transfer', () => {
     expect(init).toMatchObject({ method: 'PUT', body: file })
   })
 
-  it('says when the name is taken, and overwrites only when told to', async () => {
+  it('says when the store holds another version, and replaces only the one it is told to', async () => {
     const fetchMock = vi.fn().mockResolvedValueOnce(Response.json({ message: 'exists' }, { status: 409 })).mockResolvedValue(new Response(null, { status: 204 }))
     vi.stubGlobal('fetch', fetchMock)
     const file = new File(['x'], 'dump.bin')
 
-    await expect(uploadObject('conn-1', 'BIG', { file })).resolves.toBe('exists')
-    await expect(uploadObject('conn-1', 'BIG', { file, replace: true })).resolves.toBe('stored')
-    expect(new URL(fetchMock.mock.calls[1][0]).searchParams.has('create')).toBe(false)
+    await expect(uploadObject('conn-1', 'BIG', { file })).resolves.toBe('conflict')
+    await expect(uploadObject('conn-1', 'BIG', { file, replaces: 'NUID1' })).resolves.toBe('stored')
+    const query = new URL(fetchMock.mock.calls[1][0]).searchParams
+    expect(query.get('replace')).toBe('NUID1')
+    expect(query.has('create')).toBe(false)
   })
 
   it('tells a broken connection from an answer of the server', async () => {

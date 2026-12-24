@@ -82,15 +82,15 @@ func TestUpdateKVBucket_AppliesSettingsAndKeepsTheRest(t *testing.T) {
 	_, err = kv.PutString(t.Context(), "a", "1")
 	require.NoError(t, err)
 
-	info, err := c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{
-		Description:    "edited",
-		History:        5,
-		TTL:            30 * time.Second,
-		MaxValueSize:   2048,
-		MaxBytes:       1 << 20,
-		Replicas:       1,
-		Compression:    true,
-		LimitMarkerTTL: 2 * time.Second,
+	info, err := c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketUpdateRequest{
+		Description:    new("edited"),
+		History:        new(uint32(5)),
+		TTL:            new(30 * time.Second),
+		MaxValueSize:   new(int32(2048)),
+		MaxBytes:       new(int64(1 << 20)),
+		Replicas:       new(1),
+		Compression:    new(true),
+		LimitMarkerTTL: new(2 * time.Second),
 		Metadata:       map[string]string{"team": "core"},
 	})
 
@@ -127,7 +127,7 @@ func TestUpdateKVBucket_KeepsACustomDuplicateWindow(t *testing.T) {
 	_, err = js.UpdateStream(t.Context(), cfg)
 	require.NoError(t, err)
 
-	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{History: 1, TTL: time.Hour})
+	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketUpdateRequest{TTL: new(time.Hour)})
 
 	require.NoError(t, err)
 	assert.Equal(t, 45*time.Second, kvStreamConfig(t, js, "cfg").Duplicates)
@@ -164,7 +164,7 @@ func TestUpdateKVBucket_ZeroLimitsMeanUnlimited(t *testing.T) {
 	_, err := c.CreateKVBucket(t.Context(), entities.KVBucketConfig{Bucket: "cfg", MaxValueSize: 10, MaxBytes: 1 << 20})
 	require.NoError(t, err)
 
-	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{History: 1})
+	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketUpdateRequest{MaxValueSize: new(int32(0)), MaxBytes: new(int64(0))})
 
 	require.NoError(t, err)
 	cfg := kvStreamConfig(t, rawJetStream(t, url), "cfg")
@@ -180,13 +180,13 @@ func TestUpdateKVBucket_KeyTTLStaysOnceAllowed(t *testing.T) {
 	_, err := c.CreateKVBucket(t.Context(), entities.KVBucketConfig{Bucket: "cfg", LimitMarkerTTL: 5 * time.Second})
 	require.NoError(t, err)
 
-	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{History: 1})
+	_, err = c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketUpdateRequest{LimitMarkerTTL: new(time.Duration(0))})
 
 	var verr *errs.NATSValidationError
 	require.ErrorAs(t, err, &verr)
 	assert.Contains(t, verr.Description, "per-key TTL")
 
-	info, err := c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketSettings{History: 1, LimitMarkerTTL: time.Minute})
+	info, err := c.UpdateKVBucket(t.Context(), "cfg", entities.KVBucketUpdateRequest{LimitMarkerTTL: new(time.Minute)})
 	require.NoError(t, err)
 	assert.Equal(t, time.Minute, info.LimitMarkerTTL)
 }
@@ -224,10 +224,10 @@ func TestUpdateKVBucket_RefusesWhatIsNotABucket(t *testing.T) {
 	_, err := rawJetStream(t, url).CreateStream(t.Context(), jetstream.StreamConfig{Name: "KV_plain", Subjects: []string{"plain.>"}})
 	require.NoError(t, err)
 
-	_, err = c.UpdateKVBucket(t.Context(), "plain", entities.KVBucketSettings{History: 1})
+	_, err = c.UpdateKVBucket(t.Context(), "plain", entities.KVBucketUpdateRequest{History: new(uint32(1))})
 	require.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
 
-	_, err = c.UpdateKVBucket(t.Context(), "missing", entities.KVBucketSettings{History: 1})
+	_, err = c.UpdateKVBucket(t.Context(), "missing", entities.KVBucketUpdateRequest{History: new(uint32(1))})
 	require.ErrorIs(t, err, errs.ErrBucketNotFound)
 }
 
@@ -269,7 +269,7 @@ func TestKVBuckets_AStreamWithTheNameOfOneIsNone(t *testing.T) {
 			assert.Empty(t, buckets)
 			_, err = c.GetKVBucket(t.Context(), "orders")
 			require.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
-			_, err = c.UpdateKVBucket(t.Context(), "orders", entities.KVBucketSettings{History: 5})
+			_, err = c.UpdateKVBucket(t.Context(), "orders", entities.KVBucketUpdateRequest{History: new(uint32(5))})
 			require.ErrorIs(t, err, errs.ErrNotAKVOrObjectBucket)
 			require.ErrorIs(t, c.PurgeKVBucket(t.Context(), "orders"), errs.ErrNotAKVOrObjectBucket)
 			require.ErrorIs(t, c.DeleteKVBucket(t.Context(), "orders"), errs.ErrNotAKVOrObjectBucket)
@@ -296,7 +296,7 @@ func TestKVBuckets_MirrorsAndSourcedBucketsAreBuckets(t *testing.T) {
 	assert.Len(t, buckets, 3)
 
 	for _, bucket := range []string{"MIRROR", "SOURCED"} {
-		_, err := c.UpdateKVBucket(t.Context(), bucket, entities.KVBucketSettings{History: 1, Description: "edited"})
+		_, err := c.UpdateKVBucket(t.Context(), bucket, entities.KVBucketUpdateRequest{Description: new("edited")})
 		require.NoError(t, err, bucket)
 		require.NoError(t, c.PurgeKVBucket(t.Context(), bucket), bucket)
 		require.NoError(t, c.DeleteKVBucket(t.Context(), bucket), bucket)

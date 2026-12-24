@@ -29,6 +29,9 @@ const invalidResetDescription = "consumer reset refused: a consumer can only be 
 // jsErrCodeMessageTTLDisabled is the server's "per-message TTL is disabled" error, which nats.go has no constant for.
 const jsErrCodeMessageTTLDisabled jetstream.ErrorCode = 10166
 
+// jsErrCodeMessageTooLarge is the server's refusal of a message over the limit of the stream, without a constant either.
+const jsErrCodeMessageTooLarge jetstream.ErrorCode = 10054
+
 // isAPIErrorCode reports whether err carries a JetStream API error with the given code.
 func isAPIErrorCode(err error, code jetstream.ErrorCode) bool {
 	jsErr, ok := errors.AsType[jetstream.JetStreamError](err)
@@ -73,6 +76,7 @@ var natsSentinelMap = []struct {
 	{jetstream.ErrJetStreamNotEnabled, errs.ErrJetStreamNotEnabled},
 	{jetstream.ErrJetStreamNotEnabledForAccount, errs.ErrJetStreamNotEnabled},
 	{nats.ErrNoResponders, errs.ErrJetStreamNotEnabled},
+	{jetstream.ErrKeyRevisionMismatch, errs.ErrKeyChanged},
 	{jetstream.ErrKeyNotFound, errs.ErrKeyNotFound},
 	{jetstream.ErrKeyDeleted, errs.ErrKeyNotFound},
 	{jetstream.ErrNoKeysFound, errs.ErrNoKeysFound},

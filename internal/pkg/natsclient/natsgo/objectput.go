@@ -5,6 +5,7 @@ package natsgo
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -105,6 +106,7 @@ type objectUpload struct {
 	metaSubject  string
 	chunkSubject string
 	create       bool
+	replaces     string
 
 	// previous is the version to replace, nil for none, and previousSeq the message that describes it.
 	previous    *jetstream.ObjectInfo
@@ -136,12 +138,20 @@ func (c *Client) newObjectUpload(ctx context.Context, bucket string, meta entiti
 		metaSubject:  fmt.Sprintf(subjObjectMeta, bucket) + base64.URLEncoding.EncodeToString([]byte(meta.Name)),
 		chunkSubject: fmt.Sprintf(subjObjectChunk, bucket) + id,
 		create:       meta.Create,
+		replaces:     meta.Replaces,
 	}
 	if u.previous, u.previousSeq, err = u.stored(ctx); err != nil {
 		return nil, err
 	}
 	if u.create && u.previous != nil {
 		return nil, errs.ErrObjectAlreadyExists
+	}
+	if u.replaces != "" {
+		if u.previous == nil || u.previous.NUID != u.replaces {
+			return nil, errs.ErrObjectChanged
+		}
+		u.info.Headers, u.info.Metadata = u.previous.Headers, u.previous.Metadata
+		u.info.Description = cmp.Or(u.info.Description, u.previous.Description)
 	}
 	// The previous version stays until the new one is complete, so the bucket has to hold both.
 	if info := stream.CachedInfo(); info.Config.MaxBytes > 0 && size > info.Config.MaxBytes-int64(info.State.Bytes) { //nolint:gosec // sizes fit int64
@@ -280,12 +290,15 @@ func (u *objectUpload) storeMeta(ctx context.Context) error {
 	msg.Data = data
 
 	var opts []jetstream.PublishOpt
-	if u.create {
+	if u.create || u.replaces != "" {
 		opts = append(opts, jetstream.WithExpectLastSequencePerSubject(u.previousSeq))
 	}
 	_, err = u.c.jetStream.PublishMsg(ctx, msg, opts...)
-	if apiErr, ok := errors.AsType[*errs.NATSAPIError](err); ok && u.create && sequenceConflict(apiErr) {
-		return errs.ErrObjectAlreadyExists
+	if apiErr, ok := errors.AsType[*errs.NATSAPIError](err); ok && sequenceConflict(apiErr) {
+		if u.create {
+			return errs.ErrObjectAlreadyExists
+		}
+		return errs.ErrObjectChanged
 	}
 	return capacityError(noAnswer(err))
 }
@@ -298,7 +311,7 @@ func (u *objectUpload) refused(err error) bool {
 	if apiErr, ok := errors.AsType[*errs.NATSAPIError](err); ok && apiErr != nil {
 		return true
 	}
-	return errors.Is(err, errs.ErrObjectAlreadyExists) || errors.Is(err, errs.ErrObjectBucketCapacityExceeded) ||
+	return errors.Is(err, errs.ErrObjectAlreadyExists) || errors.Is(err, errs.ErrObjectChanged) || errors.Is(err, errs.ErrObjectBucketCapacityExceeded) ||
 		errors.Is(err, errs.ErrNATSInvalidArgument) || errors.Is(err, jetstream.ErrNoStreamResponse)
 }
 

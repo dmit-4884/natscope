@@ -327,6 +327,9 @@ func (c *Client) UpdateStream(
 	}
 
 	currentInfo := stream.CachedInfo()
+	if err = checkConfigBase(config.ExpectedInfo, currentInfo.Config); err != nil {
+		return nil, err
+	}
 	updatedConfig := c.mergeStreamUpdate(currentInfo.Config, config)
 	if err = c.requireFeatures(ctx, streamConfigFeatures(updatedConfig)...); err != nil {
 		return nil, err

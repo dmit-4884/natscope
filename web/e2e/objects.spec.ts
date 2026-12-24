@@ -69,6 +69,29 @@ test.describe('object store', () => {
     })
   }
 
+  test('a replaced object keeps its description, and only the version in the question goes', async ({ page, env, baseURL }) => {
+    const url = `${baseURL}/api/objects?connection=${env.connectionId}&bucket=${BUCKET}&name=note.txt`
+    const put = (body: string) => fetch(`${url}&description=owner`, { method: 'PUT', body })
+    await put('first')
+    await page.goto(env.at(`/objects/${BUCKET}`))
+    await expect(page.getByText('| 1 object |')).toBeVisible()
+    await page.locator('input[type="file"]').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('mine') })
+    const question = page.getByRole('dialog', { name: 'Replace Object' })
+    await expect(question).toContainText('5 B')
+    await put('theirs, longer')
+    await question.getByRole('button', { name: 'Replace Object' }).click()
+    await expect(question).toContainText(/Nothing was uploaded: somebody stored another version.*14 B/)
+    await question.getByRole('button', { name: 'Replace Object' }).click()
+    await expect(question).toBeHidden()
+    expect(await (await fetch(url)).text()).toBe('mine')
+    await page.getByRole('button', { name: /^note\.txt/ }).click()
+    await expect(page.getByText('owner', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete Object' }).click()
+    await expect(page.getByText('| 0 objects |')).toBeVisible()
+  })
+
   test('a sealed store takes no more uploads or deletes', async ({ page, env }) => {
     await page.goto(env.at(`/objects/${BUCKET}`))
     await page.locator('input[type="file"]').setInputFiles({ name: 'kept.txt', mimeType: 'text/plain', buffer: Buffer.from('kept') })

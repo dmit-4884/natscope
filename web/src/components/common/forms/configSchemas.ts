@@ -151,5 +151,6 @@ export const objectBucketSchema: z.ZodType<ObjectBucketConfig> = z.strictObject(
   storage,
   num_replicas: int32,
   placement,
+  compression: flag,
   metadata: labels,
 } satisfies FieldsOf<ObjectBucketConfig>)

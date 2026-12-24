@@ -6,6 +6,7 @@ package errs
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Connection-level domain sentinels from the [services/nats] pool; SDK
@@ -68,6 +69,20 @@ var ErrLiveConnectionLost = errors.New("nats: live connection was closed or repl
 // the server reports it at once instead of letting the request time out.
 var ErrNATSNoResponders = errors.New("nats: no responders available for request")
 
+// ErrKeyChanged a write named a revision of a key that is not its current one any more.
+var ErrKeyChanged = errors.New("nats: the key changed")
+
+// ConfigChangedError refuses an edit of a stream, consumer or bucket that started from an older configuration.
+type ConfigChangedError struct {
+	// Fields are the NATS names of the settings with another value now.
+	Fields []string
+}
+
+// Error implements the error interface.
+func (e *ConfigChangedError) Error() string {
+	return "the configuration was changed since you opened it: " + strings.Join(e.Fields, ", ")
+}
+
 // ErrNATSInvalidArgument is a client-side rejection of a NATS request.
 var ErrNATSInvalidArgument = errors.New("nats: invalid argument")
 
@@ -76,6 +91,9 @@ var ErrNotAKVOrObjectBucket = errors.New("nats: stream is not a valid KV/Object 
 
 // ErrObjectBucketCapacityExceeded a PutObject would exceed the bucket's max_bytes.
 var ErrObjectBucketCapacityExceeded = errors.New("nats: object write would exceed the bucket's max_bytes")
+
+// ErrObjectChanged an upload was to replace a version of the object that is not the stored one any more.
+var ErrObjectChanged = errors.New("nats: the object changed")
 
 // ErrObjectUploadRunning an upload of the object did not end while another one waited for it.
 var ErrObjectUploadRunning = errors.New("nats: another upload of this object is still running")

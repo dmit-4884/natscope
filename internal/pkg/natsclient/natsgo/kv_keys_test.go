@@ -4,6 +4,7 @@
 package natsgo
 
 import (
+	"encoding/base64"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -160,4 +161,62 @@ func TestListKVKeys_RejectsAnInvalidFilter(t *testing.T) {
 		var verr *errs.NATSValidationError
 		assert.ErrorAs(t, err, &verr, filter)
 	}
+}
+
+// TestRemoveKVKey_RefusesAValueNobodyHasSeen deletes and purges a key that somebody changed after it was read.
+func TestRemoveKVKey_RefusesAValueNobodyHasSeen(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"k", "ключ"} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			_, url := jetStreamServer(t)
+			c := dialClient(t, url)
+			js := rawJetStream(t, url)
+			_, err := js.CreateKeyValue(t.Context(), jetstream.KeyValueConfig{Bucket: "B", History: 5})
+			require.NoError(t, err)
+			put := func(value string) {
+				_, err := js.Publish(t.Context(), "$KV.B."+key, []byte(value))
+				require.NoError(t, err)
+			}
+			put("seen")
+			seen, err := c.GetKVKey(t.Context(), "B", key)
+			require.NoError(t, err)
+			put("foreign")
+
+			require.ErrorIs(t, c.DeleteKVKey(t.Context(), "B", key, seen.Revision), errs.ErrKeyChanged)
+			require.ErrorIs(t, c.PurgeKVKey(t.Context(), "B", key, seen.Revision), errs.ErrKeyChanged)
+			current, err := c.GetKVKey(t.Context(), "B", key)
+			require.NoError(t, err)
+			assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("foreign")), current.Value)
+
+			require.NoError(t, c.DeleteKVKey(t.Context(), "B", key, current.Revision))
+			_, err = c.GetKVKey(t.Context(), "B", key)
+			require.ErrorIs(t, err, errs.ErrKeyNotFound)
+			history, err := c.GetKVKeyHistory(t.Context(), "B", key)
+			require.NoError(t, err)
+			require.Len(t, history, 3)
+			assert.Equal(t, "delete", history[2].Operation)
+
+			require.NoError(t, c.PurgeKVKey(t.Context(), "B", key, 0))
+			history, err = c.GetKVKeyHistory(t.Context(), "B", key)
+			require.NoError(t, err)
+			require.Len(t, history, 1)
+			assert.Equal(t, "purge", history[0].Operation)
+		})
+	}
+}
+
+func TestPutKVKey_NamesTheLimitAValueIsOver(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	_, err := c.CreateKVBucket(t.Context(), entities.KVBucketConfig{Bucket: "B", MaxValueSize: 100})
+	require.NoError(t, err)
+
+	_, err = c.PutKVKey(t.Context(), "B", "k", make([]byte, 200), 0)
+	require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
+	require.EqualError(t, err, `the value of "k" takes 200 B and the bucket accepts up to 100 B with the headers (Max Value Size in its settings)`)
+
+	_, err = c.CreateKVKey(t.Context(), "B", "k", make([]byte, 2<<20), 0)
+	require.EqualError(t, err, "the value takes 2 MB and this NATS server accepts messages of up to 1 MB (max_payload in its configuration)")
 }

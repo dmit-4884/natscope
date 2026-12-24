@@ -28,7 +28,17 @@ const PREVIEW_LIMIT_BYTES = 100_000
 
 type ObjectConfirmAction =
   | { type: 'delete-bucket' | 'seal-bucket' | 'delete-object'; name: string }
-  | { type: 'replace-object'; name: string; file: File; current?: ObjectInfo }
+  | {
+      type: 'replace-object'
+      name: string
+      file: File
+      /** The version the user agrees to lose. The server refuses to replace any other. */
+      current: ObjectInfo
+      /** The description typed for the upload. */
+      description: string
+      /** Why the user is asked once more: the store held another version by then, or the answer to the upload was lost. */
+      again?: 'conflict' | 'interrupted'
+    }
 
 type ConfirmCopy = Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'tone' | 'requireTypedName'>
 
@@ -61,9 +71,13 @@ function confirmCopy(action: ObjectConfirmAction, bucket: ObjectBucketInfo | nul
         title: 'Replace Object',
         description: (
           <span>
-            The store holds {name} already
-            {action.current && ` (${formatBytes(action.current.size)}, ${formatDateTime(action.current.mod_time)})`}.
-            Uploading your file ({formatBytes(action.file.size)}) replaces it, and an object store keeps no older versions.
+            {action.again === 'conflict' && 'Nothing was uploaded: somebody stored another version in the meantime. '}
+            {action.again === 'interrupted' &&
+              'The connection to Natscope broke before the answer, so the version in the store may be the one you just uploaded. '}
+            The store holds {name} {action.again ? 'now' : 'already'} ({formatBytes(action.current.size)},{' '}
+            {formatDateTime(action.current.mod_time)}). Uploading your file ({formatBytes(action.file.size)}) replaces its
+            content, and an object store keeps no older versions.{' '}
+            {action.description ? 'Its headers stay, and it takes the description you typed.' : 'Its description and headers stay.'}
           </span>
         ),
         confirmLabel: 'Replace Object',
@@ -140,19 +154,21 @@ function ObjectsTab() {
     }
   }, [objectData])
 
-  const askToReplace = (file: File, current: ObjectInfo | undefined) =>
-    setConfirmAction({ type: 'replace-object', name: file.name, file, current })
+  const askToReplace = (file: File, current: ObjectInfo, again?: 'conflict' | 'interrupted') =>
+    setConfirmAction({ type: 'replace-object', name: file.name, file, current, description: uploadDescription, again })
 
-  const upload = async (file: File, replace: boolean) => {
+  /** Uploads a new object, or replaces the version the user agreed to lose. */
+  const upload = async (file: File, agreed?: ObjectInfo) => {
     try {
-      const outcome = await uploadObject.mutateAsync({ file, description: uploadDescription || undefined, replace })
+      const outcome = await uploadObject.mutateAsync({ file, description: uploadDescription || undefined, replaces: agreed?.nuid })
       const { data: stored } = await refetchObjects()
       if (outcome === 'stored') {
         setUploadDescription('')
         return
       }
       const current = stored?.find((o) => o.name === file.name)
-      if (!replace && (current || outcome === 'exists')) askToReplace(file, current)
+      if (current && current.nuid !== agreed?.nuid) askToReplace(file, current, agreed || outcome === 'interrupted' ? outcome : undefined)
+      else if (agreed && !current && outcome === 'conflict') toast.error(`Nothing was uploaded: ${file.name} was deleted in the meantime. Upload it again to store it anew`)
       else toast.error(`Upload of ${file.name} stopped: the connection to Natscope broke`)
     } catch {
       /* toasted by useUploadObject */
@@ -172,7 +188,7 @@ function ObjectsTab() {
     }
     const current = stored?.find((o) => o.name === file.name)
     if (current) askToReplace(file, current)
-    else await upload(file, false)
+    else await upload(file)
   }
 
   const performAction = async (action: ObjectConfirmAction) => {
@@ -189,12 +205,13 @@ function ObjectsTab() {
         if (selectedName === action.name) setSelectedName(null)
         refetchObjects()
       } else if (action.type === 'replace-object') {
-        await upload(action.file, true)
+        await upload(action.file, action.current)
       }
     } catch {
       /* toasted by the mutation hooks */
     } finally {
-      setConfirmAction(null)
+      // The upload may have put another question in its place.
+      setConfirmAction((asked) => (asked === action ? null : asked))
     }
   }
 

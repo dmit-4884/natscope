@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { act, fireEvent, render, screen, waitFor } from '@/test/utils'
+import { Code, ConnectError } from '@connectrpc/connect'
+import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/utils'
 import type { KVDecodedValue } from '@/types/management'
 import KVStorePage from './KVStorePage'
 
@@ -9,7 +11,7 @@ const keys = vi.hoisted(() => ({
   filters: [] as Array<string | undefined>,
   lookups: {} as Record<string, string[]>,
   lookupFilters: [] as string[],
-  buckets: [] as Array<{ bucket: string; values: number; bytes: number; limit_marker_ttl?: number; mirror_of?: string }>,
+  buckets: [] as Array<{ bucket: string; values: number; bytes: number; history?: number; limit_marker_ttl?: number; mirror_of?: string }>,
   watch: {
     status: 'off' as string,
     error: undefined as string | undefined,
@@ -22,6 +24,7 @@ const keys = vi.hoisted(() => ({
   /** The value read before keyError stays in the cache. */
   keepsLastValue: false,
   refetchKey: vi.fn(),
+  readKey: vi.fn(),
   target: null as { messageType: string; sourceId: string; pattern?: string } | null,
   lookup: 'ready',
 }))
@@ -84,6 +87,7 @@ vi.mock('@/contexts/kv', async (importOriginal) => ({
     keys.watchEnabled.push(enabled)
     return enabled ? keys.watch : { ...keys.watch, status: 'off', changes: [] }
   },
+  useReadKVKey: () => keys.readKey,
   useKVKeyHistory: () => ({ data: undefined, isLoading: false, error: null }),
   usePutKVKey: () => mutation,
   useDeleteKVKey: () => mutation,
@@ -271,7 +275,7 @@ describe('KVStorePage', () => {
   })
 
   it('warns when the TTL is below the bucket marker TTL', () => {
-    keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, limit_marker_ttl: 60_000_000_000 }]
+    keys.buckets = [{ bucket: 'CONFIG', values: 0, bytes: 0, history: 5, limit_marker_ttl: 60_000_000_000 }]
     renderPage()
 
     fireEvent.click(screen.getByRole('button', { name: 'New key' }))
@@ -281,6 +285,44 @@ describe('KVStorePage', () => {
 
     fireEvent.change(screen.getByLabelText(/^ttl$/i), { target: { value: '5m' } })
     expect(screen.queryByText(/marker TTL is/i)).not.toBeInTheDocument()
+  })
+
+  const changed = () =>
+    new ConnectError('changed', Code.Aborted, undefined, [{ desc: ErrorInfoSchema, value: { reason: 'NATS_KEY_CHANGED' } }])
+
+  it('deletes the value on the screen only, and asks again when somebody changed it', async () => {
+    mutation.mutateAsync.mockRejectedValueOnce(changed()).mockResolvedValue(undefined)
+    keys.readKey.mockResolvedValue({ ...entries.alpha, value: btoa('FOREIGN'), revision: 7 })
+    renderPage()
+    fireEvent.click(screen.getByText('alpha'))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent(/Revision 1.*first value/)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Key' }))
+
+    await waitFor(() => expect(screen.getByTestId('kv-lost-value')).toHaveTextContent(/Nothing was removed.*Revision 7.*FOREIGN/))
+    expect(mutation.mutateAsync).toHaveBeenCalledWith({ key: 'alpha', revision: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Key' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenLastCalledWith({ key: 'alpha', revision: 7 }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('reads a key of the list before it asks to purge it', async () => {
+    keys.readKey.mockResolvedValue({ ...entries.beta, revision: 12 })
+    renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Purge all revisions of beta' }))
+    expect(await screen.findByTestId('kv-lost-value')).toHaveTextContent(/Revision 12.*second value/)
+  })
+
+  it('shows a key whose name NATS clients refuse, without writing it', () => {
+    keys.list = { keys: ['ключ'], truncated: false }
+    entries['ключ'] = { ...entries.alpha, key: 'ключ' }
+    renderPage()
+    fireEvent.click(screen.getByText('ключ'))
+    expect(screen.getByLabelText('Key value')).toHaveValue('first value')
+    expect(screen.getByLabelText('Key value')).toHaveAttribute('readonly')
+    expect(screen.getByTestId('kv-read-only')).toHaveTextContent('NATS clients refuse a key of this name')
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled()
   })
 
   it('refuses a TTL it cannot read', () => {

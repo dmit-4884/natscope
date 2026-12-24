@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
 import { useConnectionPaths, useConnectionPolicy } from '@/contexts/connection'
+import { changedSettings } from '@/api/configChanged'
 import { getErrorMessage } from '@/api/errors'
 import { Alert, Spinner, StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useStreamDetail, useUpdateStream, useDeleteStream, usePurgeStream, useSealStream } from '@/contexts/streams'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
-import type { StreamPurgeRequest } from '@/types/management'
+import type { StreamPurgeRequest, StreamUpdateRequest } from '@/types/management'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import { EditNotice } from '../common/EditNotice'
 import type { StreamViewOutletContext } from './StreamView'
@@ -19,6 +20,15 @@ import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConf
 import { streamToConfig } from './config/streamConfigUtils'
 import { applyStreamUpdate, buildStreamUpdatePayload, getIgnoredUpdateKeys, streamFieldLabel, toStreamUpdateRequest } from './config/streamFieldDefinitions'
 
+interface Review {
+  update: StreamUpdateRequest
+  current: StreamUpdateRequest
+  next: StreamUpdateRequest
+  /** Changed fields that an existing stream does not take. */
+  ignoredKeys: string[]
+  expectedInfo?: string
+}
+
 export default function StreamConfigTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
   const navigate = useNavigate()
@@ -29,7 +39,8 @@ export default function StreamConfigTab() {
   const { isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local.
-  const [showDiffModal, setShowDiffModal] = useState(false)
+  /** What the user confirms: exactly this goes to the server, along with the configuration it was compared to. */
+  const [review, setReview] = useState<Review | null>(null)
   const [confirmAction, setConfirmAction] = useState<StreamConfirmType | null>(null)
 
   const { data: streamDetail, isLoading, error, refetch, isFetching } = useStreamDetail(streamName, connectionId)
@@ -49,10 +60,10 @@ export default function StreamConfigTab() {
 
   const handleCancelEdit = () => {
     endEdit()
-    setShowDiffModal(false)
+    setReview(null)
   }
 
-  const pendingUpdate = useMemo(() => {
+  const pendingUpdate = useMemo((): Review | null => {
     if (!formValue || !formBase || !streamDetail) return null
     const update = toStreamUpdateRequest(buildStreamUpdatePayload(formBase), buildStreamUpdatePayload(formValue))
     const current = buildStreamUpdatePayload(streamToConfig(streamDetail))
@@ -61,23 +72,20 @@ export default function StreamConfigTab() {
       current,
       next: applyStreamUpdate(current, update),
       ignoredKeys: getIgnoredUpdateKeys(formBase, formValue),
+      expectedInfo: streamDetail.raw_json,
     }
   }, [formValue, formBase, streamDetail])
 
   const hasChanges = !!pendingUpdate && (Object.keys(pendingUpdate.update).length > 0 || pendingUpdate.ignoredKeys.length > 0)
 
-  const handleUpdate = async () => {
-    if (!pendingUpdate) return
+  const handleUpdate = async ({ update, expectedInfo }: Review) => {
     try {
-      await updateStream.mutateAsync({
-        name: streamName,
-        config: pendingUpdate.update,
-      })
-      setShowDiffModal(false)
+      await updateStream.mutateAsync({ name: streamName, config: update, expectedInfo })
       handleCancelEdit()
       refetch()
-    } catch {
-      /* toasted by the mutation hook */
+    } catch (error) {
+      // Toasted by the mutation hook. The form shows the new values next to the edit.
+      if (changedSettings(error)) setReview(null)
     }
   }
 
@@ -144,7 +152,7 @@ export default function StreamConfigTab() {
             notice={<EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={streamFieldLabel} />}
             onTextBroken={setIsTextBroken}
             onCancel={handleCancelEdit}
-            onSave={() => setShowDiffModal(true)}
+            onSave={() => setReview(pendingUpdate)}
           />
         ) : (
           <StreamConfigView
@@ -170,21 +178,21 @@ export default function StreamConfigTab() {
         />
       )}
 
-      {showDiffModal && pendingUpdate && (
+      {review && (
         <ConfigDiffModal
-          isOpen={showDiffModal}
-          onClose={() => setShowDiffModal(false)}
-          onConfirm={handleUpdate}
+          isOpen
+          onClose={() => setReview(null)}
+          onConfirm={() => handleUpdate(review)}
           title="Confirm Stream Configuration Changes"
           description={`Review the changes to the stream "${streamName}" before applying them.`}
-          originalConfig={pendingUpdate.current}
-          newConfig={pendingUpdate.next}
+          originalConfig={review.current}
+          newConfig={review.next}
           notice={
-            pendingUpdate.ignoredKeys.length > 0 ? (
+            review.ignoredKeys.length > 0 ? (
               <Alert variant="warning" title="Some edits cannot be applied">
-                <span className="font-mono">{pendingUpdate.ignoredKeys.join(', ')}</span> cannot be changed on an
-                existing stream, so {pendingUpdate.ignoredKeys.length > 1 ? 'those edits are' : 'that edit is'} dropped
-                on save. Recreate the stream to apply {pendingUpdate.ignoredKeys.length > 1 ? 'them' : 'it'}.
+                <span className="font-mono">{review.ignoredKeys.join(', ')}</span> cannot be changed on an
+                existing stream, so {review.ignoredKeys.length > 1 ? 'those edits are' : 'that edit is'} dropped
+                on save. Recreate the stream to apply {review.ignoredKeys.length > 1 ? 'them' : 'it'}.
               </Alert>
             ) : undefined
           }

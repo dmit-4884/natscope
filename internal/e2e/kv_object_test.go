@@ -229,20 +229,19 @@ func TestKVBucketSettingsRoundTrip(t *testing.T) {
 	assert.Equal(t, 5*time.Second, created.Msg.GetBucket().GetLimitMarkerTtl().AsDuration())
 
 	updated, err := env.management.UpdateKVBucket(ctx, connect.NewRequest(&managementpb.UpdateKVBucketRequest{
-		ConnectionId: connID, Bucket: "settings", Settings: &natstypes.KVBucketSettings{
-			Description: "edited", History: 4, MaxBytes: 1 << 20, LimitMarkerTtl: durationpb.New(2 * time.Second),
-		},
+		ConnectionId: connID, Bucket: "settings", Description: new("edited"), History: new(uint32(4)), MaxBytes: new(int64(1 << 20)),
+		LimitMarkerTtl: durationpb.New(2 * time.Second),
 	}))
 	require.NoError(t, err)
 	b := updated.Msg.GetBucket()
 	assert.Equal(t, "edited", b.GetDescription())
 	assert.Equal(t, uint32(4), b.GetHistory())
 	assert.Equal(t, int64(1<<20), b.GetMaxBytes())
-	assert.False(t, b.GetIsCompressed())
+	assert.True(t, b.GetIsCompressed(), "a setting the request leaves out stays")
 	assert.Equal(t, 2*time.Second, b.GetLimitMarkerTtl().AsDuration())
 
 	_, err = env.management.UpdateKVBucket(ctx, connect.NewRequest(&managementpb.UpdateKVBucketRequest{
-		ConnectionId: connID, Bucket: "settings", Settings: &natstypes.KVBucketSettings{LimitMarkerTtl: durationpb.New(time.Millisecond)},
+		ConnectionId: connID, Bucket: "settings", LimitMarkerTtl: durationpb.New(time.Millisecond),
 	}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err), "a marker under one second is invalid")

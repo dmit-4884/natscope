@@ -140,6 +140,19 @@ func TestHandler_CreatesOnlyWhenAsked(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, rec.Code)
 }
 
+func TestHandler_ReplacesTheNamedVersion(t *testing.T) {
+	t.Parallel()
+	objects := &fakeObjects{}
+	rec := serve(t, objects, http.MethodPut, objectQuery("o")+"&replace=NUID1", "x")
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, "NUID1", objects.putMeta.Replaces)
+
+	rec = serve(t, &fakeObjects{putErr: errs.ErrObjectChanged}, http.MethodPut, objectQuery("o")+"&replace=NUID1", "x")
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	rec = serve(t, &fakeObjects{}, http.MethodPut, objectQuery("o")+"&replace=NUID1&create=true", "x")
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
 // damagedObject is an object whose content ends with an error instead of an EOF.
 type damagedObject struct {
 	fakeObjects

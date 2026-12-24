@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -83,6 +84,10 @@ var commonDomainErrors = []struct {
 	{errs.ErrBucketNotFound, errorMapping{codes.NotFound, "bucket not found", "NATS_BUCKET_NOT_FOUND"}},
 	{errs.ErrBucketExists, errorMapping{codes.AlreadyExists, "bucket already exists", "NATS_BUCKET_EXISTS"}},
 	{errs.ErrKeyNotFound, errorMapping{codes.NotFound, "key not found", "NATS_KEY_NOT_FOUND"}},
+	{errs.ErrKeyChanged, errorMapping{codes.Aborted, "the key was changed since you loaded it, look at the new value first", "NATS_KEY_CHANGED"}},
+	{errs.ErrObjectChanged, errorMapping{
+		codes.Aborted, "the object was replaced or deleted since you looked at it, nothing was uploaded", "NATS_OBJECT_CHANGED",
+	}},
 	{errs.ErrNoKeysFound, errorMapping{codes.NotFound, "no keys found", "NATS_NO_KEYS"}},
 	{errs.ErrObjectNotFound, errorMapping{codes.NotFound, "object not found", "NATS_OBJECT_NOT_FOUND"}},
 	{errs.ErrNoObjectsFound, errorMapping{codes.NotFound, "no objects found", "NATS_NO_OBJECTS"}},
@@ -169,6 +174,9 @@ func StatusErrorConvert(_ context.Context, err error) error {
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok && permErr != nil {
 		return statusFromPermissionError(permErr)
 	}
+	if changedErr, ok := errors.AsType[*errs.ConfigChangedError](err); ok && changedErr != nil {
+		return statusFromConfigChangedError(changedErr)
+	}
 
 	// Per-handler errors are matched upstream; here we handle only the common set.
 	for _, m := range commonDomainErrors {
@@ -205,6 +213,16 @@ func statusFromPermissionError(permErr *errs.NATSPermissionError) error {
 		Reason:   "NATS_PERMISSION_VIOLATION",
 		Metadata: map[string]string{"operation": permErr.Operation, "subject": permErr.Subject},
 	}
+	if updated, withErr := st.WithDetails(info); withErr == nil {
+		return updated.Err()
+	}
+	return st.Err()
+}
+
+// statusFromConfigChangedError names the changed settings in the ErrorInfo metadata for the UI.
+func statusFromConfigChangedError(changedErr *errs.ConfigChangedError) error {
+	st := status.New(codes.Aborted, changedErr.Error())
+	info := &errdetails.ErrorInfo{Reason: "CONFIG_CHANGED", Metadata: map[string]string{"fields": strings.Join(changedErr.Fields, ",")}}
 	if updated, withErr := st.WithDetails(info); withErr == nil {
 		return updated.Err()
 	}

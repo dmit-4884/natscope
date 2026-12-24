@@ -29,6 +29,8 @@ export interface StreamInfo {
   consumers?: ConsumerInfo[]
   cluster?: ClusterInfo
   raw?: Record<string, unknown>
+  /** `raw` as the server sent it; an update names it as what the edit started from. */
+  raw_json?: string
 }
 
 export interface StreamConfig {
@@ -207,6 +209,8 @@ export interface ConsumerInfo {
   cluster?: ClusterInfo
   priority_groups?: PriorityGroupState[]
   raw?: Record<string, unknown>
+  /** `raw` as the server sent it; an update names it as what the edit started from. */
+  raw_json?: string
 }
 
 export interface Message extends DecodedPayload {

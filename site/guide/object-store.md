@@ -17,7 +17,9 @@ Options** (storage type, replicas, compression). Click **Create Object Store**.
 ## Upload and download
 
 - **Upload File** picks a file from disk and writes it into the bucket. It asks first when an object of that
-  name exists: an object store keeps no older versions.
+  name exists: an object store keeps no older versions. Your file replaces the version the question names and no
+  other, so one that somebody stores in the meantime makes Natscope ask again. The description and the headers of
+  the object stay; a description you type before the upload replaces the old one.
 - **Download** on any object writes it back to disk.
 - **Delete** removes an object.
 

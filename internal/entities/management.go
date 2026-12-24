@@ -196,6 +196,9 @@ type StreamUpdateRequest struct {
 
 	// AllowBatchPublish updates fast batch publish allowance (mutable).
 	AllowBatchPublish *bool
+
+	// ExpectedInfo is the raw info of the stream the edit started from; empty skips the check for changes since.
+	ExpectedInfo string
 }
 
 // StreamPurgeRequest is the input for purging messages from a stream.
@@ -418,6 +421,9 @@ type ConsumerUpdateRequest struct {
 
 	// PinnedTTL is the pinned client idle timeout (mutable).
 	PinnedTTL *time.Duration
+
+	// ExpectedInfo is the raw info of the consumer the edit started from; empty skips the check for changes since.
+	ExpectedInfo string
 }
 
 // ConsumerPauseResponse is the outcome of a consumer pause request.
@@ -489,35 +495,38 @@ type KVBucketConfig struct {
 	LimitMarkerTTL time.Duration
 }
 
-// KVBucketSettings are the settings of an existing bucket that can change.
-type KVBucketSettings struct {
-	// Description is the bucket description.
-	Description string `normalize:"trim"`
+// KVBucketUpdateRequest holds the mutable settings of a bucket; nil means "not sent".
+type KVBucketUpdateRequest struct {
+	// Description is the bucket description; a non-nil empty value clears it.
+	Description *string `normalize:"trim"`
 
 	// MaxValueSize is the maximum value size in bytes; zero or less is unlimited.
-	MaxValueSize int32
+	MaxValueSize *int32
 
 	// MaxBytes is the maximum total bucket size in bytes; zero or less is unlimited.
-	MaxBytes int64
+	MaxBytes *int64
 
 	// History is the number of historical values to keep per key (1-64).
-	History uint8
+	History *uint32
 
 	// TTL is the time-to-live for keys; zero keeps them forever.
-	TTL time.Duration
+	TTL *time.Duration
 
 	// Replicas is the number of replicas.
-	Replicas int
+	Replicas *int
 
 	// Compression turns on S2 compression of the bucket's stream.
-	Compression bool
+	Compression *bool
 
 	// LimitMarkerTTL keeps a marker this long after a key expires; non-zero allows a TTL per key. Once allowed,
 	// a TTL per key stays allowed.
-	LimitMarkerTTL time.Duration
+	LimitMarkerTTL *time.Duration
 
-	// Metadata is custom key-value metadata.
+	// Metadata replaces the custom key-value metadata; an empty map clears it.
 	Metadata map[string]string
+
+	// ExpectedInfo is the raw info of the bucket the edit started from; empty skips the check for changes since.
+	ExpectedInfo string
 }
 
 // KVBucketInfo is the current state of a KeyValue bucket.
@@ -563,6 +572,9 @@ type KVBucketInfo struct {
 
 	// MirrorOf is the bucket this one mirrors; empty when it is not a mirror.
 	MirrorOf string
+
+	// Raw is the raw JSON representation of the info of the stream behind the bucket.
+	Raw string
 }
 
 // KVEntry is a single key-value pair from a KV bucket.
@@ -633,7 +645,7 @@ type KVKeyList struct {
 	Truncated bool
 }
 
-// ObjectBucketConfig is the create/update config for an Object Store bucket.
+// ObjectBucketConfig is the config of a new Object Store bucket.
 type ObjectBucketConfig struct {
 	// Bucket is the bucket name (required).
 	Bucket string `normalize:"trim"`
@@ -658,6 +670,9 @@ type ObjectBucketConfig struct {
 
 	// Metadata is custom key-value metadata.
 	Metadata map[string]string
+
+	// Compression turns on S2 compression of the bucket's stream.
+	Compression bool
 }
 
 // ObjectBucketInfo is the current state of an Object Store bucket.
@@ -751,4 +766,8 @@ type ObjectMeta struct {
 
 	// Create stores the object only when the bucket has none of that name; a deleted one does not count.
 	Create bool
+
+	// Replaces is the NUID of the version to replace: the call fails when the bucket holds
+	// another one. The new version keeps the headers and metadata of the old one, and its description unless it has one.
+	Replaces string
 }

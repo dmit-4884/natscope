@@ -38,6 +38,7 @@ var httpStatuses = map[codes.Code]int{
 	codes.PermissionDenied:   http.StatusForbidden,
 	codes.NotFound:           http.StatusNotFound,
 	codes.AlreadyExists:      http.StatusConflict,
+	codes.Aborted:            http.StatusConflict,
 	codes.FailedPrecondition: http.StatusPreconditionFailed,
 	codes.ResourceExhausted:  http.StatusTooManyRequests,
 	codes.Unavailable:        http.StatusServiceUnavailable,
@@ -48,7 +49,9 @@ var httpStatuses = map[codes.Code]int{
 const clientTimeout = time.Minute
 
 // Handler downloads an object on GET and uploads one on PUT; the connection, bucket and name query parameters name it.
-// An upload with create=true replaces nothing: it fails with 409 when the bucket has an object of that name.
+// An upload with create=true replaces nothing: it fails with 409 when the bucket has an object of that name. One with
+// replace=<nuid> replaces that version, whose description and headers it keeps, and fails with 409 when the bucket holds
+// another one.
 type Handler struct {
 	objects natssvc.ObjectStore
 	logger  *slog.Logger
@@ -133,13 +136,17 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	meta := entities.ObjectMeta{Name: t.name, Description: q.Get("description")}
+	meta := entities.ObjectMeta{Name: t.name, Description: q.Get("description"), Replaces: q.Get("replace")}
 	if create := q.Get("create"); create != "" {
 		var err error
 		if meta.Create, err = strconv.ParseBool(create); err != nil {
 			writeMessage(w, http.StatusBadRequest, "create is true or false")
 			return
 		}
+	}
+	if meta.Create && meta.Replaces != "" {
+		writeMessage(w, http.StatusBadRequest, "create and replace exclude each other")
+		return
 	}
 	if _, err := h.objects.PutObjectStream(r.Context(), t.connection, t.bucket, meta, r.Body, r.ContentLength); err != nil {
 		h.fail(w, r, err)

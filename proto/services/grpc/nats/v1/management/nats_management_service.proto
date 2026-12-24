@@ -343,6 +343,10 @@ message UpdateStreamRequest {
 
   // Optional. Updated fast-ingest batch publish setting.
   optional bool allow_batch_publish = 26;
+
+  // Optional. The raw info of the stream the edit started from. The update is refused with CONFIG_CHANGED when the
+  // configuration is another one by now.
+  string expected_info = 27;
 }
 
 // Source streams that replace the stored ones.
@@ -686,6 +690,10 @@ message UpdateConsumerRequest {
 
   // Optional. Updated pinned client idle timeout.
   google.protobuf.Duration pinned_ttl = 21;
+
+  // Optional. The raw info of the consumer the edit started from. The update is refused with CONFIG_CHANGED when the
+  // configuration is another one by now.
+  string expected_info = 22;
 }
 
 // Backoff intervals that replace the stored ones.
@@ -852,14 +860,49 @@ message GetKVBucketResponse {
 
 // Defines the request message for changing the settings of a KeyValue bucket.
 message UpdateKVBucketRequest {
+  option (buf.validate.message).cel = {
+    id: "natscope.nats.kv.update_limit_marker_ttl_min"
+    message: "the key TTL marker must last at least 1s"
+    expression: "!has(this.limit_marker_ttl) || this.limit_marker_ttl == duration('0s') || this.limit_marker_ttl >= duration('1s')"
+  };
+
   // Required. Identifier of the NATS connection the bucket belongs to.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
 
   // Required. Name of the KeyValue bucket to change.
   string bucket = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
 
-  // Required. The new settings; settings outside this message stay as they are.
-  .natscope.types.nats.KVBucketSettings settings = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true];
+  // Optional. Updated human-readable description of the bucket.
+  optional string description = 3;
+
+  // Optional. Updated maximum size of a single value in bytes (zero or -1 for unlimited).
+  optional int32 max_value_size = 4;
+
+  // Optional. Updated maximum total size of the bucket in bytes (zero or -1 for unlimited).
+  optional int64 max_bytes = 5;
+
+  // Optional. Updated number of historical values kept per key.
+  optional uint32 history = 6 [(buf.validate.field).uint32 = {gte: 1, lte: 64}];
+
+  // Optional. Updated time-to-live for keys (zero for no expiry).
+  google.protobuf.Duration ttl = 7;
+
+  // Optional. Updated number of replicas in the cluster.
+  optional int32 num_replicas = 8 [(buf.validate.field).int32 = {gte: 1, lte: 5}];
+
+  // Optional. Updated S2 compression of the bucket.
+  optional bool compression = 9;
+
+  // Optional. Updated time a marker stays after a key expires; set to allow a TTL per key (NATS 2.11+). Once allowed,
+  // a TTL per key stays allowed.
+  google.protobuf.Duration limit_marker_ttl = 10;
+
+  // Optional. Replaces the key-value metadata attached to the bucket; an empty patch clears it.
+  optional MetadataPatch metadata = 11;
+
+  // Optional. The raw info of the bucket the edit started from. The update is refused with CONFIG_CHANGED when the
+  // settings are other ones by now.
+  string expected_info = 12;
 }
 
 // Defines the response message for changing the settings of a KeyValue bucket.
@@ -1034,6 +1077,10 @@ message DeleteKVKeyRequest {
 
   // Required. Name of the key to delete.
   string key = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Optional. Revision of the value the caller has seen. When non-zero, the call fails with NATS_KEY_CHANGED once the key
+  // has another one.
+  uint64 revision = 4;
 }
 
 // Defines the response message for deleting a key from a KeyValue bucket.
@@ -1049,6 +1096,10 @@ message PurgeKVKeyRequest {
 
   // Required. Name of the key whose revision history to purge.
   string key = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Optional. Revision of the value the caller has seen. When non-zero, the call fails with NATS_KEY_CHANGED once the key
+  // has another one.
+  uint64 revision = 4;
 }
 
 // Defines the response message for purging all revisions of a key.

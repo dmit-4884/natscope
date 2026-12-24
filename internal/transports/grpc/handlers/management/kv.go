@@ -74,20 +74,20 @@ func (h *Handler) GetKVBucket(
 	}), nil
 }
 
-// UpdateKVBucket applies new settings to a KeyValue bucket.
+// UpdateKVBucket changes the settings of a KeyValue bucket that the request names.
 func (h *Handler) UpdateKVBucket(
 	ctx context.Context,
 	req *connect.Request[managementpb.UpdateKVBucketRequest],
 ) (*connect.Response[managementpb.UpdateKVBucketResponse], error) {
 	in := req.Msg
-	settings := convert.Convert(in.GetSettings(), &entities.KVBucketSettings{},
+	update := convert.Convert(in, &entities.KVBucketUpdateRequest{},
 		protoCodecs,
 		replicasMappingToEntity,
-		convert.WithIgnoreFields("History"),
+		convert.WithIgnoreFields("Metadata"),
 	)
-	settings.History = uint8(in.GetSettings().GetHistory())
+	update.Metadata = metadataPatch(in.Metadata)
 
-	bucket, err := h.natsService.UpdateKVBucket(ctx, in.GetConnectionId(), in.GetBucket(), *settings)
+	bucket, err := h.natsService.UpdateKVBucket(ctx, in.GetConnectionId(), in.GetBucket(), *update)
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +235,7 @@ func (h *Handler) DeleteKVKey(
 	req *connect.Request[managementpb.DeleteKVKeyRequest],
 ) (*connect.Response[managementpb.DeleteKVKeyResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey()); err != nil {
+	if err := h.natsService.DeleteKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteKVKeyResponse{}), nil
@@ -247,7 +247,7 @@ func (h *Handler) PurgeKVKey(
 	req *connect.Request[managementpb.PurgeKVKeyRequest],
 ) (*connect.Response[managementpb.PurgeKVKeyResponse], error) {
 	in := req.Msg
-	if err := h.natsService.PurgeKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey()); err != nil {
+	if err := h.natsService.PurgeKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.PurgeKVKeyResponse{}), nil

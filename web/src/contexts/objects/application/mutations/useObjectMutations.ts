@@ -93,6 +93,7 @@ export function useDeleteObject(connectionId: string | undefined, bucket: string
       queryClient.removeQueries({ queryKey: objectKeys.object(connectionId, bucket, name) })
       queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
+      queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
     onError: (error: Error) => {
       toast.error(describeFailure('delete object', error))

@@ -1,6 +1,8 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import type { ConsumerInfo, Message } from '@/types/nats'
+import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
+import { changedSettings } from '@/api/configChanged'
 import {
   useConsumers,
   useCreateConsumer,
@@ -40,6 +42,14 @@ import { ConsumerPosition } from './consumers/ConsumerPosition'
 
 const NO_CONSUMERS: ConsumerInfo[] = []
 
+interface Review {
+  name: string
+  update: ConsumerUpdateRequest
+  current: ConsumerCreateRequest
+  next: ConsumerCreateRequest
+  expectedInfo?: string
+}
+
 export default function StreamConsumersTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
 
@@ -49,7 +59,8 @@ export default function StreamConsumersTab() {
   const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local — they should never survive a route change.
-  const [showDiffModal, setShowDiffModal] = useState(false)
+  /** What the user confirms: exactly this goes to the server, along with the configuration it was compared to. */
+  const [review, setReview] = useState<Review | null>(null)
   const [confirmAction, setConfirmAction] = useState<ConsumerConfirmAction | null>(null)
 
   const {
@@ -78,11 +89,11 @@ export default function StreamConsumersTab() {
   const formValue = formDraft ?? defaultConsumerConfig
   const setFormValue = (next: typeof formValue) => setEditorState({ formDraft: next })
 
-  const pendingUpdate = useMemo(() => {
+  const pendingUpdate = useMemo((): Review | null => {
     if (!formDraft || !formBase || !selectedConsumer || !isEditing) return null
     const update = toConsumerUpdateRequest(formBase, formDraft)
     const current = consumerToConfig(selectedConsumer)
-    return { update, current, next: applyConsumerUpdate(current, update) }
+    return { name: selectedConsumer.name, update, current, next: applyConsumerUpdate(current, update), expectedInfo: selectedConsumer.raw_json }
   }, [formDraft, formBase, selectedConsumer, isEditing])
   const hasChanges = !!pendingUpdate && Object.keys(pendingUpdate.update).length > 0
 
@@ -220,14 +231,14 @@ export default function StreamConsumersTab() {
     }
   }
 
-  const handleUpdate = async () => {
-    if (!selectedConsumer || !pendingUpdate) return
+  const handleUpdate = async ({ name, update, expectedInfo }: Review) => {
     try {
-      await updateConsumer.mutateAsync({ name: selectedConsumer.name, config: pendingUpdate.update })
-      setShowDiffModal(false)
+      await updateConsumer.mutateAsync({ name, config: update, expectedInfo })
+      setReview(null)
       setEditorState({ isEditing: false, formDraft: null, formBase: null })
-    } catch {
-      /* toasted by the mutation hook; keep the editor open */
+    } catch (error) {
+      // Toasted by the mutation hook. The form shows the new values next to the edit.
+      if (changedSettings(error)) setReview(null)
     }
   }
 
@@ -333,7 +344,7 @@ export default function StreamConsumersTab() {
               onCancel={() => {
                 setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
               }}
-              onShowDiff={() => setShowDiffModal(true)}
+              onShowDiff={() => setReview(pendingUpdate)}
               priorityUnsupportedReason={unpinUnsupportedReason}
               prioritizedUnsupportedReason={prioritizedUnsupportedReason}
             />
@@ -402,15 +413,15 @@ export default function StreamConsumersTab() {
         />
       )}
 
-      {showDiffModal && pendingUpdate && selectedConsumer && (
+      {review && (
         <ConfigDiffModal
-          isOpen={showDiffModal}
-          onClose={() => setShowDiffModal(false)}
-          onConfirm={handleUpdate}
+          isOpen
+          onClose={() => setReview(null)}
+          onConfirm={() => handleUpdate(review)}
           title="Confirm Consumer Configuration Changes"
-          description={`Review the changes to the consumer "${selectedConsumer.name}" before applying them.`}
-          originalConfig={pendingUpdate.current}
-          newConfig={pendingUpdate.next}
+          description={`Review the changes to the consumer "${review.name}" before applying them.`}
+          originalConfig={review.current}
+          newConfig={review.next}
           isLoading={updateConsumer.isPending}
         />
       )}

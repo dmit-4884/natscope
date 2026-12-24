@@ -33,7 +33,7 @@ export function ConnectionProblem({ connectionId }: { connectionId: string }) {
       <WarningIcon className="w-4 h-4 shrink-0" />
       <p className="min-w-0 flex-1 break-words">{problem}. The page goes on by itself once this is over.</p>
       {status === 'disconnected' && (
-        <Link to={settingsPaths.connection(connectionId)} className="text-accent hover:text-accent-text">
+        <Link to={settingsPaths(connectionId).connection(connectionId)} className="text-accent hover:text-accent-text">
           Edit connection
         </Link>
       )}

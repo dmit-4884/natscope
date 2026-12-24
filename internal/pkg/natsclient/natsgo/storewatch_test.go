@@ -31,7 +31,7 @@ func bucketCalls(c *Client, bucket string) map[string]func(ctx context.Context) 
 		},
 		"GetKVBucket": func(ctx context.Context) error { _, err := c.GetKVBucket(ctx, bucket); return err },
 		"UpdateKVBucket": func(ctx context.Context) error {
-			_, err := c.UpdateKVBucket(ctx, bucket, entities.KVBucketSettings{History: 2})
+			_, err := c.UpdateKVBucket(ctx, bucket, entities.KVBucketUpdateRequest{History: new(uint32(2))})
 			return err
 		},
 		"PurgeKVBucket":  func(ctx context.Context) error { return c.PurgeKVBucket(ctx, bucket) },
@@ -48,8 +48,8 @@ func bucketCalls(c *Client, bucket string) map[string]func(ctx context.Context) 
 			_, err := c.CreateKVKey(ctx, bucket, "new", []byte("v"), 0)
 			return err
 		},
-		"DeleteKVKey": func(ctx context.Context) error { return c.DeleteKVKey(ctx, bucket, "k") },
-		"PurgeKVKey":  func(ctx context.Context) error { return c.PurgeKVKey(ctx, bucket, "k") },
+		"DeleteKVKey": func(ctx context.Context) error { return c.DeleteKVKey(ctx, bucket, "k", 0) },
+		"PurgeKVKey":  func(ctx context.Context) error { return c.PurgeKVKey(ctx, bucket, "k", 0) },
 		"CreateObjectBucket": func(ctx context.Context) error {
 			_, err := c.CreateObjectBucket(ctx, entities.ObjectBucketConfig{Bucket: bucket})
 			return err
@@ -164,7 +164,7 @@ func TestStores_ADeniedCallNamesThePermissionAtOnce(t *testing.T) {
 
 		calls := bucketCalls(c, "B")
 		for name, subject := range map[string]string{
-			"GetKVKey": "$JS.API.DIRECT.GET.KV_B", "GetKVKeyHistory": "$JS.API.CONSUMER.CREATE.KV_B", "ListKVKeys": "$JS.API.CONSUMER.CREATE.KV_B",
+			"GetKVKey": "$JS.API.DIRECT.GET.KV_B", "GetKVKeyHistory": "$JS.API.DIRECT.GET.KV_B", "ListKVKeys": "$JS.API.CONSUMER.CREATE.KV_B",
 			"WatchKV": "$JS.API.CONSUMER.CREATE.KV_B", "PutKVKey": "$KV.B.k", "CreateKVKey": "$KV.B.new", "DeleteKVKey": "$KV.B.k", "PurgeKVKey": "$KV.B.k",
 			"UpdateKVBucket": "$JS.API.STREAM.UPDATE.KV_B", "ListObjects": "$JS.API.DIRECT.GET.OBJ_B", "GetObject": "$JS.API.DIRECT.GET.OBJ_B",
 			"OpenObject": "$JS.API.DIRECT.GET.OBJ_B", "PutObject": "$JS.API.DIRECT.GET.OBJ_B", "DeleteObject": "$JS.API.DIRECT.GET.OBJ_B",

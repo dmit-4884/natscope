@@ -309,12 +309,12 @@ type KVStore interface {
 		config entities.KVBucketConfig,
 	) (*entities.KVBucketInfo, error)
 
-	// UpdateKVBucket applies new settings to a bucket and keeps every other stream setting.
+	// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
 	UpdateKVBucket(
 		ctx context.Context,
 		connectionID string,
 		bucket string,
-		settings entities.KVBucketSettings,
+		update entities.KVBucketUpdateRequest,
 	) (*entities.KVBucketInfo, error)
 
 	// PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
@@ -370,11 +370,11 @@ type KVStore interface {
 		ttl time.Duration,
 	) (uint64, error)
 
-	// DeleteKVKey deletes a key.
-	DeleteKVKey(ctx context.Context, connectionID string, bucket string, key string) error
+	// DeleteKVKey deletes a key, unless its revision is not the expected one; zero expects any.
+	DeleteKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error
 
-	// PurgeKVKey purges all revisions of a key.
-	PurgeKVKey(ctx context.Context, connectionID string, bucket string, key string) error
+	// PurgeKVKey removes a key with all its revisions, unless its revision is not the expected one; zero expects any.
+	PurgeKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error
 }
 
 // ObjectStore manages JetStream Object Store buckets and objects.

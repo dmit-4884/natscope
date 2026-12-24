@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { describeFailure } from '@/api/errors'
+import { describeUpdateFailure } from '@/api/configChanged'
+import { describeFailure, getErrorReason } from '@/api/errors'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import type { KVBucketConfig, KVBucketSettings } from '@/types/management'
+import type { KVBucketConfig, KVBucketUpdate } from '@/types/management'
 import { kvKeys } from '../queries/kvKeys'
 
 /**
@@ -42,16 +43,17 @@ export function useCreateKVBucket(connectionId: string | undefined) {
 export function useUpdateKVBucket(connectionId: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ bucket, settings }: { bucket: string; settings: KVBucketSettings }) => {
+    mutationFn: ({ bucket, changes, expectedInfo }: { bucket: string; changes: KVBucketUpdate; expectedInfo: string }) => {
       if (!connectionId) throw new Error('No connection')
-      return api.updateKVBucket(connectionId, bucket, settings)
+      return api.updateKVBucket(connectionId, bucket, changes, expectedInfo)
     },
     onSuccess: (bucket) => {
       toast.success(`KV bucket "${bucket.bucket}" updated`)
       invalidateAllKVViews(queryClient, connectionId, bucket.bucket)
     },
     onError: (error: Error) => {
-      toast.error(describeFailure('update KV bucket', error))
+      toast.error(describeUpdateFailure('KV bucket', error))
+      queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
   })
 }
@@ -131,14 +133,19 @@ export function usePutKVKey(connectionId: string | undefined, bucket: string | u
   })
 }
 
+/** The key has another revision than the one the user has seen; the page asks again with the new value. */
+export function isKeyChanged(error: unknown): boolean {
+  return getErrorReason(error) === 'NATS_KEY_CHANGED'
+}
+
 export function useDeleteKVKey(connectionId: string | undefined, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (key: string) => {
+    mutationFn: ({ key, revision }: { key: string; revision: number }) => {
       if (!connectionId || !bucket) throw new Error('No connection or bucket')
-      return api.deleteKVKey(connectionId, bucket, key)
+      return api.deleteKVKey(connectionId, bucket, key, revision)
     },
-    onSuccess: (_, key) => {
+    onSuccess: (_, { key }) => {
       toast.success(`Key "${key}" deleted`)
       queryClient.removeQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
       queryClient.invalidateQueries({ queryKey: kvKeys.keys(connectionId, bucket) })
@@ -146,8 +153,9 @@ export function useDeleteKVKey(connectionId: string | undefined, bucket: string 
       queryClient.invalidateQueries({ queryKey: kvKeys.bucket(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('delete key', error))
+    onError: (error: Error, { key }) => {
+      if (!isKeyChanged(error)) toast.error(describeFailure('delete key', error))
+      queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
     },
   })
 }
@@ -155,11 +163,11 @@ export function useDeleteKVKey(connectionId: string | undefined, bucket: string 
 export function usePurgeKVKey(connectionId: string | undefined, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (key: string) => {
+    mutationFn: ({ key, revision }: { key: string; revision: number }) => {
       if (!connectionId || !bucket) throw new Error('No connection or bucket')
-      return api.purgeKVKey(connectionId, bucket, key)
+      return api.purgeKVKey(connectionId, bucket, key, revision)
     },
-    onSuccess: (_, key) => {
+    onSuccess: (_, { key }) => {
       toast.success(`Key "${key}" purged`)
       queryClient.removeQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
       queryClient.invalidateQueries({ queryKey: kvKeys.keys(connectionId, bucket) })
@@ -167,8 +175,9 @@ export function usePurgeKVKey(connectionId: string | undefined, bucket: string |
       queryClient.invalidateQueries({ queryKey: kvKeys.bucket(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('purge key', error))
+    onError: (error: Error, { key }) => {
+      if (!isKeyChanged(error)) toast.error(describeFailure('purge key', error))
+      queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
     },
   })
 }

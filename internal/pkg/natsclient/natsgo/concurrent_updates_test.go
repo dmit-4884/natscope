@@ -202,7 +202,7 @@ func TestConfigChanges_OfOneStreamOrConsumerWaitForEachOther(t *testing.T) {
 			return err
 		}},
 		{"UpdateKVBucket", "KV_B", func(ctx context.Context) error {
-			_, err := c.UpdateKVBucket(ctx, "B", entities.KVBucketSettings{History: 2})
+			_, err := c.UpdateKVBucket(ctx, "B", entities.KVBucketUpdateRequest{History: new(uint32(2))})
 			return err
 		}},
 		{"SealObjectBucket", "OBJ_B", func(ctx context.Context) error { return c.SealObjectBucket(ctx, "B") }},

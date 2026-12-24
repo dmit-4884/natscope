@@ -12,12 +12,15 @@ import {
   useDeleteKVBucket,
   usePurgeKVBucket,
   useKVWatch,
+  useReadKVKey,
+  isKeyChanged,
 } from '@/contexts/kv'
 import type { KVProtoValue } from '@/api/management'
 import { getErrorMessage } from '@/api/errors'
 import { formatBytes, formatCount, formatDateTime, formatNsDuration, formatTime } from '@/utils/formatters'
 import { decodeBase64ToBytes, decodeBase64ToText, decodeBase64ToUtf8 } from '@/utils/base64'
 import { plural } from '@/utils/plural'
+import { toast } from '@/utils/toast'
 import { useConfirmation } from '@/contexts/settings'
 import type { KVBucketInfo, KVChange, KVEntry } from '@/types/management'
 import {
@@ -54,7 +57,8 @@ import { WireView } from '../messages/WireView'
 import { KVProtoBar } from './KVProtoBar'
 import { useKVProtoTarget, type KVProtoTarget } from './useKVProtoTarget'
 import { keyTtlRaisedTo } from './keyTtl'
-import { protoEditBlocker } from './protoEdit'
+import { keyNameError } from './keyName'
+import { protoEditBlocker, type EditBlocker } from './protoEdit'
 
 /** Text to edit, or null for a binary value: saving it as text would change its bytes. */
 function editableValue(entry: KVEntry, asProto: boolean): string | null {
@@ -85,7 +89,7 @@ function isPrintable(text: string): boolean {
   return true
 }
 
-function changePreview(change: KVChange): string {
+function valuePreview(change: Pick<KVChange, 'value' | 'size'>): string {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(decodeBase64ToBytes(change.value))
     if (isPrintable(text)) {
@@ -109,12 +113,39 @@ function isValidKeyPattern(text: string): boolean {
   )
 }
 
-interface KVConfirmAction {
-  type: 'delete-bucket' | 'clear-bucket' | 'delete-key' | 'purge-key'
+interface KeyAction {
+  type: 'delete-key' | 'purge-key'
   name: string
+  /** The value the user agrees to lose. The server refuses the action once the key has another one. */
+  entry: KVEntry
+  /** Somebody changed the key after the user asked for the action. */
+  changed?: boolean
 }
 
-function confirmCopy({ type, name }: KVConfirmAction, bucket: KVBucketInfo | undefined): Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'requireTypedName'> {
+type KVConfirmAction = { type: 'delete-bucket' | 'clear-bucket'; name: string } | KeyAction
+
+/** The value an action on a key removes. */
+function LostValue({ entry, changed }: Pick<KeyAction, 'entry' | 'changed'>) {
+  return (
+    <div className="text-sm text-content-secondary" data-testid="kv-lost-value">
+      {changed && <p className="mb-1 font-medium text-status-error-text">Nothing was removed: the key was changed since you opened it. It holds a new value now:</p>}
+      <p className="text-xs text-content-tertiary">
+        Revision {entry.revision}, {formatDateTime(entry.created)}
+      </p>
+      <p className="mt-1 font-mono text-xs break-all">
+        {entry.decoded?.data !== undefined
+          ? JSON.stringify(entry.decoded.data).slice(0, PREVIEW_CHARS)
+          : valuePreview({ value: entry.value, size: decodeBase64ToBytes(entry.value).length })}
+      </p>
+    </div>
+  )
+}
+
+function confirmCopy(
+  action: KVConfirmAction,
+  bucket: KVBucketInfo | undefined,
+): Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'requireTypedName' | 'extra'> {
+  const { name } = action
   const strong = <strong className="break-all">{name}</strong>
   const held = bucket && (
     <>
@@ -122,7 +153,7 @@ function confirmCopy({ type, name }: KVConfirmAction, bucket: KVBucketInfo | und
       It holds <strong>{plural(bucket.values, 'revision', undefined, formatCount)}</strong> ({formatBytes(bucket.bytes)}).
     </>
   )
-  switch (type) {
+  switch (action.type) {
     case 'delete-bucket':
       return {
         title: 'Delete KV Store',
@@ -148,12 +179,14 @@ function confirmCopy({ type, name }: KVConfirmAction, bucket: KVBucketInfo | und
         title: 'Delete Key',
         description: <span>This will delete the key {strong}. The deletion will be recorded in the key's history.</span>,
         confirmLabel: 'Delete Key',
+        extra: <LostValue {...action} />,
       }
     case 'purge-key':
       return {
         title: 'Purge Key',
         description: <span>This will permanently purge all revisions of the key {strong}. This action cannot be undone.</span>,
         confirmLabel: 'Purge Key',
+        extra: <LostValue {...action} />,
       }
   }
 }
@@ -202,7 +235,7 @@ export default function KVStorePage() {
   const allowsKeyTtl = !!bucketInfo?.limit_marker_ttl
   const mirrorOf = bucketInfo?.mirror_of
   const keyTtl = parseTtl(allowsKeyTtl ? newKey.ttl : '')
-  const raisedTtlNs = keyTtlRaisedTo(keyTtl.value, bucketInfo?.limit_marker_ttl)
+  const raisedTtlNs = keyTtlRaisedTo(keyTtl.value, bucketInfo?.limit_marker_ttl, bucketInfo?.history ?? 1)
 
   const searchText = keySearchQuery.trim()
   const badPattern = isKeyPattern(searchText) && !isValidKeyPattern(searchText)
@@ -225,8 +258,7 @@ export default function KVStorePage() {
     selectedKey ?? undefined
   )
 
-  // History is fetched only while its modal is open (server-side it spins up
-  // an ephemeral consumer per request).
+  // History is fetched only while its modal is open: the server reads the revisions one by one.
   const {
     data: keyHistory,
     isLoading: historyLoading,
@@ -240,7 +272,12 @@ export default function KVStorePage() {
 
   const { target, lookup: mappingLookup, lookupError, retryLookup } = useKVProtoTarget(bucketName ?? '', selectedKey ?? '', keyEntry?.decoded)
   const { target: newKeyTarget } = useKVProtoTarget(bucketName ?? '', newKey.name.trim())
-  const editBlocker = target && keyEntry ? protoEditBlocker(target, keyEntry.decoded) : null
+  const editBlocker: EditBlocker | null = selectedKey && keyNameError(selectedKey)
+    ? { reason: 'NATS clients refuse a key of this name, and so does natscope when it writes. You can read, delete and purge the key here.' }
+    : target && keyEntry
+      ? protoEditBlocker(target, keyEntry.decoded)
+      : null
+  const newNameError = keyNameError(newKey.name.trim())
 
   const { readOnly } = useConnectionPolicy()
 
@@ -250,6 +287,7 @@ export default function KVStorePage() {
   const putKey = usePutKVKey(connectionId, bucketName)
   const deleteKey = useDeleteKVKey(connectionId, bucketName)
   const purgeKey = usePurgeKVKey(connectionId, bucketName)
+  const readKey = useReadKVKey(connectionId, bucketName)
 
   const textMatches = keyPattern ? keys : keys.filter((k) => k.toLowerCase().includes(searchText.toLowerCase()))
   const filteredKeys = exactKey && !textMatches.includes(exactKey) ? [exactKey, ...textMatches] : textMatches
@@ -300,7 +338,7 @@ export default function KVStorePage() {
 
   const handleCreateKey = async () => {
     const key = newKey.name.trim()
-    if (!key || keyTtl.error || mappingLookup !== 'ready') return
+    if (!key || newNameError || keyTtl.error || mappingLookup !== 'ready') return
     try {
       const { revision } = await putKey.mutateAsync({ key, value: storedValue(newKeyTarget, newKey.value), ttl: keyTtl.value, createOnly: true })
       const typed = latestNewKey.current
@@ -343,47 +381,52 @@ export default function KVStorePage() {
 
   const performAction = async (action: KVConfirmAction) => {
     try {
-      if (action.type === 'delete-bucket') {
+      if ('entry' in action) {
+        const remove = action.type === 'delete-key' ? deleteKey : purgeKey
+        await remove.mutateAsync({ key: action.name, revision: action.entry.revision })
+        setDraft(action.name, null)
+        if (selectedKey === action.name) setSelectedKey(null)
+        refetchKeys()
+      } else if (action.type === 'delete-bucket') {
         await deleteBucket.mutateAsync(action.name)
         release()
         navigate(paths.kvBuckets)
-      } else if (action.type === 'clear-bucket') {
+      } else {
         await purgeBucket.mutateAsync(action.name)
         setSelectedKey(null)
         setDrafts(new Map())
         refetchKeys()
-      } else if (action.type === 'delete-key') {
-        await deleteKey.mutateAsync(action.name)
-        setDraft(action.name, null)
-        if (selectedKey === action.name) {
-          setSelectedKey(null)
-        }
-        refetchKeys()
-      } else if (action.type === 'purge-key') {
-        await purgeKey.mutateAsync(action.name)
-        setDraft(action.name, null)
-        if (selectedKey === action.name) {
-          setSelectedKey(null)
-        }
-        refetchKeys()
       }
-    } catch {
-      /* toasted by the mutation hooks */
-    } finally {
       setConfirmAction(null)
+    } catch (error) {
+      if ('entry' in action && isKeyChanged(error)) await askAgain(action)
+      else setConfirmAction(null) // toasted by the mutation hooks
     }
   }
 
-  const requestAction = (action: KVConfirmAction) => {
-    if (action.type === 'delete-key' && !deleteKeyConfirmation.enabled) {
-      void performAction(action)
-      return
+  const readForAction = async (name: string) => {
+    try {
+      return await readKey(name)
+    } catch (error) {
+      toast.error(`Nothing was removed: cannot read ${name}. ${getErrorMessage(error)}`)
+      refetchKeys()
+      return null
     }
-    if (action.type === 'purge-key' && !purgeKeyConfirmation.enabled) {
-      void performAction(action)
-      return
-    }
-    setConfirmAction(action)
+  }
+
+  const askAgain = async (action: KeyAction) => {
+    const entry = await readForAction(action.name)
+    setConfirmAction(entry && { ...action, entry, changed: true })
+  }
+
+  const requestKeyAction = async (type: KeyAction['type'], name: string) => {
+    // The value on the screen is the one the user decides on; for a key of the list nobody has seen any.
+    const entry = name === selectedKey && keyEntry ? keyEntry : await readForAction(name)
+    if (!entry) return
+    const action: KeyAction = { type, name, entry }
+    const { enabled } = type === 'delete-key' ? deleteKeyConfirmation : purgeKeyConfirmation
+    if (enabled) setConfirmAction(action)
+    else void performAction(action)
   }
 
   if (!connectionId || !bucketName) {
@@ -573,7 +616,7 @@ export default function KVStorePage() {
                           </span>
                           <span className="block text-2xs text-content-tertiary truncate">
                             rev {change.revision} · {formatTime(change.created)}
-                            {change.operation === 'put' && ` · ${changePreview(change)}`}
+                            {change.operation === 'put' && ` · ${valuePreview(change)}`}
                           </span>
                         </button>
                       </li>
@@ -620,10 +663,7 @@ export default function KVStorePage() {
                           <Tooltip content="Purge all revisions">
                             <button
                               onClick={() => {
-                                requestAction({
-                                  type: 'purge-key',
-                                  name: key,
-                                })
+                                void requestKeyAction('purge-key', key)
                               }}
                               className="p-1 hover:text-orange-600"
                               aria-label={`Purge all revisions of ${key}`}
@@ -634,10 +674,7 @@ export default function KVStorePage() {
                           <Tooltip content="Delete key">
                             <button
                               onClick={() => {
-                                requestAction({
-                                  type: 'delete-key',
-                                  name: key,
-                                })
+                                void requestKeyAction('delete-key', key)
                               }}
                               className="p-1 hover:text-status-error-text"
                               aria-label={`Delete key ${key}`}
@@ -687,6 +724,8 @@ export default function KVStorePage() {
                       value={newKey.name}
                       onChange={(e) => setNewKey({ ...newKey, name: e.target.value })}
                       placeholder="my.key.name"
+                      error={!!newNameError}
+                      errorMessage={newNameError ?? undefined}
                     />
                     {newKeyTarget && (
                       <p className="mt-1 text-xs text-content-tertiary" data-testid="kv-new-proto">
@@ -740,7 +779,7 @@ export default function KVStorePage() {
                   <Button variant="secondary" onClick={closeNewKey}>
                     Cancel
                   </Button>
-                  <SubmitButton onSubmit={handleCreateKey} disabled={!newKey.name.trim() || !!keyTtl.error || mappingLookup !== 'ready'}>
+                  <SubmitButton onSubmit={handleCreateKey} disabled={!newKey.name.trim() || !!newNameError || !!keyTtl.error || mappingLookup !== 'ready'}>
                     Create Key
                   </SubmitButton>
                 </div>
@@ -778,20 +817,14 @@ export default function KVStorePage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            onClick={() => requestAction({
-                              type: 'purge-key',
-                              name: selectedKey,
-                            })}
+                            onClick={() => void requestKeyAction('purge-key', selectedKey)}
                           >
                             Purge
                           </Button>
                           <Button
                             variant="danger"
                             size="sm"
-                            onClick={() => requestAction({
-                              type: 'delete-key',
-                              name: selectedKey,
-                            })}
+                            onClick={() => void requestKeyAction('delete-key', selectedKey)}
                           >
                             Delete
                           </Button>

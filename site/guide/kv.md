@@ -26,7 +26,8 @@ marker stays after a key expires, so watchers see the expiry. Once on, it can't 
 The **⋯** menu of an open bucket has:
 
 - **Edit bucket…**: change the description, history, TTL, size limits, replicas, compression, key TTL
-  marker and metadata. You review the changes before they apply. Storage type, mirror, sources, republish
+  marker and metadata. You review the changes before they apply, and only those are sent. When somebody changes
+  the bucket while you edit it, Natscope saves nothing, shows the new values and keeps your changes. Storage type, mirror, sources, republish
   and placement stay as they are.
 - **Clear bucket…**: remove every key and every revision in one purge and keep the bucket. Apps watching
   the bucket aren't told: no delete markers are left, so the values they cached stay until they reload.
@@ -54,12 +55,19 @@ Select a bucket, then a key. The editor gives you:
 - **Purge**: drop the key's history
 - **Delete**: remove the key
 
+**Purge** and **Delete** show the value they remove and remove nothing else: when somebody changes the key in the
+meantime, Natscope shows you the new value and asks again.
+
+The server stores a key of any name, but NATS clients refuse names with other characters than unaccented letters,
+digits and `-/_=.`. A key that another program stored under such a name opens read-only; you can delete and purge it.
+
 **New key** or **Create New Key** adds one. In create mode the save button reads **Create Key**.
 
 On a bucket with a key TTL marker, the new key form also takes a **TTL** such as `30s`, `5m` or `1h`.
 The key is removed once it expires, and its header shows the TTL and when it expires. A TTL can only be set
-when a key is created. A TTL shorter than the bucket's key TTL marker is raised to the marker by NATS; the
-form warns you when that happens.
+when a key is created. In a bucket that keeps more than one revision per key, NATS raises a TTL shorter than
+the key TTL marker to the marker; the form warns you when that happens. With a history of 1 the TTL holds as
+you typed it.
 
 ## Watch changes
 

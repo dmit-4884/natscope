@@ -115,6 +115,20 @@ export function ObjectBucketFormFields({
               />
             </ImmutableField>
           </div>
+
+          {/* Compression */}
+          <ImmutableField label="Compression" isImmutable={isEditMode}>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={value.compression ?? false}
+                onChange={(e) => updateField('compression', e.target.checked)}
+                disabled={isEditMode}
+                className="rounded border-border-strong disabled:cursor-not-allowed"
+              />
+              <span className="text-sm text-gray-700">Enabled</span>
+            </label>
+          </ImmutableField>
         </div>
       </SectionPanel>
     </div>

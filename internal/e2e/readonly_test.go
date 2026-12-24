@@ -84,7 +84,7 @@ func TestReadOnlyConnection(t *testing.T) {
 		}))
 		refused(t, err)
 		_, err = env.management.UpdateKVBucket(ctx, connect.NewRequest(&managementpb.UpdateKVBucketRequest{
-			ConnectionId: connID, Bucket: "ro_kv", Settings: &natstypes.KVBucketSettings{History: 2},
+			ConnectionId: connID, Bucket: "ro_kv", History: new(uint32(2)),
 		}))
 		refused(t, err)
 		_, err = env.management.PurgeKVBucket(ctx, connect.NewRequest(&managementpb.PurgeKVBucketRequest{

@@ -348,6 +348,9 @@ func (c *Client) UpdateConsumer(
 		return nil, wrapErr(errs.ErrConsumerNotFound)
 	}
 
+	if err = checkConfigBase(config.ExpectedInfo, infoResp.Config); err != nil {
+		return nil, err
+	}
 	updatedConfig := applyConsumerUpdate(*infoResp.Config, config)
 	if err = c.requireFeatures(ctx, consumerConfigFeatures(updatedConfig)...); err != nil {
 		return nil, err

@@ -154,6 +154,35 @@ func TestPutObject_CreateSeesAnObjectStoredMeanwhile(t *testing.T) {
 	assert.EqualValues(t, 2, storedMessages(t, stream))
 }
 
+func TestPutObject_ReplacesOnlyTheVersionTheCallerNamed(t *testing.T) {
+	t.Parallel()
+	c, store, stream := limitedBucket(t, -1)
+	_, err := store.Put(t.Context(), jetstream.ObjectMeta{
+		Name: "o", Description: "owner: ops", Headers: nats.Header{"X-Team": {"core"}}, Metadata: map[string]string{"a": "b"},
+	}, strings.NewReader("first"))
+	require.NoError(t, err)
+	seen, err := store.GetInfo(t.Context(), "o")
+	require.NoError(t, err)
+
+	require.NoError(t, put(t, c, entities.ObjectMeta{Name: "o", Replaces: seen.NUID}, []byte("mine"), 4))
+
+	replaced, err := store.GetInfo(t.Context(), "o")
+	require.NoError(t, err)
+	assert.Equal(t, seen.ObjectMeta, replaced.ObjectMeta, "only the content is new")
+	require.ErrorIs(t, put(t, c, entities.ObjectMeta{Name: "o", Replaces: seen.NUID}, []byte("late"), 4), errs.ErrObjectChanged)
+	require.ErrorIs(t, put(t, c, entities.ObjectMeta{Name: "new", Replaces: seen.NUID}, []byte("late"), 4), errs.ErrObjectChanged)
+
+	// Somebody replaces the object while this upload is on its way.
+	body := &hookReader{Reader: strings.NewReader("late"), hook: func() {
+		_, err := store.PutString(t.Context(), "o", "theirs")
+		assert.NoError(t, err)
+	}}
+	_, err = c.PutObjectStream(t.Context(), "B", entities.ObjectMeta{Name: "o", Replaces: replaced.NUID}, body, 4)
+	require.ErrorIs(t, err, errs.ErrObjectChanged)
+	requireObject(t, store, "o", []byte("theirs"))
+	assert.EqualValues(t, 2, storedMessages(t, stream), "no chunks are left behind")
+}
+
 // silentJetStream takes the answer to a publish away; without stored, the message goes on its way later.
 type silentJetStream struct {
 	jetstream.JetStream

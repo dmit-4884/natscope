@@ -117,7 +117,7 @@ func (r *readOnlyClient) CreateKVBucket(context.Context, entities.KVBucketConfig
 	return nil, errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) UpdateKVBucket(context.Context, string, entities.KVBucketSettings) (*entities.KVBucketInfo, error) {
+func (r *readOnlyClient) UpdateKVBucket(context.Context, string, entities.KVBucketUpdateRequest) (*entities.KVBucketInfo, error) {
 	return nil, errs.ErrConnectionReadOnly
 }
 
@@ -157,11 +157,11 @@ func (r *readOnlyClient) CreateKVKey(context.Context, string, string, []byte, ti
 	return 0, errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) DeleteKVKey(context.Context, string, string) error {
+func (r *readOnlyClient) DeleteKVKey(context.Context, string, string, uint64) error {
 	return errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) PurgeKVKey(context.Context, string, string) error {
+func (r *readOnlyClient) PurgeKVKey(context.Context, string, string, uint64) error {
 	return errs.ErrConnectionReadOnly
 }
 

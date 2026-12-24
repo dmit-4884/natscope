@@ -214,8 +214,8 @@ type KVStore interface {
 	// CreateKVBucket creates a KeyValue bucket.
 	CreateKVBucket(ctx context.Context, config entities.KVBucketConfig) (*entities.KVBucketInfo, error)
 
-	// UpdateKVBucket applies new settings to a bucket and keeps every other stream setting.
-	UpdateKVBucket(ctx context.Context, bucket string, settings entities.KVBucketSettings) (*entities.KVBucketInfo, error)
+	// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
+	UpdateKVBucket(ctx context.Context, bucket string, update entities.KVBucketUpdateRequest) (*entities.KVBucketInfo, error)
 
 	// PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
 	PurgeKVBucket(ctx context.Context, bucket string) error
@@ -246,11 +246,11 @@ type KVStore interface {
 	// CreateKVKey creates a key that must not exist yet; a non-zero ttl expires it after that long.
 	CreateKVKey(ctx context.Context, bucket string, key string, value []byte, ttl time.Duration) (uint64, error)
 
-	// DeleteKVKey deletes a key.
-	DeleteKVKey(ctx context.Context, bucket string, key string) error
+	// DeleteKVKey deletes a key, unless its revision is not the expected one; zero expects any.
+	DeleteKVKey(ctx context.Context, bucket string, key string, expectedRevision uint64) error
 
-	// PurgeKVKey purges all revisions of a key.
-	PurgeKVKey(ctx context.Context, bucket string, key string) error
+	// PurgeKVKey removes a key with all its revisions, unless its revision is not the expected one; zero expects any.
+	PurgeKVKey(ctx context.Context, bucket string, key string, expectedRevision uint64) error
 }
 
 // ObjectStore manages JetStream Object Store buckets and objects.

@@ -109,15 +109,15 @@ func TestToKVBucketInfo_NormalizesDegenerateValues(t *testing.T) {
 	})
 }
 
-// TestValidateKVKey checks that empty path segments and wildcards are rejected.
-func TestValidateKVKey(t *testing.T) {
+func TestKVKeyNames(t *testing.T) {
 	t.Parallel()
 
 	valid := []string{"a", "a.b", "a.b.c", "a-b_c=d", "123"}
 	for _, key := range valid {
 		t.Run("valid/"+key, func(t *testing.T) {
 			t.Parallel()
-			assert.NoError(t, validateKVKey(key))
+			assert.NoError(t, validateNewKVKey(key))
+			assert.NoError(t, validateStoredKVKey(key))
 		})
 	}
 
@@ -125,9 +125,17 @@ func TestValidateKVKey(t *testing.T) {
 	for _, key := range invalid {
 		t.Run("invalid/"+key, func(t *testing.T) {
 			t.Parallel()
-			err := validateKVKey(key)
-			require.Error(t, err)
-			assert.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
+			require.ErrorIs(t, validateNewKVKey(key), errs.ErrNATSInvalidArgument)
+			require.ErrorIs(t, validateStoredKVKey(key), errs.ErrNATSInvalidArgument)
+		})
+	}
+
+	// Written by a client that does not check the name.
+	for _, key := range []string{"ключ", "a:b", "é.x"} {
+		t.Run("foreign/"+key, func(t *testing.T) {
+			t.Parallel()
+			require.ErrorIs(t, validateNewKVKey(key), errs.ErrNATSInvalidArgument)
+			require.NoError(t, validateStoredKVKey(key))
 		})
 	}
 }

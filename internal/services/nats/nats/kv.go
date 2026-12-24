@@ -32,18 +32,18 @@ func (s *Service) CreateKVBucket(
 	return c.CreateKVBucket(ctx, config)
 }
 
-// UpdateKVBucket applies new settings to a bucket and keeps every other stream setting.
+// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
 func (s *Service) UpdateKVBucket(
 	ctx context.Context,
 	connectionID string,
 	bucket string,
-	settings entities.KVBucketSettings,
+	update entities.KVBucketUpdateRequest,
 ) (*entities.KVBucketInfo, error) {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
 		return nil, err
 	}
-	return c.UpdateKVBucket(ctx, bucket, settings)
+	return c.UpdateKVBucket(ctx, bucket, update)
 }
 
 // PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
@@ -157,19 +157,19 @@ func (s *Service) CreateKVKey(
 }
 
 // DeleteKVKey deletes a key from a KeyValue bucket.
-func (s *Service) DeleteKVKey(ctx context.Context, connectionID string, bucket string, key string) error {
+func (s *Service) DeleteKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
 		return err
 	}
-	return c.DeleteKVKey(ctx, bucket, key)
+	return c.DeleteKVKey(ctx, bucket, key, expectedRevision)
 }
 
 // PurgeKVKey purges all revisions of a key from a KeyValue bucket.
-func (s *Service) PurgeKVKey(ctx context.Context, connectionID string, bucket string, key string) error {
+func (s *Service) PurgeKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
 		return err
 	}
-	return c.PurgeKVKey(ctx, bucket, key)
+	return c.PurgeKVKey(ctx, bucket, key, expectedRevision)
 }

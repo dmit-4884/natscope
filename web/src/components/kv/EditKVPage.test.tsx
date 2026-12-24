@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Code, ConnectError } from '@connectrpc/connect'
+import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { fireEvent, render, screen, waitFor } from '@/test/utils'
 import type { KVBucketInfo } from '@/types/management'
 import EditKVPage from './EditKVPage'
@@ -34,6 +36,7 @@ const baseBucket: KVBucketInfo = {
   num_replicas: 1,
   max_value_size: -1,
   max_bytes: -1,
+  raw_json: 'raw 1',
 }
 
 function renderPage() {
@@ -63,7 +66,7 @@ describe('EditKVPage', () => {
     expect(screen.getByLabelText(/description/i)).toHaveValue('flags')
   })
 
-  it('shows the changes, then saves only the editable settings and returns to the bucket', async () => {
+  it('shows the changes, then saves only them and returns to the bucket', async () => {
     renderPage()
 
     fireEvent.change(screen.getByLabelText(/history/i), { target: { value: '5' } })
@@ -71,12 +74,30 @@ describe('EditKVPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /confirm changes/i }))
 
     await waitFor(() => expect(state.update).toHaveBeenCalledTimes(1))
-    const [arg] = state.update.mock.calls[0]
-    expect(arg.bucket).toBe('CONFIG')
-    expect(arg.settings.history).toBe(5)
-    expect(arg.settings).not.toHaveProperty('storage')
-    expect(arg.settings).not.toHaveProperty('bucket')
+    expect(state.update).toHaveBeenCalledWith({ bucket: 'CONFIG', changes: { history: 5 }, expectedInfo: 'raw 1' })
     expect(await screen.findByText('bucket page')).toBeInTheDocument()
+  })
+
+  it('keeps the edit next to the new values when somebody changed the bucket meanwhile', async () => {
+    state.update.mockImplementationOnce(async () => {
+      state.bucket = { ...baseBucket, ttl: 60_000_000_000, history: 9, raw_json: 'raw 2' }
+      throw new ConnectError('changed', Code.Aborted, undefined, [
+        { desc: ErrorInfoSchema, value: { reason: 'CONFIG_CHANGED', metadata: { fields: 'max_age,max_msgs_per_subject' } } },
+      ])
+    })
+    renderPage()
+    fireEvent.change(screen.getByLabelText(/description/i), { target: { value: 'mine' } })
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /confirm changes/i }))
+
+    expect(await screen.findByTestId('edit-notice')).toHaveTextContent('changed outside this form: History, TTL')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/history/i)).toHaveValue(9)
+    expect(screen.getByLabelText(/description/i)).toHaveValue('mine')
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    fireEvent.click(await screen.findByRole('button', { name: /confirm changes/i }))
+    await waitFor(() => expect(state.update).toHaveBeenLastCalledWith({ bucket: 'CONFIG', changes: { description: 'mine' }, expectedInfo: 'raw 2' }))
   })
 
   it('does not let a per-key TTL be turned off once the bucket allows it', () => {

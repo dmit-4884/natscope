@@ -227,7 +227,8 @@ export interface KVBucketConfig {
   limit_marker_ttl?: number
 }
 
-export type KVBucketSettings = Pick<
+/** The settings of a bucket that can change; an update holds the changed ones. */
+export type KVBucketUpdate = Pick<
   KVBucketConfig,
   'description' | 'max_value_size' | 'max_bytes' | 'history' | 'ttl' | 'num_replicas' | 'compression' | 'limit_marker_ttl' | 'metadata'
 >
@@ -247,6 +248,8 @@ export interface KVBucketInfo {
   max_bytes: Int
   limit_marker_ttl?: number
   mirror_of?: string
+  /** The info of the stream behind the bucket; an update names it as what the edit started from. */
+  raw_json: string
 }
 
 export interface KVKeyList {
@@ -301,6 +304,7 @@ export interface ObjectBucketConfig {
   storage?: 'file' | 'memory'
   num_replicas?: number
   placement?: PlacementConfig
+  compression?: boolean
   metadata?: Record<string, string>
 }
 

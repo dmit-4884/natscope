@@ -90,7 +90,7 @@ describe('ObjectsTab transfers', () => {
 
     fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
 
-    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replace: false }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replaces: undefined }))
   })
 
   const pick = (file: File) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } })
@@ -98,19 +98,33 @@ describe('ObjectsTab transfers', () => {
 
   it('asks before it sends a file whose name the store holds, one added since the list loaded included', async () => {
     mutation.mutateAsync.mockResolvedValue('stored')
-    fetched.stored = [{ ...object, name: 'report.txt', size: 7, mod_time: 0 }]
+    fetched.stored = [{ ...object, name: 'report.txt', size: 7, mod_time: 0, nuid: 'seen' }]
     renderTab(false)
     const file = new File(['new'], 'report.txt')
     pick(file)
 
-    expect(await question()).toHaveTextContent(/7 B.*keeps no older versions/)
+    expect(await question()).toHaveTextContent(/7 B.*keeps no older versions.*description and headers stay/)
     expect(mutation.mutateAsync).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace Object' }))
-    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replace: true }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenCalledWith({ file, description: undefined, replaces: 'seen' }))
   })
 
-  it.each(['exists', 'interrupted'] as const)('asks when the name was taken after it looked and the upload ends as %s', async (outcome) => {
+  it('asks again when somebody stored another version while the question was open', async () => {
+    mutation.mutateAsync.mockResolvedValue('conflict')
+    fetched.stored = [{ ...object, name: 'report.txt', size: 7, nuid: 'seen' }]
+    renderTab(false)
+    pick(new File(['new'], 'report.txt'))
+    await question()
+    fetched.stored = [{ ...object, name: 'report.txt', size: 21, nuid: 'theirs' }]
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Object' }))
+
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(/Nothing was uploaded: somebody stored another version.*21 B/))
+    fireEvent.click(screen.getByRole('button', { name: 'Replace Object' }))
+    await waitFor(() => expect(mutation.mutateAsync).toHaveBeenLastCalledWith(expect.objectContaining({ replaces: 'theirs' })))
+  })
+
+  it.each(['conflict', 'interrupted'] as const)('asks when the name was taken after it looked and the upload ends as %s', async (outcome) => {
     fetched.stored = []
     mutation.mutateAsync.mockImplementationOnce(async () => {
       fetched.stored = [{ ...object, name: 'new.txt', size: 9, mod_time: 0 }]

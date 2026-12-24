@@ -6,4 +6,5 @@ export {
   usePutKVKey,
   useDeleteKVKey,
   usePurgeKVKey,
+  isKeyChanged,
 } from './useKVMutations'

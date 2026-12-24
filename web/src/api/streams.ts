@@ -137,6 +137,7 @@ export function toConsumerInfo(c: ProtoConsumerInfo): ConsumerInfo {
     cluster: toClusterInfo(c.cluster),
     priority_groups: toPriorityGroups(c.priorityGroups),
     raw,
+    raw_json: c.raw || undefined,
   }
 }
 
@@ -243,6 +244,7 @@ export function toStreamInfo(s: ProtoStreamInfo): StreamInfo {
     state,
     cluster: toClusterInfo(s.cluster),
     raw,
+    raw_json: s.raw || undefined,
   }
 }
 

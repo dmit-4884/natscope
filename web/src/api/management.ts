@@ -21,7 +21,7 @@ import type {
   ConsumerResetResponse,
   KVBucketConfig,
   KVBucketInfo,
-  KVBucketSettings,
+  KVBucketUpdate,
   KVChange,
   KVDecodedValue,
   KVEntry,
@@ -136,7 +136,9 @@ export async function createStream(
 export async function updateStream(
   connectionId: string,
   name: string,
-  config: StreamUpdateRequest
+  config: StreamUpdateRequest,
+  /** The info the edit started from. The server refuses the update when the configuration changed since. */
+  expectedInfo?: string,
 ): Promise<StreamInfo> {
   const response = await managementClient.updateStream({
     connectionId,
@@ -166,6 +168,7 @@ export async function updateStream(
     subjectDeleteMarkerTtl: config.subject_delete_marker_ttl != null ? nanosToDur(config.subject_delete_marker_ttl) : undefined,
     allowBatchPublish: config.allow_batch_publish,
     metadata: config.metadata && { values: config.metadata },
+    expectedInfo,
   })
   return toStreamInfo(response.stream!)
 }
@@ -280,7 +283,9 @@ export async function updateConsumer(
   connectionId: string,
   streamName: string,
   consumerName: string,
-  config: ConsumerUpdateRequest
+  config: ConsumerUpdateRequest,
+  /** The info the edit started from. The server refuses the update when the configuration changed since. */
+  expectedInfo?: string,
 ): Promise<ConsumerInfo> {
   const response = await managementClient.updateConsumer({
     connectionId,
@@ -304,6 +309,7 @@ export async function updateConsumer(
     priorityPolicy: config.priority_policy != null ? PRIORITY_POLICY_INT[config.priority_policy] : undefined,
     priorityGroups: config.priority_groups?.length ? config.priority_groups : [],
     pinnedTtl: config.priority_timeout != null ? nanosToDur(config.priority_timeout) : undefined,
+    expectedInfo,
   })
   return toConsumerInfo(response.consumer!)
 }
@@ -394,28 +400,30 @@ function toKVBucketInfo(b: PbKVBucketInfo): KVBucketInfo {
     max_bytes: toInt(b.maxBytes),
     limit_marker_ttl: durToNanos(b.limitMarkerTtl) || undefined,
     mirror_of: b.mirrorOf || undefined,
+    raw_json: b.raw,
   }
 }
 
 export async function updateKVBucket(
   connectionId: string,
   bucket: string,
-  settings: KVBucketSettings,
+  changes: KVBucketUpdate,
+  /** The info the edit started from. The server refuses the update when the settings changed since. */
+  expectedInfo?: string,
 ): Promise<KVBucketInfo> {
   const response = await managementClient.updateKVBucket({
     connectionId,
     bucket,
-    settings: {
-      description: settings.description ?? '',
-      maxValueSize: settings.max_value_size ?? 0,
-      maxBytes: BigInt(settings.max_bytes ?? 0),
-      history: settings.history ?? 0,
-      ttl: settings.ttl ? nanosToDur(settings.ttl) : undefined,
-      numReplicas: settings.num_replicas ?? 0,
-      compression: settings.compression ?? false,
-      limitMarkerTtl: settings.limit_marker_ttl ? nanosToDur(settings.limit_marker_ttl) : undefined,
-      metadata: settings.metadata ?? {},
-    },
+    description: changes.description,
+    maxValueSize: changes.max_value_size,
+    maxBytes: changes.max_bytes != null ? BigInt(changes.max_bytes) : undefined,
+    history: changes.history,
+    ttl: changes.ttl != null ? nanosToDur(changes.ttl) : undefined,
+    numReplicas: changes.num_replicas,
+    compression: changes.compression,
+    limitMarkerTtl: changes.limit_marker_ttl != null ? nanosToDur(changes.limit_marker_ttl) : undefined,
+    metadata: changes.metadata && { values: changes.metadata },
+    expectedInfo,
   })
   return toKVBucketInfo(response.bucket!)
 }
@@ -611,17 +619,21 @@ export async function putKVKey(
 export async function deleteKVKey(
   connectionId: string,
   bucket: string,
-  key: string
+  key: string,
+  /** The revision the user has seen. The server refuses when the key has another one by now; without it any goes. */
+  revision?: number,
 ): Promise<void> {
-  await managementClient.deleteKVKey({ connectionId, bucket, key })
+  await managementClient.deleteKVKey({ connectionId, bucket, key, revision: revision ? toWireSequence(revision) : undefined })
 }
 
 export async function purgeKVKey(
   connectionId: string,
   bucket: string,
-  key: string
+  key: string,
+  /** The revision the user has seen. The server refuses when the key has another one by now; without it any goes. */
+  revision?: number,
 ): Promise<void> {
-  await managementClient.purgeKVKey({ connectionId, bucket, key })
+  await managementClient.purgeKVKey({ connectionId, bucket, key, revision: revision ? toWireSequence(revision) : undefined })
 }
 
 function toObjectBucketInfo(b: { bucket: string; description: string; size: bigint; objects?: bigint; storage: number; numReplicas: number; sealed: boolean; isCompressed: boolean; metadata: Record<string, string> }): ObjectBucketInfo {
@@ -674,6 +686,8 @@ export async function createObjectBucket(
       numReplicas: config.num_replicas ?? 0,
       maxBytes: config.max_bytes != null ? BigInt(config.max_bytes) : BigInt(0),
       metadata: config.metadata ?? {},
+      placement: config.placement ? toPlacementInit(config.placement) : undefined,
+      compression: config.compression ?? false,
     },
   })
   return toObjectBucketInfo(response.bucket!)

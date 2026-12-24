@@ -361,32 +361,17 @@ describe('KV bucket settings', () => {
     expect(info.limit_marker_ttl).toBe(5_000_000_000)
   })
 
-  it('sends every editable setting on update', async () => {
-    await updateKVBucket('conn-1', 'CONFIG', {
-      description: 'flags',
-      history: 4,
-      ttl: 60_000_000_000,
-      max_value_size: 512,
-      max_bytes: 2048,
-      num_replicas: 3,
-      compression: true,
-      limit_marker_ttl: 2_000_000_000,
-      metadata: { team: 'core' },
-    })
+  it('sends the changed settings only, with what the edit started from', async () => {
+    await updateKVBucket('conn-1', 'CONFIG', { description: '', ttl: 0, history: 4, metadata: { team: 'core' } }, '{"config":{}}')
 
     const req = updateKVBucketCall.mock.calls[0][0]
-    expect(req.bucket).toBe('CONFIG')
-    expect(req.settings).toMatchObject({
-      description: 'flags',
-      history: 4,
-      maxValueSize: 512,
-      maxBytes: 2048n,
-      numReplicas: 3,
-      compression: true,
-      metadata: { team: 'core' },
+    expect(req).toMatchObject({
+      bucket: 'CONFIG', description: '', history: 4, metadata: { values: { team: 'core' } }, expectedInfo: '{"config":{}}',
     })
-    expect(req.settings.ttl.seconds).toBe(60n)
-    expect(req.settings.limitMarkerTtl.seconds).toBe(2n)
+    expect(req.ttl.seconds).toBe(0n)
+    for (const field of ['maxValueSize', 'maxBytes', 'numReplicas', 'compression', 'limitMarkerTtl']) {
+      expect(req[field], field).toBeUndefined()
+    }
   })
 })
 

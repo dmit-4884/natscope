@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
+import { describeUpdateFailure } from '@/api/configChanged'
 import { describeFailure } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
@@ -42,9 +43,9 @@ export function useUpdateConsumer(
 ) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ name, config }: { name: string; config: ConsumerUpdateRequest }) => {
+    mutationFn: ({ name, config, expectedInfo }: { name: string; config: ConsumerUpdateRequest; expectedInfo?: string }) => {
       if (!connectionId || !streamName) throw new Error('No connection or stream')
-      return api.updateConsumer(connectionId, streamName, name, config)
+      return api.updateConsumer(connectionId, streamName, name, config, expectedInfo)
     },
     onSuccess: (consumer) => {
       toast.success(`Consumer "${consumer.name}" updated`)
@@ -52,7 +53,8 @@ export function useUpdateConsumer(
       queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
     onError: (error: Error) => {
-      toast.error(describeFailure('update consumer', error))
+      toast.error(describeUpdateFailure('consumer', error))
+      queryClient.invalidateQueries({ queryKey: consumersListKey(connectionId, streamName) })
     },
   })
 }

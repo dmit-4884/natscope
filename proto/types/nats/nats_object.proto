@@ -39,7 +39,7 @@ message ObjectBucketInfo {
   map<string, string> metadata = 9;
 }
 
-// Defines the configuration for creating or updating a NATS JetStream Object Store bucket.
+// Defines the configuration for creating a NATS JetStream Object Store bucket.
 message ObjectBucketConfig {
   // Required. Name of the Object Store bucket.
   string bucket = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true];
@@ -64,6 +64,9 @@ message ObjectBucketConfig {
 
   // Optional. User-defined metadata as key-value pairs.
   map<string, string> metadata = 8;
+
+  // Optional. Whether S2 compression is enabled for the bucket.
+  bool compression = 9;
 }
 
 // Defines the metadata information about a single object in a NATS JetStream Object Store.
