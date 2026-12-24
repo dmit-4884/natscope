@@ -14,6 +14,8 @@ interface Options<T> extends Edit<T> {
   /** When the draft was changed last. */
   editedAt: number | null
   onChange: (change: { formDraft: T; formBase: T }) => void
+  /** The form shows text that is no configuration yet, so the draft does not hold what the user typed: it must not change. */
+  isTextBroken?: boolean
 }
 
 export interface EditState {
@@ -22,12 +24,14 @@ export interface EditState {
   /** The fields that changed on the server during the edit. */
   changed: string[]
   contested: string[]
+  /** The new values wait for the user to finish the text. */
+  isWaiting: boolean
 }
 
-const NEW_EDIT: EditState = { resumedAt: null, changed: [], contested: [] }
+const NEW_EDIT: EditState = { resumedAt: null, changed: [], contested: [], isWaiting: false }
 
 /** Starts an edit from the current configuration and moves it along whenever that changes. */
-export function useRebasedEdit<T extends object>({ isEditing, formDraft, formBase, current, editedAt, onChange }: Options<T>): EditState {
+export function useRebasedEdit<T extends object>({ isEditing, formDraft, formBase, current, editedAt, onChange, isTextBroken = false }: Options<T>): EditState {
   const [state, setState] = useState<EditState>(() => (isEditing ? { ...NEW_EDIT, resumedAt: editedAt } : NEW_EDIT))
 
   useEffect(() => {
@@ -42,13 +46,14 @@ export function useRebasedEdit<T extends object>({ isEditing, formDraft, formBas
     }
     if (stableJson(formBase) === stableJson(current)) return
     const { draft, changed, contested } = rebaseEdit(formBase, formDraft, current)
-    onChange({ formDraft: draft, formBase: current })
+    if (!isTextBroken) onChange({ formDraft: draft, formBase: current })
     setState((previous) => ({
       ...previous,
+      isWaiting: isTextBroken,
       changed: [...new Set([...previous.changed, ...changed])],
       contested: [...new Set([...previous.contested.filter((key) => !changed.includes(key)), ...contested])],
     }))
-  }, [isEditing, current, formDraft, formBase, onChange])
+  }, [isEditing, current, formDraft, formBase, onChange, isTextBroken])
 
   return state
 }

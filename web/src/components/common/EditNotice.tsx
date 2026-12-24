@@ -23,8 +23,10 @@ export function EditNotice({ edit, noun, hasChanges, labelOf = asWords }: Props)
       {resumed && <p>You are back in an edit from {formatDateTime(edit.resumedAt!)} that was not saved. Cancel drops it.</p>}
       {edit.changed.length > 0 && (
         <p>
-          The {noun} was changed outside this form: <strong>{list(edit.changed)}</strong>. Fields you did not touch show the new
-          values.
+          The {noun} was changed outside this form: <strong>{list(edit.changed)}</strong>.{' '}
+          {edit.isWaiting
+            ? 'The new values appear in the fields you did not touch once the mistake below is fixed.'
+            : 'Fields you did not touch show the new values.'}
         </p>
       )}
       {edit.contested.length > 0 && (

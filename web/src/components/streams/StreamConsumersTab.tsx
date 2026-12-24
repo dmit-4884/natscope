@@ -198,7 +198,16 @@ export default function StreamConsumersTab() {
   }, [isCreating, formDraft, setEditorState])
 
   const currentConfig = useMemo(() => (selectedConsumer ? consumerToConfig(selectedConsumer) : null), [selectedConsumer])
-  const edit = useRebasedEdit({ isEditing, formDraft, formBase, current: currentConfig, editedAt, onChange: setEditorState })
+  const [isTextBroken, setIsTextBroken] = useState(false)
+  const edit = useRebasedEdit({
+    isEditing,
+    formDraft,
+    formBase,
+    current: currentConfig,
+    editedAt,
+    onChange: setEditorState,
+    isTextBroken,
+  })
 
   const handleCreate = async () => {
     try {
@@ -319,6 +328,7 @@ export default function StreamConsumersTab() {
               isEditMode={true}
               hasChanges={hasChanges}
               isSaving={updateConsumer.isPending}
+              onTextBroken={setIsTextBroken}
               notice={<EditNotice edit={edit} noun="consumer" hasChanges={hasChanges} />}
               onCancel={() => {
                 setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })

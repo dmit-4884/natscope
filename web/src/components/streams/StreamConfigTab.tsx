@@ -42,7 +42,8 @@ export default function StreamConfigTab() {
 
   // Seed the form draft on entering edit mode if no draft exists yet.
   const current = useMemo(() => (streamDetail ? streamToConfig(streamDetail) : null), [streamDetail])
-  const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState })
+  const [isTextBroken, setIsTextBroken] = useState(false)
+  const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState, isTextBroken })
 
   const formValue = formDraft
 
@@ -141,6 +142,7 @@ export default function StreamConfigTab() {
             isSaving={updateStream.isPending}
             hasChanges={hasChanges}
             notice={<EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={streamFieldLabel} />}
+            onTextBroken={setIsTextBroken}
             onCancel={handleCancelEdit}
             onSave={() => setShowDiffModal(true)}
           />

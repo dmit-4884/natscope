@@ -25,6 +25,8 @@ interface Props {
   isSaving: boolean
   /** Shown above the form. */
   notice?: ReactNode
+  /** Told whether the editor shows something that is no configuration, so that `value` lacks what was typed last. */
+  onTextBroken?: (isBroken: boolean) => void
   onCancel: () => void
   onShowDiff?: () => void
   onCreate?: () => Promise<void>
@@ -44,13 +46,14 @@ export function ConsumerEditor({
   hasChanges,
   isSaving,
   notice,
+  onTextBroken,
   onCancel,
   onShowDiff,
   onCreate,
   priorityUnsupportedReason,
   prioritizedUnsupportedReason,
 }: Props) {
-  const errors = useEditorErrors()
+  const errors = useEditorErrors(onTextBroken)
   const blockedReason = errors.reason ?? (isEditMode ? undefined : consumerNameError(value.name))
   const blockedNote = blockedReason && (
     <p className="mr-auto min-w-0 text-sm text-content-secondary" data-testid="consumer-blocked-reason">
