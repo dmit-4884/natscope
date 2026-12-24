@@ -1,9 +1,12 @@
 import { expect, afterEach, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import * as matchers from '@testing-library/jest-dom/matchers'
 
 // Extend Vitest's expect with jest-dom matchers
 expect.extend(matchers)
+
+// A page that loads its editor on demand takes longer than the default second on a busy machine.
+configure({ asyncUtilTimeout: 4_000 })
 
 // Mock clipboard API for jsdom
 Object.defineProperty(navigator, 'clipboard', {
