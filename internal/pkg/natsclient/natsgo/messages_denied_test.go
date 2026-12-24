@@ -104,6 +104,10 @@ type anyConsumerStream struct {
 	consumer jetstream.Consumer
 }
 
+func (s anyConsumerStream) CachedInfo() *jetstream.StreamInfo {
+	return &jetstream.StreamInfo{Config: jetstream.StreamConfig{Name: "PULLED"}}
+}
+
 func (s anyConsumerStream) CreateConsumer(context.Context, jetstream.ConsumerConfig) (jetstream.Consumer, error) {
 	return s.consumer, nil
 }

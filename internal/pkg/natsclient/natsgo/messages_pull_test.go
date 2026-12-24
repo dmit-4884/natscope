@@ -86,6 +86,10 @@ func (s consumerStream) CreateConsumer(context.Context, jetstream.ConsumerConfig
 
 func (s consumerStream) DeleteConsumer(context.Context, string) error { return nil }
 
+func (s consumerStream) CachedInfo() *jetstream.StreamInfo {
+	return &jetstream.StreamInfo{Config: jetstream.StreamConfig{Name: "PULLED"}}
+}
+
 func (c *refusingConsumer) CachedInfo() *jetstream.ConsumerInfo {
 	return &jetstream.ConsumerInfo{NumPending: 1}
 }
