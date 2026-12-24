@@ -112,6 +112,19 @@ func (s *Service) ScanMessages(
 	return c.ScanMessages(ctx, streamName, opts)
 }
 
+// FollowStream yields the messages of a stream from opts.FromSequence on and every one stored later.
+func (s *Service) FollowStream(
+	ctx context.Context,
+	connectionID, streamName string,
+	opts entities.FollowOptions,
+) iter.Seq2[entities.FollowEvent, error] {
+	c, err := s.client(ctx, connectionID)
+	if err != nil {
+		return func(yield func(entities.FollowEvent, error) bool) { yield(entities.FollowEvent{}, err) }
+	}
+	return c.FollowStream(ctx, streamName, opts)
+}
+
 // SeqAtTime returns the first sequence stored at or after t, or the last sequence plus one when none is.
 func (s *Service) SeqAtTime(ctx context.Context, connectionID, streamName, fetchMethod string, t time.Time) (uint64, error) {
 	c, err := s.client(ctx, connectionID)

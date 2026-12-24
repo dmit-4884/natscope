@@ -19,9 +19,7 @@ import (
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
-	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
-	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
 )
 
 func jetStreamFor(t *testing.T, url string, opts ...nats.Option) jetstream.JetStream {
@@ -251,12 +249,8 @@ func TestConsumersOverviewHidesOnlyItsOwnLiveConsumer(t *testing.T) {
 	connID := createTestConnection(t, env, "consumers-own", env.natsURL, nil)
 	js := jetStreamFor(t, env.natsURL)
 	ctx := t.Context()
-	_, err := env.settings.UpdateSettings(ctx, connect.NewRequest(&settingspb.UpdateSettingsRequest{
-		Live: &settingstypes.LiveSettings{SubscriptionMode: new("jetstream_ordered")},
-	}))
-	require.NoError(t, err)
 	stream := addStream(t, js, "OWN", "own.>")
-	_, err = stream.CreateConsumer(ctx, jetstream.ConsumerConfig{Name: "natscope-live-impostor", AckPolicy: jetstream.AckNonePolicy})
+	_, err := stream.CreateConsumer(ctx, jetstream.ConsumerConfig{Name: "natscope-live-impostor", AckPolicy: jetstream.AckNonePolicy})
 	require.NoError(t, err)
 
 	subCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -278,8 +272,8 @@ func TestConsumersOverviewHidesOnlyItsOwnLiveConsumer(t *testing.T) {
 		}
 	}()
 	sub, err := env.live.Subscribe(subCtx, connect.NewRequest(&livepb.SubscribeRequest{
-		ConnectionId:  connID,
-		Subscriptions: []*livepb.LiveSubscription{{Subject: "own.>", StreamName: new("OWN")}},
+		ConnectionId: connID,
+		Source:       &livepb.SubscribeRequest_Stream{Stream: &livepb.LiveStreamSource{Name: "OWN", SubjectFilter: "own.>"}},
 	}))
 	require.NoError(t, err)
 	defer sub.Close()

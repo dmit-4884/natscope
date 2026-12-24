@@ -26,8 +26,7 @@ func toSettings(r sqlcgen.SettingsRow) *entities.UserSettings {
 			DetectTypes:           r.DetectTypes,
 		}),
 		Live: nilIfZero(entities.LiveSettings{
-			SubscriptionMode: r.SubscriptionMode,
-			MaxDisplayRate:   r.MaxDisplayRate,
+			MaxDisplayRate: r.MaxDisplayRate,
 		}),
 		Display: nilIfZero(entities.DisplaySettings{
 			Density:           r.Density,
@@ -66,7 +65,6 @@ func fromSettings(s *entities.UserSettings) sqlcgen.PutSettingsParams {
 		DefaultExportFormat:   messages.DefaultExportFormat,
 		ExportRangeLimit:      messages.ExportRangeLimit,
 		DetectTypes:           messages.DetectTypes,
-		SubscriptionMode:      live.SubscriptionMode,
 		MaxDisplayRate:        live.MaxDisplayRate,
 		Density:               display.Density,
 		DefaultViewMode:       display.DefaultViewMode,

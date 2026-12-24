@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, ChevronDownIcon, Dropdown } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
-import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit } from '../messages/unified/messageListUtils'
-
-const RATE_OPTIONS = [
-  { value: '0', label: 'No limit' },
-  { value: '1', label: '1 msg/s' },
-  { value: '5', label: '5 msg/s' },
-  { value: '10', label: '10 msg/s' },
-  { value: '25', label: '25 msg/s' },
-  { value: '50', label: '50 msg/s' },
-]
-
-function rateOptions(current: number) {
-  if (RATE_OPTIONS.some((o) => Number(o.value) === current)) return RATE_OPTIONS
-  return [...RATE_OPTIONS, { value: String(current), label: `${formatCount(current)} msg/s` }].sort(
-    (a, b) => Number(a.value) - Number(b.value),
-  )
-}
+import { FEED_LIMITS, type FeedLimit } from '@/contexts/live'
+import { DisplayRateSelect } from '../messages/unified/DisplayRateSelect'
 
 interface Props {
-  liveLimit: LiveMessageLimit
-  onLiveLimitChange: (limit: LiveMessageLimit) => void
+  liveLimit: FeedLimit
+  onLiveLimitChange: (limit: FeedLimit) => void
   displayRate: number
   onDisplayRateChange: (rate: number) => void
 }
@@ -69,22 +54,16 @@ export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, onDispl
               size="sm"
               label="Keep last"
               value={String(liveLimit)}
-              onChange={(v) => onLiveLimitChange(Number(v) as LiveMessageLimit)}
-              options={LIVE_MESSAGE_LIMITS.map((l) => ({ value: String(l), label: `The last ${formatCount(l)}` }))}
+              onChange={(v) => onLiveLimitChange(Number(v) as FeedLimit)}
+              options={FEED_LIMITS.map((l) => ({ value: String(l), label: `The last ${formatCount(l)}` }))}
             />
             <p className="mt-1 text-xs text-content-tertiary">Older messages leave the list. Core NATS cannot bring them back.</p>
           </div>
           <div>
             <p className="mb-1 text-xs font-medium text-content-primary">Show at most</p>
-            <Dropdown
-              size="sm"
-              label="Display rate"
-              value={String(displayRate)}
-              onChange={(v) => onDisplayRateChange(Number(v))}
-              options={rateOptions(displayRate)}
-            />
+            <DisplayRateSelect value={displayRate} onChange={onDisplayRateChange} />
             <p className="mt-1 text-xs text-content-tertiary">
-              Keeps a busy subject readable: messages over the limit are counted and skipped. For this subscription only.
+              Keeps a busy subject readable: messages over the limit are counted, and a line in the list marks their place. For this subscription only.
             </p>
           </div>
         </div>

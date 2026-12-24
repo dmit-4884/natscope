@@ -3,10 +3,12 @@ import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon } from '@/components
 import Tooltip from '@/components/common/Tooltip'
 import { plural } from '@/utils/plural'
 import type { FilterValues } from '@/types/messages'
+import { FEED_LIMITS, type FeedLimit } from '@/contexts/live'
+import { formatCount } from '@/utils/formatters'
 import { liveFilters } from '../searchQuery'
 import FilterChips from '../FilterChips'
 import AdvancedFilters from '../AdvancedFilters'
-import { LIVE_MESSAGE_LIMITS, type LiveMessageLimit, type LiveStatus } from './messageListUtils'
+import { DisplayRateSelect } from './DisplayRateSelect'
 
 interface Props {
   mode: ViewMode
@@ -28,13 +30,15 @@ interface Props {
   isFetching: boolean
 
   // Realtime-only
-  liveLimit: LiveMessageLimit
-  onLiveLimitChange: (limit: LiveMessageLimit) => void
-  liveStatus: LiveStatus
+  liveLimit: FeedLimit
+  onLiveLimitChange: (limit: FeedLimit) => void
+  isLive: boolean
   isPaused: boolean
+  /** Messages that came during the pause. */
+  waiting: number
   onTogglePause: () => void
   onClearLive: () => void
-  maxDisplayRate?: number
+  maxDisplayRate: number
   onMaxDisplayRateChange: (rate: number) => void
 
   // Compare
@@ -62,8 +66,9 @@ export function MessageToolbar(props: Props) {
     isFetching,
     liveLimit,
     onLiveLimitChange,
-    liveStatus,
+    isLive,
     isPaused,
+    waiting,
     onTogglePause,
     onClearLive,
     maxDisplayRate,
@@ -163,13 +168,14 @@ export function MessageToolbar(props: Props) {
             <>
               <Dropdown
                 size="sm"
+                label="Keep last"
                 value={String(liveLimit)}
-                onChange={(v) => onLiveLimitChange(Number(v) as LiveMessageLimit)}
-                options={LIVE_MESSAGE_LIMITS.map((l) => ({ value: String(l), label: String(l) }))}
+                onChange={(v) => onLiveLimitChange(Number(v) as FeedLimit)}
+                options={FEED_LIMITS.map((l) => ({ value: String(l), label: String(l) }))}
               />
               <button
                 onClick={onTogglePause}
-                disabled={liveStatus !== 'connected'}
+                disabled={!isLive && !isPaused}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors flex items-center gap-1 disabled:opacity-50 ${
                   isPaused
                     ? 'bg-status-success-light text-green-700 hover:bg-green-200'
@@ -181,7 +187,7 @@ export function MessageToolbar(props: Props) {
                     <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M8 5v14l11-7z" />
                     </svg>
-                    Resume
+                    Resume{waiting > 0 && ` (+${formatCount(waiting)})`}
                   </>
                 ) : (
                   <>
@@ -198,19 +204,7 @@ export function MessageToolbar(props: Props) {
               >
                 Clear
               </button>
-              <Dropdown
-                size="sm"
-                value={String(maxDisplayRate ?? 0)}
-                onChange={(v) => onMaxDisplayRateChange(Number(v))}
-                options={[
-                  { value: '0', label: 'No limit' },
-                  { value: '1', label: '1 msg/s' },
-                  { value: '5', label: '5 msg/s' },
-                  { value: '10', label: '10 msg/s' },
-                  { value: '25', label: '25 msg/s' },
-                  { value: '50', label: '50 msg/s' },
-                ]}
-              />
+              <DisplayRateSelect value={maxDisplayRate} onChange={onMaxDisplayRateChange} />
             </>
           )}
 
@@ -246,7 +240,7 @@ export function MessageToolbar(props: Props) {
                 mode === 'realtime' ? 'bg-accent text-content-inverse' : 'bg-surface-primary text-gray-700 hover:bg-surface-secondary'
               }`}
             >
-              {mode === 'realtime' && liveStatus === 'connected' && (
+              {mode === 'realtime' && isLive && (
                 <>
                   <span aria-hidden="true" className="w-2 h-2 rounded-full bg-surface-primary animate-pulse" />
                   <span className="sr-only">Connected</span>

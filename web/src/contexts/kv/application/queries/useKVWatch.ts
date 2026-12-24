@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Code } from '@connectrpc/connect'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import * as api from '@/api/management'
-import { getErrorMessage, isErrorCode } from '@/api/errors'
+import { getErrorMessage, getErrorReason, isErrorCode } from '@/api/errors'
+import { liveBrowser } from '@/contexts/live'
 import { usePageVisible } from '@/hooks/usePageVisible'
 import type { KVChange, KVKeyList } from '@/types/management'
 import { kvKeys } from './kvKeys'
@@ -15,12 +16,16 @@ const BUCKETS_REFRESH_MS = 5_000
 const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 15_000
 const FINAL_CODES = [Code.NotFound, Code.PermissionDenied, Code.InvalidArgument, Code.FailedPrecondition, Code.Unauthenticated]
+/** The browser has a few live views, and other tabs hold them. */
+const PLACE_REASONS = ['LIVE_TOO_MANY', 'LIVE_TAKEN_OVER']
 const NO_CHANGES: KVChange[] = []
 
 interface WatchState {
   key: string
   status: 'live' | 'offline' | 'reconnecting' | 'stopped'
   error?: string
+  /** Other tabs are live instead; a restart takes the place of one. */
+  crowdedOut?: boolean
   changes: KVChange[]
 }
 
@@ -62,6 +67,7 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<WatchState | null>(null)
   const failuresRef = useRef(0)
+  const takeOverRef = useRef(false)
   const watchKey = `${connectionId}|${bucket}|${filter}|${attempt}`
 
   useEffect(() => {
@@ -82,7 +88,9 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
     void (async () => {
       try {
         let started = false
-        for await (const frame of api.watchKV(connectionId, bucket, filter, controller.signal)) {
+        const browser = liveBrowser(takeOverRef.current)
+        takeOverRef.current = false
+        for await (const frame of api.watchKV(connectionId, bucket, filter, controller.signal, browser)) {
           const batch = frame.changes
           if (!started) {
             started = true
@@ -103,7 +111,9 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
         if (!controller.signal.aborted) reconnect('The watch ended')
       } catch (err) {
         if (controller.signal.aborted) return
-        if (isFinal(err)) update((changes) => ({ status: 'stopped', error: getErrorMessage(err), changes }))
+        if (PLACE_REASONS.includes(getErrorReason(err) ?? '')) {
+          update((changes) => ({ status: 'stopped', crowdedOut: true, error: getErrorMessage(err), changes }))
+        } else if (isFinal(err)) update((changes) => ({ status: 'stopped', error: getErrorMessage(err), changes }))
         else reconnect(getErrorMessage(err))
       }
     })()
@@ -118,7 +128,11 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
   return {
     status,
     error: current?.error,
+    crowdedOut: current?.crowdedOut ?? false,
     changes: current?.changes ?? NO_CHANGES,
-    restart: () => setAttempt((n) => n + 1),
+    restart: () => {
+      takeOverRef.current = true
+      setAttempt((n) => n + 1)
+    },
   }
 }

@@ -80,6 +80,13 @@ func (p *switchProxy) cutLinks() {
 	p.links = nil
 }
 
+// restore lets new links through again.
+func (p *switchProxy) restore() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cut = false
+}
+
 func (p *switchProxy) held() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

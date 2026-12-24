@@ -4,11 +4,12 @@ import { useMessages } from '@/contexts/messages'
 import type { StreamScope } from '@/stores/drafts/draftStore'
 import { setNavQuery, useMessagesView } from '@/stores/drafts/messagesView'
 import { useStreamDetail, streamKeys } from '@/contexts/streams'
+import { isGap, streamFeed, useLiveFeed, type LiveMessage } from '@/contexts/live'
 import type { Message } from '@/types/nats'
 import { historyId, sequenceLabel } from '@/shared/domain/sequence'
 import type { DeletedMessage, FilterValues, SelectedMessage } from '@/types/messages'
 import { getErrorMessage, getErrorReason } from '@/api/errors'
-import { formatBytes, formatDateTime } from '@/utils/formatters'
+import { formatDateTime } from '@/utils/formatters'
 import { StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { RefreshIcon } from '@/components/ui'
@@ -19,37 +20,30 @@ import {
   useUpdateSettings,
   type ViewMode,
 } from '@/contexts/settings'
-import { formatCount } from '@/utils/formatters'
 import { parseLocalTime } from '@/utils/localTime'
 import MessageDiffViewer from './MessageDiffViewer'
 import ExportDialog from './ExportDialog'
 import StreamStatsHeader from './StreamStatsHeader'
-import { EMPTY_FILTERS, isSearchFilter, toSearchQuery } from './searchQuery'
+import { EMPTY_FILTERS, headerCondition, isSearchFilter, toSearchQuery } from './searchQuery'
 import { MessageToolbar } from './unified/MessageToolbar'
 import { CompareModeBar } from './unified/CompareModeBar'
 import {
   NoStreamSelected,
   MessagesLoading,
-  RealtimeStatusBar,
+  EmptyFeedState,
   EmptyMessagesState,
+  UnnumberedNotice,
   WorkQueueWarning,
-  WorkQueueRealtimeNotice,
 } from './unified/MessageListStates'
+import { FeedSummary } from './unified/FeedSummary'
+import { LiveLinkNotice } from './unified/LiveLinkNotice'
 import { MessageVirtualTable } from './unified/MessageVirtualTable'
 import { useHistoryRefreshOnModeChange } from './unified/useHistoryRefreshOnModeChange'
-import { useLiveFilter } from './unified/useLiveFilter'
-import { useLiveSubscription } from './unified/useLiveSubscription'
 import { useLoadMoreMessages } from './unified/useLoadMoreMessages'
 import { useMessageSearch, type MessageSearch } from './unified/useMessageSearch'
 import { SearchStatusBar } from './unified/SearchStatusBar'
-import { SkippedCount } from './unified/SkippedCount'
-import { toSelectedHistoryMessage } from './unified/selectedMessage'
-import {
-  liveToMessage,
-  isExportableMessage,
-  type LiveMessage,
-  type LiveMessageLimit,
-} from './unified/messageListUtils'
+import { toSelectedHistoryMessage, toSelectedLiveMessage } from './unified/selectedMessage'
+import { liveToMessage, isExportableMessage } from './unified/messageListUtils'
 
 interface UnifiedMessageListProps {
   streamName: string | null
@@ -173,6 +167,7 @@ export default function UnifiedMessageList({
     const { sequence } = deletedMessage
     removeFound(sequence)
     removeLoaded(sequence)
+    streamFeed(connectionId ?? '', streamName ?? '').remove(sequence)
     setCompareMessages(([a, b]) => {
       const [first = null, second = null] = [a, b].filter((m) => m && m.sequence !== sequence)
       return [first, second]
@@ -185,33 +180,32 @@ export default function UnifiedMessageList({
     [streamDetail?.subjects],
   )
 
-  // WorkQueue is safe for live view: server downgrades the consumer to Core
-  // NATS pub/sub (no ack/consume); banner explains no backlog replay.
-  const isWorkQueueStream = streamDetail?.config?.retention?.toLowerCase() === 'workqueue'
+  const retention = streamDetail?.config?.retention?.toLowerCase()
 
-  const liveFilter = useLiveFilter(filters)
-
-  // Live subscription (only runs when mode === 'realtime')
-  const {
-    liveMessages,
-    liveLimit,
-    setLiveLimit,
-    liveStatus,
-    liveError,
-    isPaused,
-    togglePause,
-    newMessageIds,
-    clearMessages: clearLive,
-    messagesDropped,
-    messagesReceived,
-  } = useLiveSubscription({
+  const feed = useMemo(() => streamFeed(connectionId ?? '', streamName ?? ''), [connectionId, streamName])
+  const live = useLiveFeed({
+    feed,
     connectionId,
-    streamName,
+    source: useMemo(() => {
+      if (!streamName) return null
+      const header = headerCondition(filters.header)
+      return {
+        stream: streamName,
+        subjectFilter: filters.subject.trim() || undefined,
+        conditions: {
+          text: filters.contentRegex ? filters.contentFilter : filters.contentFilter.trim(),
+          regex: filters.contentRegex,
+          headerName: header?.name,
+          headerValue: header?.value,
+        },
+      }
+    }, [streamName, filters.subject, filters.header, filters.contentFilter, filters.contentRegex]),
     enabled: mode === 'realtime',
-    initialLimit: 50,
     maxDisplayRate: liveSettings.maxDisplayRate,
-    accepts: liveFilter.accepts,
   })
+  const liveMessages = useMemo(() => live.rows.filter((row): row is LiveMessage => !isGap(row)), [live.rows])
+  const liveFiltered = !!filters.subject.trim() || !!filters.contentFilter.trim() || !!headerCondition(filters.header)
+  const unnumbered = useMemo(() => liveMessages.some((m) => !m.sequence), [liveMessages])
 
   useHistoryRefreshOnModeChange(mode, connectionId, streamName)
 
@@ -226,20 +220,17 @@ export default function UnifiedMessageList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [streamName])
 
-  // A filter set while the feed runs also applies to what is on screen already.
-  const filteredLiveMessages = useMemo(() => liveMessages.filter(liveFilter.accepts), [liveMessages, liveFilter])
-
   const historyLoading = mode === 'history' && !searchActive && (isLoading || (isFetching && !historyData))
   const shownHistory = searchActive ? search.messages : historyMessages
-  const displayMessages: Array<Message | LiveMessage> =
-    mode === 'history' ? shownHistory : filteredLiveMessages
+  const listRows = mode === 'history' ? shownHistory : live.rows
+  const messageCount = mode === 'history' ? shownHistory.length : liveMessages.length
 
   const exportMessages: Message[] = useMemo(
     () =>
-      (mode === 'history' ? shownHistory : filteredLiveMessages.map(liveToMessage)).filter(
+      (mode === 'history' ? shownHistory : liveMessages.map(liveToMessage)).filter(
         isExportableMessage,
       ),
-    [mode, shownHistory, filteredLiveMessages],
+    [mode, shownHistory, liveMessages],
   )
 
   const handleFilterChange = (key: keyof FilterValues) => {
@@ -253,7 +244,7 @@ export default function UnifiedMessageList({
   const handleClearAllFilters = () => setFilters(EMPTY_FILTERS)
 
   const handleClearLive = () => {
-    clearLive()
+    feed.clear()
     onSelectMessage(null)
   }
 
@@ -278,25 +269,7 @@ export default function UnifiedMessageList({
   }, [onSelectMessage])
 
   const handleSelectLiveMessage = useCallback((msg: LiveMessage) => {
-    onSelectMessage({
-      id: msg.id,
-      sequence: msg.sequence,
-      exact_sequence: msg.exact_sequence,
-      subject: msg.subject,
-      timestamp: msg.timestamp,
-      data_base64: msg.data_base64,
-      data_size: msg.data_size,
-      content_type: msg.content_type,
-      headers: msg.headers,
-      decoded: msg.decoded,
-      decodedType: msg.decodedType,
-      decodedAuto: msg.decodedAuto,
-      decodedSourceId: msg.decodedSourceId,
-      decodeError: msg.decodeError,
-      decodeNotes: msg.decodeNotes,
-      truncated: (msg as Message).truncated ?? undefined,
-      isLive: true,
-    })
+    onSelectMessage(toSelectedLiveMessage(msg))
   }, [onSelectMessage])
 
   const handleToggleCompare = () => {
@@ -324,11 +297,12 @@ export default function UnifiedMessageList({
     return <NoStreamSelected />
   }
 
-  const isWorkQueue = streamDetail?.config?.retention?.toLowerCase() === 'workqueue' && mode === 'history'
+  const isWorkQueue = retention === 'workqueue' && mode === 'history'
   // The backend refuses on purpose (would drain the queue); WorkQueueWarning
   // below already explains it and offers the fix, so the red alert is noise.
   const isWorkQueueConsumerError = isWorkQueue && getErrorReason(error) === 'NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED'
   const historyFailed = mode === 'history' && !searchWanted && !!error && !isWorkQueueConsumerError
+  const liveDenied = live.rows.length === 0 && live.link.status === 'stopped' && !!live.link.access
   const canLoadMore = mode === 'history' && !searchActive && hasMore
   const loadMoreButton = (
     <button
@@ -345,7 +319,7 @@ export default function UnifiedMessageList({
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <StreamStatsHeader streamName={streamName} connectionId={connectionId} />
+      <StreamStatsHeader streamName={streamName} connectionId={connectionId} live={mode === 'realtime' && live.link.status === 'live'} speed={live.speed} />
 
       <MessageToolbar
         mode={mode}
@@ -357,16 +331,17 @@ export default function UnifiedMessageList({
         showFiltersPanel={showFiltersPanel}
         onToggleFiltersPanel={() => setShowFiltersPanel((v) => !v)}
         availableSubjects={availableSubjects}
-        messageCount={historyFailed && !historyData ? undefined : displayMessages.length}
+        messageCount={historyFailed && !historyData ? undefined : messageCount}
         limit={limit}
         onLimitChange={setLimit}
         onRefetch={handleRefetch}
         isFetching={isFetching}
-        liveLimit={liveLimit}
-        onLiveLimitChange={(v) => setLiveLimit(v as LiveMessageLimit)}
-        liveStatus={liveStatus}
-        isPaused={isPaused}
-        onTogglePause={togglePause}
+        liveLimit={live.limit}
+        onLiveLimitChange={(limit) => feed.setLimit(limit)}
+        isLive={live.link.status === 'live' && !live.link.natsDown}
+        isPaused={live.paused}
+        waiting={live.waiting}
+        onTogglePause={() => (live.paused ? feed.resume() : feed.pause())}
         onClearLive={handleClearLive}
         maxDisplayRate={liveSettings.maxDisplayRate}
         onMaxDisplayRateChange={handleMaxDisplayRateChange}
@@ -389,21 +364,11 @@ export default function UnifiedMessageList({
 
       {historyFailed && !historyData && <ErrorAlert className="mx-4 my-2" message={getErrorMessage(error)} onRetry={refetch} />}
       {historyFailed && historyData && <StaleNotice error={error} className="mx-4 my-2" />}
-      {mode === 'realtime' && (liveFilter.error ?? liveError) && (
-        <div className="px-4 py-2">
-          <ErrorAlert message={(liveFilter.error ?? liveError)!} />
-        </div>
-      )}
-      {mode === 'realtime' && filters.contentFilter.trim() && msgSettings.maxPayloadBytesInList > 0 && (
-        <p className="px-4 py-1 text-xs text-content-tertiary border-b">
-          The payload filter sees the first {formatBytes(msgSettings.maxPayloadBytesInList)} of each live message, the
-          preview payload cap set in Preferences.
-        </p>
-      )}
+      {mode === 'realtime' && !liveDenied && <LiveLinkNotice link={live.link} onConnect={live.connect} />}
 
       {isWorkQueue && <WorkQueueWarning onSwitchToRealtime={() => setMode('realtime')} />}
 
-      {mode === 'realtime' && isWorkQueueStream && <WorkQueueRealtimeNotice />}
+      {mode === 'realtime' && unnumbered && <UnnumberedNotice />}
 
       {historyLoading && <MessagesLoading />}
 
@@ -417,11 +382,11 @@ export default function UnifiedMessageList({
           <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
-          {displayMessages.length > 0 ? (
+          {shownHistory.length > 0 ? (
             <span>
               Jumped to {formatDateTime(jumpStartMs!)} → first message{' '}
               <span className="font-mono font-semibold" data-testid="jump-resolved-seq">
-                #{sequenceLabel(displayMessages[0])}
+                #{sequenceLabel(shownHistory[0])}
               </span>
             </span>
           ) : (
@@ -430,20 +395,17 @@ export default function UnifiedMessageList({
         </div>
       )}
 
-      {mode === 'realtime' && !!messagesDropped && (
-        <div className="px-4 py-1 text-xs text-content-tertiary border-b tabular-nums" data-testid="feed-counts">
-          {messagesReceived !== undefined && `${formatCount(messagesReceived)} received · `}
-          <SkippedCount count={messagesDropped} note="Skipped messages remain in the stream." />
+      {mode === 'realtime' && live.counts.received > 0 && (
+        <div className="px-4 py-1 text-xs text-content-tertiary border-b">
+          <FeedSummary feed={live} />
         </div>
       )}
 
-      {mode === 'realtime' && liveStatus !== 'connected' && (
-        <RealtimeStatusBar status={liveStatus} />
-      )}
-
       {!historyLoading &&
-        (displayMessages.length === 0 ? (
-          historyFailed ? null : searchActive ? (
+        (listRows.length === 0 ? (
+          mode === 'realtime' ? (
+            <EmptyFeedState feed={live} filtered={liveFiltered} onConnect={live.connect} />
+          ) : historyFailed ? null : searchActive ? (
             <div className="flex-1 flex items-center justify-center p-6 text-sm text-content-tertiary" data-testid="search-empty">
               {searchEmptyText(search)}
             </div>
@@ -453,15 +415,15 @@ export default function UnifiedMessageList({
               {loadMoreButton}
             </div>
           ) : (
-            <EmptyMessagesState subjectFilter={filters.subject} isRealtime={mode === 'realtime'} />
+            <EmptyMessagesState subjectFilter={filters.subject} />
           )
         ) : (
           <>
             <MessageVirtualTable
-              messages={displayMessages}
+              messages={listRows}
               mode={mode}
               selectedMessageId={selectedMessageId}
-              newMessageIds={newMessageIds}
+              newMessageIds={live.fresh}
               compareMode={compareMode}
               isCompareSelected={isCompareSelected}
               compact={display.density === 'compact'}
@@ -475,7 +437,7 @@ export default function UnifiedMessageList({
             />
             {canLoadMore && (
               <div className="p-2 bg-surface-secondary border-t flex items-center justify-center gap-3 text-sm text-content-secondary">
-                <span>Showing {displayMessages.length} messages.</span>
+                <span>Showing {shownHistory.length} messages.</span>
                 {loadMoreButton}
               </div>
             )}

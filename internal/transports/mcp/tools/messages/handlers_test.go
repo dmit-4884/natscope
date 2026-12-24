@@ -149,22 +149,29 @@ func TestNewLiveMessageView(t *testing.T) {
 	assert.True(t, v.Truncated)
 }
 
+func liveBatch(subjects ...string) *entities.LiveEvent {
+	batch := &entities.LiveBatch{}
+	for _, subject := range subjects {
+		batch.Entries = append(batch.Entries, entities.LiveEntry{
+			Message: &entities.LiveMessage{NatsMessage: entities.NatsMessage{Subject: subject, Data: []byte("1")}},
+		})
+	}
+	return &entities.LiveEvent{Batch: batch}
+}
+
 func TestTailCollectorStopsAtMax(t *testing.T) {
 	t.Parallel()
 	c := &tailCollector{out: tailOutput{Messages: []liveMessageView{}}, max: 2, limit: 64}
-	batch := &entities.LiveEvent{Batch: &entities.LiveBatch{Messages: []*entities.LiveMessage{
-		{NatsMessage: entities.NatsMessage{Subject: "a", Data: []byte("1")}},
-		{NatsMessage: entities.NatsMessage{Subject: "b", Data: []byte("2")}},
-		{NatsMessage: entities.NatsMessage{Subject: "c", Data: []byte("3")}},
-	}}}
+	batch := liveBatch("a", "b", "c")
+	batch.Batch.Entries = append([]entities.LiveEntry{{Gap: &entities.LiveGap{Count: 4}}}, batch.Batch.Entries...)
+	batch.Batch.Counters.Skipped = 4
 
 	require.ErrorIs(t, c.emit(batch), errTailFull)
-	require.NoError(t, c.emit(&entities.LiveEvent{Stats: &entities.LiveStats{MessagesDropped: 4}}))
 	require.NoError(t, c.emit(&entities.LiveEvent{Error: &entities.LiveError{Message: "partial"}}))
 
 	out := c.result(time.Now())
 	assert.Len(t, out.Messages, 2)
-	assert.Equal(t, int64(4), out.Dropped)
+	assert.Equal(t, uint64(4), out.Dropped)
 	assert.Equal(t, []string{"partial"}, out.Errors)
 	assert.Equal(t, "maxMessages", out.StoppedBy)
 }
@@ -172,9 +179,7 @@ func TestTailCollectorStopsAtMax(t *testing.T) {
 func TestTailCollectorReportsTimeoutBelowMax(t *testing.T) {
 	t.Parallel()
 	c := &tailCollector{out: tailOutput{Messages: []liveMessageView{}}, max: 5, limit: 64}
-	require.NoError(t, c.emit(&entities.LiveEvent{Batch: &entities.LiveBatch{Messages: []*entities.LiveMessage{
-		{NatsMessage: entities.NatsMessage{Subject: "a", Data: []byte("1")}},
-	}}}))
+	require.NoError(t, c.emit(liveBatch("a")))
 	assert.Equal(t, "timeout", c.result(time.Now()).StoppedBy)
 }
 
@@ -182,10 +187,7 @@ func TestTailCollectorReportsTheRateItSaw(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	c := &tailCollector{out: tailOutput{Messages: []liveMessageView{}}, max: 2, limit: 64, started: started}
-	require.ErrorIs(t, c.emit(&entities.LiveEvent{Batch: &entities.LiveBatch{Messages: []*entities.LiveMessage{
-		{NatsMessage: entities.NatsMessage{Subject: "a", Data: []byte("1")}},
-		{NatsMessage: entities.NatsMessage{Subject: "b", Data: []byte("2")}},
-	}}}), errTailFull)
+	require.ErrorIs(t, c.emit(liveBatch("a", "b")), errTailFull)
 
 	out := c.result(started.Add(10 * time.Millisecond))
 

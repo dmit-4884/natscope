@@ -6,8 +6,6 @@ package live
 import (
 	"context"
 	"errors"
-	"maps"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +28,8 @@ type fakeSubscription struct{ pattern, hides string }
 
 func (fakeSubscription) Unsubscribe() error { return nil }
 
+func (fakeSubscription) Dropped() int { return 0 }
+
 func (f fakeSubscription) Delivers(subject string) bool {
 	if f.hides != "" && !strings.HasPrefix(f.pattern, f.hides) && strings.HasPrefix(subject, f.hides) {
 		return false
@@ -46,6 +46,7 @@ type fakeSubscriber struct {
 	// hides is the inbox prefix whose messages reach only a subject that names it.
 	hides string
 	down  atomic.Bool
+	back  atomic.Uint64
 	gone  chan struct{}
 }
 
@@ -68,6 +69,8 @@ func (f *fakeSubscriber) ConnectionGone(context.Context, string) (<-chan struct{
 }
 
 func (f *fakeSubscriber) LinkDown(string) bool { return f.down.Load() }
+
+func (f *fakeSubscriber) Reconnects(string) uint64 { return f.back.Load() }
 
 func (f *fakeSubscriber) deny(t *testing.T, subject string) {
 	t.Helper()
@@ -114,11 +117,8 @@ func TestSubscribe_ReportsADeniedSubjectAndKeepsTheOthers(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- svc.Subscribe(ctx, &entities.LiveSubscribeRequest{
-			ConnectionId: "conn",
-			Subscriptions: []*entities.LiveSubscriptionTarget{
-				{Subject: "orders.>"},
-				{Subject: "secret.>"},
-			},
+			ConnectionID: "conn",
+			Subjects:     &entities.LiveSubjectsSource{Subjects: []string{"orders.>", "secret.>"}},
 		}, func(ev *entities.LiveEvent) error {
 			events <- ev
 			return nil
@@ -144,8 +144,8 @@ func TestSubscribe_ReportsADeniedSubjectAndKeepsTheOthers(t *testing.T) {
 
 	sub.deliver(t, "orders.>", &entities.NatsMessage{Subject: "orders.created", Data: []byte(`{}`), Reply: "_INBOX.x"})
 	batch := nextEvent(t, events, func(ev *entities.LiveEvent) bool { return ev.Batch != nil })
-	require.Len(t, batch.Batch.Messages, 1)
-	assert.Equal(t, "_INBOX.x", batch.Batch.Messages[0].NatsMessage.Reply)
+	require.Len(t, messagesOf(batch), 1)
+	assert.Equal(t, "_INBOX.x", messagesOf(batch)[0].NatsMessage.Reply)
 
 	select {
 	case ev := <-events:
@@ -170,11 +170,8 @@ func TestSubscribe_ACoveredSubjectTakesOverWhenItsWildcardIsDenied(t *testing.T)
 	done := make(chan error, 1)
 	go func() {
 		done <- svc.Subscribe(ctx, &entities.LiveSubscribeRequest{
-			ConnectionId: "conn",
-			Subscriptions: []*entities.LiveSubscriptionTarget{
-				{Subject: "orders.>"},
-				{Subject: "orders.created"},
-			},
+			ConnectionID: "conn",
+			Subjects:     &entities.LiveSubjectsSource{Subjects: []string{"orders.>", "orders.created"}},
 		}, func(ev *entities.LiveEvent) error {
 			events <- ev
 			return nil
@@ -236,73 +233,6 @@ func TestSubscribe_OverlappingSubjectsDeliverAMessageOnce(t *testing.T) {
 	}
 }
 
-// fakeStreams serves the subjects and config of one stream.
-type fakeStreams struct {
-	natssvc.StreamReader
-	subjects []string
-}
-
-func (f fakeStreams) GetStreamSubjects(context.Context, string, string) ([]string, error) {
-	return f.subjects, nil
-}
-
-func (f fakeStreams) GetStreamInfo(context.Context, string, string) (*entities.StreamInfo, error) {
-	return &entities.StreamInfo{}, nil
-}
-
-func TestSubscribeTarget_AStreamTargetTakesItsOwnSubject(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		subject   string
-		stream    []string
-		want      []string
-		delivered []string
-		dropped   []string
-	}{
-		{name: "full wildcard", subject: ">", stream: []string{"orders.>", "refunds.*"}, want: []string{"orders.>", "refunds.*"}, delivered: []string{"orders.new"}},
-		{name: "all of the stream", subject: "orders.>", stream: []string{"orders.*", "orders.*.eu"}, want: []string{"orders.*", "orders.*.eu"}},
-		{name: "one literal", subject: "orders.new", stream: []string{"orders.>"}, want: []string{"orders.new"}, delivered: []string{"orders.new"}},
-		{name: "one of the stream's subjects", subject: "refunds.*", stream: []string{"orders.>", "refunds.*"}, want: []string{"refunds.*"}},
-		{name: "partial overlap", subject: "*.new", stream: []string{"orders.*"}, want: []string{"*.new"},
-			delivered: []string{"orders.new"}, dropped: []string{"refunds.new"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
-			svc := New(fakeStreams{subjects: tt.stream}, sub, nil, fakeCodec{}, fakeSettings{})
-			var got []string
-			target := &entities.LiveSubscriptionTarget{Subject: tt.subject, StreamName: new("S")}
-
-			_, err := svc.subscribeTarget(t.Context(), "conn", target, subscriptionModeCoreNATS,
-				func(m *entities.NatsMessage) { got = append(got, m.Subject) }, newSessionState("conn", nil))
-
-			require.NoError(t, err)
-			assert.ElementsMatch(t, tt.want, slices.Collect(maps.Keys(sub.handlers)))
-			for _, subject := range slices.Concat(tt.delivered, tt.dropped) {
-				sub.deliver(t, tt.want[0], &entities.NatsMessage{Subject: subject})
-			}
-			assert.Equal(t, tt.delivered, got)
-		})
-	}
-}
-
-func TestSubscribe_RefusesASubjectTheStreamDoesNotTake(t *testing.T) {
-	t.Parallel()
-	sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
-	svc := New(fakeStreams{subjects: []string{"orders.>"}}, sub, nil, fakeCodec{}, fakeSettings{})
-
-	err := svc.Subscribe(t.Context(), &entities.LiveSubscribeRequest{
-		ConnectionId:  "conn",
-		Subscriptions: []*entities.LiveSubscriptionTarget{{Subject: "refunds.new", StreamName: new("ORDERS")}},
-	}, func(*entities.LiveEvent) error { return nil })
-
-	require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
-	assert.Empty(t, sub.handlers)
-}
-
 func TestSubscribe_TheNextSubjectDeliversWhenAnOverlappingOneIsDenied(t *testing.T) {
 	t.Parallel()
 
@@ -321,8 +251,8 @@ func TestSubscribe_ARequestedDisplayRateOverridesTheSetting(t *testing.T) {
 
 	rate := int32(1)
 	sub, events, stop := startFakeSessionWith(t, &entities.LiveSubscribeRequest{
-		ConnectionId:   "conn",
-		Subscriptions:  []*entities.LiveSubscriptionTarget{{Subject: "orders.>"}},
+		ConnectionID:   "conn",
+		Subjects:       &entities.LiveSubjectsSource{Subjects: []string{"orders.>"}},
 		MaxDisplayRate: &rate,
 	})
 	defer stop()
@@ -340,7 +270,7 @@ func TestSubscribe_ARequestedDisplayRateOverridesTheSetting(t *testing.T) {
 			if ev.Batch == nil {
 				continue
 			}
-			for _, m := range ev.Batch.Messages {
+			for _, m := range messagesOf(ev) {
 				seen[string(m.NatsMessage.Data)]++
 			}
 		case <-deadline:
@@ -352,11 +282,7 @@ func TestSubscribe_ARequestedDisplayRateOverridesTheSetting(t *testing.T) {
 
 func startFakeSession(t *testing.T, subjects ...string) (*fakeSubscriber, <-chan *entities.LiveEvent, func()) {
 	t.Helper()
-	targets := make([]*entities.LiveSubscriptionTarget, 0, len(subjects))
-	for _, subject := range subjects {
-		targets = append(targets, &entities.LiveSubscriptionTarget{Subject: subject})
-	}
-	return startFakeSessionWith(t, &entities.LiveSubscribeRequest{ConnectionId: "conn", Subscriptions: targets})
+	return startFakeSessionWith(t, &entities.LiveSubscribeRequest{ConnectionID: "conn", Subjects: &entities.LiveSubjectsSource{Subjects: subjects}})
 }
 
 func startFakeSessionWith(t *testing.T, req *entities.LiveSubscribeRequest) (*fakeSubscriber, <-chan *entities.LiveEvent, func()) {
@@ -382,7 +308,7 @@ func startFakeSessionOn(t *testing.T, sub *fakeSubscriber, req *entities.LiveSub
 	require.Eventually(t, func() bool {
 		sub.mu.Lock()
 		defer sub.mu.Unlock()
-		return len(sub.handlers) == len(req.Subscriptions)
+		return len(sub.handlers) == len(req.Subjects.Subjects)
 	}, 5*time.Second, 10*time.Millisecond)
 
 	return sub, events, func() {
@@ -391,19 +317,28 @@ func startFakeSessionOn(t *testing.T, sub *fakeSubscriber, req *entities.LiveSub
 	}
 }
 
+func messagesOf(ev *entities.LiveEvent) (out []*entities.LiveMessage) {
+	for _, entry := range ev.Batch.Entries {
+		if entry.Message != nil {
+			out = append(out, entry.Message)
+		}
+	}
+	return out
+}
+
 func collectPayloads(t *testing.T, events <-chan *entities.LiveEvent, last string) map[string]int {
 	t.Helper()
 	seen := map[string]int{}
 	for seen[last] == 0 {
 		batch := nextEvent(t, events, func(ev *entities.LiveEvent) bool { return ev.Batch != nil })
-		for _, m := range batch.Batch.Messages {
+		for _, m := range messagesOf(batch) {
 			seen[string(m.NatsMessage.Data)]++
 		}
 	}
 	select {
 	case ev := <-events:
 		if ev.Batch != nil {
-			for _, m := range ev.Batch.Messages {
+			for _, m := range messagesOf(ev) {
 				seen[string(m.NatsMessage.Data)]++
 			}
 		}
@@ -453,10 +388,9 @@ func TestSubscribe_ExcludedSubjectsDoNotUseTheDisplayRate(t *testing.T) {
 
 	rate := int32(1)
 	sub, events, stop := startFakeSessionWith(t, &entities.LiveSubscribeRequest{
-		ConnectionId:    "conn",
-		Subscriptions:   []*entities.LiveSubscriptionTarget{{Subject: ">"}},
-		MaxDisplayRate:  &rate,
-		ExcludeSubjects: []string{"metrics.>"},
+		ConnectionID:   "conn",
+		Subjects:       &entities.LiveSubjectsSource{Subjects: []string{">"}, Exclude: []string{"metrics.>"}},
+		MaxDisplayRate: &rate,
 	})
 	defer stop()
 
@@ -476,8 +410,8 @@ func TestSubscribe_ExcludedSubjectsDoNotUseTheDisplayRate(t *testing.T) {
 			t.Fatal("no stats")
 		}
 	}
-	assert.Zero(t, stats.MessagesDropped, "a muted message is not a skipped one")
-	assert.NotContains(t, stats.SubjectCounts, "metrics.cpu", "muted subjects stay out of the counters")
+	assert.Zero(t, stats.Counters.Skipped, "a muted message is not a skipped one")
+	assert.Equal(t, uint64(1), stats.Counters.Received, "muted messages stay out of the counters")
 }
 
 func TestSubscribe_MutedSubjectsTakeNoRoomFromWantedOnes(t *testing.T) {
@@ -494,9 +428,8 @@ func TestSubscribe_MutedSubjectsTakeNoRoomFromWantedOnes(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		done <- svc.Subscribe(ctx, &entities.LiveSubscribeRequest{
-			ConnectionId:    "conn",
-			Subscriptions:   []*entities.LiveSubscriptionTarget{{Subject: ">"}},
-			ExcludeSubjects: []string{"metrics.>"},
+			ConnectionID: "conn",
+			Subjects:     &entities.LiveSubjectsSource{Subjects: []string{">"}, Exclude: []string{"metrics.>"}},
 		}, func(ev *entities.LiveEvent) error {
 			if ev.Batch != nil {
 				blockOnce.Do(func() {
@@ -523,9 +456,9 @@ func TestSubscribe_MutedSubjectsTakeNoRoomFromWantedOnes(t *testing.T) {
 	close(release)
 
 	assert.Equal(t, map[string]int{"w1": 1, "w2": 1}, collectPayloads(t, events, "w2"))
-	stats := nextEventWithin(t, events, 2*statsInterval+2*time.Second, func(ev *entities.LiveEvent) bool { return ev.Stats != nil && ev.Stats.TotalMessages > 0 }).Stats
-	assert.Equal(t, int64(2), stats.TotalMessages)
-	assert.Zero(t, stats.MessagesDropped)
+	stats := nextEventWithin(t, events, 2*statsInterval+2*time.Second, func(ev *entities.LiveEvent) bool { return ev.Stats != nil && ev.Stats.Counters.Received > 0 }).Stats
+	assert.Equal(t, uint64(2), stats.Counters.Received)
+	assert.Zero(t, stats.Counters.Skipped)
 
 	cancel()
 	require.NoError(t, <-done)
@@ -577,8 +510,8 @@ func TestSubscribe_AnInboxSubjectShowsWhatTheFullWildcardHides(t *testing.T) {
 	sub, events, stop := startFakeSessionOn(t,
 		&fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}, hides: "_INBOX_alice."},
 		&entities.LiveSubscribeRequest{
-			ConnectionId:  "conn",
-			Subscriptions: []*entities.LiveSubscriptionTarget{{Subject: ">"}, {Subject: "_INBOX_alice.>"}},
+			ConnectionID: "conn",
+			Subjects:     &entities.LiveSubjectsSource{Subjects: []string{">", "_INBOX_alice.>"}},
 		})
 	defer stop()
 
@@ -603,16 +536,15 @@ func TestSubscribe_HoldsNoMoreThanItsByteBudget(t *testing.T) {
 
 	batch := nextEvent(t, events, func(ev *entities.LiveEvent) bool { return ev.Batch != nil })
 	assert.Less(t, time.Since(start), holdTimeout/2, "a copy past the byte budget is shown, not held")
-	require.NotEmpty(t, batch.Batch.Messages)
+	require.NotEmpty(t, messagesOf(batch))
 }
 
 func TestSubscribe_MutedSubjectsStayOutOfTheRate(t *testing.T) {
 	t.Parallel()
 
 	sub, events, stop := startFakeSessionWith(t, &entities.LiveSubscribeRequest{
-		ConnectionId:    "conn",
-		Subscriptions:   []*entities.LiveSubscriptionTarget{{Subject: ">"}},
-		ExcludeSubjects: []string{"metrics.>"},
+		ConnectionID: "conn",
+		Subjects:     &entities.LiveSubjectsSource{Subjects: []string{">"}, Exclude: []string{"metrics.>"}},
 	})
 	defer stop()
 
@@ -623,7 +555,7 @@ func TestSubscribe_MutedSubjectsStayOutOfTheRate(t *testing.T) {
 
 	stats := nextEvent(t, events, func(ev *entities.LiveEvent) bool { return ev.Stats != nil }).Stats
 	assert.Zero(t, stats.MessagesPerSecond)
-	assert.Zero(t, stats.TotalMessages)
+	assert.Zero(t, stats.Counters.Received)
 }
 
 // TestSubscribe_FollowsABurstWithOneEmptyEvent covers what makes WebKit show the last batch of a burst.
@@ -657,6 +589,6 @@ func TestSubscribe_SaysAtOnceThatTheSubscriptionsStarted(t *testing.T) {
 	defer stop()
 
 	first := nextEvent(t, events, func(*entities.LiveEvent) bool { return true })
-	require.NotNil(t, first.Stats)
+	require.NotNil(t, first.Started)
 	assert.Less(t, time.Since(start), time.Second)
 }

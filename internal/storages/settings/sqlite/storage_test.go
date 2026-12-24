@@ -26,7 +26,7 @@ func TestUpdate_KeepsEveryField(t *testing.T) {
 				MaxPayloadBytesInList: new(int32(0)), DefaultExportFormat: new("ndjson"), ExportRangeLimit: new(int32(1000)),
 				DetectTypes: new(false),
 			}
-			s.Live = &entities.LiveSettings{SubscriptionMode: new("ordered"), MaxDisplayRate: new(int32(30))}
+			s.Live = &entities.LiveSettings{MaxDisplayRate: new(int32(30))}
 			s.Display = &entities.DisplaySettings{
 				Density: new("compact"), DefaultViewMode: new("json"), PayloadPreviewLen: new(int32(256)),
 				TimestampFormat: new("iso"), JsonIndentSize: new(int32(2)), AutoScrollLive: new(true),

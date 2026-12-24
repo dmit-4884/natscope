@@ -1,4 +1,5 @@
 import { historyId } from '@/shared/domain/sequence'
+import type { LiveMessage } from '@/contexts/live'
 import type { Message } from '@/types/nats'
 import type { SelectedMessage } from '@/types/messages'
 
@@ -27,4 +28,12 @@ export function toSelectedHistoryMessage(msg: Message): SelectedMessage {
     truncated: msg.truncated ?? undefined,
     isLive: false,
   }
+}
+
+/**
+ * A message with a sequence is the one the history has, wherever it was clicked. One without a sequence came over core
+ * NATS, and what the list has of it is all there is.
+ */
+export function toSelectedLiveMessage(msg: LiveMessage): SelectedMessage {
+  return { ...msg, isLive: !msg.sequence }
 }

@@ -86,7 +86,7 @@ func TestUpdate_PartialUpdate(t *testing.T) {
 			DefaultPageSize: new(int32(25)),
 		},
 		Live: &entities.LiveSettings{
-			SubscriptionMode: new("core_nats"),
+			MaxDisplayRate: new(int32(5)),
 		},
 	})
 	require.NoError(t, err)
@@ -111,8 +111,8 @@ func TestUpdate_PartialUpdate(t *testing.T) {
 
 	// Live settings untouched
 	require.NotNil(t, result.Live)
-	require.NotNil(t, result.Live.SubscriptionMode)
-	assert.Equal(t, "core_nats", *result.Live.SubscriptionMode)
+	require.NotNil(t, result.Live.MaxDisplayRate)
+	assert.Equal(t, int32(5), *result.Live.MaxDisplayRate)
 }
 
 func TestUpdate_MultipleGroups(t *testing.T) {
@@ -124,8 +124,7 @@ func TestUpdate_MultipleGroups(t *testing.T) {
 			DefaultPageSize: new(int32(50)),
 		},
 		Live: &entities.LiveSettings{
-			SubscriptionMode: new("jetstream_ordered"),
-			MaxDisplayRate:   new(int32(100)),
+			MaxDisplayRate: new(int32(100)),
 		},
 	})
 
@@ -134,7 +133,6 @@ func TestUpdate_MultipleGroups(t *testing.T) {
 	require.NotNil(t, result.Messages)
 	assert.Equal(t, int32(50), *result.Messages.DefaultPageSize)
 	require.NotNil(t, result.Live)
-	assert.Equal(t, "jetstream_ordered", *result.Live.SubscriptionMode)
 	assert.Equal(t, int32(100), *result.Live.MaxDisplayRate)
 }
 

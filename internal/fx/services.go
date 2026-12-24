@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
@@ -65,13 +66,13 @@ func ServicesModule() fx.Option {
 		fx.Provide(fx.Annotate(messagesService.New, fx.As(new(messagessvc.Service)))),
 		fx.Provide(fx.Annotate(microService.New, fx.As(new(microsvc.Service)))),
 
-		// Mapping changes re-initialize live decoders like a proto reload does.
+		// Changed mappings make the live sessions decode anew, like new schemas do.
 		fx.Invoke(func(mappingsSvc mappingssvc.Service, liveSvc livesvc.Service) error {
 			ms, ok := mappingsSvc.(*mappingsService.Service)
 			if !ok {
 				return fmt.Errorf("mappings change wiring: Service is %T, want *mappings.Service", mappingsSvc)
 			}
-			ms.SetOnChangeCallback(liveSvc.BroadcastProtoReload)
+			ms.SetOnChangeCallback(func() { liveSvc.BroadcastReload(entities.LiveReloadMappings) })
 			return nil
 		}),
 

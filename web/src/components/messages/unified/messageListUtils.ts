@@ -1,5 +1,4 @@
-import type { DecodeNotes } from '@/types/decode'
-import type { MessageHeaders } from '@/types/messages'
+import type { LiveMessage } from '@/contexts/live'
 import type { Message } from '@/types/nats'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
 import { parseJson, stringifyJson } from '@/utils/json'
@@ -21,31 +20,6 @@ export function getPayloadPreview(dataBase64: string, maxLength = 50): string {
   } catch {
     return '[binary]'
   }
-}
-
-export const LIVE_MESSAGE_LIMITS = [25, 50, 100, 250, 500, 1000] as const
-export type LiveMessageLimit = (typeof LIVE_MESSAGE_LIMITS)[number]
-
-/** Internal shape used by the live list (same as the adapter output + id). */
-export interface LiveMessage {
-  id: string
-  stream_name: string
-  subject: string
-  sequence?: number
-  exact_sequence?: string
-  timestamp: number
-  data_base64: string
-  data_size: number
-  content_type?: 'json' | 'text' | 'binary'
-  headers?: MessageHeaders
-  decoded?: unknown
-  decodedType?: string
-  decodedAuto?: boolean
-  decodedSourceId?: string
-  decodeError?: string
-  decodeNotes?: DecodeNotes
-  truncated?: boolean
-  reply?: string
 }
 
 export function liveToMessage(m: LiveMessage): Message {
@@ -94,5 +68,3 @@ export function livePayloadPreview(msg: Pick<LiveMessage, 'decoded' | 'data_base
   if (!msg.data_base64) return ''
   return getPayloadPreview(msg.data_base64, maxLength).replace(/\s+/g, ' ')
 }
-
-export type LiveStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting'

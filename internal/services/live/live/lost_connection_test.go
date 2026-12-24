@@ -31,6 +31,8 @@ func (c *mortalClient) IsConnected() bool { return !c.dead.Load() }
 
 func (c *mortalClient) IsReconnecting() bool { return false }
 
+func (c *mortalClient) Reconnects() uint64 { return 0 }
+
 func (c *mortalClient) Status() string { return "CLOSED" }
 
 func (c *mortalClient) Close() { c.dead.Store(true) }
@@ -66,7 +68,7 @@ func startSession(t *testing.T, svc *Service, connectionID string) (started chan
 	var once sync.Once
 	go func() {
 		ended <- svc.Subscribe(t.Context(), &entities.LiveSubscribeRequest{
-			ConnectionId: connectionID, Subscriptions: []*entities.LiveSubscriptionTarget{{Subject: "orders.>"}},
+			ConnectionID: connectionID, Subjects: &entities.LiveSubjectsSource{Subjects: []string{"orders.>"}},
 		}, func(*entities.LiveEvent) error {
 			once.Do(func() { close(started) })
 			return nil

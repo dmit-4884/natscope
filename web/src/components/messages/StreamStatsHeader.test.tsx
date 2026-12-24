@@ -3,15 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { Code, ConnectError } from '@connectrpc/connect'
 import StreamStatsHeader from './StreamStatsHeader'
 
-const { detail, liveState } = vi.hoisted(() => ({
+const { detail } = vi.hoisted(() => ({
   detail: { data: { state: { messages: 1234, bytes: 2048, consumer_count: 2 }, cluster: { name: 'C1' } } },
-  liveState: { stats: { isConnected: true, msgPerSecond: 12 } },
 }))
 
 vi.mock('@/contexts/streams', () => ({ useStreamDetail: () => detail }))
-vi.mock('@/contexts/live', () => ({
-  useLiveStatsStore: (selector: (s: typeof liveState) => unknown) => selector(liveState),
-}))
+
+const SPEED = { messages: 12, bytes: 4096 }
 
 const LEVEL_WIDTHS = [600, 420, 300]
 let containerWidth = 0
@@ -41,7 +39,7 @@ describe('StreamStatsHeader', () => {
     const loaded = detail.data
     detail.data = undefined as unknown as typeof loaded
     try {
-      const { container } = render(<StreamStatsHeader streamName="ORDERS" connectionId="c1" />)
+      const { container } = render(<StreamStatsHeader streamName="ORDERS" connectionId="c1" live speed={SPEED} />)
       expect(container.firstElementChild).toHaveClass('reveal-after-delay')
     } finally {
       detail.data = loaded
@@ -50,14 +48,14 @@ describe('StreamStatsHeader', () => {
 
   it('shows full labels when they fit', () => {
     containerWidth = 800
-    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
     expect(labels().map((el) => el?.textContent)).toEqual(['Messages', 'Consumers', 'Size', 'Messages/s', 'Bytes/s', 'Cluster'])
   })
 
   it('abbreviates labels and spells them out on hover when the full row does not fit', () => {
     containerWidth = 500
-    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
     const shown = labels()
     expect(shown.map((el) => el?.textContent)).toEqual(['Msgs', 'Cons', 'Size', 'Msg/s', 'B/s', 'Cluster'])
@@ -67,7 +65,7 @@ describe('StreamStatsHeader', () => {
 
   it('drops throughput and cluster when even the abbreviations do not fit', () => {
     containerWidth = 350
-    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
     expect(labels().map((el) => el?.textContent)).toEqual(['Msgs', 'Cons', 'Size', 'Msg/s'])
     expect(screen.getByTestId('stream-stats')).not.toHaveClass('flex-wrap')
@@ -86,7 +84,7 @@ describe('StreamStatsHeader', () => {
       },
     )
     containerWidth = 800
-    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
     containerWidth = 500
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -96,20 +94,25 @@ describe('StreamStatsHeader', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows a dash with a tooltip instead of zero rates while Realtime is off', async () => {
-    liveState.stats = { isConnected: false, msgPerSecond: 0 }
-    containerWidth = 800
-    try {
-      render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
-      const row = screen.getByTestId('stream-stats')
-      const rates = Array.from(row.children).filter((el) => !el.hasAttribute('aria-hidden')).slice(3, 5)
-      expect(rates.map((el) => el.lastElementChild?.textContent)).toEqual(['—', '—'])
+  const rates = () => Array.from(screen.getByTestId('stream-stats').children).filter((el) => !el.hasAttribute('aria-hidden')).slice(3, 5)
+  const values = () => rates().map((el) => el.lastElementChild?.textContent)
 
-      fireEvent.mouseEnter(rates[0].lastElementChild!.firstElementChild!)
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('measured only while Realtime is on')
-    } finally {
-      liveState.stats = { isConnected: true, msgPerSecond: 12 }
-    }
+  it.each([
+    [false, 'measured only while Realtime is on'],
+    [true, 'shows after a few seconds'],
+  ])('shows a dash and the reason instead of zero rates while nothing is measured (live %s)', async (live, reason) => {
+    containerWidth = 800
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live={live} speed={null} />)
+    expect(values()).toEqual(['—', '—'])
+
+    fireEvent.mouseEnter(rates()[0].lastElementChild!.firstElementChild!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(reason)
+  })
+
+  it('keeps the fraction of a slow stream', () => {
+    containerWidth = 800
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={{ messages: 1.94, bytes: 1024 }} />)
+    expect(values()).toEqual(['1.9', '1.00 KB/s'])
   })
 
   it('says the stream is offline and its numbers are from before', async () => {
@@ -117,7 +120,7 @@ describe('StreamStatsHeader', () => {
     withError.error = new ConnectError('stream is offline', Code.Unavailable)
     containerWidth = 800
     try {
-      render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+      render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
       fireEvent.mouseEnter(screen.getByText('Offline'))
       expect(await screen.findByRole('tooltip')).toHaveTextContent('from before it went offline')
@@ -128,7 +131,7 @@ describe('StreamStatsHeader', () => {
 
   it('wraps as a last resort', () => {
     containerWidth = 200
-    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" />)
+    render(<StreamStatsHeader streamName="ORDERS" connectionId="conn-1" live speed={SPEED} />)
 
     expect(screen.getByTestId('stream-stats')).toHaveClass('flex-wrap')
   })

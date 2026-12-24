@@ -26,17 +26,12 @@ func openLive(t *testing.T, env *e2eEnv, connID string, subjects ...string) <-ch
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
-	subscriptions := make([]*livepb.LiveSubscription, 0, len(subjects))
-	for _, s := range subjects {
-		subscriptions = append(subscriptions, &livepb.LiveSubscription{Subject: s})
-	}
-
 	events := make(chan *livepb.LiveEvent, 64)
 	go func() {
 		defer close(events)
 		stream, err := env.live.Subscribe(ctx, connect.NewRequest(&livepb.SubscribeRequest{
-			ConnectionId:  connID,
-			Subscriptions: subscriptions,
+			ConnectionId: connID,
+			Source:       &livepb.SubscribeRequest_Subjects{Subjects: &livepb.LiveSubjectsSource{Subjects: subjects}},
 		}))
 		if err != nil {
 			return
@@ -70,9 +65,18 @@ func waitLive(t *testing.T, events <-chan *livepb.LiveEvent, timeout time.Durati
 	}
 }
 
+func liveMessages(ev *livepb.LiveEvent) (out []*natstypes.NatsMessage) {
+	for _, entry := range ev.GetBatch().GetEntries() {
+		if m := entry.GetMessage(); m != nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 func batchMessage(subject string, out **natstypes.NatsMessage) func(*livepb.LiveEvent) bool {
 	return func(ev *livepb.LiveEvent) bool {
-		for _, m := range ev.GetBatch().GetMessages() {
+		for _, m := range liveMessages(ev) {
 			if m.GetSubject() == subject {
 				*out = m
 				return true
@@ -194,7 +198,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		seen := 0
 		var end *natstypes.NatsMessage
 		waitLive(t, events, 10*time.Second, func(ev *livepb.LiveEvent) bool {
-			for _, m := range ev.GetBatch().GetMessages() {
+			for _, m := range liveMessages(ev) {
 				if m.GetSubject() == "dup.once" {
 					seen++
 				}
@@ -208,9 +212,8 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		stream, err := env.live.Subscribe(ctx, connect.NewRequest(&livepb.SubscribeRequest{
-			ConnectionId:    connID,
-			Subscriptions:   []*livepb.LiveSubscription{{Subject: "mute.>"}},
-			ExcludeSubjects: []string{"mute.noise.>"},
+			ConnectionId: connID,
+			Source:       &livepb.SubscribeRequest_Subjects{Subjects: &livepb.LiveSubjectsSource{Subjects: []string{"mute.>"}, Exclude: []string{"mute.noise.>"}}},
 		}))
 		require.NoError(t, err)
 		defer stream.Close()
@@ -232,7 +235,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		noise := 0
 		var wanted *natstypes.NatsMessage
 		waitLive(t, events, 10*time.Second, func(ev *livepb.LiveEvent) bool {
-			for _, m := range ev.GetBatch().GetMessages() {
+			for _, m := range liveMessages(ev) {
 				if m.GetSubject() == "mute.noise.cpu" {
 					noise++
 				}

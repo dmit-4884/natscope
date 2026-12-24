@@ -388,7 +388,7 @@ func TestValidation(t *testing.T) {
 			connect.CodeInvalidArgument,
 		},
 		{
-			"live.Subscribe missing subscriptions",
+			"live.Subscribe without a source",
 			func() error {
 				stream, err := env.live.Subscribe(ctx, connect.NewRequest(&livepb.SubscribeRequest{
 					ConnectionId: "x",

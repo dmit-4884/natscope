@@ -75,7 +75,7 @@ type tailOutput struct {
 	Messages  []liveMessageView `json:"messages"`
 	StoppedBy string            `json:"stoppedBy" jsonschema:"timeout or maxMessages"`
 	PerSecond int64             `json:"perSecond,omitempty" jsonschema:"messages a second until the tail stopped; a lower bound when stoppedBy is maxMessages"`
-	Dropped   int64             `json:"dropped,omitempty" jsonschema:"messages the server skipped, as of its statistics every 5 s; a shorter tail reports 0"`
+	Dropped   uint64            `json:"dropped,omitempty" jsonschema:"messages that came but are not here: over the display rate, or too many at once"`
 	Note      string            `json:"note,omitempty"`
 	Errors    []string          `json:"errors,omitempty"`
 }

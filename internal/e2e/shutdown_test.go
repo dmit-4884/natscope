@@ -31,8 +31,8 @@ func TestGracefulShutdown_ClosesOpenLiveStream(t *testing.T) {
 	defer subCancel()
 
 	stream, err := env.live.Subscribe(subCtx, connect.NewRequest(&livepb.SubscribeRequest{
-		ConnectionId:  connID,
-		Subscriptions: []*livepb.LiveSubscription{{Subject: "shutdown.>"}},
+		ConnectionId: connID,
+		Source:       &livepb.SubscribeRequest_Subjects{Subjects: &livepb.LiveSubjectsSource{Subjects: []string{"shutdown.>"}}},
 	}))
 	require.NoError(t, err)
 

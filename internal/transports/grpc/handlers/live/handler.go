@@ -67,8 +67,7 @@ func (h *Handler) Subscribe(
 	req *connect.Request[livepb.SubscribeRequest],
 	stream *connect.ServerStream[livepb.LiveEvent],
 ) error {
-	entReq := convert.Convert(req.Msg, &entities.LiveSubscribeRequest{})
-	return h.service.Subscribe(ctx, entReq, func(ev *entities.LiveEvent) error {
+	return h.service.Subscribe(ctx, toSubscribeRequest(req.Msg), func(ev *entities.LiveEvent) error {
 		return stream.Send(toProtoLiveEvent(ev))
 	})
 }
@@ -90,6 +89,7 @@ func (h *Handler) WatchKV(
 		ConnectionID: in.GetConnectionId(),
 		Bucket:       in.GetBucket(),
 		Filter:       in.GetFilter(),
+		Browser:      toBrowser(in.GetBrowser()),
 	}, func(ev entities.KVWatchEvent) error {
 		return stream.Send(&livepb.WatchKVEvent{
 			Changes: slices.To(ev.Changes, func(c entities.KVChange) *natspb.KVChange {
@@ -100,25 +100,52 @@ func (h *Handler) WatchKV(
 	})
 }
 
+// toSubscribeRequest reads the request; the source is a oneof, which the converter does not know.
+func toSubscribeRequest(in *livepb.SubscribeRequest) *entities.LiveSubscribeRequest {
+	out := &entities.LiveSubscribeRequest{
+		ConnectionID:    in.GetConnectionId(),
+		MaxDisplayRate:  in.MaxDisplayRate,
+		MaxPayloadBytes: in.MaxPayloadBytes,
+		Browser:         toBrowser(in.GetBrowser()),
+	}
+	if in.GetFilter() != nil {
+		convert.Convert(in.GetFilter(), &out.Filter)
+	}
+	if stream := in.GetStream(); stream != nil {
+		out.Stream = convert.Convert(stream, &entities.LiveStreamSource{}, grpchelpers.ProtoCodecs)
+	}
+	if subjects := in.GetSubjects(); subjects != nil {
+		out.Subjects = &entities.LiveSubjectsSource{Subjects: subjects.GetSubjects(), Exclude: subjects.GetExclude()}
+	}
+	return out
+}
+
+func toBrowser(in *livepb.LiveBrowser) *entities.LiveBrowser {
+	if in == nil {
+		return nil
+	}
+	return &entities.LiveBrowser{ID: in.GetId(), TakeOver: in.GetTakeOver()}
+}
+
 // toProtoLiveEvent expands the entities.LiveEvent union into the proto oneof.
 func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 	out := &livepb.LiveEvent{}
 	switch {
+	case ev.Started != nil:
+		out.Event = &livepb.LiveEvent_Started{
+			Started: convert.Convert(ev.Started, &livepb.LiveStarted{}, grpchelpers.ProtoCodecs),
+		}
 	case ev.Batch != nil:
-		out.Event = &livepb.LiveEvent_Batch{
-			Batch: &livepb.LiveMessageBatch{
-				Messages: slices.To(ev.Batch.Messages, toProtoLiveBatchMessage),
-			},
-		}
+		out.Event = &livepb.LiveEvent_Batch{Batch: &livepb.LiveBatch{
+			Entries:  slices.To(ev.Batch.Entries, toProtoLiveEntry),
+			Counters: toProtoLiveCounters(ev.Batch.Counters),
+		}}
 	case ev.Stats != nil:
-		out.Event = &livepb.LiveEvent_Stats{
-			Stats: &livepb.LiveStats{
-				TotalMessages:     ev.Stats.TotalMessages,
-				MessagesPerSecond: ev.Stats.MessagesPerSecond,
-				SubjectCounts:     ev.Stats.SubjectCounts,
-				MessagesDropped:   ev.Stats.MessagesDropped,
-			},
-		}
+		out.Event = &livepb.LiveEvent_Stats{Stats: &livepb.LiveStats{
+			Counters:          toProtoLiveCounters(ev.Stats.Counters),
+			MessagesPerSecond: ev.Stats.MessagesPerSecond,
+			BytesPerSecond:    ev.Stats.BytesPerSecond,
+		}}
 	case ev.Error != nil:
 		liveErr := &livepb.LiveError{
 			Code:    ev.Error.Code,
@@ -128,18 +155,25 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 			liveErr.Access = convert.Convert(ev.Error.Access, &natspb.AccessCheck{}, grpchelpers.ProtoCodecs)
 		}
 		out.Event = &livepb.LiveEvent_Error{Error: liveErr}
-	case ev.ProtoReload != nil:
-		out.Event = &livepb.LiveEvent_ProtoReload{
-			ProtoReload: &livepb.LiveProtoReload{
-				MessagesCount: ev.ProtoReload.MessagesCount,
-			},
-		}
+	case ev.Reload != nil:
+		out.Event = &livepb.LiveEvent_Reload{Reload: &livepb.LiveReload{Cause: livepb.LiveReload_Cause(ev.Reload.Cause)}}
 	case ev.Connection != nil:
 		out.Event = &livepb.LiveEvent_Connection{
 			Connection: &livepb.LiveConnection{Connected: ev.Connection.Connected},
 		}
 	}
 	return out
+}
+
+func toProtoLiveCounters(c entities.LiveCounters) *livepb.LiveCounters {
+	return &livepb.LiveCounters{Received: c.Received, Filtered: c.Filtered, Skipped: c.Skipped, Sequence: c.Sequence}
+}
+
+func toProtoLiveEntry(e entities.LiveEntry) *livepb.LiveEntry {
+	if e.Gap != nil {
+		return &livepb.LiveEntry{Entry: &livepb.LiveEntry_Gap{Gap: convert.Convert(e.Gap, &livepb.LiveGap{}, grpchelpers.ProtoCodecs)}}
+	}
+	return &livepb.LiveEntry{Entry: &livepb.LiveEntry_Message{Message: toProtoLiveBatchMessage(e.Message)}}
 }
 
 // toProtoLiveMessage converts a raw NatsMessage to proto; kept distinct from

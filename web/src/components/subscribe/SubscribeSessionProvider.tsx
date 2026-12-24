@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
+import { LiveFeed, useLiveFeed } from '@/contexts/live'
 import { useLivePolicy } from '@/contexts/settings'
 import { useSubscribeDraft, withRecentSubjects } from '@/stores/drafts/subscribeDraft'
 import type { SelectedMessage } from '@/types/messages'
-import { useLiveSubscription } from '../messages/unified/useLiveSubscription'
 import {
   SUBSCRIBE_PAYLOAD_CAP,
   SubscribeSessionContext,
@@ -10,6 +10,8 @@ import {
   type SubscribeSession,
   type SubscribeStatus,
 } from './subscribeSession'
+
+const INITIAL_LIMIT = 100
 
 interface Props {
   connectionId: string
@@ -35,20 +37,14 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const liveSettings = useLivePolicy()
   const displayRate = rateOverride ?? liveSettings.maxDisplayRate ?? 0
 
-  const subjectLimits = useMemo(
-    () => ({ maxPayloadBytes: SUBSCRIBE_PAYLOAD_CAP, maxDisplayRate: displayRate, exclude: muted }),
-    [displayRate, muted],
-  )
-
-  const live = useLiveSubscription({
+  const [feed] = useState(() => new LiveFeed(INITIAL_LIMIT))
+  const { connect, ...live } = useLiveFeed({
+    feed,
     connectionId,
-    streamName: null,
-    subjects: running ? draft.subjects : undefined,
-    enabled: running,
-    initialLimit: 100,
-    globalStats: false,
-    subjectLimits,
-    exclude: muted,
+    source: { subjects: draft.subjects, exclude: muted },
+    enabled: running && draft.subjects.length > 0,
+    maxDisplayRate: displayRate,
+    maxPayloadBytes: SUBSCRIBE_PAYLOAD_CAP,
   })
 
   const recentSubjects = draft.recentSubjects
@@ -59,7 +55,11 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
     },
     [recentSubjects, updateDraft],
   )
-  const stop = useCallback(() => setRunning(false), [])
+  const stop = useCallback(() => {
+    // Nothing more comes, so nothing is left to wait for.
+    if (feed.getState().paused) feed.resume()
+    setRunning(false)
+  }, [feed])
   const mute = useCallback((subject: string) => {
     setMuted((prev) => (prev.includes(subject) ? prev : [...prev, subject]))
     setSubjectFilter((current) => (current === subject ? null : current))
@@ -69,29 +69,28 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const allDenied =
     running && draft.subjects.length > 0 && draft.subjects.every((s) => live.deniedSubjects.includes(s))
 
-  const status = sessionStatus(running, allDenied, live.liveStatus === 'connected', live.liveStatus === 'disconnected' && !!live.liveError)
+  const status = sessionStatus(running, allDenied, live.link.status === 'live' && !live.link.natsDown, live.link.status === 'stopped')
 
-  const session = useMemo<SubscribeSession>(
-    () => ({
-      running,
-      allDenied,
-      start,
-      stop,
-      live,
-      displayRate,
-      setDisplayRate,
-      muted,
-      mute,
-      unmute,
-      query,
-      setQuery,
-      subjectFilter,
-      setSubjectFilter,
-      selected,
-      setSelected,
-    }),
-    [running, allDenied, start, stop, live, displayRate, muted, mute, unmute, query, subjectFilter, selected],
-  )
+  const session: SubscribeSession = {
+    running,
+    allDenied,
+    start,
+    stop,
+    feed,
+    live,
+    connect,
+    displayRate,
+    setDisplayRate,
+    muted,
+    mute,
+    unmute,
+    query,
+    setQuery,
+    subjectFilter,
+    setSubjectFilter,
+    selected,
+    setSelected,
+  }
 
   return (
     <SubscribeStatusContext.Provider value={status}>

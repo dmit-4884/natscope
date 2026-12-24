@@ -245,7 +245,7 @@ export default function AdvancedFilters({
             {localFilters.contentRegex
               ? 'RE2 syntax, matched as written; start with (?i) to ignore case.'
               : 'Ignores case. Looks in the decoded and the raw payload.'}{' '}
-            {live ? 'Applies to new messages.' : 'The server searches the whole stream.'}
+            {live ? 'Applies to the messages since the live view began.' : 'The server searches the whole stream.'}
           </p>
         </div>
 

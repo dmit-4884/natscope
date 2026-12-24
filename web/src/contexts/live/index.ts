@@ -1,14 +1,7 @@
-/** Live context — message streaming, connection state, stats. */
+/** Live context: feeds of messages as they arrive. */
 
-// Application exports
-export {
-  useLiveStatsStore,
-  useProtoReloadInvalidation,
-  LiveStreamClient,
-  type LiveBatchPayload,
-  type LiveStatsPayload,
-  type LiveErrorPayload,
-  type LiveProtoReloadPayload,
-  type LiveSessionLimits,
-} from './application'
-export type { LiveMessagePayload } from './adapters/toLiveMessagePayload'
+export { isGap, type FeedCounts, type FeedGap, type FeedLink, type FeedRow, type FeedSpeed, type LiveMessage } from './domain/feed'
+export { FEED_LIMITS, LiveFeed, type FeedLimit, type FeedState } from './application/LiveFeed'
+export { useLiveFeed, type LiveConditions, type LiveSource } from './application/useLiveFeed'
+export { dropStreamFeeds, streamFeed } from './application/streamFeeds'
+export { liveBrowser } from './application/browser'

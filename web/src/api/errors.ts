@@ -64,7 +64,8 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   NATS_OBJECT_TOO_LARGE: 'The object is too large to download here',
   NATS_OBJECT_LINK_TO_BUCKET: 'This entry links to a whole bucket, not a single object',
   LIVE_CONNECTION_LOST: 'The NATS connection was replaced; reconnecting the live stream',
-  LIVE_CONSUMER_STALLED: 'The live stream stopped because the page stopped reading it',
+  LIVE_TOO_MANY: 'Other tabs of this browser are live, and the browser has no connection to spare for one more',
+  LIVE_TAKEN_OVER: 'Another tab of this browser went live instead',
   // Connections
   CONNECTION_NOT_FOUND: 'Connection not found',
   CONNECTION_SECRETS_MISSING: 'The credentials of this connection are lost. Enter them again in its settings',
@@ -102,11 +103,10 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   MAPPING_PATTERN_REQUIRED: 'Subject pattern is required',
   MAPPING_MESSAGE_TYPE_REQUIRED: 'Message type is required',
   MAPPING_DUPLICATE_IN_BATCH: 'The same pattern and source appear more than once',
-  // Templates, settings, live, workspace
+  // Templates, settings, workspace
   MESSAGE_TEMPLATE_NOT_FOUND: 'Message template not found',
   MESSAGE_TEMPLATE_NAME_REQUIRED: 'Template name is required',
   SETTINGS_NOT_FOUND: 'Settings not found',
-  LIVE_NO_SUBSCRIPTIONS: 'No live subscriptions could be created',
   WORKSPACE_UNKNOWN_SECTION: 'Unknown workspace section',
   // Generic
   NOT_FOUND: 'Not found',

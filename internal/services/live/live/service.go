@@ -4,41 +4,33 @@
 package live
 
 import (
-	"log/slog"
-	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
-	slogx "github.com/altessa-s/go-slogx"
 	livesvc "github.com/dmit-4884/natscope/internal/services/live"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 )
 
-// Hardcoded session-tuning knobs; demoted from user preferences since
-// frame cadence, buffer size, and poll interval are internal tuning only.
 const (
-	batchInterval         = 100 * time.Millisecond
-	maxBatchSize          = 100
-	messageBufferSize     = 100
-	statsInterval         = 5 * time.Second
-	maxSubjectCardinality = 1000
-	maxBufferedBytes      = 16 << 20
+	// batchInterval is how often the messages of a session go out, maxBatchSize how many go out at once at most.
+	batchInterval = 100 * time.Millisecond
+	maxBatchSize  = 100
 
-	maxSubscriptionTargets = 100
+	// statsInterval is how often the statistics go out.
+	statsInterval = time.Second
 
-	// defaultDeliverPolicy avoids replaying history implicitly; "see backlog"
-	// is an explicit action elsewhere.
-	defaultDeliverPolicy = "new"
+	// catchUpLimit is when the speed is measured at the latest, even if messages never stopped coming.
+	catchUpLimit = 3 * time.Second
 
-	// User-facing setting values for SubscriptionMode.
-	subscriptionModeCoreNATS         = "core_nats"
-	subscriptionModeJetStreamOrdered = "jetstream_ordered"
+	// sourceBuffer is how many messages wait between the source and the session.
+	sourceBuffer = 128
+
+	// maxBacklog is how many messages of a stream a session catches up on. A list shows a tenth of that at most.
+	maxBacklog = 10_000
 )
 
 // Compile-time check that Service satisfies livesvc.Service.
@@ -58,95 +50,10 @@ type Service struct {
 	natsService     natsDeps
 	protoService    protosvc.Codec
 	settingsService settingssvc.Service
-	logger          *slog.Logger
 
 	sessionsMu sync.RWMutex
-	sessions   map[*sessionState]struct{}
-}
-
-// sessionState is the per-Subscribe shared state used by BroadcastProtoReload.
-// One session ↔ one in-flight Subscribe call.
-type sessionState struct {
-	decoderDirty atomic.Int32
-
-	// totalMessages counts every message on arrival, including ones dropped later.
-	totalMessages atomic.Int64
-
-	// messagesDropped is incremented by the subscription producer (buffer full)
-	// and the runLoop rate limiter, and read by the runLoop stats emitter.
-	messagesDropped atomic.Int64
-
-	// bufferedBytes is the payload volume in the message buffer, capped at maxBufferedBytes.
-	bufferedBytes atomic.Int64
-
-	connectionID string
-	// exclude are the muted subject patterns, dropped as they arrive.
-	exclude []string
-	// lost closes when the connection the session subscribes through is gone.
-	lost <-chan struct{}
-
-	denials        chan *entities.LiveError
-	silentMu       sync.RWMutex
-	silentSubjects map[string]struct{}
-	// liveSubjects are the subjects whose subscription has delivered, so the server did not refuse it.
-	liveSubjects map[string]struct{}
-	// held are copies waiting to learn whether an earlier subject delivers them.
-	held      []*heldMessage
-	heldBytes int
-	ended     bool
-}
-
-func newSessionState(connectionID string, lost <-chan struct{}) *sessionState {
-	return &sessionState{
-		connectionID:   connectionID,
-		lost:           lost,
-		denials:        make(chan *entities.LiveError, maxSubscriptionTargets),
-		silentSubjects: make(map[string]struct{}),
-		liveSubjects:   make(map[string]struct{}),
-	}
-}
-
-// markLive records that subject's subscription delivers.
-func (sess *sessionState) markLive(subject string) {
-	sess.silentMu.RLock()
-	_, known := sess.liveSubjects[subject]
-	sess.silentMu.RUnlock()
-	if known {
-		return
-	}
-	sess.silentMu.Lock()
-	sess.liveSubjects[subject] = struct{}{}
-	shown := sess.settleLocked()
-	sess.silentMu.Unlock()
-	deliverHeld(shown)
-}
-
-func (sess *sessionState) reportDenied(subject string, err error) {
-	if !sess.markSilent(subject) {
-		return
-	}
-	select {
-	case sess.denials <- liveErrorFor(subject, err):
-	default:
-	}
-}
-
-// markSilent records that subject delivers nothing; false when it was recorded before.
-func (sess *sessionState) markSilent(subject string) bool {
-	sess.silentMu.Lock()
-	if _, seen := sess.silentSubjects[subject]; seen {
-		sess.silentMu.Unlock()
-		return false
-	}
-	sess.silentSubjects[subject] = struct{}{}
-	shown := sess.settleLocked()
-	sess.silentMu.Unlock()
-	deliverHeld(shown)
-	return true
-}
-
-func (sess *sessionState) excludes(subject string) bool {
-	return slices.ContainsFunc(sess.exclude, func(pattern string) bool { return natsutil.MatchSubject(pattern, subject) })
+	sessions   map[*session]struct{}
+	slots      *slots
 }
 
 // New creates a live Service.
@@ -161,33 +68,27 @@ func New(
 		natsService:     natsDeps{streamReader, subscriber, kvStore},
 		protoService:    protoService,
 		settingsService: settingsService,
-		logger:          slog.Default().With(slogx.Module("service:live")),
-		sessions:        make(map[*sessionState]struct{}),
+		sessions:        make(map[*session]struct{}),
+		slots:           newSlots(),
 	}
 }
 
-// BroadcastProtoReload flips the dirty bit on every active session so each
-// one re-initializes its decoder on the next message processed.
-func (s *Service) BroadcastProtoReload() {
+// BroadcastReload makes every session decode what comes next anew.
+func (s *Service) BroadcastReload(cause entities.LiveReloadCause) {
 	s.sessionsMu.RLock()
-	sessions := make([]*sessionState, 0, len(s.sessions))
+	defer s.sessionsMu.RUnlock()
 	for sess := range s.sessions {
-		sessions = append(sessions, sess)
-	}
-	s.sessionsMu.RUnlock()
-
-	for _, sess := range sessions {
-		sess.decoderDirty.Store(1)
+		sess.markReloaded(cause)
 	}
 }
 
-func (s *Service) registerSession(sess *sessionState) {
+func (s *Service) registerSession(sess *session) {
 	s.sessionsMu.Lock()
 	s.sessions[sess] = struct{}{}
 	s.sessionsMu.Unlock()
 }
 
-func (s *Service) unregisterSession(sess *sessionState) {
+func (s *Service) unregisterSession(sess *session) {
 	s.sessionsMu.Lock()
 	delete(s.sessions, sess)
 	s.sessionsMu.Unlock()

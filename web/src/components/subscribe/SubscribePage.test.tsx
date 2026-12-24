@@ -2,8 +2,8 @@ import { useLayoutEffect, useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@/test/utils'
 import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
-import type { LiveMessage } from '../messages/unified/messageListUtils'
-import { useLiveSubscription } from '../messages/unified/useLiveSubscription'
+import { LiveFeed, useLiveFeed, type FeedState, type LiveMessage } from '@/contexts/live'
+import type { StreamInfo } from '@/types/nats'
 import { SubscribeSessionProvider } from './SubscribeSessionProvider'
 import SubscribePage from './SubscribePage'
 
@@ -27,14 +27,16 @@ vi.mock('@/contexts/settings', () => ({
   useDisplayPreferences: () => ({ density: 'comfortable', timestampFormat: 'relative' }),
 }))
 
-const streamSubjects = vi.hoisted(() => ({ list: [] as string[] }))
+const streamSubjects = vi.hoisted(() => ({ list: [] as string[], streamOf: (_: string): Partial<StreamInfo> | null => null }))
 
 vi.mock('@/contexts/streams', () => ({
   useAllStreamSubjects: () => streamSubjects.list,
+  useSubjectStream: () => streamSubjects.streamOf,
 }))
 
-vi.mock('../messages/unified/useLiveSubscription', () => ({
-  useLiveSubscription: vi.fn(),
+vi.mock('@/contexts/live', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/live')>()),
+  useLiveFeed: vi.fn(),
 }))
 
 vi.mock('../messages/UnifiedMessageViewer', () => ({
@@ -42,40 +44,35 @@ vi.mock('../messages/UnifiedMessageViewer', () => ({
 }))
 
 vi.mock('../messages/unified/MessageVirtualTable', () => ({
-  MessageVirtualTable: ({ messages }: { messages: LiveMessage[] }) => (
+  MessageVirtualTable: ({ messages, isRequest }: { messages: LiveMessage[]; isRequest: (m: LiveMessage) => boolean }) => (
     <ul data-testid="feed">
       {messages.map((m) => (
-        <li key={m.id}>{m.subject}</li>
+        <li key={m.id}>
+          {m.subject}
+          {isRequest(m) && ' request'}
+        </li>
       ))}
     </ul>
   ),
 }))
 
-const mockedLive = vi.mocked(useLiveSubscription)
+const mockedLive = vi.mocked(useLiveFeed)
 
-function liveState(over: Partial<ReturnType<typeof useLiveSubscription>> = {}): ReturnType<typeof useLiveSubscription> {
-  return {
-    liveMessages: [],
-    liveLimit: 100,
-    setLiveLimit: vi.fn(),
-    liveStatus: 'connected',
-    liveError: null,
-    isPaused: false,
-    togglePause: vi.fn(),
-    newMessageIds: new Set(),
-    clearMessages: vi.fn(),
-    subjectCounts: {},
-    deniedSubjects: [],
-    msgPerSecond: undefined,
-    messagesDropped: undefined,
-    messagesReceived: undefined,
-    pausedCount: 0,
-    ...over,
-  }
+const connect = vi.fn()
+
+function liveState(over: Partial<FeedState> = {}): ReturnType<typeof useLiveFeed> {
+  const counts = { received: over.rows?.length ?? 0, filtered: 0, skipped: 0 }
+  return { ...new LiveFeed(100).getState(), link: { status: 'live', natsDown: false }, counts, connect, ...over }
+}
+
+/** What the page listens to now. */
+const listening = () => {
+  const { source, enabled } = mockedLive.mock.lastCall![0]
+  return enabled && source && 'subjects' in source ? source.subjects : null
 }
 
 function message(id: string, subject: string): LiveMessage {
-  return { id, stream_name: '', subject, timestamp: Date.now(), data_base64: '', data_size: 0, content_type: 'text', headers: {} }
+  return { id, subject, timestamp: Date.now(), data_base64: '', data_size: 0, content_type: 'text', headers: {} }
 }
 
 function renderPage() {
@@ -111,6 +108,7 @@ describe('SubscribePage', () => {
     dropConnectionDrafts('conn-1')
     mappingItems.data = []
     streamSubjects.list = []
+    streamSubjects.streamOf = () => null
     mockedLive.mockReset()
     mockedLive.mockReturnValue(liveState())
   })
@@ -122,7 +120,7 @@ describe('SubscribePage', () => {
     fireEvent.focus(input())
     fireEvent.keyDown(input(), { key: 'Enter', metaKey: true })
 
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjects: ['orders.>'], enabled: true }))
+    expect(listening()).toEqual(['orders.>'])
     expect(input()).toHaveValue('')
   })
 
@@ -174,7 +172,7 @@ describe('SubscribePage', () => {
     fireEvent.change(input(), { target: { value: 'orders.>' } })
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
 
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjects: ['orders.>'], enabled: true }))
+    expect(listening()).toEqual(['orders.>'])
     expect(screen.getByTestId('subscribe-status')).toHaveTextContent('Live')
     expect(screen.getByText('Waiting for messages…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
@@ -192,7 +190,7 @@ describe('SubscribePage', () => {
   })
 
   it('marks a refused subject while the others keep receiving', () => {
-    mockedLive.mockReturnValue(liveState({ deniedSubjects: ['secret.>'], liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ deniedSubjects: ['secret.>'], rows: [message('1', 'orders.new')] }))
     renderPage()
     addSubject('orders.>')
     addSubject('secret.>')
@@ -204,16 +202,19 @@ describe('SubscribePage', () => {
     expect(within(screen.getByTestId('feed')).getByText('orders.new')).toBeInTheDocument()
   })
 
-  it('says the subscription is down once the client stopped trying', () => {
-    mockedLive.mockReturnValue(liveState({ liveStatus: 'disconnected', liveError: 'Connection failed after max retries' }))
+  it('says why the subscription is down and offers to connect again', () => {
+    mockedLive.mockReturnValue(liveState({ link: { status: 'stopped', cause: 'failed', error: 'Connection not found' } }))
     renderPage()
     addSubject('orders.>')
 
-    expect(screen.getByTestId('subscribe-status')).toHaveTextContent('Disconnected')
+    expect(screen.getByTestId('subscribe-status')).toHaveTextContent('Not live')
+    expect(screen.getByTestId('live-notice')).toHaveTextContent('Not live: Connection not found')
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }))
+    expect(connect).toHaveBeenCalled()
   })
 
   it('says the subscription is reconnecting while NATS is down', () => {
-    mockedLive.mockReturnValue(liveState({ liveStatus: 'reconnecting' }))
+    mockedLive.mockReturnValue(liveState({ link: { status: 'live', natsDown: true } }))
     renderPage()
     addSubject('orders.>')
 
@@ -232,18 +233,18 @@ describe('SubscribePage', () => {
   })
 
   it('keeps received messages after Stop and says how to resume', () => {
-    mockedLive.mockReturnValue(liveState({ liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ rows: [message('1', 'orders.new')] }))
     renderPage()
     addSubject('orders.>')
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(screen.getByTestId('subscribe-stopped')).toBeInTheDocument()
     expect(within(screen.getByTestId('feed')).getByText('orders.new')).toBeInTheDocument()
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
+    expect(listening()).toBeNull()
   })
 
   it('stops the subscription when another page opens and keeps its messages', () => {
-    mockedLive.mockReturnValue(liveState({ liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ rows: [message('1', 'orders.new')] }))
     render(
       <SubscribeSessionProvider connectionId="conn-1">
         <AwayAndBack />
@@ -253,7 +254,7 @@ describe('SubscribePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle page' }))
     expect(screen.getByText('Another page')).toBeInTheDocument()
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }))
+    expect(listening()).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle page' }))
     expect(screen.getByTestId('subscribe-stopped')).toBeInTheDocument()
@@ -285,7 +286,7 @@ describe('SubscribePage', () => {
   })
 
   it('keeps a stopped feed while another page is open', () => {
-    mockedLive.mockReturnValue(liveState({ liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ rows: [message('1', 'orders.new')] }))
     render(
       <SubscribeSessionProvider connectionId="conn-1">
         <AwayAndBack />
@@ -304,7 +305,7 @@ describe('SubscribePage', () => {
   it('mutes a noisy subject and lets it back in', () => {
     mockedLive.mockReturnValue(
       liveState({
-        liveMessages: [message('1', 'metrics.cpu'), message('2', 'orders.new')],
+        rows: [message('1', 'metrics.cpu'), message('2', 'orders.new')],
         subjectCounts: { 'metrics.cpu': 1, 'orders.new': 1 },
       }),
     )
@@ -314,9 +315,7 @@ describe('SubscribePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mute metrics.cpu' }))
     expect(within(screen.getByTestId('feed')).queryByText('metrics.cpu')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mute metrics.cpu' })).not.toBeInTheDocument()
-    expect(mockedLive).toHaveBeenLastCalledWith(
-      expect.objectContaining({ exclude: ['metrics.cpu'], subjectLimits: expect.objectContaining({ exclude: ['metrics.cpu'] }) }),
-    )
+    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ source: { subjects: ['>'], exclude: ['metrics.cpu'] } }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Unmute metrics.cpu' }))
     expect(within(screen.getByTestId('feed')).getByText('metrics.cpu')).toBeInTheDocument()
@@ -324,7 +323,7 @@ describe('SubscribePage', () => {
   })
 
   it('opens the details only for a selected message', () => {
-    mockedLive.mockReturnValue(liveState({ liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ rows: [message('1', 'orders.new')] }))
     renderPage()
     addSubject('orders.>')
 
@@ -339,8 +338,7 @@ describe('SubscribePage', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Display rate' }))
     fireEvent.click(screen.getByRole('option', { name: '5 msg/s' }))
 
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjectLimits: expect.objectContaining({ maxDisplayRate: 5 }) }))
-    expect(mockedLive.mock.lastCall?.[0].maxDisplayRate).toBeUndefined()
+    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ maxDisplayRate: 5 }))
     expect(updateSettings).not.toHaveBeenCalled()
   })
 
@@ -358,57 +356,56 @@ describe('SubscribePage', () => {
     }
   })
 
-  it('shortens a large paused count', () => {
-    mockedLive.mockReturnValue(liveState({ isPaused: true, pausedCount: 1_234_567, liveMessages: [message('1', 'orders.new')] }))
-    renderPage()
-    addSubject('orders.>')
-
-    expect(screen.getByRole('button', { name: 'Resume (+1.2M)' })).toBeInTheDocument()
-  })
-
   it('shows how many messages wait while paused', () => {
-    mockedLive.mockReturnValue(liveState({ isPaused: true, pausedCount: 8, liveMessages: [message('1', 'orders.new')] }))
+    mockedLive.mockReturnValue(liveState({ paused: true, waiting: 1234, rows: [message('1', 'orders.new')] }))
     renderPage()
     addSubject('orders.>')
 
-    expect(screen.getByRole('button', { name: 'Resume (+8)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resume (+1,234)' })).toBeInTheDocument()
   })
 
-  it('counts received messages as the server does, not by the subjects it lists', () => {
+  it('accounts for every message', () => {
     mockedLive.mockReturnValue(
-      liveState({
-        liveMessages: [message('1', 'orders.new')],
-        subjectCounts: { 'orders.new': 250 },
-        messagesReceived: 800_000,
-      }),
+      liveState({ rows: [message('1', 'orders.new')], counts: { received: 250, filtered: 0, skipped: 12 } }),
     )
     renderPage()
     addSubject('orders.>')
 
-    expect(screen.getByTestId('feed-counts')).toHaveTextContent(/^800,000 messages received/)
+    expect(screen.getByTestId('feed-counts')).toHaveTextContent('250 messages received · 12 skipped · 238 shown · the list keeps the last 100')
   })
 
-  it('says how much of the feed is shown and how much was skipped', () => {
+  it('marks only the messages whose sender waits for a reply', () => {
+    streamSubjects.streamOf = (subject) =>
+      subject.startsWith('feed.') ? { name: 'FEED', config: { retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0 } } : null
+    const withReply = (id: string, subject: string, reply = '_INBOX.1'): LiveMessage => ({ ...message(id, subject), reply })
     mockedLive.mockReturnValue(
       liveState({
-        liveMessages: [message('1', 'orders.new')],
-        subjectCounts: { 'orders.new': 250 },
-        messagesDropped: 12,
+        rows: [withReply('1', 'feed.1'), withReply('2', 'ask.echo'), message('3', 'plain'), withReply('4', 'taken', '$JS.ACK.S.c.1.1.1.1.0')],
       }),
     )
     renderPage()
-    addSubject('orders.>')
+    addSubject('>')
 
-    expect(screen.getByTestId('feed-counts')).toHaveTextContent('250 messages received · showing the last 100 · 12 skipped')
+    expect(screen.getAllByText(/ request$/).map((row) => row.textContent)).toEqual(['ask.echo request'])
+  })
+
+  it('remembers a subject added to the running subscription', () => {
+    renderPage()
+    addSubject('orders.>')
+    addSubject('only.running')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove only.running' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(within(screen.getByRole('group', { name: 'Recent' })).getByRole('button', { name: 'only.running' })).toBeInTheDocument()
   })
 
   it('starts listening on Enter and adds more subjects to the running subscription', () => {
     renderPage()
     addSubject('orders.>')
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjects: ['orders.>'], enabled: true }))
+    expect(listening()).toEqual(['orders.>'])
 
     addSubject('payments.*')
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjects: ['orders.>', 'payments.*'], enabled: true }))
+    expect(listening()).toEqual(['orders.>', 'payments.*'])
   })
 
   it('closes the suggestions once the subject is added', () => {
@@ -430,22 +427,12 @@ describe('SubscribePage', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
   })
 
-  it('counts the messages on screen until the first server count arrives', () => {
-    mockedLive.mockReturnValue(
-      liveState({ liveMessages: [message('1', 'orders.new')], subjectCounts: { 'orders.new': 53 }, messagesReceived: 0 }),
-    )
-    renderPage()
-    addSubject('orders.>')
-
-    expect(screen.getByTestId('feed-counts')).toHaveTextContent(/^53 messages received/)
-  })
-
   it('subscribes at once to a picked preset, stream subject or recent subject', () => {
     streamSubjects.list = ['$KV.settings.>', 'shop.orders.*']
     renderPage()
     expect(screen.queryByRole('button', { name: '$KV.settings.>' })).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: 'From your streams' })).getByRole('button', { name: 'shop.orders.*' }))
-    expect(mockedLive).toHaveBeenLastCalledWith(expect.objectContaining({ subjects: ['shop.orders.*'], enabled: true }))
+    expect(listening()).toEqual(['shop.orders.*'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove shop.orders.*' }))

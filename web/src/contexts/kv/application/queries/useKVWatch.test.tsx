@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { create, toBinary } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
+import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import type { KVChange, KVKeyList } from '@/types/management'
 import { kvKeys } from './kvKeys'
 import { useKVWatch } from './useKVWatch'
@@ -13,12 +15,14 @@ const watch = vi.hoisted(() => ({
   fail: null as null | ((err: Error) => void),
   end: null as null | (() => void),
   calls: [] as Array<{ bucket: string; filter: string }>,
+  takeOvers: [] as boolean[],
 }))
 
 vi.mock('@/api/management', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/management')>()),
-  watchKV: (_conn: string, bucket: string, filter: string, signal: AbortSignal) => {
+  watchKV: (_conn: string, bucket: string, filter: string, signal: AbortSignal, browser?: { takeOver: boolean }) => {
     watch.calls.push({ bucket, filter })
+    watch.takeOvers.push(!!browser?.takeOver)
     const queue: Array<{ changes: KVChange[]; offline: boolean }> = []
     let wake: (() => void) | null = null
     let error: Error | null = null
@@ -223,5 +227,19 @@ describe('useKVWatch', () => {
     hook.rerender({ on: false })
 
     expect(hook.result.current.status).toBe('off')
+  })
+
+  it('says that other tabs are live instead, and takes the place of one on request', async () => {
+    const { hook } = setup()
+    await waitFor(() => expect(watch.fail).not.toBeNull())
+    const full = new ConnectError('full', Code.ResourceExhausted)
+    full.details = [{ type: ErrorInfoSchema.typeName, value: toBinary(ErrorInfoSchema, create(ErrorInfoSchema, { reason: 'LIVE_TOO_MANY' })) }]
+    act(() => watch.fail!(full))
+
+    await waitFor(() => expect(hook.result.current).toMatchObject({ status: 'stopped', crowdedOut: true }))
+    const before = watch.takeOvers.length
+    act(() => hook.result.current.restart())
+    await waitFor(() => expect(watch.takeOvers).toHaveLength(before + 1))
+    expect(watch.takeOvers.slice(-2)).toEqual([false, true])
   })
 })

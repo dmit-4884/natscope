@@ -30,6 +30,11 @@ const (
 // bucket is deleted, which ends it with errs.ErrBucketNotFound. The first frame is empty and confirms the watch is
 // running; a frame without changes also reports the bucket's stream going offline and coming back.
 func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit func(entities.KVWatchEvent) error) error {
+	place, release, err := s.slots.acquire(ctx, in.Browser)
+	if err != nil {
+		return err
+	}
+	defer release()
 	changes, err := s.natsService.WatchKV(ctx, in.ConnectionID, in.Bucket, in.Filter)
 	if err != nil {
 		return err
@@ -44,7 +49,7 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 	defer health.Stop()
 
 	var batch []entities.KVChange
-	trailing := false // see runLoop
+	trailing := false // see session.run
 	offline := false
 	flush := func() error {
 		if len(batch) == 0 {
@@ -70,6 +75,8 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-place.lost:
+			return errs.ErrLiveTakenOver
 		case change, ok := <-changes:
 			if !ok {
 				if ctx.Err() != nil {

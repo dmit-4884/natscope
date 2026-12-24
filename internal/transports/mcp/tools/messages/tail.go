@@ -34,14 +34,16 @@ func (c *tailCollector) emit(ev *entities.LiveEvent) error {
 	defer c.mu.Unlock()
 	switch {
 	case ev.Batch != nil:
-		for _, m := range ev.Batch.Messages {
-			c.out.Messages = append(c.out.Messages, newLiveMessageView(m, c.limit))
+		c.out.Dropped = ev.Batch.Counters.Skipped
+		for _, entry := range ev.Batch.Entries {
+			if entry.Message == nil {
+				continue
+			}
+			c.out.Messages = append(c.out.Messages, newLiveMessageView(entry.Message, c.limit))
 			if len(c.out.Messages) >= c.max {
 				return errTailFull
 			}
 		}
-	case ev.Stats != nil:
-		c.out.Dropped = ev.Stats.MessagesDropped
 	case ev.Error != nil:
 		c.out.Errors = append(c.out.Errors, ev.Error.Message)
 	}
@@ -76,9 +78,11 @@ func (t *Toolset) tailSubject(ctx context.Context, _ *mcp.CallToolRequest, in ta
 
 	maxMessages := mcptransport.Limit(in.MaxMessages, defaultTailMessages, maxTailMessages)
 	limit := payloadLimit(in.MaxPayloadBytes, maxMessages)
-	target := &entities.LiveSubscriptionTarget{Subject: in.Subject}
-	if stream := in.Stream; stream != "" {
-		target.StreamName = &stream
+	req := &entities.LiveSubscribeRequest{ConnectionID: connID, MaxPayloadBytes: new(int32(limit))}
+	if in.Stream != "" {
+		req.Stream = &entities.LiveStreamSource{Name: in.Stream, SubjectFilter: in.Subject}
+	} else {
+		req.Subjects = &entities.LiveSubjectsSource{Subjects: []string{in.Subject}}
 	}
 	collector := &tailCollector{
 		out:     tailOutput{Messages: []liveMessageView{}, Note: tailNote(in)},
@@ -90,11 +94,7 @@ func (t *Toolset) tailSubject(ctx context.Context, _ *mcp.CallToolRequest, in ta
 	tailCtx, cancel := corectx.ApplyTimeout(ctx, time.Duration(mcptransport.Limit(in.Seconds, defaultTailSeconds, maxTailSeconds))*time.Second)
 	defer cancel()
 
-	err = t.live.Subscribe(tailCtx, &entities.LiveSubscribeRequest{
-		ConnectionId:    connID,
-		Subscriptions:   []*entities.LiveSubscriptionTarget{target},
-		MaxPayloadBytes: new(int32(limit)),
-	}, collector.emit)
+	err = t.live.Subscribe(tailCtx, req, collector.emit)
 	switch {
 	case err != nil && !errors.Is(err, errTailFull):
 		return nil, tailOutput{}, err

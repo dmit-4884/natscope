@@ -1,11 +1,11 @@
 import type { LiveSubscriptionPolicyInput } from '@/contexts/settings'
 import Tooltip from '@/components/common/Tooltip'
-import { Dropdown, NumberField, WarningIcon } from '@/components/ui'
+import { NumberField, WarningIcon } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
 
 const MAX_DISPLAY_RATE = 10_000
 
-const DISPLAY_ONLY = 'Throttle is display-only — messages over the limit are skipped in the live view but remain in the stream.'
+const DISPLAY_ONLY = 'The limit is for the screen only: a line in the list marks the messages it skips, and they stay in the stream.'
 
 interface Props {
   value: LiveSubscriptionPolicyInput
@@ -19,22 +19,10 @@ export function LiveSubscriptionSection({ value, onChange, isOpen, onToggle, onH
   return (
     <Section
       title="Live"
-      description="Configure real-time message subscription behavior"
+      description="How the live views show messages"
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <Field label="Subscription mode" description="How to subscribe for live messages" helpKey="live.subscriptionMode" onHelp={onHelp}>
-        <Dropdown
-          size="sm"
-          value={value.subscriptionMode ?? 'core_nats'}
-          onChange={(v) => onChange({ subscriptionMode: v })}
-          options={[
-            { value: 'core_nats', label: 'Core NATS' },
-            { value: 'jetstream_ordered', label: 'JetStream Ordered' },
-          ]}
-        />
-      </Field>
-
       <Field label="Max display rate" description="Throttle messages to browser (msg/s, 0 = unlimited)" helpKey="live.maxDisplayRate" onHelp={onHelp}>
         <div className="relative">
           <NumberField

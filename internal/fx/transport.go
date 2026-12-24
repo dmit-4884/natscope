@@ -15,6 +15,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/errors"
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
+	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/codec"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/connections"
@@ -121,8 +122,7 @@ func TransportsModule() fx.Option {
 			t.Mount(objectstransport.Path, h)
 		}),
 
-		// Proto reload flips each live session's dirty bit so it re-initializes
-		// its decoder before the next message; also restores local-source watchers.
+		// New schemas make the live sessions decode anew; also restores local-source watchers.
 		fx.Invoke(func(lc fx.Lifecycle, protoSvc protosvc.Codec, liveSvc livesvc.Service) error {
 			ps, ok := protoSvc.(*protoService.Service)
 			if !ok {
@@ -131,7 +131,7 @@ func TransportsModule() fx.Option {
 				return fmt.Errorf("proto reload wiring: Codec is %T, want *proto.Service", protoSvc)
 			}
 			ps.SetOnReloadCallback(func(_ int) {
-				liveSvc.BroadcastProtoReload()
+				liveSvc.BroadcastReload(entities.LiveReloadSchemas)
 			})
 			lc.Append(fx.StartHook(func(ctx context.Context) error {
 				ps.Start(ctx)

@@ -5,7 +5,6 @@ package natsgo
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -126,32 +125,4 @@ func (waitingConsumer) CachedInfo() *jetstream.ConsumerInfo { return &jetstream.
 
 func (waitingConsumer) Fetch(int, ...jetstream.FetchOpt) (jetstream.MessageBatch, error) {
 	return &fakeBatch{msgs: make(chan jetstream.Msg)}, nil
-}
-
-func TestSubscribeJetStream_ReportsARefusedPull(t *testing.T) {
-	t.Parallel()
-	c, admin := restrictedClient(t, &server.Permissions{Publish: &server.SubjectPermission{
-		Allow: []string{">"}, Deny: []string{"$JS.API.CONSUMER.MSG.NEXT.>"},
-	}})
-	_, err := admin.CreateStream(t.Context(), jetstream.StreamConfig{Name: "S", Subjects: []string{"s.>"}})
-	require.NoError(t, err)
-	denied := make(chan error, 8)
-
-	sub, err := c.SubscribeJetStream(t.Context(), "S", ">", "new", func(*entities.NatsMessage) {}, func(err error) {
-		select {
-		case denied <- err:
-		default:
-		}
-	})
-	require.NoError(t, err)
-	defer sub.Unsubscribe()
-
-	select {
-	case err := <-denied:
-		permErr, ok := errors.AsType[*errs.NATSPermissionError](err)
-		require.True(t, ok, "%v", err)
-		assert.Contains(t, permErr.Subject, "$JS.API.CONSUMER.MSG.NEXT.S."+liveConsumerPrefix)
-	case <-time.After(5 * time.Second):
-		t.Fatal("nobody hears about the refusal")
-	}
 }

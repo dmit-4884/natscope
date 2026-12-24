@@ -129,7 +129,8 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrMsgDeleteDenied", err: errs.ErrMsgDeleteDenied, wantCode: codes.FailedPrecondition, wantReason: "NATS_MSG_DELETE_DENIED"},
 		{name: "WrappedErrMsgDeleteDenied", err: fmt.Errorf("delete: %w", errs.ErrMsgDeleteDenied), wantCode: codes.FailedPrecondition, wantReason: "NATS_MSG_DELETE_DENIED"},
 		{name: "ErrWorkQueueConsumerNotAllowed", err: errs.ErrWorkQueueConsumerNotAllowed, wantCode: codes.FailedPrecondition, wantReason: "NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED"},
-		{name: "ErrLiveNoSubscriptions", err: errs.ErrLiveNoSubscriptions, wantCode: codes.FailedPrecondition, wantReason: "LIVE_NO_SUBSCRIPTIONS"},
+		{name: "ErrLiveTooMany", err: errs.ErrLiveTooMany, wantCode: codes.ResourceExhausted, wantReason: "LIVE_TOO_MANY"},
+		{name: "ErrLiveTakenOver", err: errs.ErrLiveTakenOver, wantCode: codes.Aborted, wantReason: "LIVE_TAKEN_OVER"},
 
 		// Proto codec/registry shared
 		{name: "ErrNoProtoSources", err: errs.ErrNoProtoSources, wantCode: codes.FailedPrecondition, wantReason: "NO_PROTO_SOURCES"},

@@ -2,10 +2,9 @@ import { useState } from 'react'
 import Tooltip from '@/components/common/Tooltip'
 import { Button, CloseIcon, EyeOffIcon, PauseIcon, PlayIcon, SearchInput } from '@/components/ui'
 import { matchSubject } from '@/shared/domain/subjectMatch'
-import { formatCount, formatNumber } from '@/utils/formatters'
-import { plural } from '@/utils/plural'
-import { SkippedCount } from '../messages/unified/SkippedCount'
-import type { LiveMessageLimit } from '../messages/unified/messageListUtils'
+import { formatCount } from '@/utils/formatters'
+import type { FeedLimit, FeedState } from '@/contexts/live'
+import { FeedSummary } from '../messages/unified/FeedSummary'
 import { FeedOptions } from './FeedOptions'
 
 const MAX_SUBJECT_CHIPS = 12
@@ -15,72 +14,43 @@ const chipClass = (active: boolean) =>
     active ? 'bg-accent text-content-inverse' : 'bg-surface-tertiary text-content-secondary hover:bg-surface-hover'
   }`
 
-interface FeedCounts {
-  received: number
-  shown: number
-  matching: number | null
-  skipped: number | undefined
-  msgPerSecond: number | undefined
-}
-
 interface Props {
   query: string
   onQueryChange: (query: string) => void
-  subjectCounts: Record<string, number>
+  live: FeedState
+  /** How many of the listed messages the search leaves; null without a search. */
+  matching: number | null
   subjectFilter: string | null
   onSubjectFilterChange: (subject: string | null) => void
   muted: string[]
   onMute: (subject: string) => void
   onUnmute: (subject: string) => void
-  counts: FeedCounts
   running: boolean
-  isPaused: boolean
-  pausedCount: number
   onTogglePause: () => void
   onClear: () => void
-  liveLimit: LiveMessageLimit
-  onLiveLimitChange: (limit: LiveMessageLimit) => void
+  onLiveLimitChange: (limit: FeedLimit) => void
   displayRate: number
   onDisplayRateChange: (rate: number) => void
-}
-
-function FeedSummary({ counts, liveLimit }: { counts: FeedCounts; liveLimit: number }) {
-  return (
-    <span className="mr-1 basis-full text-xs text-content-tertiary tabular-nums 2xl:basis-auto" data-testid="feed-counts">
-      {plural(counts.received, 'message', undefined, formatCount)} received
-      {!!counts.msgPerSecond && ` · ${formatCount(counts.msgPerSecond)} msg/s`}
-      {counts.received > counts.shown && ` · showing the last ${formatCount(liveLimit)}`}
-      {counts.matching !== null && ` · ${formatCount(counts.matching)} match`}
-      {!!counts.skipped && (
-        <>
-          {' · '}
-          <SkippedCount count={counts.skipped} note="Core NATS keeps no copy." />
-        </>
-      )}
-    </span>
-  )
 }
 
 export function SubscribeToolbar({
   query,
   onQueryChange,
-  subjectCounts,
+  live,
+  matching,
   subjectFilter,
   onSubjectFilterChange,
   muted,
   onMute,
   onUnmute,
-  counts,
   running,
-  isPaused,
-  pausedCount,
   onTogglePause,
   onClear,
-  liveLimit,
   onLiveLimitChange,
   displayRate,
   onDisplayRateChange,
 }: Props) {
+  const { paused, waiting, speed, subjectCounts } = live
   const [showAll, setShowAll] = useState(false)
   const subjects = Object.entries(subjectCounts).filter(([subject]) => !muted.some((pattern) => matchSubject(subject, pattern)))
   const visible = showAll ? subjects : subjects.slice(0, MAX_SUBJECT_CHIPS)
@@ -94,14 +64,14 @@ export function SubscribeToolbar({
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {running && (
-            <Tooltip content={isPaused ? 'Show the messages that arrived meanwhile' : 'Freeze the list; new messages wait until you resume'}>
+            <Tooltip content={paused ? 'Show the messages that arrived meanwhile' : 'Freeze the list; new messages wait until you resume'}>
               <Button
                 size="sm"
-                variant={isPaused ? 'primary' : 'secondary'}
-                icon={isPaused ? <PlayIcon className="w-3 h-3" /> : <PauseIcon className="w-3 h-3" />}
+                variant={paused ? 'primary' : 'secondary'}
+                icon={paused ? <PlayIcon className="w-3 h-3" /> : <PauseIcon className="w-3 h-3" />}
                 onClick={onTogglePause}
               >
-                {isPaused ? `Resume${pausedCount > 0 ? ` (+${formatNumber(pausedCount)})` : ''}` : 'Pause'}
+                {paused ? `Resume${waiting > 0 ? ` (+${formatCount(waiting)})` : ''}` : 'Pause'}
               </Button>
             </Tooltip>
           )}
@@ -111,7 +81,7 @@ export function SubscribeToolbar({
             </Button>
           </Tooltip>
           <FeedOptions
-            liveLimit={liveLimit}
+            liveLimit={live.limit}
             onLiveLimitChange={onLiveLimitChange}
             displayRate={displayRate}
             onDisplayRateChange={onDisplayRateChange}
@@ -123,7 +93,11 @@ export function SubscribeToolbar({
         role={subjects.length > 1 ? 'group' : undefined}
         aria-label={subjects.length > 1 ? 'Filter by subject' : undefined}
       >
-        <FeedSummary counts={counts} liveLimit={liveLimit} />
+        <span className="mr-1 basis-full text-xs text-content-tertiary 2xl:basis-auto">
+          <FeedSummary feed={live} />
+          {speed && ` · ${formatCount(speed.messages < 10 ? Number(speed.messages.toFixed(1)) : Math.round(speed.messages))} msg/s`}
+          {matching !== null && ` · ${formatCount(matching)} match`}
+        </span>
         {subjects.length > 1 && (
           <>
             <button type="button" onClick={() => onSubjectFilterChange(null)} aria-pressed={subjectFilter === null} className={chipClass(subjectFilter === null)}>

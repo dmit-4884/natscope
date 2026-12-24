@@ -71,14 +71,8 @@ message MessageSettings {
 
 // LiveSettings configures live message subscription behavior.
 message LiveSettings {
-  // Subscription mode: "core_nats" or "jetstream_ordered".
-  // Stays user-tunable: same auth-perm reason as fetch_method —
-  // in installations where the user lacks create_consumer permission,
-  // "core_nats" is the only viable mode.
-  optional string subscription_mode = 1 [(buf.validate.field).string = {in: ["core_nats", "jetstream_ordered"]}];
-
   // Max messages per second sent to browser. 0 = unlimited. Range: 0–10000.
-  optional int32 max_display_rate = 2 [(buf.validate.field).int32 = {gte: 0, lte: 10000}];
+  optional int32 max_display_rate = 1 [(buf.validate.field).int32 = {gte: 0, lte: 10000}];
 }
 
 // DisplaySettings configures UI display preferences.

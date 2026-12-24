@@ -58,12 +58,14 @@ var (
 // delivery, draining a WorkQueue stream; only direct GetMsg is safe there.
 var ErrWorkQueueConsumerNotAllowed = errors.New("nats: cannot create read consumer on WorkQueue retention stream (would consume messages)")
 
-// ErrLiveNoSubscriptions a Live request resolved to zero subscriptions across
-// all configured streams.
-var ErrLiveNoSubscriptions = errors.New("nats: failed to create any live subscriptions")
-
 // ErrLiveConnectionLost the NATS connection behind a live session was closed or replaced.
 var ErrLiveConnectionLost = errors.New("nats: live connection was closed or replaced")
+
+// ErrLiveTooMany the browser holds as many live calls as it may; one more would leave its pages without a connection.
+var ErrLiveTooMany = errors.New("live: other tabs of this browser hold every live view it may have")
+
+// ErrLiveTakenOver another tab of the browser took the place of this live call.
+var ErrLiveTakenOver = errors.New("live: another tab of this browser went live instead")
 
 // ErrNATSNoResponders a core NATS request found no subscriber on its subject;
 // the server reports it at once instead of letting the request time out.

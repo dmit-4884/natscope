@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { LiveMessage } from '../messages/unified/messageListUtils'
+import { isGap, type FeedRow, type LiveMessage } from '@/contexts/live'
 import { filterReceived, publishSubjectError, subscribeSubjectError } from './subscribeUtils'
 
 describe('subscribeSubjectError', () => {
@@ -31,17 +31,17 @@ describe('publishSubjectError', () => {
 describe('filterReceived', () => {
   const msg = (subject: string, text: string): LiveMessage => ({
     id: subject,
-    stream_name: '',
     subject,
     timestamp: 0,
     data_base64: btoa(text),
     data_size: text.length,
   })
+  const subjects = (rows: FeedRow[]) => rows.map((row) => (isGap(row) ? row.gap : row.subject))
   const messages = [msg('orders.new', '{"id":42}'), msg('audit.login', 'user=bob')]
 
   it('matches the subject or the payload text, case-insensitively', () => {
-    expect(filterReceived(messages, 'ORDERS').map((m) => m.subject)).toEqual(['orders.new'])
-    expect(filterReceived(messages, 'bob').map((m) => m.subject)).toEqual(['audit.login'])
+    expect(subjects(filterReceived(messages, 'ORDERS'))).toEqual(['orders.new'])
+    expect(subjects(filterReceived(messages, 'bob'))).toEqual(['audit.login'])
     expect(filterReceived(messages, '')).toBe(messages)
   })
 
@@ -52,11 +52,17 @@ describe('filterReceived', () => {
   })
 
   it('leaves out muted subjects', () => {
-    expect(filterReceived(messages, '', null, ['audit.>']).map((m) => m.subject)).toEqual(['orders.new'])
+    expect(subjects(filterReceived(messages, '', null, ['audit.>']))).toEqual(['orders.new'])
     expect(filterReceived(messages, 'bob', null, ['audit.login'])).toEqual([])
   })
 
   it('narrows to one subject', () => {
-    expect(filterReceived(messages, '', 'audit.login').map((m) => m.subject)).toEqual(['audit.login'])
+    expect(subjects(filterReceived(messages, '', 'audit.login'))).toEqual(['audit.login'])
+  })
+
+  it('shows the gaps only among all the messages', () => {
+    const rows: FeedRow[] = [messages[0], { id: 'g', gap: 'overflow', count: 3 }, messages[1]]
+    expect(filterReceived(rows, '')).toBe(rows)
+    expect(subjects(filterReceived(rows, 'o'))).toEqual(['orders.new', 'audit.login'])
   })
 })

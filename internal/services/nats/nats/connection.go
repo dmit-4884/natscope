@@ -46,15 +46,6 @@ func (s *Service) GetConnectionHealth(ctx context.Context, connectionID string) 
 	return c.Health(ctx)
 }
 
-// GetStreamSubjects returns the subject patterns for a specific stream.
-func (s *Service) GetStreamSubjects(ctx context.Context, connectionID string, streamName string) ([]string, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.GetStreamSubjects(ctx, streamName)
-}
-
 // Subscribe creates a Core NATS subscription for the given subject.
 func (s *Service) Subscribe(
 	ctx context.Context,
@@ -88,25 +79,19 @@ func (s *Service) MicroStats(ctx context.Context, connectionID string) ([]entiti
 	return c.MicroStats(ctx)
 }
 
-// SubscribeJetStream creates a JetStream ordered consumer subscription for live
-// messages.
-func (s *Service) SubscribeJetStream(
-	ctx context.Context,
-	connectionID, streamName, subject, deliverPolicy string,
-	handler entities.MessageHandler,
-	onDenied func(error),
-) (entities.Subscription, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.SubscribeJetStream(ctx, streamName, subject, deliverPolicy, handler, onDenied)
-}
-
 // LinkDown reports whether the pooled connection for connectionID has lost its server.
 func (s *Service) LinkDown(connectionID string) bool {
 	c, ok := s.pool.Pooled(connectionID)
 	return ok && !c.IsConnected()
+}
+
+// Reconnects counts how often the pooled connection for connectionID came back after it had lost its server.
+func (s *Service) Reconnects(connectionID string) uint64 {
+	c, ok := s.pool.Pooled(connectionID)
+	if !ok {
+		return 0
+	}
+	return c.Reconnects()
 }
 
 // ConnectionGone returns a channel that closes once the live connection for connectionID, made if there is none, has

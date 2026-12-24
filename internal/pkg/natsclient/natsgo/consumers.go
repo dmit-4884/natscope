@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
@@ -32,6 +31,9 @@ const (
 	browseConsumerPrefix  = "natscope-browse-"
 	timeResConsumerPrefix = "natscope-timeres-"
 )
+
+// ephemeralCleanupTimeout bounds the deletion of a consumer natscope created for itself.
+const ephemeralCleanupTimeout = 5 * time.Second
 
 // readConsumer creates the consumer cfg names to read stream for one call; release deletes it. The consumer is one of
 // the client's own meanwhile. The creation goes on when the caller leaves: only a consumer known to exist can be deleted.
@@ -82,24 +84,9 @@ func (c *Client) readConsumer(
 	}
 }
 
-// trackOwnConsumerSeries remembers the consumers an ordered consumer named prefix creates one after another, named
-// prefix_1, prefix_2 and so on; the returned func forgets them.
-func (c *Client) trackOwnConsumerSeries(prefix string) func() {
-	c.ownConsumerSeries.Store(prefix+"_", struct{}{})
-	return func() { c.ownConsumerSeries.Delete(prefix + "_") }
-}
-
 // isOwnConsumer reports whether this client created the consumer to read a stream.
 func (c *Client) isOwnConsumer(name string) bool {
-	if _, ok := c.ownConsumers.Load(name); ok {
-		return true
-	}
-	own := false
-	c.ownConsumerSeries.Range(func(key, _ any) bool {
-		prefix, ok := key.(string)
-		own = ok && strings.HasPrefix(name, prefix)
-		return !own
-	})
+	_, own := c.ownConsumers.Load(name)
 	return own
 }
 

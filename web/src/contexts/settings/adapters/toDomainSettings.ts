@@ -18,10 +18,7 @@ export function toDomainSettings(proto: ProtoUserSettings): UserSettings {
         }
       : null,
     live: proto.live
-      ? {
-          subscriptionMode: proto.live.subscriptionMode,
-          maxDisplayRate: proto.live.maxDisplayRate,
-        }
+      ? { maxDisplayRate: proto.live.maxDisplayRate }
       : null,
     display: proto.display
       ? {

@@ -50,11 +50,9 @@ const DefaultMaxPayloadBytesInList int32 = 4 * 1024
 // server-side filtering); the UI default mirrors this.
 const DefaultFetchMethod = "consumer"
 
-// LiveSettings holds user preferences for live subscriptions. SubscriptionMode
-// picks Core NATS vs JetStream Ordered, for users lacking create_consumer.
+// LiveSettings holds user preferences for live subscriptions.
 type LiveSettings struct {
-	SubscriptionMode *string
-	MaxDisplayRate   *int32
+	MaxDisplayRate *int32
 }
 
 // DisplaySettings holds user preferences for UI display.

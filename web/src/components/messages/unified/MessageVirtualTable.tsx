@@ -3,7 +3,9 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
-import { formatBytes, formatTimeWithMs, formatTimestamp } from '@/utils/formatters'
+import { isGap, type FeedGap, type LiveMessage } from '@/contexts/live'
+import { useToday } from '@/hooks/useToday'
+import { formatBytes, formatDateTime, formatDayTimeWithMs, formatTimestamp } from '@/utils/formatters'
 import { scrollBehavior } from '@/utils/motion'
 import { plural } from '@/utils/plural'
 import { getSubjectColor } from '@/utils/subjectColors'
@@ -11,16 +13,21 @@ import { CheckIcon, ReplyIcon } from '@/components/ui'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
 import { historyId, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
 import { BookmarkButton } from '../Bookmarks'
-import { getPayloadPreview, livePayloadPreview, type LiveMessage } from './messageListUtils'
+import { gapText } from './gapText'
+import { getPayloadPreview, livePayloadPreview } from './messageListUtils'
 
 type AnyMessage = Message | LiveMessage
+type AnyRow = AnyMessage | FeedGap
 
 const STACKED_BELOW_PX = 560
 /** Row heights in pixels; a stacked row shows two lines. */
 const ROW_HEIGHT = { wide: { comfortable: 52, compact: 36 }, stacked: { comfortable: 56, compact: 42 } }
+const GAP_HEIGHT = 28
 /** Closer to the top than this the live feed counts as scrolled to its newest message. */
 const AT_TOP_PX = 50
 const RECEIVED_WIDTH = { relative: 'w-28', absolute: 'w-40', iso: 'w-60' }
+/** With the day of messages from before midnight in it. */
+const RECEIVED_DAY_WIDTH = 'w-44'
 
 interface RowProps {
   msg: AnyMessage
@@ -36,6 +43,11 @@ interface RowProps {
   streamName: string
   connectionId: string | null
   timestampFormat: 'relative' | 'absolute' | 'iso'
+  receivedWidth: string
+  /** The start of today; a live row from before it shows its day too. */
+  today: number
+  /** Whether somebody waits for a reply to this message. */
+  isRequest: boolean
   showSequence: boolean
   showPayload: boolean
   translateY: number
@@ -51,10 +63,26 @@ interface RowProps {
   onFocusIndex: (index: number) => void
 }
 
-function LivePayload({ message }: { message: LiveMessage }) {
+function GapRow({ gap, translateY }: { gap: FeedGap; translateY: number }) {
+  const { text, hint } = gapText(gap)
+  return (
+    <div
+      role="row"
+      data-testid="feed-gap"
+      className="absolute left-0 top-0 flex w-full items-center border-b border-status-warning-border bg-status-warning-bg px-3 text-xs text-status-warning-text"
+      style={{ height: `${GAP_HEIGHT}px`, transform: `translateY(${translateY}px)` }}
+    >
+      <span role="gridcell" className="min-w-0 truncate" title={hint ? `${text}. ${hint}` : text}>
+        {text}
+      </span>
+    </div>
+  )
+}
+
+function LivePayload({ message, isRequest }: { message: LiveMessage; isRequest: boolean }) {
   return (
     <>
-      {message.reply && (
+      {isRequest && (
         <span
           className="shrink-0 inline-flex items-center gap-1 rounded bg-accent-light px-1 py-0.5 font-sans text-2xs font-medium text-accent-text"
           title="A request: the sender waits for a reply. Open the message to answer it."
@@ -84,6 +112,9 @@ const MessageRow = memo(function MessageRow({
   streamName,
   connectionId,
   timestampFormat,
+  receivedWidth,
+  today,
+  isRequest,
   showSequence,
   showPayload,
   translateY,
@@ -95,11 +126,10 @@ const MessageRow = memo(function MessageRow({
 }: RowProps) {
   const rowRef = useRef<HTMLDivElement | null>(null)
   const cellPadding = compact ? 'px-3 py-1' : 'px-3 py-2'
-  const receivedWidth = RECEIVED_WIDTH[mode === 'history' ? timestampFormat : 'relative']
   const isHistory = mode === 'history'
   const subjectColor = getSubjectColor(msg.subject)
-  const hasSequence = showSequence && (isHistory || !!msg.sequence)
-  const received = isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatTimeWithMs(msg.timestamp)
+  const received = isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatDayTimeWithMs(msg.timestamp, today)
+  const noSequence = isHistory || msg.sequence ? undefined : 'A consumer finished this message before natscope could read its number from the stream'
   const showBookmark = Boolean(compareMode === false && isHistory && msg.sequence && isAddressable(msg.sequence) && connectionId)
 
   // Only decode the preview when the bookmark button renders — skips
@@ -198,18 +228,18 @@ const MessageRow = memo(function MessageRow({
             <div className={`min-w-0 flex-1 truncate text-sm font-mono ${subjectColor?.text || 'text-content-primary'}`} role="gridcell" title={msg.subject}>
               {msg.subject}
             </div>
-            <div className="shrink-0 text-xs font-mono text-content-secondary" role="gridcell">
+            <div className="shrink-0 text-xs font-mono text-content-secondary" role="gridcell" title={formatDateTime(msg.timestamp)}>
               {received}
             </div>
           </div>
           <div className={`${compact ? '' : 'mt-1'} flex items-center gap-2 text-xs text-content-secondary`}>
-            {hasSequence && (
-              <div className="shrink-0 font-mono" role="gridcell">
-                #{sequenceLabel(msg)}
+            {showSequence && (
+              <div className="shrink-0 font-mono" role="gridcell" title={noSequence}>
+                {noSequence ? '—' : `#${sequenceLabel(msg)}`}
               </div>
             )}
             <div className="min-w-0 flex-1 flex items-center gap-1.5 font-mono" role="gridcell">
-              {showPayload && <LivePayload message={msg as LiveMessage} />}
+              {showPayload && <LivePayload message={msg as LiveMessage} isRequest={isRequest} />}
             </div>
             <div className="shrink-0 whitespace-nowrap" role="gridcell">
               {formatBytes(msg.data_size)}
@@ -218,9 +248,9 @@ const MessageRow = memo(function MessageRow({
         </div>
       ) : (
         <>
-          {hasSequence && (
-            <div className={`${cellPadding} text-sm font-mono text-content-primary w-20 shrink-0 truncate`} role="gridcell" title={msg.exact_sequence}>
-              {sequenceLabel(msg)}
+          {showSequence && (
+            <div className={`${cellPadding} text-sm font-mono text-content-primary w-20 shrink-0 truncate`} role="gridcell" title={noSequence ?? msg.exact_sequence}>
+              {noSequence ? '—' : sequenceLabel(msg)}
             </div>
           )}
           <div
@@ -232,10 +262,10 @@ const MessageRow = memo(function MessageRow({
           </div>
           {showPayload && (
             <div className={`${cellPadding} flex-[3] min-w-0 flex items-center gap-1.5 text-xs font-mono text-content-secondary`} role="gridcell">
-              <LivePayload message={msg as LiveMessage} />
+              <LivePayload message={msg as LiveMessage} isRequest={isRequest} />
             </div>
           )}
-          <div className={`${cellPadding} text-sm text-content-secondary ${receivedWidth} shrink-0 font-mono whitespace-nowrap`} role="gridcell">
+          <div className={`${cellPadding} text-sm text-content-secondary ${receivedWidth} shrink-0 font-mono whitespace-nowrap`} role="gridcell" title={formatDateTime(msg.timestamp)}>
             {received}
           </div>
           <div className={`${cellPadding} text-sm text-content-secondary w-24 shrink-0 whitespace-nowrap text-right`} role="gridcell">
@@ -248,10 +278,11 @@ const MessageRow = memo(function MessageRow({
 })
 
 interface Props {
-  messages: AnyMessage[]
+  /** The gaps of a live feed are rows of their own. */
+  messages: AnyRow[]
   mode: ViewMode
   selectedMessageId?: string | null
-  newMessageIds: Set<string>
+  newMessageIds: ReadonlySet<string>
   compareMode: boolean
   isCompareSelected: (msg: Message) => boolean
   compact: boolean
@@ -260,12 +291,16 @@ interface Props {
   timestampFormat: 'relative' | 'absolute' | 'iso'
   showSequence?: boolean
   showPayload?: boolean
+  /** Whether somebody waits for a reply to a live message. */
+  isRequest?: (msg: LiveMessage) => boolean
   /** Keep the newest message in view in the live feed, unless the user scrolled away from the top. */
   autoScroll: boolean
   onSelectHistory: (msg: Message) => void
   onSelectLive: (msg: LiveMessage) => void
   onCompareSelect: (msg: Message) => void
 }
+
+const NO_REQUEST = () => false
 
 export function MessageVirtualTable({
   messages,
@@ -280,6 +315,7 @@ export function MessageVirtualTable({
   timestampFormat,
   showSequence = true,
   showPayload = false,
+  isRequest = NO_REQUEST,
   autoScroll,
   onSelectHistory,
   onSelectLive,
@@ -295,12 +331,16 @@ export function MessageVirtualTable({
   const [unseen, setUnseen] = useState(0)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const isHistory = mode === 'history'
+  const today = useToday()
+  const receivedWidth = isHistory
+    ? RECEIVED_WIDTH[timestampFormat]
+    : messages.some((m) => !isGap(m) && m.timestamp < today) ? RECEIVED_DAY_WIDTH : RECEIVED_WIDTH.relative
 
   const idOf = useCallback(
-    (msg: AnyMessage) =>
-      isHistory ? historyId(msg) : (msg as LiveMessage).id,
+    (row: AnyRow) => (isGap(row) || !isHistory ? (row as LiveMessage | FeedGap).id : historyId(row)),
     [isHistory],
   )
+  const heightOf = useCallback((row: AnyRow) => (isGap(row) ? GAP_HEIGHT : rowHeight), [rowHeight])
 
   useEffect(() => {
     const el = parentRef.current
@@ -328,14 +368,18 @@ export function MessageVirtualTable({
     }
     const inserted = messages.findIndex((m) => idOf(m) === prevFirstId)
     if (inserted <= 0) return
-    el.scrollTop += inserted * rowHeight
-    if (el.scrollTop > 0) setUnseen((count) => count + inserted)
-  }, [messages, mode, autoScroll, idOf, rowHeight])
+    const above = messages.slice(0, inserted)
+    el.scrollTop += above.reduce((sum, row) => sum + heightOf(row), 0)
+    if (el.scrollTop > 0) setUnseen((count) => count + above.filter((row) => !isGap(row)).length)
+  }, [messages, mode, autoScroll, idOf, heightOf])
 
+  // A new function for new rows makes the virtualizer lay them out again: gaps are lower than messages.
+  const keyOf = useCallback((index: number) => idOf(messages[index]), [messages, idOf])
   const rowVirtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => rowHeight,
+    estimateSize: (index) => heightOf(messages[index]),
+    getItemKey: keyOf,
     overscan: 10,
   })
 
@@ -352,7 +396,16 @@ export function MessageVirtualTable({
     rowVirtualizer.scrollToIndex(index, { align: 'auto' })
   }, [selectedMessageId, messages, idOf, rowVirtualizer])
 
-  const scrollToTop = () => parentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })
+  const scrollToTop = () => {
+    if (isHistory) {
+      parentRef.current?.scrollTo({ top: 0, behavior: scrollBehavior() })
+      return
+    }
+    // A smooth scroll never arrives: every message that comes meanwhile moves the rows and breaks it off.
+    atTopRef.current = true
+    setUnseen(0)
+    if (parentRef.current) parentRef.current.scrollTop = 0
+  }
 
   const activate = useCallback(
     (msg: AnyMessage) => {
@@ -388,7 +441,7 @@ export function MessageVirtualTable({
   const handleActivateIndex = useCallback(
     (index: number) => {
       const msg = messagesRef.current[index]
-      if (!msg) return
+      if (!msg || isGap(msg)) return
       setFocusedId(idOf(msg))
       activate(msg)
     },
@@ -407,13 +460,16 @@ export function MessageVirtualTable({
     (next: number) => {
       const list = messagesRef.current
       if (list.length === 0) return
-      const clamped = Math.max(0, Math.min(list.length - 1, next))
+      let clamped = Math.max(0, Math.min(list.length - 1, next))
+      const step = next < safeFocusedIndex ? -1 : 1
+      while (list[clamped] && isGap(list[clamped])) clamped += step
+      if (!list[clamped]) return
       setFocusedId(idOf(list[clamped]))
       // Scroll into view; the row's own useEffect calls .focus() once
       // virtualization mounts it.
       rowVirtualizer.scrollToIndex(clamped, { align: 'auto' })
     },
-    [idOf, rowVirtualizer],
+    [idOf, rowVirtualizer, safeFocusedIndex],
   )
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -459,7 +515,7 @@ export function MessageVirtualTable({
           {showSequence && <div className="px-3 py-2 w-20 shrink-0" role="columnheader">Seq</div>}
           <div className={`px-3 py-2 ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'}`} role="columnheader">Subject</div>
           {showPayload && <div className="px-3 py-2 flex-[3] min-w-0" role="columnheader">Payload</div>}
-          <div className={`px-3 py-2 ${RECEIVED_WIDTH[isHistory ? timestampFormat : 'relative']} shrink-0`} role="columnheader">Received</div>
+          <div className={`px-3 py-2 ${receivedWidth} shrink-0`} role="columnheader">Received</div>
           <div className="px-3 py-2 w-24 shrink-0 text-right" role="columnheader">Size</div>
         </div>
       )}
@@ -473,7 +529,9 @@ export function MessageVirtualTable({
         <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
           {rows.map((virtualItem) => {
             const msg = messages[virtualItem.index]
+            if (!msg) return null
             const id = idOf(msg)
+            if (isGap(msg)) return <GapRow key={id} gap={msg} translateY={virtualItem.start} />
             const isSelected = selectedMessageId === id
             const isNew = !isHistory && newMessageIds.has((msg as LiveMessage).id)
             const isCompareHighlighted = compareMode && isHistory && isCompareSelected(msg as Message)
@@ -496,6 +554,9 @@ export function MessageVirtualTable({
                 streamName={streamName}
                 connectionId={connectionId}
                 timestampFormat={timestampFormat}
+                receivedWidth={receivedWidth}
+                today={today}
+                isRequest={!isHistory && isRequest(msg as LiveMessage)}
                 showSequence={showSequence}
                 showPayload={showPayload}
                 translateY={virtualItem.start}

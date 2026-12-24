@@ -47,7 +47,9 @@ Stream: ORDERS
 
 **When to use what?**
 • **Direct** — general browsing, jumping to specific sequences
-• **Consumer** — filtered views, sparse streams with many deleted messages`,
+• **Consumer** — filtered views, sparse streams with many deleted messages
+
+Realtime follows this setting too. Choose **Direct** when your NATS user may not create consumers.`,
   },
   'messages.defaultPageSize': {
     title: 'Default Page Size',
@@ -73,58 +75,19 @@ You can always toggle direction in the toolbar — this setting only controls th
 
 Natscope remembers the guess per subject, treating numeric and UUID tokens as wildcards, and forgets it when a schema reloads.`,
   },
-  'live.subscriptionMode': {
-    title: 'Subscription Mode',
-    body: `How the live feed connects to NATS for real-time messages.
-
----
-
-**Core NATS** (default)
-Simple raw subscription. Only receives messages published after connecting.
-
-\`\`\`
-  Client ── Subscribe("orders.>") ──→ NATS Server
-           ←── only NEW messages ───
-\`\`\`
-
-• Lightweight, lowest latency
-• No consumer state on the server
-• Messages during disconnect are lost
-
----
-
-**JetStream Ordered**
-Creates an ephemeral ordered consumer that starts at the next message.
-
-\`\`\`
-  Client ── OrderedConsumer(stream) ──→ NATS Server
-           ←── only NEW messages ─────
-\`\`\`
-
-• Guaranteed message ordering
-• Server-side subject filtering
-• Auto-recreates consumer on gaps
-
----
-
-**When to use what?**
-• **Core NATS** — simple monitoring, lowest overhead
-• **JetStream Ordered** — sequence numbers and ordering guarantees`,
-  },
   'live.maxDisplayRate': {
     title: 'Max Display Rate',
-    body: `Limits how many messages per second are sent from the server to the browser. Uses a token bucket algorithm — messages over the limit are dropped server-side before serialization, saving CPU and bandwidth.
+    body: `How many messages per second the live views show, in Realtime and in Subscribe.
 
 \`\`\`
-0      →  unlimited (default, all messages sent)
-5      →  5 msg/s (good for monitoring high-throughput streams)
-50     →  50 msg/s (balanced for moderate streams)
-1000   →  1000 msg/s (light throttle)
+0      no limit (default)
+5      5 msg/s, readable while a busy stream runs
+50     50 msg/s
 \`\`\`
 
-Dropped messages are still counted in total stats. The line above the feed shows "X skipped" when throttling is active. Requires reconnecting to the live stream to take effect.
+A message has to pass the filter first, so a rare message you look for is not skipped among many others. Messages over the limit are counted, and a line in the list marks the place of each run of them.
 
-**Important:** the throttle is display-only — dropped messages are skipped in the live view but **remain in the stream**. Real consumers reading from the stream are unaffected.`,
+The limit is for the screen only. In Realtime the skipped messages stay in the stream, and History shows them. Core NATS keeps no copy of what Subscribe skips.`,
   },
   'display.density': {
     title: 'Density',

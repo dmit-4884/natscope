@@ -4,18 +4,30 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/
 
 import "buf/validate/validate.proto";
 import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
 import "types/nats/nats_access.proto";
 import "types/nats/nats_kv.proto";
 import "types/nats/nats_message.proto";
 
-// Provides server-streaming subscription for real-time NATS message delivery.
+// Provides server-streaming subscriptions for real-time NATS message delivery.
 service LiveService {
-  // Opens a server-streaming subscription that delivers live NATS messages, periodic statistics, errors, and proto reload notifications.
+  // Streams messages as they arrive, in order, together with every gap between them, statistics, errors and notices.
   rpc Subscribe(SubscribeRequest) returns (stream LiveEvent) {}
 
   // Opens a server-streaming watch of a KeyValue bucket that delivers its changes from now on in batches. The first
   // batch is empty and confirms the watch is running. Deleting the bucket ends the watch with NOT_FOUND.
   rpc WatchKV(WatchKVRequest) returns (stream WatchKVEvent) {}
+}
+
+// Names the browser behind a live call. A browser opens at most six connections to one address over HTTP/1.1 and each
+// live call holds one, so natscope lets each browser hold only a few and refuses the next with LIVE_TOO_MANY.
+message LiveBrowser {
+  // Required. Random identifier all tabs of the browser share.
+  string id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.max_len = 64];
+
+  // Optional. When the browser holds as many live calls as it may, end its oldest one with LIVE_TAKEN_OVER instead of
+  // refusing this one.
+  bool take_over = 2;
 }
 
 // Defines the request message for watching a KeyValue bucket.
@@ -28,6 +40,9 @@ message WatchKVRequest {
 
   // Optional. NATS subject pattern over key names (e.g. "orders.*"); empty watches every key.
   string filter = 3 [(buf.validate.field).string.max_len = 1024];
+
+  // Optional. The browser that watches; unset does not limit the watch.
+  LiveBrowser browser = 4;
 }
 
 // Defines a batch of KeyValue changes delivered in a single server-stream frame.
@@ -45,80 +60,200 @@ message SubscribeRequest {
   // Required. Identifier of the NATS connection to subscribe through.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
 
-  // Required. List of subscriptions to activate. At least one subscription must be provided.
-  repeated LiveSubscription subscriptions = 2 [
+  // Required. Where the messages come from.
+  oneof source {
+    option (buf.validate.oneof).required = true;
+
+    // The messages a JetStream stream stores.
+    LiveStreamSource stream = 2;
+
+    // Whatever is published on some subjects over core NATS.
+    LiveSubjectsSource subjects = 3;
+  }
+
+  // Optional. Conditions on the payload and the headers; a message that fails them is counted as filtered.
+  LiveFilter filter = 4;
+
+  // Optional. Messages delivered per second of those that pass the filter; the rest are skipped and leave a gap.
+  // Zero means no limit; omitted falls back to user settings (Live.maxDisplayRate).
+  optional int32 max_display_rate = 5 [(buf.validate.field).int32 = {gte: 0, lte: 10000}];
+
+  // Optional. Per-message payload cap in bytes. A longer payload is delivered truncated, with `truncated` set.
+  // Zero or omitted falls back to user settings (Messages.maxPayloadBytesInList).
+  optional int32 max_payload_bytes = 6 [(buf.validate.field).int32.gte = 0];
+
+  // Optional. The browser that subscribes; unset does not limit the subscription.
+  LiveBrowser browser = 7;
+}
+
+// Reads a stream by itself, so every message has its sequence. Nothing is taken from its consumers: a stream that
+// drops messages once consumers are done with them is read without a consumer.
+message LiveStreamSource {
+  // Required. Name of the JetStream stream.
+  string name = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+
+  // Optional. Subject filter, wildcards allowed; the same as in ListMessages.
+  string subject_filter = 2;
+
+  // Optional. Sequence to go on from, e.g. after a pause; omitted starts with the next message the stream stores.
+  // When too many messages have come since, the oldest of them are passed over and leave a gap.
+  optional uint64 from_sequence = 3 [(buf.validate.field).uint64.gt = 0];
+
+  // Optional. When the stream that from_sequence counts in was created, as LiveStarted told. A stream created again
+  // under the same name counts anew, and is then read from its first message.
+  google.protobuf.Timestamp stream_created_at = 4;
+}
+
+// Listens on core NATS subjects. Core NATS keeps no copy: what is missed is gone.
+message LiveSubjectsSource {
+  // Required. Subject patterns; a message that several of them match is delivered once.
+  repeated string subjects = 1 [
     (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).repeated.min_items = 1,
-    (buf.validate.field).repeated.max_items = 100
+    (buf.validate.field).repeated = {min_items: 1, max_items: 100, items: {string: {min_len: 1}}}
   ];
 
-  // Optional. Per-message payload cap in bytes. When > 0, each delivered
-  // message has its `data` and `decoded` truncated to this many bytes and
-  // `truncated` is set; the UI uses MessagesService.Get(sequence) to load
-  // the full payload on demand. Zero or omitted falls back to user settings
-  // (Messages.maxPayloadBytesInList). Negative values are rejected.
-  optional int32 max_payload_bytes = 3 [(buf.validate.field).int32.gte = 0];
-
-  // Optional. Messages delivered per second; the rest are skipped and counted as dropped.
-  // Zero means no limit; omitted falls back to user settings (Live.maxDisplayRate).
-  optional int32 max_display_rate = 4 [(buf.validate.field).int32 = {gte: 0, lte: 10000}];
-
-  // Optional. Subject patterns whose messages are neither delivered nor counted in the statistics. They are left
-  // out before the display rate applies, so they do not use it up.
-  repeated string exclude_subjects = 5 [(buf.validate.field).repeated = {
-    max_items: 100,
-    items: {string: {min_len: 1}}
-  }];
+  // Optional. Subject patterns whose messages are neither delivered nor counted.
+  repeated string exclude = 2 [(buf.validate.field).repeated = {max_items: 100, items: {string: {min_len: 1}}}];
 }
 
-// Defines a single subscription target for live message delivery.
-message LiveSubscription {
-  // Required. NATS subject pattern to subscribe to. Supports wildcards (* and >).
-  string subject = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).string.min_len = 1];
+// The conditions of a message search that need the message itself; they select the same messages as SearchMessages.
+message LiveFilter {
+  option (buf.validate.message).cel = {
+    id: "natscope.nats.live.filter_header_value_needs_name"
+    message: "enter the name of the header too"
+    expression: "this.header_value == '' || this.header_name != ''"
+  };
 
-  // Optional. JetStream stream name to bind the subscription to. If omitted, a core NATS subscription is used.
-  optional string stream_name = 2;
+  // Optional. Text the decoded or raw payload must contain, case-insensitive; with regex, an RE2 expression.
+  string text = 1 [(buf.validate.field).string.max_len = 1024];
+
+  // Optional. Treats text as an RE2 regular expression, matched as written.
+  bool regex = 2;
+
+  // Optional. Header the message must carry, matched without regard to case.
+  string header_name = 3 [(buf.validate.field).string.max_len = 256];
+
+  // Optional. Value the header must have; empty means any value.
+  string header_value = 4 [(buf.validate.field).string.max_len = 1024];
 }
 
-// Defines a server-streamed event envelope. Exactly one event field is set per message.
+// Defines a server-streamed event envelope. An event without any field set carries nothing.
 message LiveEvent {
   oneof event {
-    // A batch of received NATS messages.
-    LiveMessageBatch batch = 1;
+    // The subscription runs. Always the first event; it comes again when the stream was created anew meanwhile.
+    LiveStarted started = 1;
 
-    // Periodic subscription statistics snapshot.
-    LiveStats stats = 2;
+    // Messages and gaps, oldest first.
+    LiveBatch batch = 2;
 
-    // An error encountered during message delivery.
-    LiveError error = 3;
+    // Statistics, every second.
+    LiveStats stats = 3;
 
-    // Notification that protobuf descriptors have been reloaded.
-    LiveProtoReload proto_reload = 4;
+    // An error that does not end the subscription.
+    LiveError error = 4;
+
+    // The messages that follow may decode differently than the ones before.
+    LiveReload reload = 5;
 
     // A change of the NATS connection the subscription runs over.
-    LiveConnection connection = 5;
+    LiveConnection connection = 6;
   }
 }
 
-// Defines a batch of live NATS messages delivered in a single server-stream frame.
-message LiveMessageBatch {
-  // Required. List of NATS messages received since the last batch, optionally decoded from protobuf.
-  repeated .natscope.types.nats.NatsMessage messages = 1;
+// Tells where a subscription starts.
+message LiveStarted {
+  // Optional. The first sequence the subscription reads; zero for core NATS subjects.
+  uint64 next_sequence = 1;
+
+  // Optional. When the stream was created; unset for core NATS subjects.
+  google.protobuf.Timestamp stream_created_at = 2;
+}
+
+// Defines messages and gaps delivered in a single server-stream frame.
+message LiveBatch {
+  // Required. What came since the last batch, oldest first.
+  repeated LiveEntry entries = 1;
+
+  // Required. The counters as of the last entry.
+  LiveCounters counters = 2;
+}
+
+// Defines one place in the order of a subscription.
+message LiveEntry {
+  oneof entry {
+    // A message, decoded when a mapping or a detected type applies. Its sequence is zero when it came over core NATS.
+    .natscope.types.nats.NatsMessage message = 1;
+
+    // Messages that are not delivered.
+    LiveGap gap = 2;
+  }
+}
+
+// Why messages are missing.
+enum LiveGapReason {
+  LIVE_GAP_REASON_UNSPECIFIED = 0;
+
+  // Over the display rate.
+  LIVE_GAP_REASON_DISPLAY_RATE = 1;
+
+  // Came faster than they could be passed on, and core NATS keeps no copy.
+  LIVE_GAP_REASON_OVERFLOW = 2;
+
+  // The stream no longer had them: a consumer took them, or they were deleted or expired.
+  LIVE_GAP_REASON_REMOVED = 3;
+
+  // Too many had come since from_sequence.
+  LIVE_GAP_REASON_BACKLOG = 4;
+
+  // The NATS connection was down; unknown whether anything was published.
+  LIVE_GAP_REASON_DISCONNECTED = 5;
+
+  // The stream was deleted and created again, or lost its messages, so its sequences start anew.
+  LIVE_GAP_REASON_RECREATED = 6;
+}
+
+// Defines messages missing between two entries.
+message LiveGap {
+  // Required. Why they are missing.
+  LiveGapReason reason = 1;
+
+  // Optional. How many are missing; zero when nobody knows.
+  uint64 count = 2;
+
+  // Optional. The first and the last missing sequence; zero without them.
+  uint64 from_sequence = 3;
+  uint64 to_sequence = 4;
+
+  // Optional. When the connection was down.
+  google.protobuf.Timestamp since = 5;
+  google.protobuf.Timestamp until = 6;
+}
+
+// Counts what a subscription did with the messages since it started: received = delivered + filtered + skipped.
+message LiveCounters {
+  // Required. Every message that came on the subjects, with the known number of missing ones.
+  uint64 received = 1;
+
+  // Required. Messages that failed the filter.
+  uint64 filtered = 2;
+
+  // Required. Messages behind the gaps.
+  uint64 skipped = 3;
+
+  // Optional. The last sequence of the stream dealt with, in whatever way; go on from the one after it.
+  uint64 sequence = 4;
 }
 
 // Defines periodic statistics for the active live subscription.
 message LiveStats {
-  // Required. Total number of messages received since the subscription started.
-  int64 total_messages = 1;
+  // Required. The counters as of now.
+  LiveCounters counters = 1;
 
-  // Required. Current message throughput in messages per second.
-  int64 messages_per_second = 2;
+  // Optional. Messages received per second, before the filter; unset until it has been measured for a few seconds.
+  optional double messages_per_second = 2;
 
-  // Required. Per-subject message count breakdown. Key: subject name, Value: message count.
-  map<string, int64> subject_counts = 3;
-
-  // Total messages dropped due to rate limiting since subscription started.
-  int64 messages_dropped = 4;
+  // Optional. Payload bytes received per second; set together with messages_per_second.
+  optional double bytes_per_second = 3;
 }
 
 // Defines an error event encountered during live message delivery.
@@ -135,13 +270,24 @@ message LiveError {
 
 // Defines a change of the NATS connection a live subscription runs over.
 message LiveConnection {
-  // Required. False while the NATS client has lost its server and reconnects; the subscriptions resume on their own
+  // Required. False while the NATS client has lost its server and reconnects; the subscription resumes on its own
   // once it is true again.
   bool connected = 1;
 }
 
-// Defines a notification that protobuf descriptors have been reloaded on the server.
-message LiveProtoReload {
-  // Required. Number of protobuf message types available after the reload.
-  int32 messages_count = 1;
+// Defines a notification that messages are decoded anew.
+message LiveReload {
+  // What changed.
+  enum Cause {
+    CAUSE_UNSPECIFIED = 0;
+
+    // The protobuf schemas.
+    CAUSE_SCHEMAS = 1;
+
+    // The subject mappings.
+    CAUSE_MAPPINGS = 2;
+  }
+
+  // Required. What changed.
+  Cause cause = 1;
 }

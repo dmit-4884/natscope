@@ -21,7 +21,6 @@ export {
   LiveSubscriptionPolicy,
   type LiveSubscriptionPolicyProps,
   type LiveSubscriptionPolicyInput,
-  type SubscriptionMode,
 } from './LiveSubscriptionPolicy'
 
 export {

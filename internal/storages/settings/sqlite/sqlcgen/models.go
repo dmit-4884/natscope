@@ -13,7 +13,6 @@ type SettingsRow struct {
 	DefaultExportFormat   *string
 	ExportRangeLimit      *int32
 	DetectTypes           *bool
-	SubscriptionMode      *string
 	MaxDisplayRate        *int32
 	Density               *string
 	DefaultViewMode       *string

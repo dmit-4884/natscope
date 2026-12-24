@@ -103,7 +103,6 @@ var commonDomainErrors = []struct {
 		"cannot create read consumer on WorkQueue stream",
 		"NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED",
 	}},
-	{errs.ErrLiveNoSubscriptions, errorMapping{codes.FailedPrecondition, "no live subscriptions could be created", "LIVE_NO_SUBSCRIPTIONS"}},
 
 	// Git repositories of proto sources.
 	{errs.ErrGitRepositoryNotFound, errorMapping{codes.NotFound, errs.ErrGitRepositoryNotFound.Error(), "GIT_REPOSITORY_NOT_FOUND"}},
@@ -149,6 +148,8 @@ var commonDomainErrors = []struct {
 
 	// Live.
 	{errs.ErrLiveConnectionLost, errorMapping{codes.Unavailable, "live connection was closed or replaced", "LIVE_CONNECTION_LOST"}},
+	{errs.ErrLiveTooMany, errorMapping{codes.ResourceExhausted, "other tabs of this browser hold every live view it may have", "LIVE_TOO_MANY"}},
+	{errs.ErrLiveTakenOver, errorMapping{codes.Aborted, "another tab of this browser went live instead", "LIVE_TAKEN_OVER"}},
 }
 
 // StatusErrorConvert maps cross-cutting errors (common+NATS domain sentinels,

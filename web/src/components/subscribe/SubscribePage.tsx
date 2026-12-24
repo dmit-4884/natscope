@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import type { FeedLink, LiveMessage } from '@/contexts/live'
 import { useMappingItems } from '@/contexts/mappings'
 import { useDisplayPreferences } from '@/contexts/settings'
-import { useAllStreamSubjects } from '@/contexts/streams'
+import { useAllStreamSubjects, useSubjectStream } from '@/contexts/streams'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
-import { useSubscribeDraft } from '@/stores/drafts/subscribeDraft'
+import { useSubscribeDraft, withRecentSubjects } from '@/stores/drafts/subscribeDraft'
 import type { SelectedMessage } from '@/types/messages'
+import { formatCount } from '@/utils/formatters'
+import { plural } from '@/utils/plural'
 import { EmptyState, LockClosedIcon, SignalIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
+import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { DetailsPane } from '../common/DetailsPane'
@@ -15,7 +19,8 @@ import { ResizeHandle } from '../common/ResizeHandle'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ResendDraft } from '../messages/resend'
 import { MessageVirtualTable } from '../messages/unified/MessageVirtualTable'
-import type { LiveMessage, LiveStatus } from '../messages/unified/messageListUtils'
+import { LiveLinkNotice } from '../messages/unified/LiveLinkNotice'
+import { toSelectedLiveMessage } from '../messages/unified/selectedMessage'
 import { buildSubject } from '../streams/publish/subjectPatternUtils'
 import { CorePublishDialog, type CorePublishDraft } from './CorePublishDialog'
 import { SubjectBar } from './SubjectBar'
@@ -25,25 +30,24 @@ import { filterReceived } from './subscribeUtils'
 
 const NO_COMPARE = () => false
 const NOOP = () => {}
-const NO_HIGHLIGHT = new Set<string>()
+const NO_HIGHLIGHT: ReadonlySet<string> = new Set()
 /** More fresh messages than this at once would flash the whole list. */
 const MAX_HIGHLIGHTED = 3
 
 interface PillProps {
   running: boolean
   hasFeed: boolean
-  status: LiveStatus
+  link: FeedLink
   paused: boolean
   denied: boolean
-  failed: boolean
 }
 
-function pillState({ running, hasFeed, status, paused, denied, failed }: PillProps) {
+function pillState({ running, hasFeed, link, paused, denied }: PillProps) {
   if (!running) return { label: hasFeed ? 'Stopped' : 'Not subscribed', dot: 'bg-content-muted', text: 'text-content-tertiary', pulse: false }
   if (denied) return { label: 'No permission', dot: null, text: 'text-content-secondary', pulse: false }
-  if (failed) return { label: 'Disconnected', dot: 'bg-status-error-border', text: 'text-status-error-text', pulse: false }
-  if (status !== 'connected') {
-    const label = status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'
+  if (link.status === 'stopped') return { label: 'Not live', dot: 'bg-status-error-border', text: 'text-status-error-text', pulse: false }
+  if (link.status !== 'live' || link.natsDown) {
+    const label = link.status === 'idle' || link.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'
     return { label, dot: 'bg-status-warning-border', text: 'text-status-warning-text', pulse: true }
   }
   if (paused) return { label: 'Paused', dot: 'bg-status-warning-border', text: 'text-status-warning-text', pulse: false }
@@ -68,32 +72,11 @@ function StatusPill(props: PillProps) {
   )
 }
 
-function toSelected(msg: LiveMessage): SelectedMessage {
-  return {
-    id: msg.id,
-    subject: msg.subject,
-    timestamp: msg.timestamp,
-    data_base64: msg.data_base64,
-    data_size: msg.data_size,
-    content_type: msg.content_type,
-    headers: msg.headers,
-    decoded: msg.decoded,
-    decodedType: msg.decodedType,
-    decodedAuto: msg.decodedAuto,
-    decodedSourceId: msg.decodedSourceId,
-    decodeError: msg.decodeError,
-    decodeNotes: msg.decodeNotes,
-    truncated: msg.truncated,
-    reply: msg.reply,
-    isLive: true,
-  }
-}
-
 export default function SubscribePage() {
   const { connectionId, handleOpenMappings } = useOutletContext<ConnectionOutletContext>()
   const [draft, updateDraft] = useSubscribeDraft(connectionId)
   const session = useSubscribeSession()
-  const { running, allDenied, start, stop, live, query, setQuery, subjectFilter, setSubjectFilter, selected, setSelected } = session
+  const { running, allDenied, start, stop, feed, live, query, setQuery, subjectFilter, setSubjectFilter, selected, setSelected } = session
   const [dialog, setDialog] = useState<{ mode: 'resend' | 'reply'; initial: CorePublishDraft } | null>(null)
   useEffect(() => stop, [stop])
 
@@ -110,24 +93,44 @@ export default function SubscribePage() {
   )
 
   const visible = useMemo(
-    () => filterReceived(live.liveMessages, query, subjectFilter, session.muted),
-    [live.liveMessages, query, subjectFilter, session.muted],
+    () => filterReceived(live.rows, query, subjectFilter, session.muted),
+    [live.rows, query, subjectFilter, session.muted],
   )
 
-  const counted = useMemo(() => Object.values(live.subjectCounts).reduce((sum, n) => sum + n, 0), [live.subjectCounts])
-  // The server reports its count every few seconds; in between, the messages already shown are ahead of it.
-  const received = Math.max(live.messagesReceived ?? 0, counted)
   const filtering = query.trim() !== '' || subjectFilter !== null
 
-  const onSubjectsChange = useCallback((subjects: string[]) => updateDraft({ subjects }), [updateDraft])
+  // A subject added while the subscription runs is listened to at once, so it is a recent one too.
+  const { subjects: listed, recentSubjects } = draft
+  const onSubjectsChange = useCallback(
+    (subjects: string[]) => {
+      const added = running ? subjects.filter((s) => !listed.includes(s)) : []
+      updateDraft({ subjects, ...(added.length > 0 && { recentSubjects: withRecentSubjects(recentSubjects, added) }) })
+    },
+    [updateDraft, running, listed, recentSubjects],
+  )
+
+  const streamOf = useSubjectStream(connectionId)
+  /** The stream that answered the message with a confirmation, so that nobody waits for a reply any more. */
+  const confirmedBy = useCallback(
+    (subject: string) => {
+      const stream = streamOf(subject)
+      return stream && !stream.config.no_ack ? stream.name : null
+    },
+    [streamOf],
+  )
+  const isRequest = useCallback(
+    (msg: LiveMessage) => !!msg.reply && !isJetStreamControlReply(msg.reply) && confirmedBy(msg.subject) === null,
+    [confirmedBy],
+  )
+  const selectedStream = selected?.reply ? confirmedBy(selected.subject) : null
 
   const clear = () => {
-    live.clearMessages()
+    feed.clear()
     setSelected(null)
     setSubjectFilter(null)
   }
 
-  const selectLive = useCallback((msg: LiveMessage) => setSelected(toSelected(msg)), [setSelected])
+  const selectLive = useCallback((msg: LiveMessage) => setSelected(toSelectedLiveMessage(msg)), [setSelected])
   const closeDetails = useCallback(() => setSelected(null), [setSelected])
 
   const openResend = useCallback((d: ResendDraft) => {
@@ -139,13 +142,22 @@ export default function SubscribePage() {
 
   const openReply = useCallback((message: SelectedMessage) => {
     if (!message.reply) return
-    setDialog({ mode: 'reply', initial: { subject: message.reply, payload: '', headers: [] } })
+    setDialog({
+      mode: 'reply',
+      initial: {
+        subject: message.reply,
+        payload: '',
+        headers: [],
+        requestType: message.decodedType,
+        requestSourceId: message.decodedSourceId,
+      },
+    })
   }, [])
 
-  const hasFeed = running || live.liveMessages.length > 0
+  const hasFeed = running || live.rows.length > 0
   const isCompact = display.density === 'compact'
 
-  const feed = () => {
+  const list = () => {
     if (allDenied) {
       return (
         <AccessDeniedState
@@ -155,13 +167,16 @@ export default function SubscribePage() {
         />
       )
     }
-    if (live.liveMessages.length === 0) {
+    if (live.rows.length === 0) {
       return (
         <div className="flex-1 flex items-center justify-center">
           <EmptyState
             icon={<SignalIcon className="w-full h-full" />}
-            title="Waiting for messages…"
-            description={`Listening on ${draft.subjects.join(', ')}. Only messages published from now on show up.`}
+            {...(live.link.status === 'stopped' || live.link.status === 'reconnecting'
+              ? { title: 'Not live', description: 'New messages do not appear here now. The line above says why.' }
+              : live.paused && live.waiting > 0
+                ? { title: 'Paused', description: `${plural(live.waiting, 'message', undefined, formatCount)} came meanwhile. Press Resume to see them.` }
+                : { title: 'Waiting for messages…', description: `Listening on ${draft.subjects.join(', ')}. Only messages published from now on show up.` })}
           />
         </div>
       )
@@ -178,7 +193,7 @@ export default function SubscribePage() {
         messages={visible}
         mode="realtime"
         selectedMessageId={selected?.id}
-        newMessageIds={live.newMessageIds.size > MAX_HIGHLIGHTED ? NO_HIGHLIGHT : live.newMessageIds}
+        newMessageIds={live.fresh.size > MAX_HIGHLIGHTED ? NO_HIGHLIGHT : live.fresh}
         compareMode={false}
         isCompareSelected={NO_COMPARE}
         compact={isCompact}
@@ -187,6 +202,7 @@ export default function SubscribePage() {
         timestampFormat={display.timestampFormat as 'relative' | 'absolute' | 'iso'}
         showSequence={false}
         showPayload
+        isRequest={isRequest}
         autoScroll={display.autoScrollLive}
         onSelectHistory={NOOP}
         onSelectLive={selectLive}
@@ -208,10 +224,9 @@ export default function SubscribePage() {
           <StatusPill
             running={running}
             hasFeed={hasFeed}
-            status={live.liveStatus}
-            paused={live.isPaused}
+            link={live.link}
+            paused={live.paused}
             denied={allDenied}
-            failed={live.liveStatus === 'disconnected' && !!live.liveError}
           />
         </div>
         <SubjectBar
@@ -249,26 +264,17 @@ export default function SubscribePage() {
               <SubscribeToolbar
                 query={query}
                 onQueryChange={setQuery}
-                subjectCounts={live.subjectCounts}
+                live={live}
+                matching={filtering ? visible.length : null}
                 subjectFilter={subjectFilter}
                 onSubjectFilterChange={setSubjectFilter}
                 muted={session.muted}
                 onMute={session.mute}
                 onUnmute={session.unmute}
-                counts={{
-                  received,
-                  shown: live.liveMessages.length,
-                  matching: filtering ? visible.length : null,
-                  skipped: live.messagesDropped,
-                  msgPerSecond: live.msgPerSecond,
-                }}
                 running={running}
-                isPaused={live.isPaused}
-                pausedCount={live.pausedCount}
-                onTogglePause={live.togglePause}
+                onTogglePause={() => (live.paused ? feed.resume() : feed.pause())}
                 onClear={clear}
-                liveLimit={live.liveLimit}
-                onLiveLimitChange={live.setLiveLimit}
+                onLiveLimitChange={(limit) => feed.setLimit(limit)}
                 displayRate={session.displayRate}
                 onDisplayRateChange={session.setDisplayRate}
               />
@@ -278,12 +284,13 @@ export default function SubscribePage() {
                 Stopped. The received messages stay here; press Subscribe to listen again.
               </div>
             )}
-            {live.liveError && (
+            {running && !allDenied && <LiveLinkNotice link={live.link} onConnect={session.connect} />}
+            {live.problem && (
               <div className="px-4 py-2">
-                <ErrorAlert message={live.liveError} />
+                <ErrorAlert message={live.problem} />
               </div>
             )}
-            {feed()}
+            {list()}
           </section>
           {selected && (
             <>
@@ -296,6 +303,9 @@ export default function SubscribePage() {
                   onOpenMappings={handleOpenMappings}
                   onResend={openResend}
                   onReply={openReply}
+                  noReplyReason={
+                    selectedStream && `Nobody waits for a reply: the stream ${selectedStream} stored the message and confirmed that to its sender`
+                  }
                   onClose={closeDetails}
                 />
               </DetailsPane>

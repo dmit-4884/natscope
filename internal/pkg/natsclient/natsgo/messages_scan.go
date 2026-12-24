@@ -212,7 +212,7 @@ func (c *Client) scanConsumerFrom(
 		if got > 0 {
 			empty = 0
 			if msgsRead > 0 {
-				batchSize = min(scanFetchMax, max(1, scanFetchBytes/max(1, bytesRead/msgsRead)))
+				batchSize = fetchSize(msgsRead, bytesRead)
 			}
 			continue
 		}
@@ -228,6 +228,11 @@ func (c *Client) scanConsumerFrom(
 			return 0, false
 		}
 	}
+}
+
+// fetchSize is how many messages to pull next, for about scanFetchBytes, after msgs messages of bytes in total.
+func fetchSize(msgs, bytes int) int {
+	return min(scanFetchMax, max(1, scanFetchBytes/max(1, bytes/max(1, msgs))))
 }
 
 // scanBySubject walks the range with next-by-subject reads, so the server skips other subjects.

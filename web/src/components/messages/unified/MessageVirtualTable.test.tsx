@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Message } from '@/types/nats'
-import type { LiveMessage } from './messageListUtils'
+import type { FeedGap, FeedRow, LiveMessage } from '@/contexts/live'
 
 const scrollToIndex = vi.fn()
 /** The rows on screen; every row unless a test narrows it. */
@@ -119,7 +119,6 @@ describe('MessageVirtualTable selection scroll-into-view', () => {
 function liveMessages(ids: number[]): LiveMessage[] {
   return ids.map((n) => ({
     id: `live-${n}`,
-    stream_name: 'TEST',
     subject: `TEST.subject.${n}`,
     timestamp: 1_700_000_000_000 + n,
     data_base64: '',
@@ -128,7 +127,7 @@ function liveMessages(ids: number[]): LiveMessage[] {
   }))
 }
 
-const liveTable = (messages: LiveMessage[], autoScroll: boolean) => (
+const liveTable = (messages: FeedRow[], autoScroll: boolean) => (
   <MessageVirtualTable
     messages={messages}
     mode="realtime"
@@ -177,6 +176,64 @@ describe('MessageVirtualTable live feed scrolled away from the top', () => {
     view.rerender(liveTable(liveMessages([2, 1]), false))
 
     expect(rows.scrollTop).toBe(52)
+  })
+})
+
+describe('MessageVirtualTable live rows', () => {
+  const gap: FeedGap = { id: 'gap-1', gap: 'rate', count: 99, fromSequence: 2, toSequence: 100 }
+
+  it('says at their place how many messages are missing and why', () => {
+    const [newer, older] = liveMessages([101, 1])
+    render(liveTable([newer, gap, older], true))
+    const rows = within(screen.getByTestId('message-rows')).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('99 messages #2 to #100 skipped: over the display rate')
+    expect(rows).toHaveLength(3)
+  })
+
+  it('moves over a gap with the arrow keys', () => {
+    const [newer, older] = liveMessages([101, 1])
+    render(liveTable([newer, gap, older], true))
+    const [first, , last] = within(screen.getByTestId('message-rows')).getAllByRole('row')
+    first.focus()
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(last).toHaveFocus()
+    fireEvent.keyDown(last, { key: 'ArrowUp' })
+    expect(first).toHaveFocus()
+  })
+
+  it('leaves no cell out for a message without a number', () => {
+    const [stored, taken] = liveMessages([2, 1])
+    render(liveTable([{ ...stored, sequence: 2 }, taken], true))
+    const cells = within(screen.getByTestId('message-rows')).getAllByRole('row').map((row) => within(row).getAllByRole('gridcell').map((c) => c.textContent))
+    expect(cells[0].slice(1, 3)).toEqual(['2', 'TEST.subject.2'])
+    expect(cells[1].slice(1, 3)).toEqual(['—', 'TEST.subject.1'])
+  })
+
+  it('shows the day of messages from before midnight, also once midnight passes', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 23, 59, 59, 700) })
+    try {
+      const [message] = liveMessages([1])
+      render(liveTable([{ ...message, timestamp: Date.now() }], true))
+      expect(screen.getByText('23:59:59.700')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(400))
+      expect(screen.getByText('Dec 23 23:59:59.700')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('goes to the newest message at once and stays there while more come', () => {
+    const view = render(liveTable(liveMessages([3, 2, 1]), true))
+    const rows = view.getByTestId('message-rows')
+    rows.scrollTop = 440
+    fireEvent.scroll(rows)
+    view.rerender(liveTable(liveMessages([4, 3, 2, 1]), true))
+
+    fireEvent.click(view.getByTestId('feed-unseen'))
+    view.rerender(liveTable(liveMessages([5, 4, 3, 2, 1]), true))
+
+    expect(rows.scrollTop).toBe(0)
+    expect(view.queryByTestId('feed-unseen')).not.toBeInTheDocument()
   })
 })
 

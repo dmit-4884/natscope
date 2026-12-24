@@ -568,7 +568,7 @@ export default function KVStorePage() {
                 <div className="mt-1 flex items-center gap-2 text-xs text-status-error-text">
                   <span className="min-w-0 truncate" title={watch.error}>Stopped: {watch.error}</span>
                   <Button size="sm" variant="ghost" onClick={watch.restart}>
-                    Restart
+                    {watch.crowdedOut ? 'Make it live here' : 'Restart'}
                   </Button>
                 </div>
               )}

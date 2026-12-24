@@ -4,13 +4,17 @@ import { Code } from '@connectrpc/connect'
 import { isErrorCode } from '@/api/errors'
 import Tooltip from '@/components/common/Tooltip'
 import { useStreamDetail } from '@/contexts/streams'
-import { useLiveStatsStore } from '@/contexts/live'
+import type { FeedSpeed } from '@/contexts/live'
 import { cn } from '@/utils/cn'
 import { formatNumber, formatBytes, formatBytesPerSecond } from '@/utils/formatters'
 
 interface StreamStatsHeaderProps {
   streamName: string
   connectionId: string
+  /** Realtime is on and connected. */
+  live: boolean
+  /** Null while it is being measured. */
+  speed: FeedSpeed | null
 }
 
 interface Stat {
@@ -25,11 +29,15 @@ interface Stat {
 
 const RATE_OFF = '—'
 const RATE_HINT = 'The rate is measured only while Realtime is on'
+const MEASURING_HINT = 'Measuring: the rate shows after a few seconds'
 const OFFLINE_HINT = "The stream's server is down; these numbers are from before it went offline"
 const FULL = 0
 const COMPACT = 1
 const MINIMAL = 2
 const LEVELS = [FULL, COMPACT, MINIMAL]
+
+/** One digit after the point says enough of a slow stream, and is noise in a fast one. */
+const formatRate = (perSecond: number) => (perSecond < 10 ? String(Number(perSecond.toFixed(1))) : formatNumber(Math.round(perSecond)))
 
 function StatsRow({ stats, level }: { stats: Stat[]; level: number }) {
   return (
@@ -56,10 +64,9 @@ function StatsRow({ stats, level }: { stats: Stat[]; level: number }) {
   )
 }
 
-export default function StreamStatsHeader({ streamName, connectionId }: StreamStatsHeaderProps) {
+export default function StreamStatsHeader({ streamName, connectionId, live, speed }: StreamStatsHeaderProps) {
   const { data: streamDetail, error } = useStreamDetail(streamName, connectionId)
   const offline = isErrorCode(error, Code.Unavailable)
-  const liveStats = useLiveStatsStore((s) => s.stats)
   const containerRef = useRef<HTMLDivElement>(null)
   const measureRefs = useRef<(HTMLDivElement | null)[]>([])
   const [level, setLevel] = useState(FULL)
@@ -69,7 +76,7 @@ export default function StreamStatsHeader({ streamName, connectionId }: StreamSt
     const messages = streamDetail.state?.messages || streamDetail.messages || 0
     const bytes = streamDetail.state?.bytes || streamDetail.bytes || 0
     const cluster = streamDetail.cluster?.name || null
-    const live = Boolean(liveStats?.isConnected)
+    const rateHint = speed ? undefined : live ? MEASURING_HINT : RATE_HINT
     const items: Stat[] = [
       { key: 'messages', label: 'Messages', short: 'Msgs', value: formatNumber(messages) },
       {
@@ -83,24 +90,23 @@ export default function StreamStatsHeader({ streamName, connectionId }: StreamSt
         key: 'rate',
         label: 'Messages/s',
         short: 'Msg/s',
-        value: live ? liveStats?.msgPerSecond?.toFixed(0) || '0' : RATE_OFF,
-        muted: !live,
-        hint: live ? undefined : RATE_HINT,
+        value: speed ? formatRate(speed.messages) : RATE_OFF,
+        muted: !speed,
+        hint: rateHint,
       },
       {
         key: 'throughput',
         label: 'Bytes/s',
         short: 'B/s',
-        value:
-          live ? (messages > 0 ? formatBytesPerSecond((bytes / messages) * (liveStats?.msgPerSecond || 0)) : '0 B/s') : RATE_OFF,
-        muted: !live,
-        hint: live ? undefined : RATE_HINT,
+        value: speed ? formatBytesPerSecond(Math.round(speed.bytes)) : RATE_OFF,
+        muted: !speed,
+        hint: rateHint,
         optional: true,
       },
     ]
     if (cluster) items.push({ key: 'cluster', label: 'Cluster', short: 'Cluster', value: cluster, optional: true })
     return items
-  }, [streamDetail, liveStats])
+  }, [streamDetail, live, speed])
 
   useLayoutEffect(() => {
     const container = containerRef.current

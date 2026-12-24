@@ -59,9 +59,6 @@ type StreamReader interface {
 		streamName string,
 	) ([]entities.ConsumerInfo, error)
 
-	// GetStreamSubjects returns a stream's subject patterns.
-	GetStreamSubjects(ctx context.Context, connectionID string, streamName string) ([]string, error)
-
 	// GetMessages fetches a page with subject filtering (NATS wildcards * and >).
 	GetMessages(
 		ctx context.Context,
@@ -91,6 +88,16 @@ type StreamReader interface {
 	// ScanMessages reads the stored messages in opts' range oldest first; stopping the iteration releases what the
 	// scan holds on the server.
 	ScanMessages(ctx context.Context, connectionID, streamName string, opts entities.ScanOptions) iter.Seq2[*entities.Message, error]
+
+	// FollowStream yields the messages of a stream from opts.FromSequence on and every one stored later, in order, with a
+	// gap wherever a message is missing; the first event tells where it starts. It takes nothing from the consumers of
+	// the stream. It ends with ctx or with an error.
+	FollowStream(
+		ctx context.Context,
+		connectionID string,
+		streamName string,
+		opts entities.FollowOptions,
+	) iter.Seq2[entities.FollowEvent, error]
 
 	// SeqAtTime returns the first sequence stored at or after t, or the last sequence plus one when none is.
 	SeqAtTime(ctx context.Context, connectionID, streamName, fetchMethod string, t time.Time) (uint64, error)
@@ -238,7 +245,7 @@ type Requester interface {
 	) (*entities.Reply, error)
 }
 
-// Subscriber creates live subscriptions over core NATS and JetStream.
+// Subscriber creates live subscriptions over core NATS and tells how their connection is.
 type Subscriber interface {
 	// Subscribe creates a Core NATS subscription for live streaming.
 	Subscribe(
@@ -249,21 +256,15 @@ type Subscriber interface {
 		onDenied func(error),
 	) (entities.Subscription, error)
 
-	// SubscribeJetStream creates a JetStream ordered-consumer subscription for
-	// live messages; onDenied is told when the server refuses to deliver them.
-	SubscribeJetStream(
-		ctx context.Context,
-		connectionID, streamName, subject, deliverPolicy string,
-		handler entities.MessageHandler,
-		onDenied func(error),
-	) (entities.Subscription, error)
-
 	// ConnectionGone returns a channel that closes once the live connection for connectionID, made if there is none, is
 	// closed or replaced, and the subscriptions over it with it.
 	ConnectionGone(ctx context.Context, connectionID string) (<-chan struct{}, error)
 
 	// LinkDown reports whether the pooled connection for connectionID has lost its server.
 	LinkDown(connectionID string) bool
+
+	// Reconnects counts how often the pooled connection for connectionID came back after it had lost its server.
+	Reconnects(connectionID string) uint64
 }
 
 // ServiceDiscoverer asks NATS Micro services about themselves over $SRV.

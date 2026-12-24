@@ -31,6 +31,8 @@ type Subscription interface {
 	Unsubscribe() error
 	// Delivers reports whether a message on subject reaches the subscription's handler.
 	Delivers(subject string) bool
+	// Dropped counts the messages the client dropped because the handler did not keep up.
+	Dropped() int
 }
 
 // MessageHandler is a callback function for handling incoming messages.

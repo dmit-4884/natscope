@@ -9,16 +9,14 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// Service runs live NATS subscription sessions and broadcasts global
-// proto-reload signals to all in-flight sessions.
+// Service runs live sessions: messages of a stream or of core NATS subjects, and changes of KeyValue buckets.
 type Service interface {
-	// Subscribe runs a session, calling emit per event; aborts on emit error, ctx
-	// done, or when the initial subscription set could not be established.
+	// Subscribe runs a session, calling emit per event, until ctx ends, emit fails or the source of the messages does. A
+	// stream is read as fast as emit takes the messages, and nothing is taken from its consumers.
 	Subscribe(ctx context.Context, in *entities.LiveSubscribeRequest, emit func(*entities.LiveEvent) error) error
 
-	// BroadcastProtoReload makes every in-flight session reflect reloaded proto
-	// descriptors.
-	BroadcastProtoReload()
+	// BroadcastReload makes every running session decode what comes next anew, and tell its client why.
+	BroadcastReload(cause entities.LiveReloadCause)
 
 	// WatchKV sends the changes of a bucket in batches until ctx ends, emit fails or the connection drops the watch.
 	// The first frame is empty and confirms the watch is running; a frame without changes also reports the

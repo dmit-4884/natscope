@@ -35,6 +35,7 @@ import type {
   StatusResponse,
   RevisionResponse,
 } from '../types/management'
+import type { LiveBrowser } from '../gen/services/grpc/nats/v1/live/nats_live_service_pb'
 import type { KVBucketInfo as PbKVBucketInfo, KVEntry as PbKVEntry } from '../gen/types/nats/nats_kv_pb'
 import { toDecodedPayload } from './decode'
 import { framingToProto, type Framing } from './framing'
@@ -502,8 +503,9 @@ export async function* watchKV(
   bucket: string,
   filter: string,
   signal: AbortSignal,
+  browser?: LiveBrowser,
 ): AsyncGenerator<KVWatchFrame> {
-  for await (const event of liveClient.watchKV({ connectionId, bucket, filter }, { signal })) {
+  for await (const event of liveClient.watchKV({ connectionId, bucket, filter, browser }, { signal })) {
     yield {
       changes: event.changes.map((c) => ({
         key: c.key,

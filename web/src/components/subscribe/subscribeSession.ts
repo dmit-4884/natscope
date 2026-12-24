@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
+import type { FeedState, LiveFeed } from '@/contexts/live'
 import type { SelectedMessage } from '@/types/messages'
-import type { LiveSubscription } from '../messages/unified/useLiveSubscription'
 
 export type SubscribeStatus = 'idle' | 'live' | 'connecting' | 'denied' | 'failed'
 
@@ -9,7 +9,10 @@ export interface SubscribeSession {
   allDenied: boolean
   start: (subjects: string[]) => void
   stop: () => void
-  live: LiveSubscription
+  feed: LiveFeed
+  live: FeedState
+  /** Connects now, in place of another tab if need be. */
+  connect: () => void
   displayRate: number
   setDisplayRate: (rate: number) => void
   muted: string[]

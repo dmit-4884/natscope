@@ -27,7 +27,8 @@ Five collapsible sections.
 
 ### Messages
 
-- **Fetch method**: Direct or Consumer
+- **Fetch method**: Direct or Consumer, for the message list and for Realtime. Direct needs no right to
+  create consumers.
 - **Default page size**: 25, 50, 100 or 250
 - **Default direction**: Backward or Forward
 - **Preview payload cap (KB)**: how much of a large payload the list preview renders before you ask for
@@ -37,9 +38,8 @@ Five collapsible sections.
 
 ### Live
 
-- **Subscription mode**: Core NATS or JetStream Ordered
-- **Max display rate**: messages per second, `0` for unlimited. This throttles rendering, not the
-  subscription. See [Live tail](/guide/live-tail).
+- **Max display rate**: messages per second that the live views show, `0` for unlimited. See
+  [Live tail](/guide/live-tail).
 
 ### Display
 

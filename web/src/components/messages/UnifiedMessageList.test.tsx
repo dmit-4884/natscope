@@ -1,9 +1,10 @@
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { useLayoutEffect } from 'react'
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
+import { LiveBatchSchema, LiveCountersSchema, LiveStartedSchema } from '@/gen/services/grpc/nats/v1/live/nats_live_service_pb'
 import type { DeletedMessage } from '@/types/messages'
 import type { StreamDetail } from '@/types/nats'
 
@@ -13,7 +14,6 @@ const { fixtures } = vi.hoisted(() => ({
     messagesError: null as unknown,
     messagesData: undefined as unknown,
     messagesEnabled: [] as unknown[],
-    liveClients: [] as Array<{ onStats?: (p: { messages_received: number; messages_dropped: number; msg_per_second: number }) => void }>,
     workQueueStream: {
       name: 'ORDERS_WORKQUEUE',
       subjects: ['orders.>'],
@@ -28,9 +28,10 @@ const { fixtures } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-}))
+vi.mock('@tanstack/react-query', () => {
+  const client = { invalidateQueries: vi.fn() }
+  return { useQueryClient: () => client }
+})
 
 vi.mock('@/hooks/useConnectionQuery', () => ({
   CONNECTION_QUERY_PREFIX: 'conn',
@@ -54,23 +55,13 @@ vi.mock('@/api/messages', async (importOriginal) => ({
   }),
 }))
 
-vi.mock('@/contexts/live', async (importOriginal) => {
-  class LiveStreamClient {
-    subscribe = vi.fn()
-    subscribeSubjects = vi.fn()
-    unsubscribe = vi.fn()
-    disconnect = vi.fn()
-    onStats?: (p: { messages_received: number; messages_dropped: number; msg_per_second: number }) => void
-    constructor() {
-      fixtures.liveClients.push(this)
-    }
+// The feeds are fed by the tests.
+vi.mock('@/contexts/live/application/liveLink', () => ({
+  LiveLink: class {
+    close() {}
     connect() {}
-  }
-  return {
-    ...(await importOriginal<typeof import('@/contexts/live')>()),
-    LiveStreamClient,
-  }
-})
+  },
+}))
 
 vi.mock('@/contexts/settings', () => ({
   useDisplayPreferences: () => ({
@@ -88,12 +79,13 @@ vi.mock('@/contexts/settings', () => ({
     defaultExportFormat: 'json',
     exportRangeLimit: 50000,
   }),
-  useLivePolicy: () => ({ subscriptionMode: 'core_nats', maxDisplayRate: 0 }),
+  useLivePolicy: () => ({ maxDisplayRate: 0 }),
   useUpdateSettings: () => ({ mutate: vi.fn() }),
   useSettings: () => ({ isSuccess: true, data: undefined }),
 }))
 
 import { searchMessages } from '@/api/messages'
+import { dropStreamFeeds, streamFeed } from '@/contexts/live'
 import { useMessagesView } from '@/stores/drafts/messagesView'
 import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import UnifiedMessageList from './UnifiedMessageList'
@@ -175,23 +167,61 @@ describe('UnifiedMessageList open message', () => {
   })
 })
 
-describe('UnifiedMessageList realtime skipped count', () => {
-  it('shows how many live messages were skipped without blaming the browser', async () => {
-    fixtures.messagesError = null
-    fixtures.defaultViewMode = 'realtime'
-    fixtures.liveClients.length = 0
-    renderList()
-
-    await waitFor(() => expect(fixtures.liveClients.length).toBeGreaterThan(0))
+describe('UnifiedMessageList realtime', () => {
+  const feed = () => streamFeed('conn-1', 'ORDERS_WORKQUEUE')
+  const come = (numbers: number[], counters: { received: number; skipped?: number; filtered?: number }) =>
     act(() => {
-      fixtures.liveClients.forEach((c) => c.onStats?.({ messages_received: 5000, messages_dropped: 4321, msg_per_second: 900 }))
+      feed().batch(
+        create(LiveBatchSchema, {
+          entries: numbers.map((n) => ({ entry: { case: 'message' as const, value: { sequence: BigInt(n), subject: `orders.${n}` } } })),
+          counters: create(LiveCountersSchema, {
+            received: BigInt(counters.received),
+            skipped: BigInt(counters.skipped ?? 0),
+            filtered: BigInt(counters.filtered ?? 0),
+            sequence: BigInt(numbers.at(-1) ?? 0),
+          }),
+        }),
+      )
+      vi.advanceTimersByTime(60)
     })
 
-    const skipped = await screen.findByTestId('feed-skipped')
-    expect(skipped).toHaveTextContent('4,321 skipped')
-    fireEvent.mouseEnter(skipped)
-    expect(await screen.findByText(/server could not deliver/i)).toBeInTheDocument()
-    expect(screen.queryByText(/browser/i)).not.toBeInTheDocument()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    fixtures.messagesError = null
+    fixtures.defaultViewMode = 'realtime'
+    dropStreamFeeds('conn-1')
+    act(() => feed().started(create(LiveStartedSchema, { nextSequence: 1n })))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('accounts for every message', () => {
+    renderList()
+    come([1], { received: 5000, skipped: 4321, filtered: 600 })
+
+    expect(screen.getByTestId('feed-counts')).toHaveTextContent('5,000 messages received · 600 hidden by the filter · 4,321 skipped · 79 shown')
+  })
+
+  it('has its messages again after another tab of the stream was open', () => {
+    const scope = { connectionId: 'conn-1', streamName: 'BACK' }
+    const first = renderList(scope)
+    come([1, 2, 3], { received: 3 })
+    first.unmount()
+
+    renderList(scope)
+
+    expect(screen.getByText('3 messages')).toBeInTheDocument()
+  })
+
+  it('says how many messages wait while paused', () => {
+    renderList()
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    come([1, 2, 3], { received: 3 })
+
+    expect(screen.getByText('3 messages came meanwhile. Press Resume to see them.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Resume (+3)' }))
+    expect(screen.getByText('3 messages')).toBeInTheDocument()
   })
 })
 
