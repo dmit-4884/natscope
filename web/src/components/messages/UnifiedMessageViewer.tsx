@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConnectionPolicy } from '@/contexts/connection'
 import { useStreamBookmarks } from '@/contexts/bookmarks'
 import { useDecodedAs } from '@/contexts/proto'
@@ -153,13 +153,20 @@ function UnifiedMessageViewer({
     else void performDelete(behavior.secureDeleteDefault)
   }
 
+  const current = useRef(selectedMessage?.id)
+  useEffect(() => {
+    current.current = selectedMessage?.id
+  }, [selectedMessage?.id])
+
   const handleResend = async () => {
     if (!message || !onResend) return
+    const asked = selectedMessage?.id
     setResending(true)
     try {
       // A preview would lose the rest of the payload.
       const whole = await readWhole()
-      if (!whole) return
+      // Whoever has picked another message meanwhile stays with that one.
+      if (!whole || current.current !== asked) return
       onResend(
         buildResendDraft(
           {

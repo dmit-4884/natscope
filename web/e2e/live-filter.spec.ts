@@ -16,7 +16,7 @@ test.describe('live view filters', () => {
         subject,
         subjectPattern: 'livefilter.>',
         data,
-        headers: { Tenant: tenant },
+        headers: [{ name: 'Tenant', values: [tenant] }],
       })
 
     await page.goto(env.at(`/streams/${LIVE_STREAM}/messages`))

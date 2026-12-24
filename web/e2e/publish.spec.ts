@@ -191,7 +191,7 @@ test.describe('publish tab', () => {
     await deleteTemplatesByPrefix(TPL_PREFIX)
   })
 
-  test('headers editor suggests standard NATS headers and flags duplicates', async ({ page, env }) => {
+  test('headers editor suggests standard NATS headers and explains a repeated one', async ({ page, env }) => {
     await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
@@ -204,7 +204,7 @@ test.describe('publish tab', () => {
 
     await page.getByTestId('add-header').click()
     await page.getByPlaceholder('Key').nth(1).fill('Nats-Msg-Id')
-    await expect(page.getByTestId('header-duplicate-warning').first()).toBeVisible()
+    await expect(page.getByTestId('header-repeated').first()).toBeVisible()
   })
 
   test('prefill from last message fills the editor with real data', async ({ page, env }) => {

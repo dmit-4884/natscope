@@ -1,4 +1,5 @@
-import { test, expect, STREAM } from './fixtures'
+import { publishRaw } from './api'
+import { test, expect, PLAIN_SUBJECT, STREAM } from './fixtures'
 
 test('the stream tabs keep their place and their set when switching tabs', async ({ page, env }) => {
   await page.goto(env.at(`/streams/${STREAM}/messages`))
@@ -34,8 +35,9 @@ test('the relations tab opens on what the stream already loaded, without a loadi
 })
 
 test('a selected message names its consumers without a checking state', async ({ page, env }) => {
+  await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, '{}')
   await page.goto(env.at(`/streams/${STREAM}/messages`))
-  await expect(page.getByRole('row').nth(1)).toBeVisible()
+  await expect(page.getByTestId('message-rows').getByRole('row').first()).toBeVisible()
   await page.waitForTimeout(1_500)
   await page.evaluate(() => {
     const w = window as unknown as { sawChecking: boolean }
@@ -45,7 +47,7 @@ test('a selected message names its consumers without a checking state', async ({
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
   })
 
-  await page.getByRole('row').nth(1).click()
+  await page.getByTestId('message-rows').getByRole('row').first().click()
   await expect(page.getByRole('complementary', { name: 'Details panel' })).toContainText('Consumers:')
   await page.waitForTimeout(500)
 

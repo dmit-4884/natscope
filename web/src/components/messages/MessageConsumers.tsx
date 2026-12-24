@@ -62,18 +62,20 @@ export function MessageConsumers({ connectionId, streamName, message, stored }: 
   const { data: consumers, error, isLoading, isFetching, refetch } = useConsumers(connectionId, streamName)
   const { data: stream } = useStreamDetail(streamName, connectionId)
   // The state of the stream is read again and again, and a purge shows there first.
-  const gone = stored.is === 'gone' || message.sequence < (stream?.state?.first_seq ?? 0)
+  const isGone = stored.is === 'gone' || message.sequence < (stream?.state?.first_seq ?? 0)
+
+  // It has just come from the stream, so it counts as there while that is being checked.
+  const isKnown = stored.is === 'here' || stored.is === 'checking'
 
   const summary = () => {
-    if (gone) return 'unknown, the message is no longer in the stream'
+    if (isGone) return 'unknown, the message is no longer in the stream'
     if (isLoading) return 'checking…'
     if (error) {
       const denial = getAccessDenial(error)
       return denial ? `hidden, no permission to ${describePermission(denial)}` : `could not be read (${getErrorMessage(error)})`
     }
     if (!consumers || consumers.length === 0) return 'no consumer reads this stream'
-    if (stored.is === 'checking') return 'checking…'
-    if (stored.is !== 'here') return `could not be checked (${getErrorMessage(stored.error)})`
+    if (!isKnown) return `could not be checked (${getErrorMessage(stored.error)})`
     const { fates } = messageFates(consumers, message)
     if (fates.length === 0) return 'none takes this subject'
     return STATE_ORDER.flatMap((state) => {
@@ -82,7 +84,7 @@ export function MessageConsumers({ connectionId, streamName, message, stored }: 
     }).join(' · ')
   }
 
-  const result = stored.is === 'here' && !gone && consumers && consumers.length > 0 ? messageFates(consumers, message) : null
+  const result = isKnown && !isGone && consumers && consumers.length > 0 ? messageFates(consumers, message) : null
   const expandable = !!result && (result.fates.length > 0 || result.unrelated > 0)
 
   const toggle = () => {
@@ -124,7 +126,7 @@ export function MessageConsumers({ connectionId, streamName, message, stored }: 
           </Tooltip>
         )}
       </div>
-      {gone && <p className="mt-1 pl-5 text-content-tertiary">{GONE}</p>}
+      {isGone && <p className="mt-1 pl-5 text-content-tertiary">{GONE}</p>}
       {open && result && (
         <div className="mt-2 pl-5">
           <ul className="space-y-1">

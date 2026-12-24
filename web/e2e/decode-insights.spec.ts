@@ -44,11 +44,12 @@ test.describe('Decode insights', () => {
     await expect(viewer.getByTestId('decode-partial')).toContainText('Decoded the first 7 B of 10 B')
     await expect(viewer.getByText('"newer"').first()).toBeVisible()
 
-    await viewer.getByTestId('resend-message').click()
-    await expect(page.locator('[data-sonner-toast]').getByText(/Resending would lose a part of this payload/)).toBeVisible()
-
     await viewer.getByRole('tab', { name: 'Wire' }).click()
     await expect(viewer.getByTestId('wire-view')).toContainText('Stopped after 7 B of 10 B')
+
+    await viewer.getByTestId('resend-message').click()
+    await expect(page.getByTestId('original-payload')).toContainText('goes out byte for byte')
+    await expect(page.getByTestId('original-payload')).toContainText('An edited one lacks a part: only its first 7 B decoded')
   })
 
   test('shows text on a Protobuf subject as text, not as a message of empty fields', async ({ page, env }) => {
