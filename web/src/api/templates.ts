@@ -1,4 +1,5 @@
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
+import { toMessageHeaders, toWireHeaders } from '@/utils/messageHeaders'
 import { tsToMillis } from '@/utils/timestamp'
 import { templatesClient } from './grpc/clients'
 
@@ -8,7 +9,7 @@ export interface MessageTemplate {
   subject: string
   messageType: string
   data: string
-  headers?: Record<string, string>
+  headers?: Record<string, string[]>
   /** Resolved wildcard slot values, positional (matches the `*`/`>` count of `subject`). */
   wildcards?: string[]
   createdAt: number
@@ -20,7 +21,7 @@ export interface TemplateInput {
   subject: string
   messageType: string
   data: string
-  headers?: Record<string, string>
+  headers?: Record<string, string[]>
   wildcards?: string[]
 }
 
@@ -30,13 +31,11 @@ function fromProto(t: {
   subject: string
   messageType: string
   data: string
-  headers: Record<string, string>
+  headers: { name: string; values: string[] }[]
   wildcards: string[]
   createdAt?: Timestamp
   updatedAt?: Timestamp
 }): MessageTemplate {
-  // Proto map/repeated are never null on the wire; expose undefined for empty.
-  const headers = t.headers && Object.keys(t.headers).length > 0 ? { ...t.headers } : undefined
   const wildcards = t.wildcards && t.wildcards.length > 0 ? [...t.wildcards] : undefined
   return {
     id: t.id,
@@ -44,7 +43,7 @@ function fromProto(t: {
     subject: t.subject,
     messageType: t.messageType,
     data: t.data,
-    headers,
+    headers: toMessageHeaders(t.headers),
     wildcards,
     createdAt: tsToMillis(t.createdAt),
     updatedAt: tsToMillis(t.updatedAt),
@@ -73,7 +72,7 @@ export async function createTemplate(input: TemplateInput): Promise<MessageTempl
     subject: input.subject,
     messageType: input.messageType,
     data: input.data,
-    headers: input.headers ?? {},
+    headers: toWireHeaders(input.headers),
     wildcards: input.wildcards ?? [],
   })
   return fromProto(response.template!)
@@ -87,7 +86,7 @@ export async function updateTemplate(id: string, patch: Partial<TemplateInput>):
     messageType: patch.messageType,
     data: patch.data,
     // Wrap in Patch only when present: omit="leave alone" vs empty="clear".
-    headers: patch.headers !== undefined ? { values: patch.headers } : undefined,
+    headers: patch.headers !== undefined ? { values: toWireHeaders(patch.headers) } : undefined,
     wildcards: patch.wildcards !== undefined ? { values: patch.wildcards } : undefined,
   })
   return fromProto(response.template!)
@@ -105,7 +104,7 @@ export async function bulkCreateTemplates(items: TemplateInput[]): Promise<numbe
       subject: t.subject,
       messageType: t.messageType,
       data: t.data,
-      headers: t.headers ?? {},
+      headers: toWireHeaders(t.headers),
       wildcards: t.wildcards ?? [],
     })),
   })

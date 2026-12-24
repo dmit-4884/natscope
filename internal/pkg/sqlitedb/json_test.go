@@ -18,18 +18,18 @@ func TestJSONColumns(t *testing.T) {
 	tests := []struct {
 		name        string
 		tags        sqlitedb.Strings
-		headers     sqlitedb.StringMap
+		headers     sqlitedb.StringLists
 		wantTags    sqlitedb.Strings
-		wantHeaders sqlitedb.StringMap
+		wantHeaders sqlitedb.StringLists
 	}{
 		{name: "nil"},
-		{name: "empty", tags: sqlitedb.Strings{}, headers: sqlitedb.StringMap{}},
+		{name: "empty", tags: sqlitedb.Strings{}, headers: sqlitedb.StringLists{}},
 		{
 			name:        "values",
 			tags:        sqlitedb.Strings{"b", "a <&> \"quoted\"", ""},
-			headers:     sqlitedb.StringMap{"Nats-Msg-Id": "1", "ключ": "значение"},
+			headers:     sqlitedb.StringLists{"Nats-Msg-Id": {"1"}, "ключ": {"значение", "второе"}},
 			wantTags:    sqlitedb.Strings{"b", "a <&> \"quoted\"", ""},
-			wantHeaders: sqlitedb.StringMap{"Nats-Msg-Id": "1", "ключ": "значение"},
+			wantHeaders: sqlitedb.StringLists{"Nats-Msg-Id": {"1"}, "ключ": {"значение", "второе"}},
 		},
 	}
 	for _, tt := range tests {
@@ -41,7 +41,7 @@ func TestJSONColumns(t *testing.T) {
 			require.NoError(t, err)
 
 			var tags sqlitedb.Strings
-			var headers sqlitedb.StringMap
+			var headers sqlitedb.StringLists
 			require.NoError(t, q.QueryRowContext(t.Context(), "SELECT tags, headers FROM items").Scan(&tags, &headers))
 			assert.Equal(t, tt.wantTags, tags)
 			assert.Equal(t, tt.wantHeaders, headers)
@@ -55,7 +55,7 @@ func TestJSONColumns_RejectOtherContent(t *testing.T) {
 	var tags sqlitedb.Strings
 	require.ErrorIs(t, tags.Scan("{}"), sqlitedb.ErrDamaged)
 	require.ErrorIs(t, tags.Scan(int64(1)), sqlitedb.ErrDamaged)
-	var headers sqlitedb.StringMap
+	var headers sqlitedb.StringLists
 	require.ErrorIs(t, headers.Scan("not JSON"), sqlitedb.ErrDamaged)
 	require.ErrorIs(t, headers.Scan(nil), sqlitedb.ErrDamaged)
 }

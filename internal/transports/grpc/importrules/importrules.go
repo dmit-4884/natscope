@@ -55,23 +55,28 @@ func (Rules) Mapping(in *entities.SubjectMappingCreate) error {
 }
 
 func (Rules) Template(in *entities.MessageTemplateCreate) error {
-	return check(convert.Convert(in, &templatespb.CreateTemplateRequest{}))
+	req := convert.Convert(in, &templatespb.CreateTemplateRequest{}, convert.WithIgnoreFields("Headers"))
+	req.Headers = grpchelpers.MessageHeadersToProto(in.Headers)
+	return check(req)
 }
 
 func (Rules) Settings(in *entities.UserSettingsUpdate) error {
 	return check(convert.Convert(in, &settingspb.UpdateSettingsRequest{}))
 }
 
-var serverPath = regexp.MustCompile(`^urls\[(\d+)\]$`)
+var itemPath = regexp.MustCompile(`^(urls|headers)\[(\d+)\]$`)
+
+// itemNames says what an item of a list is.
+var itemNames = map[string]string{"urls": "server", "headers": "header"}
 
 // fieldName is the name of a field for the reader of a workspace file, such as "server 1" for urls[0].
 func fieldName(path string) string {
 	if path == "urls" {
 		return "server address"
 	}
-	if m := serverPath.FindStringSubmatch(path); m != nil {
-		if index, err := strconv.Atoi(m[1]); err == nil {
-			return fmt.Sprintf("server %d", index+1)
+	if m := itemPath.FindStringSubmatch(path); m != nil {
+		if index, err := strconv.Atoi(m[2]); err == nil {
+			return fmt.Sprintf("%s %d", itemNames[m[1]], index+1)
 		}
 	}
 	return strings.NewReplacer("_", " ", ".", " ").Replace(path)

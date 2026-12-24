@@ -33,7 +33,7 @@ func TestCreate(t *testing.T) {
 		Subject:     "orders.new",
 		MessageType: "api.v1.Order",
 		Data:        `{"id":1}`,
-		Headers:     map[string]string{"k": "v"},
+		Headers:     map[string][]string{"k": {"v"}},
 		Wildcards:   []string{"a"},
 	})
 	require.NoError(t, err)
@@ -41,7 +41,7 @@ func TestCreate(t *testing.T) {
 	assert.NotEmpty(t, created.Id)
 	assert.Equal(t, "orders", created.Name)
 	assert.Equal(t, "orders.new", created.Subject)
-	assert.Equal(t, map[string]string{"k": "v"}, created.Headers)
+	assert.Equal(t, map[string][]string{"k": {"v"}}, created.Headers)
 
 	// Persisted and retrievable by id.
 	got, err := svc.Get(t.Context(), created.Id)
@@ -108,22 +108,22 @@ func TestUpdate_HeadersReplaceSemantics(t *testing.T) {
 
 	created, err := svc.Create(t.Context(), &entities.MessageTemplateCreate{
 		Name:    "h",
-		Headers: map[string]string{"old": "1"},
+		Headers: map[string][]string{"old": {"1"}},
 	})
 	require.NoError(t, err)
 
 	// nil Headers keeps the stored map.
 	kept, err := svc.Update(t.Context(), &entities.MessageTemplateUpdate{Id: created.Id, Name: new("h2")})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"old": "1"}, kept.Headers)
+	assert.Equal(t, map[string][]string{"old": {"1"}}, kept.Headers)
 
 	// non-nil Headers replaces wholesale.
 	replaced, err := svc.Update(t.Context(), &entities.MessageTemplateUpdate{
 		Id:      created.Id,
-		Headers: map[string]string{"new": "2"},
+		Headers: map[string][]string{"new": {"2"}},
 	})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"new": "2"}, replaced.Headers)
+	assert.Equal(t, map[string][]string{"new": {"2"}}, replaced.Headers)
 }
 
 func TestUpdate_NotFound(t *testing.T) {

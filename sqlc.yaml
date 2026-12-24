@@ -79,7 +79,7 @@ sql:
         rename:
           template: TemplateRow
         overrides:
-          - {column: templates.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringMap}}
+          - {column: templates.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringLists}}
           - {column: templates.wildcards, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: Strings}}
   - engine: sqlite
     schema: internal/storages/migrations

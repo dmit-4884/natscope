@@ -22,8 +22,8 @@ type MessageTemplate struct {
 	// Data is the stored payload (raw JSON, may include {{helpers}} placeholders).
 	Data string
 
-	// Headers is the optional header map attached when publishing.
-	Headers map[string]string
+	// Headers are the headers attached when publishing, each name with all of its values.
+	Headers map[string][]string
 
 	// Wildcards holds positional resolved values for Subject's `*`/`>` slots; not
 	// length-enforced (publish UI tolerates short/long).
@@ -66,7 +66,7 @@ type MessageTemplateCreate struct {
 	Subject     string
 	MessageType string
 	Data        string
-	Headers     map[string]string
+	Headers     map[string][]string
 	Wildcards   []string
 }
 
@@ -78,7 +78,7 @@ type MessageTemplateUpdate struct {
 	MessageType *string `normalize:"trim"`
 	Data        *string
 	// Headers non-nil REPLACES the stored map (empty = clear, nil = keep).
-	Headers map[string]string
+	Headers map[string][]string
 	// Wildcards non-nil REPLACES the stored slice (empty = clear, nil = keep).
 	Wildcards []string
 }

@@ -18,12 +18,46 @@ import (
 )
 
 type templateItem struct {
-	Name        string            `json:"name"`
-	Subject     string            `json:"subject"`
-	MessageType string            `json:"messageType"`
-	Data        string            `json:"data"`
-	Headers     map[string]string `json:"headers,omitempty"`
-	Wildcards   []string          `json:"wildcards,omitempty"`
+	Name        string       `json:"name"`
+	Subject     string       `json:"subject"`
+	MessageType string       `json:"messageType"`
+	Data        string       `json:"data"`
+	Headers     headerValues `json:"headers,omitempty"`
+	Wildcards   []string     `json:"wildcards,omitempty"`
+}
+
+// headerValues has every value of each header. In a file a single value stands for itself, and several are a list.
+type headerValues map[string][]string
+
+func (h headerValues) MarshalJSON() ([]byte, error) {
+	out := make(map[string]any, len(h))
+	for name, values := range h {
+		if len(values) == 1 {
+			out[name] = values[0]
+		} else {
+			out[name] = values
+		}
+	}
+	return json.Marshal(out)
+}
+
+func (h *headerValues) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*h = make(headerValues, len(raw))
+	for name, text := range raw {
+		var one string
+		values := []string{}
+		if json.Unmarshal(text, &one) == nil {
+			values = []string{one}
+		} else if err := json.Unmarshal(text, &values); err != nil {
+			return err
+		}
+		(*h)[name] = values
+	}
+	return nil
 }
 
 // TemplatesSection exports/imports publish templates, keyed by name. No

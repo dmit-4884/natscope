@@ -37,6 +37,53 @@ test.describe('Publish editor', () => {
     expect(JSON.parse(sent)).toEqual({ id: 'abc', qty: 100, dry: true })
   })
 
+  test('Undo stays within the message of the subject', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    const editor = page.locator('#main-content .cm-content')
+    const write = async (own: string, text: string) => {
+      await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()
+      await page.getByLabel('Custom subject').fill(`${subject}.${own}`)
+      await page.keyboard.press('Enter')
+      if (!text) return
+      await editor.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.insertText(text)
+    }
+    await write('one', '{"a":1}')
+    await write('two', '{"b":2}')
+    await write('one', '')
+    await expect(editor).toHaveText('{"a":1}')
+    await editor.click()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(editor).toHaveText('{"a":1}')
+  })
+
+  test('a header with two values comes back from a template with both', async ({ page, env }) => {
+    const name = `e2e-two-values-${Date.now()}`
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()
+    await page.getByRole('option', { name: `${subject}.>`, exact: true }).click()
+    for (const [i, value] of ['one', 'two'].entries()) {
+      await page.getByRole('button', { name: /Add( header)?$/ }).last().click()
+      await page.getByLabel(/^Name of header/).nth(i).fill('X-A')
+      await page.getByLabel(/^Value of header/).nth(i).fill(value)
+    }
+    await page.getByRole('button', { name: /Templates/ }).click()
+    await page.getByRole('button', { name: /Save as template/ }).click()
+    await page.getByRole('dialog').getByLabel(/^Name/).first().fill(name)
+    await page.getByRole('dialog').getByRole('button', { name: /^Save/ }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+
+    await page.getByRole('button', { name: 'Remove header 1' }).click()
+    await page.getByRole('button', { name: 'Remove header 1' }).click()
+    await page.getByRole('button', { name: /Templates/ }).click()
+    await page.getByText(name, { exact: true }).click()
+    await expect(page.getByLabel(/^Value of header/)).toHaveCount(2)
+    expect(await page.getByLabel(/^Value of header/).evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value))).toEqual(['one', 'two'])
+    const { templates } = await call<{ templates: { id: string; name: string }[] }>('natscope.templates.v1.TemplatesService', 'ListTemplates', {})
+    for (const t of templates.filter((t) => t.name === name)) await call('natscope.templates.v1.TemplatesService', 'DeleteTemplate', { id: t.id })
+  })
+
   test('Tab leaves the editor, and Undo takes a format back', async ({ page, env }) => {
     await page.goto(env.at(`/streams/${STREAM}/publish`))
     await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()

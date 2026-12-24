@@ -475,8 +475,16 @@ func TestValidation(t *testing.T) {
 			func() error {
 				_, err := env.templates.CreateTemplate(ctx, connect.NewRequest(&templatespb.CreateTemplateRequest{
 					Name:    "qa-112-hdr",
-					Headers: map[string]string{"X-Test": "v\r\nInjected: 1"},
+					Headers: []*natstypes.MessageHeader{{Name: "X-Test", Values: []string{"ok", "v\r\nInjected: 1"}}},
 				}))
+				return err
+			},
+			connect.CodeInvalidArgument,
+		},
+		{
+			"templates.Create subject no message can have rejected",
+			func() error {
+				_, err := env.templates.CreateTemplate(ctx, connect.NewRequest(&templatespb.CreateTemplateRequest{Name: "qa-112-subject", Subject: "a b"}))
 				return err
 			},
 			connect.CodeInvalidArgument,

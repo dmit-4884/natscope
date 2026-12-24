@@ -90,8 +90,8 @@ func TestPages_ReadTheirIndex(t *testing.T) {
 	}
 }
 
-// TestBookmarks_KeepsTheHeadersOfTheHistory opens a database of the version before, where a header had one value.
-func TestBookmarks_KeepsTheHeadersOfTheHistory(t *testing.T) {
+// TestBookmarks_KeepsTheHeaders opens a database of the version before, where a header had one value.
+func TestBookmarks_KeepsTheHeaders(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "natscope.db")
 	before := fstest.MapFS{}
@@ -107,6 +107,9 @@ func TestBookmarks_KeepsTheHeadersOfTheHistory(t *testing.T) {
 			(id, connection_url, stream, subject, encoding_type, message_type, payload, payload_truncated, payload_size, success, duplicate, headers, created_at)
 			VALUES (?, '', '', '', '', '', '', 0, 0, 1, 0, ?, 0)`, id, headers)
 		require.NoError(t, err)
+		_, err = db.Queryer(t.Context()).ExecContext(t.Context(), `INSERT INTO templates
+			(id, name, subject, message_type, data, headers, wildcards, created_at, updated_at) VALUES (?, ?, '', '', '', ?, '[]', 0, 0)`, id, id, headers)
+		require.NoError(t, err)
 	}
 	require.NoError(t, db.Close())
 
@@ -118,4 +121,10 @@ func TestBookmarks_KeepsTheHeadersOfTheHistory(t *testing.T) {
 	require.Len(t, entries, 2)
 	assert.Empty(t, entries[0].Headers)
 	assert.Equal(t, sqlitedb.StringLists{"X-Trace": {"1, 2"}, "b": {""}}, entries[1].Headers)
+
+	stored, err := templates.New(db.Queryer(t.Context())).PageTemplates(t.Context(), templates.PageTemplatesParams{AfterKey: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, stored, 2)
+	assert.Empty(t, stored[0].Headers)
+	assert.Equal(t, sqlitedb.StringLists{"X-Trace": {"1, 2"}, "b": {""}}, stored[1].Headers)
 }

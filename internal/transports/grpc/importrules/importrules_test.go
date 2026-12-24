@@ -43,6 +43,15 @@ func TestRules(t *testing.T) {
 		{name: "mapping", err: rules.Mapping(&entities.SubjectMappingCreate{Pattern: "a.>", MessageType: "T", SourceID: "s"})},
 		{name: "mapping without a type", err: rules.Mapping(&entities.SubjectMappingCreate{Pattern: "a.>", SourceID: "s"}), want: "the message type is missing"},
 		{name: "template", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "orders.*", Data: "{}"})},
+		{name: "template with a header of two values", err: rules.Template(&entities.MessageTemplateCreate{
+			Name: "order", Subject: "orders.*.>", Headers: map[string][]string{"X-A": {"one", "two"}},
+		})},
+		{name: "template with a header of two lines", err: rules.Template(&entities.MessageTemplateCreate{
+			Name: "order", Headers: map[string][]string{"A": {"x"}, "B": {"a\nb"}},
+		}), want: "header 2: a header value is one line"},
+		{name: "template with a space in the subject", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a b"}), want: "subject: a subject has no spaces"},
+		{name: "template with an empty part", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a..b"}), want: "subject: "},
+		{name: "template with > in the middle", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a.>.b"}), want: "subject: "},
 		{name: "template without a name", err: rules.Template(&entities.MessageTemplateCreate{Subject: "orders.*"}), want: "the name is missing"},
 		{name: "settings", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))}})},
 		{name: "settings out of range", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(-1))}}), want: "messages default page size: "},

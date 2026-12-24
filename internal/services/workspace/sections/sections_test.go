@@ -238,7 +238,7 @@ func fill(w *workspace) (old, current *entities.ProtoSource) {
 	w.mapTo("pinned.>", "shop.Order", upload.Id, &old.ActiveSchema.Fingerprint)
 	w.mapTo("orders.>", "shop.Order", upload.Id, nil)
 	_, err := w.templates.Create(w.t.Context(), &entities.MessageTemplateCreate{
-		Name: "order", Subject: "orders.*", Data: "{}", Headers: map[string]string{"H": "1"}, Wildcards: []string{"x"},
+		Name: "order", Subject: "orders.*", Data: "{}", Headers: map[string][]string{"H": {"1"}, "Many": {"a", "b"}}, Wildcards: []string{"x"},
 	})
 	require.NoError(w.t, err)
 	_, err = w.settings.Update(w.t.Context(), &entities.UserSettingsUpdate{Display: &entities.DisplaySettings{Density: new("compact")}})
@@ -550,13 +550,15 @@ func TestBadEntries_AreNamedAndNothingIsSaved(t *testing.T) {
 		section, name string
 		items         any
 	}{
-		"mixed credentials":  {"connections", "bad", []connectionItem{{Name: "ok", URLs: servers}, {Name: "bad", URLs: []string{"nats://a@h:4222", "nats://b@h:4222"}}}},
-		"a connection twice": {"connections", "dup", []connectionItem{{Name: "dup", URLs: servers}, {Name: "dup ", URLs: servers}}},
-		"a long name":        {"connections", strings.Repeat("x", 9999), []connectionItem{{Name: strings.Repeat("x", 9999), URLs: servers}}},
-		"no name":            {"templates", "(no name)", []templateItem{{Subject: "a"}}},
-		"no source type":     {"proto_sources", "bad", []protoSourceItem{{Name: "bad"}}},
-		"a source twice":     {"proto_sources", "dup", []protoSourceItem{{Name: "dup", SourceType: "upload"}, {Name: "dup", SourceType: "upload"}}},
-		"a broken upload":    {"proto_sources", "bad", []protoSourceItem{{Name: "bad", SourceType: "upload", Upload: &uploadItem{DescriptorSet: []byte("no")}}}},
+		"mixed credentials":     {"connections", "bad", []connectionItem{{Name: "ok", URLs: servers}, {Name: "bad", URLs: []string{"nats://a@h:4222", "nats://b@h:4222"}}}},
+		"a connection twice":    {"connections", "dup", []connectionItem{{Name: "dup", URLs: servers}, {Name: "dup ", URLs: servers}}},
+		"a long name":           {"connections", strings.Repeat("x", 9999), []connectionItem{{Name: strings.Repeat("x", 9999), URLs: servers}}},
+		"no name":               {"templates", "(no name)", []templateItem{{Subject: "a"}}},
+		"a template to nowhere": {"templates", "bad", []templateItem{{Name: "bad", Subject: "a..b"}}},
+		"a header in lines":     {"templates", "bad", []templateItem{{Name: "bad", Headers: headerValues{"H": {"ok", "a\nb"}}}}},
+		"no source type":        {"proto_sources", "bad", []protoSourceItem{{Name: "bad"}}},
+		"a source twice":        {"proto_sources", "dup", []protoSourceItem{{Name: "dup", SourceType: "upload"}, {Name: "dup", SourceType: "upload"}}},
+		"a broken upload":       {"proto_sources", "bad", []protoSourceItem{{Name: "bad", SourceType: "upload", Upload: &uploadItem{DescriptorSet: []byte("no")}}}},
 		"a broken version": {"proto_sources", "bad", []protoSourceItem{
 			{Name: "bad", SourceType: "upload", Versions: []versionItem{{Revision: "r", Fingerprint: "f", DescriptorSet: []byte("no")}}},
 		}},
@@ -730,4 +732,17 @@ func TestExport_ListsMoreThanOnePage(t *testing.T) {
 	items, problem := decodeItems[templateItem](exported.Sections["templates"])
 	assert.Empty(t, problem)
 	assert.Len(t, items, int(count))
+}
+
+// TestTemplateHeaders_ReadAsTheyAreWritten keeps a header with one value a plain text in the file.
+func TestTemplateHeaders_ReadAsTheyAreWritten(t *testing.T) {
+	t.Parallel()
+	text := `{"Many":["a","b"],"One":"x"}`
+	var headers headerValues
+	require.NoError(t, json.Unmarshal([]byte(text), &headers))
+	assert.Equal(t, headerValues{"Many": {"a", "b"}, "One": {"x"}}, headers)
+	written, err := json.Marshal(headers)
+	require.NoError(t, err)
+	assert.JSONEq(t, text, string(written))
+	assert.Error(t, json.Unmarshal([]byte(`{"One":1}`), &headers))
 }

@@ -210,24 +210,21 @@ export default function RequestPage() {
     name: string
     subject: string
     data: string
-    headers: Record<string, string>
+    headers: Record<string, string[]>
     wildcards: string[]
   }) => {
     const prev = { subject: draft.subject, payload: draft.payload, headers: draft.headers.map((h) => ({ ...h })) }
     updateDraft({
       subject: hasWildcards(tplSubject) ? buildSubject(tplSubject, wildcards) : tplSubject,
       payload: data,
-      headers: Object.entries(tplHeaders).map(([key, value]) => ({ key, value })),
+      headers: rowsOfHeaders(tplHeaders),
     })
     toast.success(`Loaded template "${name}"`, {
       action: { label: 'Undo', onClick: () => updateDraft(prev) },
     })
   }
 
-  const headersAsMap = useMemo(
-    () => Object.fromEntries(draft.headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), h.value])),
-    [draft.headers],
-  )
+  const headerValues = useMemo(() => headersOfRows(draft.headers), [draft.headers])
 
   const completionSchema = useMemo(
     () => (messageType && protoDescription ? { messageType, description: protoDescription } : undefined),
@@ -262,7 +259,7 @@ export default function RequestPage() {
               subjectPattern={subject}
               messageType={messageType ?? ''}
               messageJson={draft.payload}
-              headers={headersAsMap}
+              headers={headerValues}
               wildcards={[]}
               onLoad={handleLoadTemplate}
             />

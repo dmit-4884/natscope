@@ -4,6 +4,7 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/services/grpc/templ
 
 import "buf/validate/validate.proto";
 import "google/api/field_behavior.proto";
+import "types/nats/nats_message.proto";
 import "types/templates/templates_template.proto";
 
 // Provides CRUD for reusable publish payload templates.
@@ -43,18 +44,17 @@ message CreateTemplateRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).string = {min_len: 1, max_len: 256}
   ];
-  string subject = 2 [(buf.validate.field).string.max_len = 1024];
+  string subject = 2 [(buf.validate.field) = {
+    string: {max_len: 1024}
+    cel: {id: "natscope.templates.subject", message: "a subject has no spaces and no empty parts, and > only as its last part", expression: "this == '' || this.matches(r'^[^ \\t\\r\\n.]+(\\.[^ \\t\\r\\n.]+)*$') && !this.matches(r'(^|\\.)>\\.')"}
+  }];
   string message_type = 3 [(buf.validate.field).string.max_len = 512];
   string data = 4 [(buf.validate.field).string.max_len = 1048576];
-  map<string, string> headers = 5 [(buf.validate.field).map = {
-    max_pairs: 100,
-    keys: {
-      string: {min_len: 1, max_len: 256}
-      cel: {id: "natscope.templates.header_name", message: "a header name has no spaces, line breaks or colons", expression: "this.matches(r'^[^ \\t\\r\\n:]*$')"}
-    },
-    values: {
-      string: {max_len: 4096}
-      cel: {id: "natscope.templates.header_value", message: "a header value is one line", expression: "this.matches(r'^[^\\r\\n]*$')"}
+  repeated .natscope.types.nats.MessageHeader headers = 5 [(buf.validate.field).repeated = {
+    max_items: 100,
+    items: {
+      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];
   repeated string wildcards = 6 [(buf.validate.field).repeated.max_items = 256];
@@ -71,10 +71,13 @@ message UpdateTemplateRequest {
     (buf.validate.field).string.uuid = true
   ];
   optional string name = 2 [(buf.validate.field).string = {min_len: 1, max_len: 256}];
-  optional string subject = 3 [(buf.validate.field).string.max_len = 1024];
+  optional string subject = 3 [(buf.validate.field) = {
+    string: {max_len: 1024}
+    cel: {id: "natscope.templates.subject", message: "a subject has no spaces and no empty parts, and > only as its last part", expression: "this == '' || this.matches(r'^[^ \\t\\r\\n.]+(\\.[^ \\t\\r\\n.]+)*$') && !this.matches(r'(^|\\.)>\\.')"}
+  }];
   optional string message_type = 4 [(buf.validate.field).string.max_len = 512];
   optional string data = 5 [(buf.validate.field).string.max_len = 1048576];
-  // Headers are replaced wholesale when provided. Use an empty map to clear,
+  // Headers are replaced wholesale when provided. Use an empty list to clear,
   // omit the field to leave existing headers untouched.
   optional HeadersPatch headers = 6;
   // Wildcards are replaced wholesale when provided. Use an empty list to
@@ -82,15 +85,11 @@ message UpdateTemplateRequest {
   optional WildcardsPatch wildcards = 7;
 }
 message HeadersPatch {
-  map<string, string> values = 1 [(buf.validate.field).map = {
-    max_pairs: 100,
-    keys: {
-      string: {min_len: 1, max_len: 256}
-      cel: {id: "natscope.templates.header_name", message: "a header name has no spaces, line breaks or colons", expression: "this.matches(r'^[^ \\t\\r\\n:]*$')"}
-    },
-    values: {
-      string: {max_len: 4096}
-      cel: {id: "natscope.templates.header_value", message: "a header value is one line", expression: "this.matches(r'^[^\\r\\n]*$')"}
+  repeated .natscope.types.nats.MessageHeader values = 1 [(buf.validate.field).repeated = {
+    max_items: 100,
+    items: {
+      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];
 }
@@ -148,18 +147,17 @@ message TemplateBulkCreateItem {
     (buf.validate.field).required = true,
     (buf.validate.field).string = {min_len: 1, max_len: 256}
   ];
-  string subject = 2 [(buf.validate.field).string.max_len = 1024];
+  string subject = 2 [(buf.validate.field) = {
+    string: {max_len: 1024}
+    cel: {id: "natscope.templates.subject", message: "a subject has no spaces and no empty parts, and > only as its last part", expression: "this == '' || this.matches(r'^[^ \\t\\r\\n.]+(\\.[^ \\t\\r\\n.]+)*$') && !this.matches(r'(^|\\.)>\\.')"}
+  }];
   string message_type = 3 [(buf.validate.field).string.max_len = 512];
   string data = 4 [(buf.validate.field).string.max_len = 1048576];
-  map<string, string> headers = 5 [(buf.validate.field).map = {
-    max_pairs: 100,
-    keys: {
-      string: {min_len: 1, max_len: 256}
-      cel: {id: "natscope.templates.header_name", message: "a header name has no spaces, line breaks or colons", expression: "this.matches(r'^[^ \\t\\r\\n:]*$')"}
-    },
-    values: {
-      string: {max_len: 4096}
-      cel: {id: "natscope.templates.header_value", message: "a header value is one line", expression: "this.matches(r'^[^\\r\\n]*$')"}
+  repeated .natscope.types.nats.MessageHeader headers = 5 [(buf.validate.field).repeated = {
+    max_items: 100,
+    items: {
+      cel: {id: "natscope.templates.header_name", message: "a header has a name without spaces, line breaks or colons", expression: "this.name.size() <= 256 && this.name.matches(r'^[^ \\t\\r\\n:]+$')"},
+      cel: {id: "natscope.templates.header_value", message: "a header value is one line of at most 4096 characters", expression: "this.values.size() > 0 && this.values.all(v, v.size() <= 4096 && v.matches(r'^[^\\r\\n]*$'))"}
     }
   }];
   repeated string wildcards = 6 [(buf.validate.field).repeated.max_items = 256];

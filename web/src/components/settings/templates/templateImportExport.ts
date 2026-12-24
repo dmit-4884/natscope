@@ -1,5 +1,6 @@
-import type { MessageTemplate } from '@/contexts/templates'
+import type { MessageTemplate, TemplateInput } from '@/contexts/templates'
 import { writeClipboard } from '@/utils/clipboard'
+import { listsOfHeaders, readableHeaders } from '@/utils/messageHeaders'
 import { headerNameError } from '@/components/streams/publish/headerValidation'
 import { validateSubject } from '@/components/streams/config/streamConfigUtils'
 import { datedFileName, downloadBlob } from '@/utils/download'
@@ -15,13 +16,14 @@ interface TemplateExportV1 {
     subject: string
     messageType: string
     data: string
-    headers?: Record<string, string>
+    /** A header with one value has it as a text, one with several as a list. */
+    headers?: Record<string, string | string[]>
     wildcards?: string[]
   }>
 }
 
 export type ParsedImport =
-  | { ok: true; templates: TemplateExportV1['templates'] }
+  | { ok: true; templates: TemplateInput[] }
   | { ok: false; error: string }
 
 /**
@@ -37,21 +39,23 @@ function buildExport(templates: MessageTemplate[]): TemplateExportV1 {
       subject: t.subject,
       messageType: t.messageType,
       data: t.data,
-      headers: t.headers,
+      headers: t.headers && readableHeaders(t.headers),
       wildcards: t.wildcards,
     })),
   }
 }
 
+export const templatesToJson = (templates: MessageTemplate[]): string => JSON.stringify(buildExport(templates), null, 2)
+
 export function exportToFile(templates: MessageTemplate[]): void {
   downloadBlob(
-    JSON.stringify(buildExport(templates), null, 2),
+    templatesToJson(templates),
     datedFileName('natscope-templates', 'json'),
   )
 }
 
 export async function exportToClipboard(templates: MessageTemplate[]): Promise<void> {
-  await writeClipboard(JSON.stringify(buildExport(templates), null, 2))
+  await writeClipboard(templatesToJson(templates))
 }
 
 export function parseImport(text: string): ParsedImport {
@@ -76,12 +80,12 @@ export function parseImport(text: string): ParsedImport {
   if (obj.templates.length > MAX_TEMPLATES) {
     return { ok: false, error: `${formatCount(obj.templates.length)} templates are too many at once; import up to ${formatCount(MAX_TEMPLATES)}.` }
   }
-  const templates: TemplateExportV1['templates'] = []
+  const templates: TemplateInput[] = []
   for (const [i, raw] of obj.templates.entries()) {
     const error = templateError(raw)
     if (error) return { ok: false, error: `templates[${i}]${error}` }
     const { name, subject, messageType, data, headers, wildcards } = raw as TemplateExportV1['templates'][number]
-    templates.push({ name, subject, messageType, data, headers: headers ?? undefined, wildcards: wildcards ?? undefined })
+    templates.push({ name, subject, messageType, data, headers: headers ? listsOfHeaders(headers) : undefined, wildcards: wildcards ?? undefined })
   }
   return { ok: true, templates }
 }
@@ -114,10 +118,12 @@ function templateError(raw: unknown): string | null {
     if (entries.length > MAX_HEADERS) return `.headers has more than ${MAX_HEADERS} entries.`
     for (const [key, value] of entries) {
       const place = `.headers["${key}"]`
-      if (typeof value !== 'string') return `${place} must be a string.`
-      const nameError = key.trim() ? headerNameError({ key, value }) : 'A header needs a name.'
+      const values: unknown[] = Array.isArray(value) ? value : [value]
+      if (values.length === 0 || !values.every((v) => typeof v === 'string')) return `${place} must be a string or a list of strings.`
+      const nameError = key.trim() ? headerNameError({ key, value: '' }) : 'A header needs a name.'
       if (nameError) return `${place}: ${nameError}`
-      if (value.length > MAX_HEADER_VALUE || /[\r\n]/.test(value)) return `${place} must be one line of up to ${formatCount(MAX_HEADER_VALUE)} characters.`
+      const isWrong = (v: string) => v.length > MAX_HEADER_VALUE || /[\r\n]/.test(v)
+      if ((values as string[]).some(isWrong)) return `${place} must be one line of up to ${formatCount(MAX_HEADER_VALUE)} characters.`
     }
   }
   if (wildcards !== undefined && wildcards !== null) {

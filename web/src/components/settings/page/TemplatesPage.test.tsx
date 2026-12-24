@@ -25,7 +25,7 @@ const template: api.MessageTemplate = {
   subject: 'orders.*',
   messageType: '',
   data: '{}',
-  headers: { 'X-Env': 'prod' },
+  headers: { 'X-Env': ['prod'] },
   wildcards: ['eu'],
   createdAt: 0,
   updatedAt: 0,

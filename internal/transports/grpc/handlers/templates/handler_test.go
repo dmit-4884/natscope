@@ -14,6 +14,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
@@ -106,7 +107,7 @@ func TestHandler_UpdateTemplate(t *testing.T) {
 		resp, err := handler.UpdateTemplate(t.Context(), connect.NewRequest(&templatespb.UpdateTemplateRequest{
 			Id:        "tmpl-1",
 			Name:      &name,
-			Headers:   &templatespb.HeadersPatch{Values: map[string]string{"k": "v"}},
+			Headers:   &templatespb.HeadersPatch{Values: []*natspb.MessageHeader{{Name: "k", Values: []string{"v", "w"}}}},
 			Wildcards: &templatespb.WildcardsPatch{Values: []string{"a"}},
 		}))
 		require.NoError(t, err)

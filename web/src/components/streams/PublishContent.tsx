@@ -23,7 +23,7 @@ import type { Draft } from '@/stores/drafts/draftStore'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import { decodeBase64ToText } from '@/utils/base64'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
-import { headersOfRows } from '@/utils/messageHeaders'
+import { headersOfRows, rowsOfHeaders } from '@/utils/messageHeaders'
 import { plural } from '@/utils/plural'
 import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
@@ -323,15 +323,6 @@ export default function PublishContent({
 
   const hasInvalidHeaderName = useMemo(() => headers.some((header) => headerNameError(header) !== null), [headers])
 
-  const headersAsMap = useMemo(() => {
-    const out: Record<string, string> = {}
-    for (const h of headers) {
-      const k = h.key.trim()
-      if (k) out[k] = h.value
-    }
-    return out
-  }, [headers])
-
   const headerValues = useMemo(() => headersOfRows(headers), [headers])
   const incrementMode = isIncrement(publishOptions) || INCREMENT_HEADER in headerValues
 
@@ -440,7 +431,7 @@ export default function PublishContent({
     subject: string
     messageType: string
     data: string
-    headers: Record<string, string>
+    headers: Record<string, string[]>
     wildcards: string[]
   }) => {
     const previous = { pattern: subjectPattern, draft }
@@ -449,7 +440,7 @@ export default function PublishContent({
     onSubjectPatternChange(subject)
     onDraftChange({
       messageJson: data,
-      headers: Object.entries(tplHeaders).map(([key, value]) => ({ key, value })),
+      headers: rowsOfHeaders(tplHeaders),
       // The saved values fill the slots in turn; slots without one stay empty.
       wildcards: Array.from({ length: countWildcards(subject) }, (_, i) => tplWildcards[i] ?? ''),
       encoding: 'auto',
@@ -497,7 +488,7 @@ export default function PublishContent({
             subjectPattern={subjectPattern}
             messageType={messageType || ''}
             messageJson={messageJson}
-            headers={headersAsMap}
+            headers={headerValues}
             wildcards={wildcardValues}
             onLoad={handleLoadTemplate}
           />
@@ -573,6 +564,7 @@ export default function PublishContent({
 
           <div className="flex-1 min-h-0">
             <TemplateJsonEditor
+              documentId={subjectPattern}
               value={messageJson}
               onChange={setMessageJson}
               error={payload.error ?? undefined}

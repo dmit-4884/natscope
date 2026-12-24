@@ -19,6 +19,7 @@ import (
 	badrequestv1 "github.com/altessa-s/proto-gen-go/io/altessa/badrequest/v1"
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestValidationSpeaksInWords guards the texts of refused fields: a string.pattern rule would show the user its regular
@@ -72,6 +73,6 @@ func TestValidationSpeaksInWords(t *testing.T) {
 	}
 	_, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{Name: "a\u200bb", Urls: []string{"localhost"}}))
 	assert.Equal(t, "remove the control or invisible characters", refusal(err))
-	_, err = env.templates.CreateTemplate(t.Context(), connect.NewRequest(&templatespb.CreateTemplateRequest{Name: "t", Headers: map[string]string{"a b": "x"}}))
-	assert.Equal(t, "a header name has no spaces, line breaks or colons", refusal(err))
+	_, err = env.templates.CreateTemplate(t.Context(), connect.NewRequest(&templatespb.CreateTemplateRequest{Name: "t", Headers: []*natspb.MessageHeader{{Name: "a b", Values: []string{"x"}}}}))
+	assert.Equal(t, "a header has a name without spaces, line breaks or colons", refusal(err))
 }

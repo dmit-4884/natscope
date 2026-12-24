@@ -23,7 +23,7 @@ func template(name string) *entities.MessageTemplate {
 		t.Subject = "orders.*"
 		t.MessageType = "acme.Order"
 		t.Data = `{"id": 1}`
-		t.Headers = map[string]string{"Trace": "1"}
+		t.Headers = map[string][]string{"Trace": {"1"}}
 		t.Wildcards = []string{"new"}
 	})
 }

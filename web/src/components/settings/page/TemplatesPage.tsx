@@ -49,8 +49,8 @@ function formatRelative(ts: number): string {
   return formatDate(ts)
 }
 
-function headerCount(h?: Record<string, string>): number {
-  return h ? Object.keys(h).length : 0
+function headerCount(headers?: Record<string, string[]>): number {
+  return Object.values(headers ?? {}).flat().length
 }
 
 const FIELD_NAMES: Record<keyof TemplateValues, string> = {

@@ -2,8 +2,8 @@ import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@/test/utils'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
+import { act, render, screen } from '@/test/utils'
 import { ConnectionProblem } from './ConnectionProblem'
 
 const api = vi.hoisted(() => ({ getHealth: vi.fn() }))

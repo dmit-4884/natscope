@@ -18,3 +18,5 @@ CREATE INDEX bookmarks_newest ON bookmarks (connection_id, created_at DESC, id D
 -- A message may carry a header several times, so each name has a list of values.
 UPDATE publish_history
 SET headers = (SELECT json_group_object(key, json_array(value)) FROM json_each(publish_history.headers));
+UPDATE templates
+SET headers = (SELECT json_group_object(key, json_array(value)) FROM json_each(templates.headers));

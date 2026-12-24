@@ -4,6 +4,7 @@ import { useUnsavedChanges } from '@/components/common/unsavedChanges'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
+import { headersOfRows, rowsOfHeaders } from '@/utils/messageHeaders'
 import { EditableSubject } from '@/components/streams/publish/EditableSubject'
 import { checkPayload } from '@/components/streams/publish/payloadCheck'
 import { PayloadNote } from '@/components/streams/publish/PayloadNote'
@@ -24,7 +25,7 @@ export interface TemplateValues {
   subject: string
   messageType: string
   data: string
-  headers?: Record<string, string>
+  headers?: Record<string, string[]>
   wildcards?: string[]
 }
 
@@ -48,18 +49,9 @@ const ctaByMode: Record<Mode, string> = {
   duplicate: 'Save copy',
 }
 
-function headersToEntries(headers?: Record<string, string>): HeaderEntry[] {
-  return Object.entries(headers ?? {}).map(([key, value]) => ({ key, value }))
-}
-
-function entriesToHeaders(entries: HeaderEntry[]): Record<string, string> | undefined {
-  const out: Record<string, string> = {}
-  for (const e of entries) {
-    const k = e.key.trim()
-    if (!k) continue
-    out[k] = e.value
-  }
-  return Object.keys(out).length > 0 ? out : undefined
+function entriesToHeaders(entries: HeaderEntry[]): Record<string, string[]> | undefined {
+  const headers = headersOfRows(entries)
+  return Object.keys(headers).length > 0 ? headers : undefined
 }
 
 export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Props) {
@@ -67,7 +59,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
   const [subject, setSubject] = useState(initial.subject ?? '')
   const [messageType, setMessageType] = useState(initial.messageType ?? '')
   const [data, setData] = useState(initial.data ?? '')
-  const [headerEntries, setHeaderEntries] = useState<HeaderEntry[]>(headersToEntries(initial.headers))
+  const [headerEntries, setHeaderEntries] = useState<HeaderEntry[]>(rowsOfHeaders(initial.headers))
   const [wildcardValues, setWildcardValues] = useState<string[]>(initial.wildcards ?? [])
 
   // Pull every stream subject across the active connection for autocomplete.
@@ -81,7 +73,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
     setSubject(initial.subject ?? '')
     setMessageType(initial.messageType ?? '')
     setData(initial.data ?? '')
-    setHeaderEntries(headersToEntries(initial.headers))
+    setHeaderEntries(rowsOfHeaders(initial.headers))
     setWildcardValues(initial.wildcards ?? [])
   }, [isOpen, initial.name, initial.subject, initial.messageType, initial.data, initial.headers, initial.wildcards])
 

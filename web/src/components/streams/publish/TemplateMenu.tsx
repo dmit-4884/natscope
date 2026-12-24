@@ -22,7 +22,7 @@ interface Props {
   /** Current JSON payload — saved with the template. */
   messageJson: string
   /** Current headers map — saved with the template. */
-  headers: Record<string, string>
+  headers: Record<string, string[]>
   /** Current wildcard slot values — saved with the template. */
   wildcards: string[]
   /**
@@ -34,7 +34,7 @@ interface Props {
     subject: string
     messageType: string
     data: string
-    headers: Record<string, string>
+    headers: Record<string, string[]>
     wildcards: string[]
   }) => void
 }

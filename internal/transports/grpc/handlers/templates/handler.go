@@ -44,12 +44,21 @@ func toProto(t *entities.MessageTemplate) *templatestypespb.MessageTemplate {
 	if t == nil {
 		return nil
 	}
-	return convert.Convert(
+	out := convert.Convert(
 		t,
 		&templatestypespb.MessageTemplate{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
+		convert.WithIgnoreFields("Headers"),
 		grpchelpers.ProtoCodecs,
 	)
+	out.Headers = grpchelpers.MessageHeadersToProto(t.Headers)
+	return out
+}
+
+func toCreate(in *templatespb.TemplateBulkCreateItem) *entities.MessageTemplateCreate {
+	out := convert.Convert(in, &entities.MessageTemplateCreate{}, convert.WithIgnoreFields("Headers"))
+	out.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
+	return out
 }
 
 // CreateTemplate creates a new template.
@@ -58,7 +67,8 @@ func (h *Handler) CreateTemplate(
 	req *connect.Request[templatespb.CreateTemplateRequest],
 ) (*connect.Response[templatespb.CreateTemplateResponse], error) {
 	in := req.Msg
-	createReq := convert.Convert(in, &entities.MessageTemplateCreate{})
+	createReq := convert.Convert(in, &entities.MessageTemplateCreate{}, convert.WithIgnoreFields("Headers"))
+	createReq.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
 	t, err := h.service.Create(ctx, createReq)
 	if err != nil {
 		return nil, err
@@ -74,10 +84,8 @@ func (h *Handler) UpdateTemplate(
 	in := req.Msg
 	updateReq := convert.Convert(in, &entities.MessageTemplateUpdate{}, convert.WithIgnoreFields("Headers", "Wildcards"))
 	if in.Headers != nil {
-		if in.Headers.Values == nil {
-			updateReq.Headers = map[string]string{}
-		} else {
-			updateReq.Headers = in.Headers.Values
+		if updateReq.Headers = grpchelpers.MessageHeadersFromProto(in.Headers.Values); updateReq.Headers == nil {
+			updateReq.Headers = map[string][]string{}
 		}
 	}
 	if in.Wildcards != nil {
@@ -149,8 +157,7 @@ func (h *Handler) BatchCreateTemplates(
 	req *connect.Request[templatespb.BatchCreateTemplatesRequest],
 ) (*connect.Response[templatespb.BatchCreateTemplatesResponse], error) {
 	in := req.Msg
-	items := convert.Convert(in.Templates, &[]*entities.MessageTemplateCreate{})
-	created, err := h.service.BulkCreate(ctx, *items)
+	created, err := h.service.BulkCreate(ctx, slices.To(in.Templates, toCreate))
 	if err != nil {
 		return nil, err
 	}

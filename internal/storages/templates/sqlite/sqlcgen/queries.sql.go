@@ -169,7 +169,7 @@ type PutTemplateParams struct {
 	Subject     string
 	MessageType string
 	Data        string
-	Headers     sqlitedb.StringMap
+	Headers     sqlitedb.StringLists
 	Wildcards   sqlitedb.Strings
 	CreatedAt   int64
 	UpdatedAt   int64
