@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { getErrorMessage } from '@/api/errors'
+import { getErrorMessage, getErrorReason } from '@/api/errors'
 import { noAnswerOf } from '@/api/grpc/noAnswer'
 import { natscopeLink } from '@/api/grpc/transport'
 import { getHealth } from '@/api/stats'
@@ -16,6 +16,9 @@ const PROBLEMS: Partial<Record<ConnectionStatus, string>> = {
   reconnecting: 'The connection to NATS is lost. Natscope keeps trying to get it back',
   disconnected: 'Natscope is not connected to NATS',
 }
+
+/** The reasons that stay until somebody changes the connection. */
+const UP_TO_THE_USER = new Set<string | null>(['NATS_AUTHORIZATION_VIOLATION', 'CONNECTION_SECRETS_MISSING'])
 
 export function useConnectionHealth(connectionId: string | null) {
   const { data: health, error, isPending, refetch } = useConnectionQuery({
@@ -43,6 +46,8 @@ export function useConnectionHealth(connectionId: string | null) {
     status,
     /** What is wrong, for the user; undefined while the connection is up or not checked yet. */
     problem: noAnswer?.message ?? (error && !isLinkLost(error) ? getErrorMessage(error) : PROBLEMS[status]),
+    /** The problem does not pass by itself: the connection has to be changed. */
+    needsEdit: !noAnswer && UP_TO_THE_USER.has(getErrorReason(error)),
     /** The server the connection is on now; undefined while there is none. */
     url: health?.url || undefined,
     rtt: health?.rtt,
