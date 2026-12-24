@@ -166,10 +166,12 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
 function inOurNames(value: Record<string, unknown>, isInfo: boolean, context: z.RefinementCtx): unknown {
   const { durable_name: durable, filter_subject: filter, pause_until: paused, ...config } = value
   if (typeof paused === 'string' && Date.parse(paused) > Date.now()) {
-    const message = 'is not taken over: remove it, create the consumer and pause it then'
+    const message = 'is not a setting of this form: remove it, and use Pause on the consumer'
     context.addIssue({ code: 'custom', path: ['pause_until'], message, input: value })
   }
-  if (durable || isInfo) Object.assign(config, { name: config.name ?? durable, ephemeral: !durable })
+  // NATS marks what it stored, so its answer is known without the rest of the info too.
+  const isStored = isInfo || Object.keys(config.metadata ?? {}).some((key) => key.startsWith('_nats.'))
+  if (durable || isStored) Object.assign(config, { name: config.name ?? durable, ephemeral: !durable })
   if (filter) config.filter_subjects = [filter]
   if (Array.isArray(config.backoff) && config.backoff.length > 0 && config.ack_wait === config.backoff[0]) delete config.ack_wait
   if (typeof config.metadata === 'object') config.metadata = ownMetadata(config.metadata as Record<string, string>)

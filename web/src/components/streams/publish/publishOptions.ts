@@ -29,23 +29,27 @@ const CRON_FIELDS: CronField[] = [
   { name: 'day of the week', min: 0, max: 6, words: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] },
 ]
 
-/** Whether NATS reads the field: a list of numbers, ranges like 2-5 and steps like 0-30/5. */
-function isCronField(text: string, { min, max, words = [] }: CronField): boolean {
+/** The numbers a field stands for: a list of them, of ranges like 2-5 and of steps like 0-30/5. Null when NATS cannot read it. */
+function readCronField(text: string, { min, max, words = [] }: CronField): Set<number> | null {
   const numberOf = (part: string) => {
     const word = words.indexOf(part.toLowerCase())
-    return word >= 0 ? min + word : /^\d+$/.test(part) ? Number(part) : NaN
+    return word >= 0 ? min + word : /^\+?\d+$/.test(part) ? Number(part) : NaN
   }
+  const numbers = new Set<number>()
   // NATS passes over the empty items of a list, and over what follows the star of a range.
-  const items = text.split(',').filter(Boolean)
-  return items.length > 0 && items.every((item) => {
-    const [range, step, ...tooMany] = item.split('/')
-    if (tooMany.length > 0 || (step !== undefined && !(/^\d+$/.test(step) && Number(step) > 0))) return false
+  for (const item of text.split(',').filter(Boolean)) {
+    const [range, stepText, ...tooMany] = item.split('/')
+    const step = stepText === undefined ? 1 : /^\+?\d+$/.test(stepText) ? Number(stepText) : 0
     const ends = range.split('-')
-    if (ends[0] === '*' || ends[0] === '?') return true
-    const [from, to = from, ...more] = ends.map(numberOf)
-    return more.length === 0 && from >= min && to <= max && from <= to
-  })
+    const isAny = ends[0] === '*' || ends[0] === '?'
+    const [from, to = stepText === undefined ? from : max, ...more] = isAny ? [min, max] : ends.map(numberOf)
+    if (tooMany.length > 0 || more.length > 0 || step === 0 || !(from >= min && to <= max && from <= to)) return null
+    for (let n = from; n <= to; n += step) numbers.add(n)
+  }
+  return numbers.size > 0 ? numbers : null
 }
+
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
 /** Why NATS cannot read the expression, or undefined. */
 export function cronError(text: string): string | undefined {
@@ -54,8 +58,15 @@ export function cronError(text: string): string | undefined {
   const fields = cron.split(/\s+/)
   if (cron.startsWith('@')) return `Enter six fields or one of ${CRON_MACROS.join(', ')}`
   if (fields.length !== 6) return `Enter six fields, from seconds to the day of the week; there ${fields.length === 1 ? 'is' : 'are'} ${fields.length}`
-  const wrong = CRON_FIELDS.findIndex((field, i) => !isCronField(fields[i], field))
-  if (wrong < 0) return undefined
+  const read = CRON_FIELDS.map((field, i) => readCronField(fields[i], field))
+  const wrong = read.indexOf(null)
+  if (wrong < 0) {
+    const [, , , days, months] = read as Set<number>[]
+    // With a weekday of its own a schedule runs on that day or on the date.
+    const isAnyWeekday = fields[5].split(',').some((item) => /^[*?][^/]*(\/\+?0*1)?$/.test(item))
+    const hasDate = [...months].some((month) => [...days].some((day) => day <= DAYS_IN_MONTH[month - 1]))
+    return hasDate || !isAnyWeekday ? undefined : `No month of "${fields[4]}" has a day ${fields[3]}`
+  }
   const { name, min, max, words } = CRON_FIELDS[wrong]
   const orWords = words ? ` or ${words[0].toUpperCase()} to ${words[words.length - 1].toUpperCase()}` : ''
   return `The ${name} "${fields[wrong]}" is not right: enter ${min} to ${max}${orWords}, * for any, a range like 2-5 or a step like */2`

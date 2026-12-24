@@ -136,6 +136,7 @@ describe('buildOptionHeaders', () => {
     [{ cron: '0 5-1 9 * * *' }, 'The minute "5-1"'],
     [{ cron: '*/0 0 9 * * *' }, 'The second "*/0"'],
     [{ cron: '@Daily' }, 'Enter six fields or one of'],
+    [{ cron: '0 0 9 31 2,4 *' }, 'No month of "2,4" has a day 31'],
     [{ cron: '@sometimes' }, 'Enter six fields or one of'],
     [{ timeZone: 'Mars/Base' }, 'There is no time zone "Mars/Base"'],
     [{ target: 'orders.*' }, 'Target subject:'],
@@ -144,7 +145,7 @@ describe('buildOptionHeaders', () => {
     expect(buildOptionHeaders(schedule(over), 'orders.a', {}, ['orders.>']).error).toContain(message)
   })
 
-  it.each([{}, { cron: '@daily' }, { cron: '1,,2 0/5 9 1-31 1 *' }, { cron: '*/5 0 8-18 ? JAN,FEB MON-FRI', timeZone: 'Europe/Amsterdam' }])('takes a schedule with %j', (over) => {
+  it.each([{}, { cron: '@daily' }, { cron: '1,,2 0/5 9 1-31 1 *' }, { cron: '0 0 9 31 2 MON' }, { cron: '+5 0 9 29 2 ?' }, { cron: '*/5 0 8-18 ? JAN,FEB MON-FRI', timeZone: 'Europe/Amsterdam' }])('takes a schedule with %j', (over) => {
     expect(buildOptionHeaders(schedule(over), 'orders.a', {}, ['orders.>']).error).toBeUndefined()
   })
 })

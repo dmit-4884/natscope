@@ -197,9 +197,13 @@ describe('ConsumerEditor JSON view', () => {
     const info = (config: object) => JSON.stringify({ stream_name: 'ORDERS', name: 'eph', config: { name: 'eph', ack_policy: 'explicit', ...config } })
     typeJson(info({ inactive_threshold: 5_000_000_000 }))
     expect(currentValue()).toMatchObject({ name: 'eph', ephemeral: true })
+    typeJson('{"name": "bare", "ack_policy": "explicit", "metadata": {"_nats.ver": "2.15.3"}}')
+    expect(currentValue()).toMatchObject({ name: 'bare', ephemeral: true })
+    typeJson('{"name": "typed", "ack_policy": "explicit"}')
+    expect(currentValue()).not.toHaveProperty('ephemeral', true)
 
     typeJson(info({ durable_name: 'eph', pause_until: '2999-01-01T00:00:00Z' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('"pause_until" is not taken over: remove it, create the consumer and pause it then')
+    expect(screen.getByRole('alert')).toHaveTextContent('"pause_until" is not a setting of this form: remove it, and use Pause on the consumer')
     expect(createButton()).toBeDisabled()
   })
 
