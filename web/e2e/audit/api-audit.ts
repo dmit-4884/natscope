@@ -225,8 +225,15 @@ export const getMessage = (connectionId: string, streamName: string, sequence: n
 // ============================================================================
 // Publish
 // ============================================================================
-export async function publish(connectionId: string, subject: string, subjectPattern: string, data: string, headers?: Record<string, string>): Promise<{ error?: string; sequence?: string }> {
-  const r = await call<{ error?: string; sequence?: string }>(SVC.publish, 'PublishMessage', { connectionId, subject, subjectPattern, data, ...(headers ? { headers } : {}) })
+export interface PublishAnswer {
+  error?: string
+  stream?: string
+  sequence?: string
+  duplicate?: boolean
+}
+
+export async function publish(connectionId: string, subject: string, subjectPattern: string, data: string, headers?: Record<string, string>): Promise<PublishAnswer> {
+  const r = await call<PublishAnswer>(SVC.publish, 'PublishMessage', { connectionId, subject, subjectPattern, data, ...(headers ? { headers } : {}) })
   return r
 }
 

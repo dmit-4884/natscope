@@ -42,9 +42,9 @@ test.describe('connections: secret redaction (security P0)', () => {
       urls: ['nats://localhost:4222'],
       auth: { method: 'AUTH_METHOD_USER_PASSWORD', username: 'u', password: 'super-secret-pw' },
     })
-    const conn = created.connection as Record<string, unknown> & { auth?: Record<string, unknown> }
-    expect(conn.auth?.password, 'raw password must not be returned').toBeUndefined()
-    expect(conn.auth?.hasPassword).toBe(true)
+    const conn = created.connection
+    expect(conn?.auth?.password, 'raw password must not be returned').toBeUndefined()
+    expect(conn?.auth?.hasPassword).toBe(true)
     // Re-fetch via list: still redacted.
     const relisted = (await A.listConnections()).find((c) => c.id === created.connection!.id) as { auth?: Record<string, unknown> }
     expect(relisted.auth?.password).toBeUndefined()
