@@ -376,7 +376,7 @@ describe('SubscribePage', () => {
 
   it('marks only the messages whose sender waits for a reply', () => {
     streamSubjects.streamOf = (subject) =>
-      subject.startsWith('feed.') ? { name: 'FEED', config: { retention: 'limits', max_msgs: -1, max_bytes: -1, max_age: 0 } } : null
+      subject.startsWith('feed.') ? { name: 'FEED', config: { name: 'FEED', retention: 'limits' } } : null
     const withReply = (id: string, subject: string, reply = '_INBOX.1'): LiveMessage => ({ ...message(id, subject), reply })
     mockedLive.mockReturnValue(
       liveState({
