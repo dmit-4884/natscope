@@ -163,6 +163,9 @@ func StatusErrorConvert(_ context.Context, err error) error {
 	if featErr, ok := errors.AsType[*errs.FeatureUnsupportedError](err); ok && featErr != nil {
 		return NewStatus(codes.FailedPrecondition, featErr.Error(), "NATS_FEATURE_UNSUPPORTED")
 	}
+	if connErr, ok := errors.AsType[*errs.NATSConnectionError](err); ok && connErr != nil && !errors.Is(err, errs.ErrNATSAuthorizationViolation) {
+		return NewStatus(codes.Unavailable, connErr.Error(), "NATS_CONNECTION_FAILED")
+	}
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok && permErr != nil {
 		return statusFromPermissionError(permErr)
 	}

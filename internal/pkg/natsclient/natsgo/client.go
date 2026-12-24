@@ -40,6 +40,9 @@ const (
 	// unresponsive server.
 	kvOperationTimeout = 3 * time.Second
 
+	// pingTimeout is how long a healthy server may take to answer a ping.
+	pingTimeout = 3 * time.Second
+
 	// browseAsyncErrorWait is head-room after a fetch timeout for the async handler
 	// to surface an out-of-band failure (permissions) before reporting timeout.
 	browseAsyncErrorWait = 10 * time.Second
@@ -155,9 +158,12 @@ func (c *Client) Status() string {
 func (c *Client) Close() { c.conn.Close() }
 
 // RTT measures round-trip time to the server via a flush.
-func (c *Client) RTT() (time.Duration, error) {
+func (c *Client) RTT() (time.Duration, error) { return c.ping() }
+
+// ping waits for the server to answer, no longer than pingTimeout.
+func (c *Client) ping() (time.Duration, error) {
 	start := time.Now()
-	if err := c.conn.Flush(); err != nil {
+	if err := c.conn.FlushTimeout(pingTimeout); err != nil {
 		return 0, wrapErr(err)
 	}
 	return time.Since(start), nil

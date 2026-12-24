@@ -126,6 +126,28 @@ const (
 	PermissionOperationSubscribe = "subscribe"
 )
 
+// NATSConnectionError says which servers could not be connected to and why.
+type NATSConnectionError struct {
+	Servers string
+	Reason  string
+	Cause   error
+}
+
+// Error implements the error interface.
+func (e *NATSConnectionError) Error() string {
+	return fmt.Sprintf("cannot connect to NATS at %s: %s", e.Servers, e.Reason)
+}
+
+// Is reports whether target is ErrNATSConnectionFailed.
+func (e *NATSConnectionError) Is(target error) bool {
+	return target == ErrNATSConnectionFailed
+}
+
+// Unwrap returns the reported error.
+func (e *NATSConnectionError) Unwrap() error {
+	return e.Cause
+}
+
 // NATSPermissionError is a permissions violation for one operation on one subject.
 type NATSPermissionError struct {
 	Operation string

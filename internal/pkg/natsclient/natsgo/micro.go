@@ -95,6 +95,10 @@ func (c *Client) gather(ctx context.Context, subject string) ([]microReply, erro
 			case err == nil:
 			case coreerrs.IsContextCanceled(ctx.Err()):
 				return ctx.Err()
+			case errors.Is(err, context.DeadlineExceeded) && len(replies) == 0:
+				// Silence is an empty list only as long as the server itself answers.
+				_, pingErr := c.ping()
+				return pingErr
 			case errors.Is(err, context.DeadlineExceeded), errors.Is(err, nats.ErrNoResponders):
 				return nil
 			case errors.Is(err, nats.ErrSlowConsumer):

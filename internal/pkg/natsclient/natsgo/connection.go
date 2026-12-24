@@ -222,7 +222,8 @@ func (c *Client) observePulls(streamName, namePrefix string, onDenied func(error
 	}, onDenied)
 }
 
-// Health returns health status (RTT + state) for the connection.
+// Health returns health status (RTT + state) for the connection. An open connection is up only if the server answers on it:
+// a hung server or a cut network path leaves the socket open.
 func (c *Client) Health(_ context.Context) (*entities.ConnectionHealth, error) {
 	health := &entities.ConnectionHealth{Id: c.id}
 
@@ -233,12 +234,11 @@ func (c *Client) Health(_ context.Context) (*entities.ConnectionHealth, error) {
 		health.URL = natsutil.MaskURL(c.conn.ConnectedUrl())
 		health.ServerVersion = c.conn.ConnectedServerVersion()
 
-		start := time.Now()
-		err := c.conn.Flush()
+		rtt, err := c.ping()
 		if err == nil {
-			health.RTT = time.Since(start).String()
+			health.RTT = rtt.String()
 		} else {
-			health.Status = "degraded"
+			health.Status = "not_responding"
 			health.Error = err.Error()
 		}
 	case c.IsReconnecting():

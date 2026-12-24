@@ -90,6 +90,12 @@ func TestStatusErrorConvert(t *testing.T) {
 		// NATS connection domain (service-layer wraps SDK errs into these)
 		{name: "ErrNATSConnectionClosed", err: errs.ErrNATSConnectionClosed, wantCode: codes.Unavailable, wantReason: "NATS_CONNECTION_CLOSED"},
 		{name: "ErrNATSConnectionFailed", err: errs.ErrNATSConnectionFailed, wantCode: codes.Unavailable, wantReason: "NATS_CONNECTION_FAILED"},
+		{
+			name:       "NATSConnectionError",
+			err:        &errs.NATSConnectionError{Servers: "127.0.0.1:4", Reason: "connection refused"},
+			wantCode:   codes.Unavailable,
+			wantReason: "NATS_CONNECTION_FAILED",
+		},
 		{name: "ErrNATSTimeout", err: errs.ErrNATSTimeout, wantCode: codes.DeadlineExceeded, wantReason: "NATS_TIMEOUT"},
 		{name: "ErrNATSNoResponders", err: errs.ErrNATSNoResponders, wantCode: codes.Unavailable, wantReason: "NATS_NO_RESPONDERS"},
 		{name: "ErrNATSPermissionViolation", err: errs.ErrNATSPermissionViolation, wantCode: codes.PermissionDenied, wantReason: "NATS_PERMISSION_VIOLATION"},

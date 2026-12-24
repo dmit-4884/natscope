@@ -5,7 +5,7 @@ package natsgo
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -100,7 +100,7 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		d.logger.Error("failed to connect to NATS",
 			slogx.String("url", logURL),
 			slogx.Error(err))
-		return nil, wrapErr(fmt.Errorf("%w: %w", errs.ErrNATSConnectionFailed, err))
+		return nil, wrapErr(&errs.NATSConnectionError{Servers: logURL, Reason: dialFailure(err), Cause: err})
 	}
 
 	domain, prefix := jetStreamTarget(saved.Connection)
@@ -127,6 +127,15 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		slogx.String("version", conn.ConnectedServerVersion()))
 
 	return client, nil
+}
+
+// dialFailure says why no server took the connection. The SDK keeps quiet about a refused one: it only reports that no
+// server was available.
+func dialFailure(err error) string {
+	if errors.Is(err, nats.ErrNoServers) {
+		return "connection refused"
+	}
+	return strings.TrimPrefix(sanitizeTestError(err), "nats: ")
 }
 
 // jetStreamTarget returns the JetStream domain and API prefix a connection is configured for.

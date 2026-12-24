@@ -27,6 +27,10 @@ const (
 	defaultConnectTimeout = 10 * time.Second
 	defaultReconnectWait  = 2 * time.Second
 	infiniteReconnects    = -1
+
+	// With these a server that stopped answering is given up after a minute instead of the six of nats.go.
+	defaultPingInterval = 20 * time.Second
+	defaultMaxPings     = 2
 )
 
 // buildOptions builds nats.Option from a SavedConnection. Pure translation,
@@ -56,6 +60,13 @@ func buildOptions(saved *entities.SavedConnection) ([]nats.Option, error) {
 	}
 	if saved.Reconnect == nil || saved.Reconnect.ReconnectWait == nil {
 		opts = append(opts, nats.ReconnectWait(defaultReconnectWait))
+	}
+
+	if saved.Ping == nil || saved.Ping.PingInterval == nil {
+		opts = append(opts, nats.PingInterval(defaultPingInterval))
+	}
+	if saved.Ping == nil || saved.Ping.MaxPingsOutstanding == nil {
+		opts = append(opts, nats.MaxPingsOutstanding(defaultMaxPings))
 	}
 
 	return opts, nil
