@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { call, deleteConnectionsByPrefix, publishCore, publishRaw } from './api'
-import { test, expect, PLAIN_SUBJECT, STREAM, publishUrl } from './fixtures'
+import { pageOf, test, expect, PLAIN_SUBJECT, STREAM, publishUrl } from './fixtures'
 import { startMicroService } from './microService'
 
 const LONG_NAME_PREFIX = 'e2e-production-with-a-long-name'
@@ -69,11 +69,11 @@ async function unreachableControls(page: Page): Promise<string[]> {
 
 test.describe('small screens', () => {
   for (const { name, width, height } of SCREENS) {
-    test(`every control stays reachable on a ${name}`, async ({ page, env: _env }) => {
+    test(`every control stays reachable on a ${name}`, async ({ page, env }) => {
       test.setTimeout(90_000)
       await page.setViewportSize({ width, height })
       for (const path of PAGES) {
-        await page.goto(path)
+        await page.goto(path.startsWith('/settings') ? path : env.at(path))
         await expect(page.getByRole('banner')).toBeVisible()
         await expect.poll(() => unreachableControls(page), { message: `${path} at ${width}x${height}` }).toEqual([])
       }
@@ -89,18 +89,11 @@ test.describe('small screens', () => {
       })
       const context = await browser.newContext({ baseURL, viewport: { width, height: 700 } })
       try {
-        await context.addInitScript(
-          ([id, shownName, url]) => {
-            localStorage.setItem('nats_active_connection_id', id)
-            localStorage.setItem('nats_active_connection_info', JSON.stringify({ id, name: shownName, urls: [url] }))
-          },
-          [created.connection.id, name, env.connectionUrl] as const,
-        )
         const page = await context.newPage()
-        await page.goto('/services')
+        await page.goto(pageOf(created.connection.id, '/services'))
 
         await expect(page.getByText(name)).toBeVisible()
-        await expect(page.getByRole('button', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
+        await expect(page.getByRole('link', { name: 'Settings' })).toBeInViewport({ ratio: 1 })
         expect(await unreachableControls(page)).toEqual([])
       } finally {
         await context.close()
@@ -112,8 +105,8 @@ test.describe('small screens', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: PHONE, hasTouch: true })
 
-    test('the menu opens over the page and leads to another one', async ({ page, env: _env }) => {
-      await page.goto('/services')
+    test('the menu opens over the page and leads to another one', async ({ page, env }) => {
+      await page.goto(env.at('/services'))
       await page.getByRole('button', { name: 'Show sidebar' }).tap()
       const menu = page.getByRole('dialog', { name: 'Navigation' })
       await menu.getByRole('link', { name: 'Request / Reply' }).tap()
@@ -129,7 +122,7 @@ test.describe('small screens', () => {
         endpoints: [{ name: 'ping', subject: `${name}.ping`, answer: () => ({ data: '{"pong":true}' }) }],
       })
       try {
-        await page.goto('/services')
+        await page.goto(env.at('/services'))
         await page.getByRole('link', { name: new RegExp(`^${name}`) }).tap()
         await expect(page.getByTestId('service-detail')).toBeVisible()
         await expect(page.getByRole('button', { name: 'Call ping' })).toBeInViewport({ ratio: 1 })
@@ -150,7 +143,7 @@ test.describe('small screens', () => {
     test('an entry of the publish history opens in the form', async ({ page, env }) => {
       const text = `again-${Date.now()}`
       await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, text)
-      await page.goto(publishUrl)
+      await page.goto(env.at(publishUrl))
       await page.getByRole('tab', { name: 'History' }).tap()
       await page.getByRole('complementary').getByRole('button', { name: PLAIN_SUBJECT }).first().tap()
       await page.getByTestId('history-load-into-form').tap()
@@ -160,7 +153,7 @@ test.describe('small screens', () => {
 
     test('a received message opens over the feed and closes back to it', async ({ page, env }) => {
       const base = `e2e.phone.${Date.now()}`
-      await page.goto('/subscribe')
+      await page.goto(env.at('/subscribe'))
       await page.getByLabel('Subjects').fill(`${base}.>`)
       await page.getByRole('button', { name: 'Subscribe', exact: true }).tap()
       await expect(page.getByTestId('subscribe-status')).toHaveText('Live')

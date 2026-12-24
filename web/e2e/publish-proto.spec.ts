@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, publishUrl, PROTO_PATTERN, PROTO_MESSAGE_TYPE } from './fixtures'
+import { test, expect, publishUrl, PROTO_PATTERN, PROTO_MESSAGE_TYPE, type Env } from './fixtures'
 
 /**
  * Proto-mode behaviors: the fixture maps `e2e.proto.*` to `e2e.E2EMessage`
@@ -7,8 +7,8 @@ import { test, expect, publishUrl, PROTO_PATTERN, PROTO_MESSAGE_TYPE } from './f
  * compiled "files" source, so the publish tab auto-resolves to Protobuf.
  */
 
-async function openProtoPublish(page: Page) {
-  await page.goto(publishUrl)
+async function openProtoPublish(page: Page, env: Env) {
+  await page.goto(env.at(publishUrl))
   await expect(page.locator('#main-content').getByText('Subject Pattern', { exact: true })).toBeVisible()
   const trigger = page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e\./ }).first()
   await trigger.click()
@@ -22,8 +22,8 @@ function editor(page: Page) {
 }
 
 test.describe('publish tab — proto mode', () => {
-  test('auto-validation badge: invalid payload → violations, valid payload → green', async ({ page, env: _env }) => {
-    await openProtoPublish(page)
+  test('auto-validation badge: invalid payload → violations, valid payload → green', async ({ page, env }) => {
+    await openProtoPublish(page, env)
 
     // Wrong type for int32 `count` → schema-invalid.
     await editor(page).fill('{"name": "x", "count": "not-a-number"}')
@@ -37,8 +37,8 @@ test.describe('publish tab — proto mode', () => {
     })
   })
 
-  test('editor suggests proto fields while typing a key', async ({ page, env: _env }) => {
-    await openProtoPublish(page)
+  test('editor suggests proto fields while typing a key', async ({ page, env }) => {
+    await openProtoPublish(page, env)
 
     await editor(page).fill('')
     await editor(page).click()
@@ -52,8 +52,8 @@ test.describe('publish tab — proto mode', () => {
     await page.keyboard.press('Escape')
   })
 
-  test('Use Example Message generates a schema-shaped payload', async ({ page, env: _env }) => {
-    await openProtoPublish(page)
+  test('Use Example Message generates a schema-shaped payload', async ({ page, env }) => {
+    await openProtoPublish(page, env)
 
     await page.getByRole('button', { name: 'Use Example Message' }).click()
     await expect(editor(page)).toContainText('name')

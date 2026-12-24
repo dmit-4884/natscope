@@ -69,7 +69,7 @@ test.describe('Behavior settings — confirm toggles', () => {
     const bucket = 'E2E_CONFIRM'
     await deleteKVBucket(env.connectionId, bucket)
     await createKVBucket(env.connectionId, bucket)
-    await page.goto(`/kv/${bucket}`)
+    await page.goto(env.at(`/kv/${bucket}`))
     await page.getByRole('button', { name: 'New key', exact: true }).click()
     await page.getByLabel('Key Name').fill('gone')
     await page.getByRole('button', { name: 'Create Key' }).click()

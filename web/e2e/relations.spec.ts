@@ -31,8 +31,8 @@ test.describe('stream relations', () => {
     for (const name of [COPY, AGGREGATE, UPSTREAM]) await deleteStream(env.connectionId, name)
   })
 
-  test('draws sources and mirrors and walks to a neighbour', async ({ page }) => {
-    await page.goto(`/streams/${AGGREGATE}/relations`)
+  test('draws sources and mirrors and walks to a neighbour', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${AGGREGATE}/relations`))
 
     const canvas = page.getByTestId('relations-canvas')
     await expect(canvas.getByTestId('relation-node')).toHaveCount(3)
@@ -66,9 +66,9 @@ test.describe('stream relations', () => {
     await expect(page.getByTestId('relation-node').and(page.locator('[aria-current="page"]'))).toContainText(COPY)
   })
 
-  test('keeps the graph centered when the window is resized', async ({ page }) => {
+  test('keeps the graph centered when the window is resized', async ({ page, env }) => {
     await page.setViewportSize({ width: 1280, height: 720 })
-    await page.goto(`/streams/${AGGREGATE}/relations`)
+    await page.goto(env.at(`/streams/${AGGREGATE}/relations`))
     const canvas = page.getByTestId('relations-canvas')
     await expect(canvas.getByTestId('relation-node')).toHaveCount(3)
 
@@ -201,9 +201,9 @@ test.describe('stream relations drawing', () => {
     for (const name of names) await deleteStream(env.connectionId, name)
   })
 
-  test('draws a busy neighborhood without crossings or covered cards and labels', async ({ page }) => {
+  test('draws a busy neighborhood without crossings or covered cards and labels', async ({ page, env }) => {
     await page.setViewportSize({ width: 1600, height: 1000 })
-    await page.goto(`/streams/${DENSE.HUB}/relations`)
+    await page.goto(env.at(`/streams/${DENSE.HUB}/relations`))
     const canvas = page.getByTestId('relations-canvas')
     await expect(canvas.getByTestId('relation-node')).toHaveCount(9)
     await expect(canvas.getByTestId('relation-edge')).toHaveCount(11)
@@ -217,8 +217,8 @@ test.describe('stream relations drawing', () => {
     expect(await drawingProblems(canvas)).toEqual([])
   })
 
-  test('draws a republish to a subject no stream captures', async ({ page }) => {
-    await page.goto(`/streams/${DENSE.NOTIFY}/relations`)
+  test('draws a republish to a subject no stream captures', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${DENSE.NOTIFY}/relations`))
     const canvas = page.getByTestId('relations-canvas')
     await expect(canvas.getByTestId('relation-node')).toHaveCount(2)
     await expect(canvas.getByText('No stream captures it')).toBeVisible()

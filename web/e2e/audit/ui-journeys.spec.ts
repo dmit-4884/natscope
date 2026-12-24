@@ -10,13 +10,13 @@ import { ns } from './fixtures-audit'
 const N = ns('ui')
 
 test.describe('routing & shell', () => {
-  test('CHK /streams index shows the empty "select a stream" prompt', async ({ page, env: _env }) => {
-    await page.goto('/streams')
+  test('CHK /streams index shows the empty "select a stream" prompt', async ({ page, env }) => {
+    await page.goto(env.at('/streams'))
     await expect(page.getByText('Select a stream from the sidebar')).toBeVisible()
   })
 
-  test('CHK the skip link moves the focus to the page and leaves the address alone', async ({ page, env: _env }) => {
-    await page.goto('/kv')
+  test('CHK the skip link moves the focus to the page and leaves the address alone', async ({ page, env }) => {
+    await page.goto(env.at('/kv'))
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     const warnings: string[] = []
     page.on('console', (message) => {
@@ -53,14 +53,14 @@ test.describe('messages tab UI states', () => {
     for (let i = 0; i < 3; i++) {
       await A.publish(env.connectionId, N.subject(`m${i}`), N.wildcard, `{"i":${i}}`)
     }
-    await page.goto(`/streams/${N.stream}/messages`)
+    await page.goto(env.at(`/streams/${N.stream}/messages`))
     await expect(page.locator('#main-content').getByText(`${N.subjectRoot}.m0`, { exact: false }).first()).toBeVisible({ timeout: 15000 })
 
     // Empty state: a fresh stream with no messages.
     const empty = `${N.stream}_EMPTY`
     await A.deleteStreamIfExists(env.connectionId, empty)
     await A.createStream(env.connectionId, empty, { subjects: [`${N.subjectRoot}e.>`], storage: 1 })
-    await page.goto(`/streams/${empty}/messages`)
+    await page.goto(env.at(`/streams/${empty}/messages`))
     await expect(page.locator('#main-content').getByText(/no messages|empty|nothing/i).first()).toBeVisible({ timeout: 15000 })
 
     await A.deleteStreamIfExists(env.connectionId, N.stream)

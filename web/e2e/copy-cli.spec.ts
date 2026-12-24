@@ -3,7 +3,7 @@ import { test, expect, STREAM } from './fixtures'
 test.describe('Copy as nats CLI', () => {
   test('stream config copies a valid `nats stream add` command', async ({ page, clipboard, env }) => {
     void env
-    await page.goto(`/streams/${STREAM}/config`)
+    await page.goto(env.at(`/streams/${STREAM}/config`))
 
     await page.getByRole('button', { name: 'Copy as nats CLI' }).click()
 

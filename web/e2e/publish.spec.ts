@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, flip, publishUrl, PATTERN, PLAIN_SUBJECT, STREAM } from './fixtures'
+import { test, expect, flip, publishUrl, PATTERN, PLAIN_SUBJECT, STREAM, type Env } from './fixtures'
 import {
   call,
   deleteStream,
@@ -13,8 +13,8 @@ import {
 
 const TPL_PREFIX = 'E2E-TPL'
 
-async function openPublish(page: Page) {
-  await page.goto(publishUrl)
+async function openPublish(page: Page, env: Env) {
+  await page.goto(env.at(publishUrl))
   await expect(page.locator('#main-content').getByText('Subject Pattern', { exact: true })).toBeVisible()
 }
 
@@ -38,8 +38,8 @@ async function setPayload(page: Page, json: string) {
 }
 
 test.describe('publish tab', () => {
-  test('smoke: form renders, Validate button is gone in JSON mode', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('smoke: form renders, Validate button is gone in JSON mode', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     await expect(editor(page)).toBeVisible()
     await expect(page.getByTestId('templates-trigger')).toBeVisible()
@@ -48,8 +48,8 @@ test.describe('publish tab', () => {
     await expect(page.getByTestId('validation-badge')).toHaveCount(0)
   })
 
-  test('headers persist across tab switches and reloads', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('headers persist across tab switches and reloads', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     await page.getByTestId('add-header').click()
@@ -61,14 +61,14 @@ test.describe('publish tab', () => {
     await page.getByTestId('stream-tabs').getByRole('link', { name: 'Publish', exact: true }).click()
     await expect(page.getByPlaceholder('Key')).toHaveValue('X-E2E')
 
-    // Full reload — headers live in the localStorage draft.
+    // Full reload — headers live in the draft.
     await page.reload()
     await expect(page.getByPlaceholder('Key')).toHaveValue('X-E2E')
     await expect(page.locator('input[placeholder="Value"]')).toHaveValue('persisted')
   })
 
-  test('Cmd/Ctrl+Enter publishes from a wildcard input', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('Cmd/Ctrl+Enter publishes from a wildcard input', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PATTERN)
 
     const slots = page.locator('#main-content input[placeholder="*"]')
@@ -82,8 +82,8 @@ test.describe('publish tab', () => {
     await expect(page.locator('[data-sonner-toast]').getByText(/Message published/)).toBeVisible()
   })
 
-  test('auto encoding chip is visible and disappears when mode is pinned', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('auto encoding chip is visible and disappears when mode is pinned', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     await expect(page.getByTestId('encoding-auto-chip')).toBeVisible()
@@ -91,8 +91,8 @@ test.describe('publish tab', () => {
     await expect(page.getByTestId('encoding-auto-chip')).toHaveCount(0)
   })
 
-  test('byte counter shows size and warns above stream max_msg_size', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('byte counter shows size and warns above stream max_msg_size', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     await setPayload(page, '{"small":1}')
@@ -105,15 +105,15 @@ test.describe('publish tab', () => {
     await expect(page.getByTestId('payload-size')).toContainText('KB / 1.0 KB')
   })
 
-  test('failed publish lands in history with the error text', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('failed publish lands in history with the error text', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     const marker = `fail-${Date.now()}`
     await setPayload(page, JSON.stringify({ marker, pad: 'x'.repeat(1500) }))
     await page.getByRole('button', { name: 'Publish Message' }).click()
 
-    await expect(page.locator('[data-sonner-toast]').getByText(/Error/)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]').getByText(/^Publishing to .+ on local failed: /)).toBeVisible()
 
     // Narrow the history list down to exactly this attempt (search runs over
     // payload JSON), then expand it — the error text must be shown.
@@ -124,8 +124,8 @@ test.describe('publish tab', () => {
     await expect(page.getByTestId('history-entry-error')).toBeVisible()
   })
 
-  test('history: load into form restores subject, wildcards and payload', async ({ page, env: _env, clipboard }) => {
-    await openPublish(page)
+  test('history: load into form restores subject, wildcards and payload', async ({ page, env, clipboard }) => {
+    await openPublish(page, env)
     await selectPattern(page, PATTERN)
 
     const marker = `reload-${Date.now()}`
@@ -156,9 +156,9 @@ test.describe('publish tab', () => {
     await expect.poll(clipboard.text).toContain(marker)
   })
 
-  test('templates: save, cross-subject load fills payload, undo restores draft', async ({ page, env: _env }) => {
+  test('templates: save, cross-subject load fills payload, undo restores draft', async ({ page, env }) => {
     const tplName = `${TPL_PREFIX}-${Date.now()}`
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PATTERN)
 
     const slots = page.locator('#main-content input[placeholder="*"]')
@@ -191,8 +191,8 @@ test.describe('publish tab', () => {
     await deleteTemplatesByPrefix(TPL_PREFIX)
   })
 
-  test('headers editor suggests standard NATS headers and flags duplicates', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('headers editor suggests standard NATS headers and flags duplicates', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     await page.getByTestId('add-header').click()
@@ -211,7 +211,7 @@ test.describe('publish tab', () => {
     const marker = `seeded-${Date.now()}`
     await publishMessage(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, { marker })
 
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     await setPayload(page, '{}')
 
@@ -220,8 +220,8 @@ test.describe('publish tab', () => {
     await expect(editor(page)).toContainText(marker)
   })
 
-  test('publish history entry shows sequence for successful publishes', async ({ page, env: _env }) => {
-    await openPublish(page)
+  test('publish history entry shows sequence for successful publishes', async ({ page, env }) => {
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     await setPayload(page, `{"seq_check":"${Date.now()}"}`)
     await page.getByRole('button', { name: 'Publish Message' }).click()
@@ -241,9 +241,9 @@ test.afterAll(async () => {
 void STREAM
 
 test.describe('publish tab layout', () => {
-  test('the publish button can be scrolled into view on a short window', async ({ page, env: _env }) => {
+  test('the publish button can be scrolled into view on a short window', async ({ page, env }) => {
     await page.setViewportSize({ width: 1280, height: 700 })
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
 
     const button = page.getByRole('button', { name: /publish message/i })
@@ -260,7 +260,7 @@ test.describe('publish tab layout', () => {
 })
 
 test.describe('publish tab menus', () => {
-  test('the templates menu is not cut off before a subject is chosen', async ({ page, env: _env }) => {
+  test('the templates menu is not cut off before a subject is chosen', async ({ page, env }) => {
     const prefix = `E2E-TPL-MENU-${Date.now()}`
     for (let i = 0; i < 5; i++) {
       await call('natscope.templates.v1.TemplatesService', 'CreateTemplate', {
@@ -270,7 +270,7 @@ test.describe('publish tab menus', () => {
       })
     }
     try {
-      await openPublish(page)
+      await openPublish(page, env)
       await expect(page.getByText('Select a subject to publish a message')).toBeVisible()
 
       await page.getByTestId('templates-trigger').click()
@@ -288,7 +288,7 @@ test.describe('publish tab menus', () => {
   })
 
   test('plain text goes out as typed, and an empty editor sends no body', async ({ page, env }) => {
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     const publish = page.getByRole('button', { name: 'Publish Message' })
     for (const { text, note } of [
@@ -309,7 +309,7 @@ test.describe('publish tab menus', () => {
   })
 
   test('a double click publishes one message', async ({ page, env }) => {
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     await setPayload(page, '{"double": true}')
     const before = await streamLastSeq(env.connectionId, STREAM)
@@ -334,7 +334,7 @@ test.describe('publish destination', () => {
   })
 
   test('a wildcard value cannot send the message to another stream', async ({ page, env }) => {
-    await page.goto(`/streams/${ONE}/publish`)
+    await page.goto(env.at(`/streams/${ONE}/publish`))
     await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
     await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
     const slot = page.locator('#main-content input[placeholder="*"]')
@@ -353,7 +353,7 @@ test.describe('publish destination', () => {
   })
 
   test('the server refuses a message meant for another stream', async ({ page, env }) => {
-    await page.goto(`/streams/${ONE}/publish`)
+    await page.goto(env.at(`/streams/${ONE}/publish`))
     await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
     await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
     await page.locator('#main-content input[placeholder="*"]').fill('eu')
@@ -362,13 +362,13 @@ test.describe('publish destination', () => {
     await recreateStream(env.connectionId, TWO, { subjects: ['e2edest.>'], maxMsgs: '100' })
 
     await page.getByRole('button', { name: 'Publish Message' }).click()
-    await expect(page.locator('[data-sonner-toast]').getByText(/Error/)).toBeVisible()
+    await expect(page.locator('[data-sonner-toast]').getByText(/^Publishing to .+ on local failed: /)).toBeVisible()
     expect(await streamMessageCount(env.connectionId, TWO)).toBe(0)
   })
 
   test('a scheduled message still reaches its target', async ({ page, env }) => {
     await recreateStream(env.connectionId, ONE, { subjects: ['e2edest.*'], maxMsgs: '100', allowMsgSchedules: true })
-    await page.goto(`/streams/${ONE}/publish`)
+    await page.goto(env.at(`/streams/${ONE}/publish`))
     await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
     await page.getByRole('option', { name: 'e2edest.*', exact: true }).click()
     await page.locator('#main-content input[placeholder="*"]').fill('plan')
@@ -394,7 +394,7 @@ test.describe('publish destination', () => {
 test.describe('publish and the rest of the stream page', () => {
   test('the shortcut in the template dialog saves the template and publishes nothing', async ({ page, env }) => {
     const name = `${TPL_PREFIX}-KEYS-${Date.now()}`
-    await openPublish(page)
+    await openPublish(page, env)
     await selectPattern(page, PLAIN_SUBJECT)
     await setPayload(page, '{"draft":true}')
     const before = await streamLastSeq(env.connectionId, STREAM)
@@ -417,7 +417,7 @@ test.describe('publish and the rest of the stream page', () => {
     const stream = 'E2E_PUBLISH_LIST'
     await recreateStream(env.connectionId, stream, { subjects: ['e2elist.new'], maxMsgs: '100' })
     try {
-      await page.goto(`/streams/${stream}/messages`)
+      await page.goto(env.at(`/streams/${stream}/messages`))
       await expect(page.getByText('No messages', { exact: false }).first()).toBeVisible()
       const tabs = page.getByTestId('stream-tabs')
       await tabs.getByRole('link', { name: 'Publish', exact: true }).click()

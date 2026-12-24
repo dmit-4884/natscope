@@ -1,7 +1,7 @@
 import { test, expect, STREAM } from './fixtures'
 
-test('the stream tabs keep their place and their set when switching tabs', async ({ page, env: _env }) => {
-  await page.goto(`/streams/${STREAM}/messages`)
+test('the stream tabs keep their place and their set when switching tabs', async ({ page, env }) => {
+  await page.goto(env.at(`/streams/${STREAM}/messages`))
   const tabs = page.getByTestId('stream-tabs')
   await expect(tabs.getByRole('link', { name: 'Messages' })).toBeVisible()
   const shown = async () => ({ box: await tabs.boundingBox(), links: await tabs.getByRole('link').allTextContents() })
@@ -13,8 +13,8 @@ test('the stream tabs keep their place and their set when switching tabs', async
   expect(await shown()).toEqual(onMessages)
 })
 
-test('the relations tab opens on what the stream already loaded, without a loading state', async ({ page, env: _env }) => {
-  await page.goto(`/streams/${STREAM}/messages`)
+test('the relations tab opens on what the stream already loaded, without a loading state', async ({ page, env }) => {
+  await page.goto(env.at(`/streams/${STREAM}/messages`))
   const tabs = page.getByTestId('stream-tabs')
   await expect(tabs.getByRole('link', { name: 'Messages' })).toBeVisible()
   await page.waitForTimeout(1_500)
@@ -33,8 +33,8 @@ test('the relations tab opens on what the stream already loaded, without a loadi
   expect(await page.evaluate(() => (window as unknown as { sawLoading: boolean }).sawLoading)).toBe(false)
 })
 
-test('a selected message names its consumers without a checking state', async ({ page, env: _env }) => {
-  await page.goto(`/streams/${STREAM}/messages`)
+test('a selected message names its consumers without a checking state', async ({ page, env }) => {
+  await page.goto(env.at(`/streams/${STREAM}/messages`))
   await expect(page.getByRole('row').nth(1)).toBeVisible()
   await page.waitForTimeout(1_500)
   await page.evaluate(() => {

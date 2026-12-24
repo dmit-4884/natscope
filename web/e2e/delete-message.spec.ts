@@ -38,7 +38,7 @@ test.describe('Delete message', () => {
     const seq = await streamLastSeq(env.connectionId, STREAM)
     expect(await messageExists(env.connectionId, STREAM, seq)).toBe(true)
 
-    await page.goto(messagesUrl)
+    await page.goto(env.at(messagesUrl))
     await selectNewestPlain(page, seq)
 
     // Open the delete dialog and confirm a normal delete.
@@ -62,7 +62,7 @@ test.describe('Delete message', () => {
     await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, JSON.stringify({ marker, note: 'delete-me' }))
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await page.goto(messagesUrl)
+    await page.goto(env.at(messagesUrl))
     await selectNewestPlain(page, seq)
 
     // No dialog: clicking delete removes the message straight away.

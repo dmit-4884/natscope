@@ -31,7 +31,7 @@ test.describe('KV Protobuf values', () => {
     await createKVBucket(env.connectionId, MAPPED)
     await createMapping(`$KV.${MAPPED}.>`, PROTO_MESSAGE_TYPE, env.protoSourceId)
     try {
-      await page.goto(`/kv/${MAPPED}`)
+      await page.goto(env.at(`/kv/${MAPPED}`))
       await page.getByRole('button', { name: 'Create New Key' }).click()
       await page.getByPlaceholder('my.key.name').fill('limits')
       await expect(page.getByTestId('kv-new-proto')).toContainText(PROTO_MESSAGE_TYPE)
@@ -72,7 +72,7 @@ test.describe('KV Protobuf values', () => {
       json: '{"name":"guess","count":2,"tags":["a"]}',
     })
     try {
-      await page.goto(`/kv/${DETECTED}`)
+      await page.goto(env.at(`/kv/${DETECTED}`))
       await page.getByText('profile', { exact: true }).click()
       await expect(page.getByTestId('kv-decoded-auto')).toBeVisible()
       await expect(page.getByLabel('Key value')).toHaveValue(/"name": "guess"/)
@@ -98,7 +98,7 @@ test.describe('KV Protobuf values', () => {
       await putKVBytes(env.connectionId, bucket, 'newer', unknownField)
       await putKVBytes(env.connectionId, bucket, 'cut', [...known, 0x1a, 0x05, 0x61])
       await putKVBytes(env.connectionId, bucket, 'whole', known)
-      await page.goto(`/kv/${bucket}`)
+      await page.goto(env.at(`/kv/${bucket}`))
       const value = page.getByLabel('Key value')
       const save = page.getByRole('button', { name: 'Save Value' })
 

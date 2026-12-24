@@ -39,7 +39,7 @@ test.describe('Jump-to-time', () => {
     // Make sure the stream has at least one message to resolve to.
     await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, JSON.stringify({ ui: 'jump' }))
 
-    await page.goto(messagesUrl)
+    await page.goto(env.at(messagesUrl))
 
     // Open the filters panel and pick a coarse "7d ago" anchor, then apply.
     await page.getByRole('button', { name: 'Filters' }).click()

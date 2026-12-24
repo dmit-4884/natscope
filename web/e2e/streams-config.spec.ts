@@ -6,7 +6,7 @@ import { publishRaw, streamMessageCount } from './api'
 test.describe('Streams — create & config', () => {
   test('create button is disabled until name and subjects are filled', async ({ page, env }) => {
     void env
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
     await expect(page.getByRole('button', { name: 'Create Stream' })).toBeDisabled()
     await page.getByPlaceholder('my-stream').fill('e2e-cfg-disabled-check')
     // Name alone isn't enough: the default subjects field starts as [''], so
@@ -18,7 +18,7 @@ test.describe('Streams — create & config', () => {
   test('create: every basic/limits/retention field is honored, then delete', async ({ page, env }) => {
     void env
     const name = `E2E_CFG_${Date.now()}`
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
 
     await page.getByPlaceholder('my-stream').fill(name)
     await page.getByPlaceholder('orders.>').fill(`${name.toLowerCase()}.a`)
@@ -36,7 +36,7 @@ test.describe('Streams — create & config', () => {
     await page.getByRole('button', { name: 'Create Stream' }).click()
     await expect(page).toHaveURL(new RegExp(`/streams/${name}/messages`))
 
-    await page.goto(`/streams/${name}/config`)
+    await page.goto(env.at(`/streams/${name}/config`))
     await expect(page.getByText('Workqueue', { exact: true })).toBeVisible()
     await expect(page.getByText('Memory', { exact: true })).toBeVisible()
     await expect(page.getByText('500', { exact: true })).toBeVisible()
@@ -51,13 +51,13 @@ test.describe('Streams — create & config', () => {
   test('config: edit a mutable field (Max Messages), diff-confirm, and persist', async ({ page, env }) => {
     void env
     const name = `E2E_CFG_EDIT_${Date.now()}`
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
     await page.getByPlaceholder('my-stream').fill(name)
     await page.getByPlaceholder('orders.>').fill(`${name.toLowerCase()}.>`)
     await page.getByRole('button', { name: 'Create Stream' }).click()
     await expect(page).toHaveURL(new RegExp(`/streams/${name}/messages`))
 
-    await page.goto(`/streams/${name}/config`)
+    await page.goto(env.at(`/streams/${name}/config`))
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     // The Limits section is collapsed by default in edit mode — expand it.
     await page.getByRole('button', { name: 'Limits', exact: true }).click()
@@ -74,7 +74,7 @@ test.describe('Streams — create & config', () => {
 
   test('config: purge removes all messages, preserving the stream', async ({ page, env }) => {
     const name = `E2E_CFG_PURGE_${Date.now()}`
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
     await page.getByPlaceholder('my-stream').fill(name)
     await page.getByPlaceholder('orders.>').fill(`${name.toLowerCase()}.>`)
     await page.getByRole('button', { name: 'Create Stream' }).click()
@@ -83,7 +83,7 @@ test.describe('Streams — create & config', () => {
     await publishRaw(env.connectionId, `${name.toLowerCase()}.x`, `${name.toLowerCase()}.>`, 'hello-purge')
     expect(await streamMessageCount(env.connectionId, name)).toBe(1)
 
-    await page.goto(`/streams/${name}/config`)
+    await page.goto(env.at(`/streams/${name}/config`))
     await page.getByRole('button', { name: 'Purge', exact: true }).click()
     await page.getByPlaceholder(name).fill(name)
     await page.getByRole('button', { name: 'Purge stream', exact: true }).click()
@@ -100,13 +100,13 @@ test.describe('Streams — create & config', () => {
   test('config: seal makes the stream read-only (Purge disabled, Seal hidden)', async ({ page, env }) => {
     void env
     const name = `E2E_CFG_SEAL_${Date.now()}`
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
     await page.getByPlaceholder('my-stream').fill(name)
     await page.getByPlaceholder('orders.>').fill(`${name.toLowerCase()}.>`)
     await page.getByRole('button', { name: 'Create Stream' }).click()
     await expect(page).toHaveURL(new RegExp(`/streams/${name}/messages`))
 
-    await page.goto(`/streams/${name}/config`)
+    await page.goto(env.at(`/streams/${name}/config`))
     await page.getByRole('button', { name: 'Seal', exact: true }).click()
     await page.getByPlaceholder(name).fill(name)
     await page.getByRole('button', { name: 'Seal stream', exact: true }).click()

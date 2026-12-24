@@ -33,10 +33,12 @@ function writeProtoDir(): string {
   return dir
 }
 
-interface Env {
+export interface Env {
   connectionId: string
   connectionUrl: string
   protoSourceId: string
+  /** The address of a page of the connection, such as `/streams`. */
+  at: (page: string) => string
 }
 
 // WorkerEnv is resolved once per worker so expensive backend setup
@@ -45,14 +47,15 @@ interface WorkerEnv {
   connectionId: string
   connectionUrl: string
   protoSourceId: string
-  connectionName: string
-  connectionUrls: string[]
 }
 
 interface Clipboard {
   /** The text the page copied last. */
   text: () => Promise<string>
 }
+
+/** The address of a page of a connection. */
+export const pageOf = (connectionId: string, page: string) => `/c/${connectionId}${page}`
 
 /** Clicks a switch the way a user does: the input itself is a hidden pixel. */
 export async function flip(toggle: Locator): Promise<void> {
@@ -83,33 +86,18 @@ export const test = base.extend<{ env: Env; clipboard: Clipboard }, { _workerEnv
         connectionId: conn.id,
         connectionUrl: conn.urls[0],
         protoSourceId,
-        connectionName: conn.name,
-        connectionUrls: conn.urls,
       })
     },
     { scope: 'worker' },
   ],
 
-  // Test-scoped: seeds localStorage (requires a browser context) and
-  // forwards the stable worker data to tests as the `env` fixture.
-  env: async ({ context, _workerEnv }, use) => {
-    // Boot the SPA as already-connected: the app reads the active
-    // connection id + minimal info from localStorage on load.
-    await context.addInitScript(
-      ([id, name, urls]) => {
-        localStorage.setItem('nats_active_connection_id', id as string)
-        localStorage.setItem(
-          'nats_active_connection_info',
-          JSON.stringify({ id, name, urls }),
-        )
-      },
-      [_workerEnv.connectionId, _workerEnv.connectionName, _workerEnv.connectionUrls] as const,
-    )
-
+  // The stable worker data for the tests.
+  env: async ({ _workerEnv }, use) => {
     await use({
       connectionId: _workerEnv.connectionId,
       connectionUrl: _workerEnv.connectionUrl,
       protoSourceId: _workerEnv.protoSourceId,
+      at: (page) => pageOf(_workerEnv.connectionId, page),
     })
   },
 
@@ -129,5 +117,5 @@ export const test = base.extend<{ env: Env; clipboard: Clipboard }, { _workerEnv
 
 export { expect } from '@playwright/test'
 
-/** Publish-tab URL for the e2e stream. */
+/** The Publish tab of the e2e stream, for `env.at`. */
 export const publishUrl = `/streams/${STREAM}/publish`

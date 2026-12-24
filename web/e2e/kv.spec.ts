@@ -6,7 +6,7 @@ test.describe('KV store', () => {
   test('create bucket with full config, then CRUD a key, then delete the bucket', async ({ page, env }) => {
     void env
     const bucket = `e2e-kv-${Date.now()}`
-    await page.goto('/kv/new')
+    await page.goto(env.at('/kv/new'))
 
     await page.getByLabel('Bucket Name').fill(bucket)
     await page.getByLabel('Description', { exact: true }).fill('e2e kv bucket')
@@ -70,7 +70,7 @@ test.describe('KV store', () => {
 
   test('a key with a TTL shows its expiry and leaves the live list when it ends', async ({ page, env }) => {
     const bucket = `E2E_TTL_${Date.now()}`
-    await page.goto('/kv/new')
+    await page.goto(env.at('/kv/new'))
     await page.getByPlaceholder('my-kv-bucket').fill(bucket)
     await page.getByRole('button', { name: 'Limits' }).click()
     await page.getByLabel('Key TTL marker (ns)').fill('5')
@@ -104,7 +104,7 @@ test.describe('KV store', () => {
       await route.continue()
     })
     try {
-      await page.goto(`/kv/${bucket}`)
+      await page.goto(env.at(`/kv/${bucket}`))
       await page.getByRole('button', { name: 'greeting', exact: true }).click()
       const value = page.getByLabel('Key value')
       const save = page.getByRole('button', { name: 'Save Value' })

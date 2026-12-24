@@ -14,7 +14,7 @@ test.describe('object store', () => {
     await call(MANAGEMENT, 'CreateObjectBucket', { connectionId, config: { bucket: BUCKET } })
   })
 
-  test('an upload over a stored object asks first and keeps it on cancel', async ({ page, env: _env }) => {
+  test('an upload over a stored object asks first and keeps it on cancel', async ({ page, env }) => {
     const upload = (text: string) =>
       page.locator('input[type="file"]').setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from(text) })
     const stored = async () => {
@@ -23,7 +23,7 @@ test.describe('object store', () => {
       return downloadedText(await download)
     }
 
-    await page.goto(`/objects/${BUCKET}`)
+    await page.goto(env.at(`/objects/${BUCKET}`))
     await upload('first')
     await page.getByRole('button', { name: /note\.txt/ }).first().click()
 
@@ -57,7 +57,7 @@ test.describe('object store', () => {
       })
       const path = info.outputPath('race.bin')
       writeFileSync(path, Buffer.alloc(megabytes * 1_000_000, 'm'))
-      await page.goto(`/objects/${BUCKET}`)
+      await page.goto(env.at(`/objects/${BUCKET}`))
       await page.locator('input[type="file"]').setInputFiles(path)
 
       const question = page.getByRole('dialog', { name: 'Replace Object' })
@@ -69,8 +69,8 @@ test.describe('object store', () => {
     })
   }
 
-  test('a sealed store takes no more uploads or deletes', async ({ page, env: _env }) => {
-    await page.goto(`/objects/${BUCKET}`)
+  test('a sealed store takes no more uploads or deletes', async ({ page, env }) => {
+    await page.goto(env.at(`/objects/${BUCKET}`))
     await page.locator('input[type="file"]').setInputFiles({ name: 'kept.txt', mimeType: 'text/plain', buffer: Buffer.from('kept') })
     await expect(page.getByText('kept.txt').first()).toBeVisible()
 

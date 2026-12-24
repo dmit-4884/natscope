@@ -1,25 +1,18 @@
 import { ensureReadOnlyCopy, publishRaw } from './api'
-import { test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
+import { pageOf, test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
 
 const NAME = 'e2e-readonly'
 
 test.describe('read-only connection', () => {
   let roId = ''
 
-  test.beforeEach(async ({ context, env }) => {
+  test.beforeEach(async ({ env }) => {
     roId = await ensureReadOnlyCopy(env.connectionId, NAME)
     await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, '{"readonly":true}')
-    await context.addInitScript(
-      ([id, name, url]) => {
-        localStorage.setItem('nats_active_connection_id', id)
-        localStorage.setItem('nats_active_connection_info', JSON.stringify({ id, name, urls: [url] }))
-      },
-      [roId, NAME, env.connectionUrl] as const,
-    )
   })
 
   test('the header names the environment and the stream offers no writes', async ({ page }) => {
-    await page.goto(`/streams/${STREAM}/messages`)
+    await page.goto(pageOf(roId, `/streams/${STREAM}/messages`))
 
     const header = page.getByRole('banner')
     await expect(header.getByText('PROD')).toBeVisible()
@@ -39,7 +32,7 @@ test.describe('read-only connection', () => {
 
   test('write pages explain the switch and link to the connection settings', async ({ page }) => {
     for (const path of [`/streams/${STREAM}/publish`, '/request', '/streams/new', '/kv/new']) {
-      await page.goto(path)
+      await page.goto(pageOf(roId, path))
       await expect(page.getByText('This connection is read-only')).toBeVisible()
     }
     await page.getByRole('link', { name: 'Connection settings' }).click()

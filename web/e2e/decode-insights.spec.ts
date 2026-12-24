@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, STREAM, PROTO_PATTERN } from './fixtures'
+import { test, expect, STREAM, PROTO_PATTERN, type Env } from './fixtures'
 import { publishRaw, streamLastSeq } from './api'
 
 const messagesUrl = `/streams/${STREAM}/messages`
@@ -7,8 +7,8 @@ const KNOWN = '\n\u0005newer'
 const WITH_EXTRA_FIELD = `${KNOWN}x\u0003`
 const BROKEN_TAIL = `${KNOWN}\u001a\u0009x`
 
-async function openMessage(page: Page, subject: string, seq: number) {
-  await page.goto(messagesUrl)
+async function openMessage(page: Page, env: Env, subject: string, seq: number) {
+  await page.goto(env.at(messagesUrl))
   const row = page.locator('[role="row"]').filter({ hasText: subject }).first()
   await expect(row).toBeVisible()
   await row.click()
@@ -21,7 +21,7 @@ test.describe('Decode insights', () => {
     await publishRaw(env.connectionId, subject, PROTO_PATTERN, WITH_EXTRA_FIELD)
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByTestId('decode-unknown')).toContainText('1 field not in the schema')
     await expect(viewer.getByText('"newer"').first()).toBeVisible()
@@ -39,7 +39,7 @@ test.describe('Decode insights', () => {
     await publishRaw(env.connectionId, subject, PROTO_PATTERN, BROKEN_TAIL)
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByTestId('decode-partial')).toContainText('Decoded the first 7 B of 10 B')
     await expect(viewer.getByText('"newer"').first()).toBeVisible()

@@ -27,7 +27,7 @@ test.describe('Mapping framing', () => {
     await publishRaw(env.connectionId, SUBJECT, SUBJECT, GRPC_FRAMED)
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await page.goto(`/streams/${STREAM}/messages`)
+    await page.goto(env.at(`/streams/${STREAM}/messages`))
     await page.locator('[role="row"]').filter({ hasText: SUBJECT }).first().click()
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByText(`Message #${seq}`)).toBeVisible()

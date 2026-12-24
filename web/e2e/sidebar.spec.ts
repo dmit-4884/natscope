@@ -7,8 +7,8 @@ function streamsNav(page: Page) {
 }
 
 test.describe('sidebar stream list', () => {
-  test('filters streams by name', async ({ page, env: _env }) => {
-    await page.goto('/streams')
+  test('filters streams by name', async ({ page, env }) => {
+    await page.goto(env.at('/streams'))
     const nav = streamsNav(page)
 
     await nav.getByRole('textbox', { name: 'Filter streams' }).fill(STREAM.toLowerCase())
@@ -18,8 +18,8 @@ test.describe('sidebar stream list', () => {
     await expect(nav.getByText('No streams match “no-such-stream-anywhere”')).toBeVisible()
   })
 
-  test('a pinned stream stays on top across reloads', async ({ page, env: _env }) => {
-    await page.goto('/streams')
+  test('a pinned stream stays on top across reloads', async ({ page, env }) => {
+    await page.goto(env.at('/streams'))
     const nav = streamsNav(page)
     const pinned = nav.getByRole('list', { name: 'Pinned streams' })
 
@@ -38,7 +38,7 @@ test.describe('sidebar stream list', () => {
     const [first, second] = ['0_E2E_ORDER_A', '0_E2E_ORDER_B']
     await ensureStream(env.connectionId, first, ['e2eorder.a'], -1)
     await ensureStream(env.connectionId, second, ['e2eorder.b'], -1)
-    await page.goto('/streams')
+    await page.goto(env.at('/streams'))
     const streams = streamsNav(page).getByRole('list', { name: 'Streams', exact: true }).getByRole('link')
     await expect(streams.first()).toHaveAccessibleName(new RegExp(first))
 

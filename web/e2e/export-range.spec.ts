@@ -1,10 +1,10 @@
-import { test, expect, downloadedText, STREAM, PLAIN_SUBJECT } from './fixtures'
+import { test, expect, downloadedText, STREAM, PLAIN_SUBJECT, type Env } from './fixtures'
 import { publishRaw, streamMessageCount, resetSettings, snapshotSettings, restoreSettings } from './api'
 
 const messagesUrl = `/streams/${STREAM}/messages`
 
-async function openExportRange(page: import('@playwright/test').Page) {
-  await page.goto(messagesUrl)
+async function openExportRange(page: import('@playwright/test').Page, env: Env) {
+  await page.goto(env.at(messagesUrl))
   await page.getByRole('button', { name: 'Export' }).click()
   await page.getByTestId('export-scope-range').check()
 }
@@ -35,7 +35,7 @@ test.describe('Export full range', () => {
     }
     const count = await streamMessageCount(env.connectionId, STREAM)
 
-    await openExportRange(page)
+    await openExportRange(page, env)
     const content = await downloadExport(page)
 
     const arr = JSON.parse(content) as unknown[]
@@ -50,7 +50,7 @@ test.describe('Export full range', () => {
       await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, JSON.stringify({ trunc: i }))
     }
 
-    await openExportRange(page)
+    await openExportRange(page, env)
     await page.getByTestId('export-limit').fill('2')
     const content = await downloadExport(page)
 

@@ -13,8 +13,8 @@ function detail(page: Page) {
 }
 
 test.describe('services', () => {
-  test('the page answers with the services it found or explains why there are none', async ({ page, env: _env }) => {
-    await page.goto('/services')
+  test('the page answers with the services it found or explains why there are none', async ({ page, env }) => {
+    await page.goto(env.at('/services'))
     await expect(page.getByRole('heading', { name: 'Services', level: 1 })).toBeVisible()
 
     const list = page.getByTestId('service-detail')
@@ -23,8 +23,8 @@ test.describe('services', () => {
     await expect(page.getByTestId('services-updated')).toBeVisible()
   })
 
-  test('refresh asks the services again', async ({ page, env: _env }) => {
-    await page.goto('/services')
+  test('refresh asks the services again', async ({ page, env }) => {
+    await page.goto(env.at('/services'))
     await expect(page.getByTestId('services-updated')).toBeVisible()
 
     const request = page.waitForRequest((r) => r.url().includes('/ListServices'))
@@ -32,8 +32,8 @@ test.describe('services', () => {
     await request
   })
 
-  test('the sidebar leads to both pages', async ({ page, env: _env }) => {
-    await page.goto('/request')
+  test('the sidebar leads to both pages', async ({ page, env }) => {
+    await page.goto(env.at('/request'))
     await page.getByRole('link', { name: 'Services' }).click()
     await expect(page).toHaveURL(/\/services$/)
     await page.getByRole('link', { name: 'Subscribe' }).click()
@@ -44,7 +44,7 @@ test.describe('services', () => {
     const name = `e2e-orders-${Date.now()}`
     const service = await startMicroService(env.connectionUrl, { name, description: 'Creates orders', endpoints: ENDPOINTS(name) })
     try {
-      await page.goto(`/services/${name}`)
+      await page.goto(env.at(`/services/${name}`))
       await expect(detail(page)).toContainText('Creates orders')
       await page.getByRole('button', { name: 'Call create' }).click()
 
@@ -60,7 +60,7 @@ test.describe('services', () => {
     const name = `e2e-keep-${Date.now()}`
     const service = await startMicroService(env.connectionUrl, { name, endpoints: ENDPOINTS(name) })
     try {
-      await page.goto(`/services/${name}`)
+      await page.goto(env.at(`/services/${name}`))
       await page.getByRole('button', { name: 'Call create' }).click()
       await page.locator('.cm-content').fill('keep me')
       await page.getByRole('link', { name: 'Services' }).click()
@@ -77,7 +77,7 @@ test.describe('services', () => {
     const name = `e2e-wild-${Date.now()}`
     const service = await startMicroService(env.connectionUrl, { name, endpoints: ENDPOINTS(name) })
     try {
-      await page.goto(`/services/${name}`)
+      await page.goto(env.at(`/services/${name}`))
       await page.getByRole('button', { name: 'Call status' }).click()
       await expect(page.getByTestId('request-subject-error')).toBeVisible()
       await expect(page.getByLabel('Subject')).toBeFocused()
@@ -95,7 +95,7 @@ test.describe('services', () => {
     const name = `e2e-raw-${Date.now()}`
     const service = await startMicroService(env.connectionUrl, { name, endpoints: ENDPOINTS(name) })
     try {
-      await page.goto(`/services/${name}`)
+      await page.goto(env.at(`/services/${name}`))
       await page.getByRole('button', { name: /^Show the raw replies/ }).click()
       const dialog = page.getByRole('dialog', { name: new RegExp(name) })
       await expect(dialog).toContainText('io.nats.micro.v1.info_response')

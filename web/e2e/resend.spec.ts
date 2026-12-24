@@ -17,7 +17,7 @@ test.describe('Edit & resend', () => {
     await publishRaw(env.connectionId, subject, 'e2e.publish.*.*', JSON.stringify({ order: marker }))
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await page.goto(messagesUrl)
+    await page.goto(env.at(messagesUrl))
     await selectNewest(page, subject, seq)
 
     await page.getByTestId('resend-message').click()
@@ -40,7 +40,7 @@ test.describe('Edit & resend', () => {
     await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, JSON.stringify({ note: marker }))
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await page.goto(messagesUrl)
+    await page.goto(env.at(messagesUrl))
     await selectNewest(page, PLAIN_SUBJECT, seq)
 
     await page.getByTestId('resend-message').click()

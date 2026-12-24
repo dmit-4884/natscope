@@ -6,7 +6,7 @@ const OTHER = 'e2e-switch'
 
 async function switchTo(page: Page, name: RegExp) {
   await page.getByRole('banner').getByRole('button', { name: /nats:\/\// }).first().click()
-  await page.getByRole('banner').getByRole('button', { name }).first().click()
+  await page.getByRole('banner').getByRole('link', { name }).first().click()
 }
 
 test.describe('switching connections', () => {
@@ -16,7 +16,7 @@ test.describe('switching connections', () => {
 
   test('a connection visited before shows its sidebar lists at once', async ({ page, env }) => {
     await ensureReadOnlyCopy(env.connectionId, OTHER)
-    await page.goto('/streams')
+    await page.goto(env.at('/streams'))
     const nav = page.getByRole('navigation', { name: 'Streams navigation' })
     await expect(nav.getByRole('link', { name: STREAM })).toBeVisible()
 
@@ -40,7 +40,7 @@ test.describe('switching connections', () => {
 
   test('switching from a stream page asks the new connection nothing about that stream', async ({ page, env }) => {
     const otherId = await ensureReadOnlyCopy(env.connectionId, OTHER)
-    await page.goto(`/streams/${STREAM}/messages`)
+    await page.goto(env.at(`/streams/${STREAM}/messages`))
     await expect(page.getByTestId('stream-tabs')).toBeVisible()
     const leaked: string[] = []
     page.on('request', (req) => {

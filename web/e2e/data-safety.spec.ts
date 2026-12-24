@@ -19,7 +19,7 @@ test.describe('data safety', () => {
   })
 
   test('a 64-bit ID is published, shown and formatted with every digit', async ({ page, env }) => {
-    await page.goto(`/streams/${SAFE_STREAM}/publish`)
+    await page.goto(env.at(`/streams/${SAFE_STREAM}/publish`))
     await page.getByText('Select Subject Pattern').click()
     await page.getByRole('option', { name: 'safety.>' }).click()
     await page.getByRole('main').getByPlaceholder('>').fill('ids')
@@ -29,7 +29,7 @@ test.describe('data safety', () => {
     await page.getByRole('button', { name: 'Publish Message' }).click()
     await expect.poll(() => getMessageAt(env.connectionId, SAFE_STREAM, 1).then((m) => m.text, () => '')).toBe(`{"id":${BIG_ID}}`)
 
-    await page.goto(url)
+    await page.goto(env.at(url))
     await page.getByRole('row').filter({ hasText: 'safety.ids' }).click()
     await expect(details(page)).toContainText(BIG_ID)
   })
@@ -44,7 +44,7 @@ test.describe('data safety', () => {
       await route.continue()
     })
 
-    await page.goto(url)
+    await page.goto(env.at(url))
     await page.getByRole('row').filter({ hasText: 'safety.big' }).click()
     await expect(details(page).getByText('Message #1')).toBeVisible()
     await page.getByTestId('resend-message').click()
@@ -63,7 +63,7 @@ test.describe('data safety', () => {
   test('the default export holds the whole payload of a large message', async ({ page, env }) => {
     const pad = 'y'.repeat(PAST_PREVIEW_BYTES)
     await publishRaw(env.connectionId, 'safety.export', 'safety.>', JSON.stringify({ pad }))
-    await page.goto(url)
+    await page.goto(env.at(url))
     await page.getByRole('button', { name: 'Export' }).click()
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-confirm').click()])
 
@@ -76,7 +76,7 @@ test.describe('data safety', () => {
     await createKVBucket(env.connectionId, bucket)
     try {
       for (const value of ['precious', 'oops']) {
-        await page.goto(`/kv/${bucket}`)
+        await page.goto(env.at(`/kv/${bucket}`))
         await page.getByRole('button', { name: 'Create New Key' }).click()
         await page.getByPlaceholder('my.key.name').fill('limit')
         await page.locator('textarea').last().fill(value)

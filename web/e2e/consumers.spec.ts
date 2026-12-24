@@ -6,13 +6,13 @@ import { call, publishRaw } from './api'
 test.describe('Stream consumers', () => {
   test('create, pause, resume, delete a durable consumer', async ({ page, env }) => {
     const streamName = `E2E_CONS_${Date.now()}`
-    await page.goto('/streams/new')
+    await page.goto(env.at('/streams/new'))
     await page.getByPlaceholder('my-stream').fill(streamName)
     await page.getByPlaceholder('orders.>').fill(`${streamName.toLowerCase()}.>`)
     await page.getByRole('button', { name: 'Create Stream' }).click()
     await expect(page).toHaveURL(new RegExp(`/streams/${streamName}/messages`))
 
-    await page.goto(`/streams/${streamName}/consumers`)
+    await page.goto(env.at(`/streams/${streamName}/consumers`))
     await page.getByRole('button', { name: 'Create New Consumer' }).click()
 
     const durableName = 'e2e-durable-consumer'
@@ -58,7 +58,7 @@ test.describe('Stream consumers', () => {
     await expect(page.getByText('Select a consumer to edit or create a new one')).toBeVisible({ timeout: 10_000 })
 
     // Cleanup the stream itself.
-    await page.goto(`/streams/${streamName}/config`)
+    await page.goto(env.at(`/streams/${streamName}/config`))
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByPlaceholder(streamName).fill(streamName)
     await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click()
@@ -96,7 +96,7 @@ test.describe('Consumer reset', () => {
         return Number(res.consumers?.find((c) => c.name === 'replay')?.numPending ?? 0)
       }
 
-      await page.goto(`/streams/${streamName}/consumers`)
+      await page.goto(env.at(`/streams/${streamName}/consumers`))
       await page.getByText('replay', { exact: true }).click()
       await expect(page.getByRole('heading', { name: 'replay' })).toBeVisible()
 

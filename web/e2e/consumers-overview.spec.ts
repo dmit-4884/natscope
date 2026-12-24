@@ -13,8 +13,8 @@ test.describe('consumers', () => {
     await deleteConsumer(env.connectionId, STREAM, CONSUMER)
   })
 
-  test('the overview explains a push consumer without a subscriber and opens it', async ({ page }) => {
-    await page.goto('/request')
+  test('the overview explains a push consumer without a subscriber and opens it', async ({ page, env }) => {
+    await page.goto(env.at('/request'))
     await page.getByRole('link', { name: 'Consumers' }).click()
     await expect(page).toHaveURL(/\/consumers$/)
     await expect(page.getByTestId('consumers-summary')).toContainText('stuck')
@@ -28,14 +28,14 @@ test.describe('consumers', () => {
     await expect(page.getByTestId('consumer-problems')).toContainText('e2e.deliver.nobody')
   })
 
-  test('the next message to deliver opens in the stream with its fate per consumer', async ({ page }) => {
-    await page.goto(`/streams/${STREAM}/consumers?consumer=${CONSUMER}`)
+  test('the next message to deliver opens in the stream with its fate per consumer', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/consumers?consumer=${CONSUMER}`))
     const next = page.getByTestId('consumer-position').getByRole('link', { name: /^Open message #\d+$/ }).last()
     await expect(next).toBeVisible()
     const label = (await next.getAttribute('aria-label')) ?? ''
     const sequence = label.replace('Open message #', '')
     const href = (await next.getAttribute('href')) ?? ''
-    expect(href).toBe(`/streams/${STREAM}/messages?msg=history-${sequence}`)
+    expect(href).toBe(env.at(`/streams/${STREAM}/messages?msg=history-${sequence}`))
 
     const tab = await page.context().newPage()
     await tab.goto(href)
@@ -52,8 +52,8 @@ test.describe('consumers', () => {
     await expect(fate.getByRole('listitem').filter({ hasText: CONSUMER })).toContainText('Not delivered yet')
   })
 
-  test('the list exports as JSON', async ({ page }) => {
-    await page.goto('/consumers')
+  test('the list exports as JSON', async ({ page, env }) => {
+    await page.goto(env.at('/consumers'))
     await expect(page.getByRole('link', { name: new RegExp(CONSUMER) })).toBeVisible()
 
     await page.getByRole('button', { name: 'Export consumers' }).click()

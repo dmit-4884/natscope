@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, flip, STREAM, PATTERN, PROTO_MESSAGE_TYPE } from './fixtures'
+import { test, expect, flip, STREAM, PATTERN, PROTO_MESSAGE_TYPE, type Env } from './fixtures'
 import {
   deleteMappingsByPrefix,
   getSettings,
@@ -19,8 +19,8 @@ function e2eMessage(name: string): string {
   return `\n${String.fromCharCode(name.length)}${name}\u0010\u0003\u001a\u0001x`
 }
 
-async function openMessage(page: Page, subject: string, seq: number) {
-  await page.goto(messagesUrl)
+async function openMessage(page: Page, env: Env, subject: string, seq: number) {
+  await page.goto(env.at(messagesUrl))
   const row = page.locator('[role="row"]').filter({ hasText: subject }).first()
   await expect(row).toBeVisible()
   await row.click()
@@ -44,7 +44,7 @@ test.describe.serial('Type detection', () => {
     await publishRaw(env.connectionId, subject, PATTERN, e2eMessage('guessed'))
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByText(PROTO_MESSAGE_TYPE, { exact: true })).toBeVisible()
     await expect(viewer.getByTestId('decoded-auto')).toBeVisible()
@@ -76,7 +76,7 @@ test.describe.serial('Type detection', () => {
     await publishRaw(env.connectionId, subject, PATTERN, e2eMessage('picked'))
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByText('Not configured')).toBeVisible()
     await viewer.getByTestId('detect-type').click()

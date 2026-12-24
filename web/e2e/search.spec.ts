@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
 import { publishRaw } from './api'
-import { test, expect, flip, STREAM, PLAIN_SUBJECT } from './fixtures'
+import { test, expect, flip, STREAM, PLAIN_SUBJECT, type Env } from './fixtures'
 
-async function openSearch(page: Page) {
-  await page.goto(`/streams/${STREAM}/messages`)
+async function openSearch(page: Page, env: Env) {
+  await page.goto(env.at(`/streams/${STREAM}/messages`))
   await page.getByRole('button', { name: 'Filters' }).click()
 }
 
@@ -17,7 +17,7 @@ test.describe('message search', () => {
       await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, `{"filler":${i}}`)
     }
 
-    await openSearch(page)
+    await openSearch(page, env)
     await page.getByLabel('Payload Search').fill(token.toUpperCase())
     await page.getByRole('button', { name: 'Apply' }).click()
 
@@ -34,7 +34,7 @@ test.describe('message search', () => {
       await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, `{"order":"ord-${run}-${i}"}`)
     }
 
-    await openSearch(page)
+    await openSearch(page, env)
     await page.getByLabel('Payload Search').fill(`ord-${run}-[12]"`)
     await flip(page.getByRole('switch', { name: 'Regular expression' }))
     await page.getByRole('button', { name: 'Apply' }).click()
@@ -44,8 +44,8 @@ test.describe('message search', () => {
     await expect(page.getByText('Regex:')).toBeVisible()
   })
 
-  test('a malformed regular expression explains itself', async ({ page, env: _env }) => {
-    await openSearch(page)
+  test('a malformed regular expression explains itself', async ({ page, env }) => {
+    await openSearch(page, env)
     await page.getByLabel('Payload Search').fill('ord-(')
     await flip(page.getByRole('switch', { name: 'Regular expression' }))
     await page.getByRole('button', { name: 'Apply' }).click()
@@ -55,8 +55,8 @@ test.describe('message search', () => {
     await expect(status).toContainText('invalid regular expression')
   })
 
-  test('removing the search filter returns to the normal list', async ({ page, env: _env }) => {
-    await openSearch(page)
+  test('removing the search filter returns to the normal list', async ({ page, env }) => {
+    await openSearch(page, env)
     await page.getByLabel('Payload Search').fill('anything-at-all')
     await page.getByRole('button', { name: 'Apply' }).click()
     await expect(page.getByTestId('search-status')).toBeVisible()

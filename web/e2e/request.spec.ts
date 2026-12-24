@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures'
+import { test, expect, type Env } from './fixtures'
 import { startMicroService } from './microService'
 
-async function openRequest(page: Page) {
-  await page.goto('/request')
+async function openRequest(page: Page, env: Env) {
+  await page.goto(env.at('/request'))
   await expect(page.getByRole('heading', { name: 'Request / Reply' })).toBeVisible()
 }
 
@@ -17,8 +17,8 @@ function reply(page: Page) {
 }
 
 test.describe('request / reply', () => {
-  test('the server answers a JetStream API request', async ({ page, env: _env }) => {
-    await openRequest(page)
+  test('the server answers a JetStream API request', async ({ page, env }) => {
+    await openRequest(page, env)
     await send(page, '$JS.API.INFO')
 
     await expect(reply(page).getByTestId('reply-success')).toBeVisible()
@@ -26,23 +26,23 @@ test.describe('request / reply', () => {
     await expect(reply(page)).toContainText('account_info_response')
   })
 
-  test('a subject nobody listens on fails fast with no responders', async ({ page, env: _env }) => {
-    await openRequest(page)
+  test('a subject nobody listens on fails fast with no responders', async ({ page, env }) => {
+    await openRequest(page, env)
     await send(page, `e2e.request.nobody.${Date.now()}`)
 
     await expect(reply(page).getByTestId('reply-no-responders')).toBeVisible()
   })
 
-  test('a wildcard subject cannot be sent', async ({ page, env: _env }) => {
-    await openRequest(page)
+  test('a wildcard subject cannot be sent', async ({ page, env }) => {
+    await openRequest(page, env)
     await page.getByLabel('Subject').fill('e2e.request.*')
 
     await expect(page.getByTestId('request-subject-error')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Send Request' })).toBeDisabled()
   })
 
-  test('the draft survives a reload', async ({ page, env: _env }) => {
-    await openRequest(page)
+  test('the draft survives a reload', async ({ page, env }) => {
+    await openRequest(page, env)
     await page.getByLabel('Subject').fill('e2e.request.draft')
     await page.getByLabel('Timeout').selectOption('2000')
 
@@ -55,7 +55,7 @@ test.describe('request / reply', () => {
     const base = `e2e-slow-${Date.now()}`
     const service = await startMicroService(env.connectionUrl, { name: base, endpoints: [{ name: 'never', subject: `${base}.never`, answer: () => null }] })
     try {
-      await openRequest(page)
+      await openRequest(page, env)
       await page.getByLabel('Timeout').selectOption('60000')
       await send(page, `${base}.never`)
       await expect(reply(page).getByTestId('reply-pending')).toBeVisible()
@@ -79,7 +79,7 @@ test.describe('request / reply', () => {
       ],
     })
     try {
-      await openRequest(page)
+      await openRequest(page, env)
       await send(page, `${base}.ok`)
       await expect(reply(page)).toContainText('first')
       await send(page, `${base}.bad`)
@@ -97,8 +97,8 @@ test.describe('request / reply', () => {
     }
   })
 
-  test('the request copies as a nats CLI command', async ({ page, clipboard, env: _env }) => {
-    await openRequest(page)
+  test('the request copies as a nats CLI command', async ({ page, clipboard, env }) => {
+    await openRequest(page, env)
     await page.getByLabel('Subject').fill('svc.echo')
     await page.locator('.cm-content').fill("it's fine")
     await page.getByRole('button', { name: 'Copy as nats CLI' }).click()
@@ -106,8 +106,8 @@ test.describe('request / reply', () => {
     await expect.poll(clipboard.text).toBe(`nats request 'svc.echo' 'it'\\''s fine' --timeout=5000ms`)
   })
 
-  test('the chosen encoding survives a visit to another page', async ({ page, env: _env }) => {
-    await openRequest(page)
+  test('the chosen encoding survives a visit to another page', async ({ page, env }) => {
+    await openRequest(page, env)
     await page.getByLabel('Subject').fill('e2e.proto.enc')
     await expect(page.getByTestId('encoding-auto-chip')).toBeVisible()
     await page.getByRole('button', { name: 'JSON', exact: true }).click()

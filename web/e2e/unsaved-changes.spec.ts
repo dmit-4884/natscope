@@ -4,8 +4,8 @@ import { test, expect } from './fixtures'
 const KV_BUCKET = 'E2E_UNSAVED'
 
 test.describe('unsaved input', () => {
-  test('leaving a form asks first; Keep editing keeps the text, Discard leaves', async ({ page, env: _env }) => {
-    await page.goto('/streams')
+  test('leaving a form asks first; Keep editing keeps the text, Discard leaves', async ({ page, env }) => {
+    await page.goto(env.at('/streams'))
     await page.getByRole('link', { name: 'Create stream' }).first().click()
     await page.getByPlaceholder('my-stream').fill('HALF_DONE')
     const question = page.getByRole('dialog', { name: 'Discard unsaved changes' })
@@ -20,8 +20,8 @@ test.describe('unsaved input', () => {
     await expect(page).toHaveURL(/\/streams$/)
   })
 
-  test('a form without input is left at once', async ({ page, env: _env }) => {
-    await page.goto('/kv/new')
+  test('a form without input is left at once', async ({ page, env }) => {
+    await page.goto(env.at('/kv/new'))
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(page).toHaveURL(/\/kv$/)
   })
@@ -29,7 +29,7 @@ test.describe('unsaved input', () => {
   test('a deleted bucket takes its unsaved values along without a question', async ({ page, env }) => {
     await deleteKVBucket(env.connectionId, KV_BUCKET).catch(() => {})
     await createKVBucket(env.connectionId, KV_BUCKET)
-    await page.goto(`/kv/${KV_BUCKET}`)
+    await page.goto(env.at(`/kv/${KV_BUCKET}`))
     await page.getByRole('button', { name: 'New key', exact: true }).first().click()
     await page.getByLabel('Key Name').fill('draft')
 

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures'
+import { test, expect, type Env } from './fixtures'
 import { call, createMapping, deleteMappingsByPrefix } from './api'
 
 const SOURCES = 'natscope.proto.sources.v1.SourcesService'
@@ -59,8 +59,8 @@ test.afterAll(async () => {
   await deleteSource()
 })
 
-async function openEditor(page: Page) {
-  await page.goto('/request')
+async function openEditor(page: Page, env: Env) {
+  await page.goto(env.at('/request'))
   await page.getByLabel('Subject').fill('e2e.nested.one')
   await expect(page.getByRole('region', { name: 'Request' }).getByText('e2enested.Order', { exact: true })).toBeVisible()
   const editor = page.getByRole('region', { name: 'Request' }).locator('.cm-content')
@@ -74,8 +74,8 @@ function suggestions(page: Page) {
 }
 
 test.describe('schema-aware JSON completion', () => {
-  test('suggests the fields of nested messages inside repeated fields and maps', async ({ page, env: _env }) => {
-    await openEditor(page)
+  test('suggests the fields of nested messages inside repeated fields and maps', async ({ page, env }) => {
+    await openEditor(page, env)
     await page.keyboard.type('{"lines": [{"')
     await expect(suggestions(page)).toHaveText([/^sku/, /^color/])
     await page.keyboard.press('Escape')
@@ -86,8 +86,8 @@ test.describe('schema-aware JSON completion', () => {
     await expect(suggestions(page)).toHaveText([/^sku/, /^color/])
   })
 
-  test('suggests enum values and inserts the chosen key', async ({ page, env: _env }) => {
-    const editor = await openEditor(page)
+  test('suggests enum values and inserts the chosen key', async ({ page, env }) => {
+    const editor = await openEditor(page, env)
     await page.keyboard.type('{"color": "')
     await expect(suggestions(page)).toHaveText([/^COLOR_UNSPECIFIED/, /^COLOR_RED/])
     await page.keyboard.press('Escape')

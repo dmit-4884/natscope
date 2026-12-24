@@ -58,7 +58,7 @@ test.describe('Mapping schema pins', () => {
     await upload(sourceId, 'new_text')
     await publishRaw(env.connectionId, SUBJECT, SUBJECT, '\n\u0006pinned')
     const seq = await streamLastSeq(env.connectionId, STREAM)
-    await page.goto(`/streams/${STREAM}/messages`)
+    await page.goto(env.at(`/streams/${STREAM}/messages`))
     await page.locator('[role="row"]').filter({ hasText: SUBJECT }).first().click()
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByText(`Message #${seq}`)).toBeVisible()

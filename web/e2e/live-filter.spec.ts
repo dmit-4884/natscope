@@ -19,7 +19,7 @@ test.describe('live view filters', () => {
         headers: { Tenant: tenant },
       })
 
-    await page.goto(`/streams/${LIVE_STREAM}/messages`)
+    await page.goto(env.at(`/streams/${LIVE_STREAM}/messages`))
     await page.getByRole('button', { name: 'Realtime' }).click()
     await page.getByRole('button', { name: /^Filters/ }).click()
     await expect(page.getByLabel('Start Sequence')).toHaveCount(0)
@@ -39,7 +39,7 @@ test.describe('live view filters', () => {
   })
 
   test('a filter set while the feed runs hides what does not fit', async ({ page, env }) => {
-    await page.goto(`/streams/${LIVE_STREAM}/messages`)
+    await page.goto(env.at(`/streams/${LIVE_STREAM}/messages`))
     await page.getByRole('button', { name: 'Realtime' }).click()
     await expect(page.getByRole('button', { name: 'Connected Realtime' })).toBeVisible()
     const rows = page.getByTestId('message-rows').getByRole('row')
@@ -55,7 +55,7 @@ test.describe('live view filters', () => {
   })
 
   test('a regular expression works as in the history search and does not freeze the page', async ({ page, env }) => {
-    await page.goto(`/streams/${LIVE_STREAM}/messages`)
+    await page.goto(env.at(`/streams/${LIVE_STREAM}/messages`))
     await page.getByRole('button', { name: 'Realtime' }).click()
     await page.getByRole('button', { name: /^Filters/ }).click()
     await page.getByLabel('Payload Search').fill('^(a+)+(?i)Z$')

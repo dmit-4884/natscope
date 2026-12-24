@@ -1,9 +1,8 @@
 /**
  * Shared fixture surface for the audit suite.
  *
- * Re-exports the connected-app `test`/`expect` from ../fixtures (which seeds
- * localStorage so the SPA boots already-connected to the `local` connection
- * and exposes `env.connectionId`), and adds namespacing helpers.
+ * Re-exports `test`/`expect` from ../fixtures, whose `env` names the `local`
+ * connection and the addresses of its pages, and adds namespacing helpers.
  *
  * NAMESPACING (workers:1 — every spec shares one backend + one NATS):
  *   - subjects: `audit.<slice>.*`

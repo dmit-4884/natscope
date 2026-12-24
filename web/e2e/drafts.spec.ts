@@ -1,0 +1,123 @@
+import type { Page } from '@playwright/test'
+import { call, deleteStream, recreateStream } from './api'
+import { test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
+
+const DRAFTY = 'E2E_DRAFTY'
+
+const editor = (page: Page) => page.locator('#main-content .cm-content')
+
+async function pick(page: Page, subject: string) {
+  await page.locator('#main-content button[aria-haspopup="listbox"]').first().click()
+  await page.getByRole('option', { name: subject, exact: true }).click()
+}
+
+const updateStream = (connectionId: string, streamName: string, change: object) =>
+  call('natscope.nats.management.v1.ManagementService', 'UpdateStream', { connectionId, streamName, ...change })
+
+test.describe('drafts', () => {
+  test.afterEach(async ({ env }) => {
+    await deleteStream(env.connectionId, DRAFTY).catch(() => undefined)
+  })
+
+  test('every tab keeps its own message, a new one starts from the last', async ({ page, context, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    await pick(page, PLAIN_SUBJECT)
+    await editor(page).fill('{"tab":"A"}')
+
+    const other = await context.newPage()
+    await other.goto(env.at(`/streams/${STREAM}/publish`))
+    await expect(editor(other)).toContainText('"A"')
+    await editor(other).fill('{"tab":"B"}')
+
+    await page.reload()
+    await expect(editor(page)).toContainText('"A"')
+    await other.reload()
+    await expect(editor(other)).toContainText('"B"')
+  })
+
+  test('the encoding and the JetStream options belong to the draft', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'], allowMsgTtl: true })
+    await page.goto(env.at(`/streams/${DRAFTY}/publish`))
+    await pick(page, 'drafty.>')
+    await page.getByLabel('Value for wildcard 1').fill('one')
+    await page.getByRole('button', { name: 'JSON', exact: true }).click()
+    await page.getByRole('button', { name: /JetStream options/ }).click()
+    await page.getByLabel('Message TTL').fill('5m')
+
+    await page.reload()
+    await expect(page.getByLabel('Value for wildcard 1')).toHaveValue('one')
+    await expect(page.getByTestId('encoding-auto-chip')).toHaveCount(0)
+    await page.getByRole('button', { name: /JetStream options/ }).click()
+    await expect(page.getByLabel('Message TTL')).toHaveValue('5m')
+  })
+
+  test('a subject the stream stops taking keeps the message and says why', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'] })
+    await page.goto(env.at(`/streams/${DRAFTY}/publish`))
+    await pick(page, 'drafty.>')
+    await page.getByLabel('Value for wildcard 1').fill('one')
+    await editor(page).fill('{"kept":true}')
+
+    await updateStream(env.connectionId, DRAFTY, { subjects: ['other.>'] })
+
+    await expect(page.getByTestId('subject-error')).toHaveText('This stream does not take drafty.one. It takes other.>', { timeout: 15_000 })
+    await expect(editor(page)).toContainText('"kept"')
+    await expect(page.getByRole('button', { name: /publish message/i })).toBeDisabled()
+  })
+
+  test('a deleted stream leaves the message to be copied', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'] })
+    await page.goto(env.at(`/streams/${DRAFTY}/publish`))
+    await pick(page, 'drafty.>')
+    await editor(page).fill('{"kept":true}')
+
+    await deleteStream(env.connectionId, DRAFTY)
+
+    await expect(page.getByTestId('publish-stream-gone')).toBeVisible({ timeout: 15_000 })
+    await expect(editor(page)).toContainText('"kept"')
+
+    await page.goto(env.at(`/streams/${DRAFTY}/messages`))
+    await page.getByRole('button', { name: 'Open your unsent message' }).click()
+    await expect(editor(page)).toContainText('"kept"')
+  })
+
+  test('a message too large to keep is said to be so, and the others are saved', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.big', 'drafty.small'] })
+    await page.goto(env.at(`/streams/${DRAFTY}/publish`))
+    await pick(page, 'drafty.big')
+    await page.evaluate(() => {
+      const view = (document.querySelector('.cm-content') as unknown as { cmView: { view: { dispatch: (t: object) => void; state: { doc: { length: number } } } } }).cmView.view
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: `"${'x'.repeat(11_000_000)}"` } })
+    })
+    await expect(page.getByTestId('draft-not-kept')).toBeVisible()
+
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    await pick(page, PLAIN_SUBJECT)
+    await editor(page).fill('{"short":"second"}')
+    await page.reload()
+    await expect(editor(page)).toContainText('"second"')
+  })
+
+  test('an edit of a stream comes back marked, on top of what changed meanwhile', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'], maxMsgs: '100' })
+    await page.goto(env.at(`/streams/${DRAFTY}/config`))
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByPlaceholder('Optional description').fill('mine')
+    await page.getByTestId('stream-tabs').getByRole('link', { name: 'Messages' }).click()
+    await updateStream(env.connectionId, DRAFTY, { maxMsgs: '80' })
+    await page.reload()
+    await page.getByTestId('stream-tabs').getByRole('link', { name: 'Config' }).click()
+
+    const notice = page.getByTestId('edit-notice')
+    await expect(notice).toContainText('You are back in an edit from')
+    await expect(notice).toContainText('Max Messages')
+    await expect(page.getByPlaceholder('Optional description')).toHaveValue('mine')
+
+    await page.getByRole('button', { name: 'Save Changes' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('"max_msgs": 80')
+    await expect(dialog).not.toContainText('"max_msgs": 100')
+    await dialog.getByRole('button', { name: 'Confirm Changes' }).click()
+    await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible()
+  })
+})
