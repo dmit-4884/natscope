@@ -239,7 +239,7 @@ func (d *diagnosis) connectedDespiteSlowness() {
 		}
 		c.Status = entities.CheckStatusWarning
 		c.Detail += slowLink
-		c.Hint = "If connections time out, raise the connect timeout of the connection."
+		c.Hint = "If connections time out, raise the Connect timeout of the connection."
 		d.checks[step] = c
 	}
 }
@@ -461,10 +461,17 @@ func unexpectedGreeting(
 ) (detail, hint string) {
 	const notNATS = "Check that this is the client port of a NATS server, 4222 by default."
 	switch {
-	case line == "" && !overTLS && answersTLSFirst(ctx, t, tlsConf):
-		return "The server sends no NATS greeting: it waits for a TLS handshake first", "Turn on TLS handshake first in the TLS settings."
-	case line == "" && !overTLS && speaksHTTP(conn, until(ctx, greetTimeout)):
-		return "This port speaks HTTP, not the NATS protocol", httpHint
+	case line == "" && !overTLS:
+		// At once, as an HTTP server keeps silent about a TLS handshake and would use up the time.
+		tlsFirst := make(chan bool, 1)
+		go func() { tlsFirst <- answersTLSFirst(ctx, t, tlsConf) }()
+		if speaksHTTP(conn, until(ctx, greetTimeout)) {
+			return "This port speaks HTTP, not the NATS protocol", httpHint
+		}
+		if <-tlsFirst {
+			return "The server sends no NATS greeting: it waits for a TLS handshake first", "Turn on TLS handshake first in the TLS settings."
+		}
+		return sentNothing, notNATS
 	case strings.HasPrefix(line, "HTTP/"):
 		return "This port speaks HTTP, not the NATS protocol", httpHint
 	case line == "":
@@ -485,10 +492,11 @@ func readLine(conn net.Conn, deadline time.Time) (string, error) {
 	return strings.TrimRight(line, "\r\n"), nil
 }
 
-// speaksHTTP sends a line an HTTP server answers with an error status.
+// speaksHTTP asks for a page. The request is whole: a server that takes HTTP/2 on the same port says nothing to a shorter
+// one while it waits to tell the two apart.
 func speaksHTTP(conn net.Conn, deadline time.Time) bool {
 	_ = conn.SetWriteDeadline(deadline) //nolint:errcheck // best effort
-	if _, err := conn.Write([]byte("PING\r\n\r\n")); err != nil {
+	if _, err := conn.Write([]byte("HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")); err != nil {
 		return false
 	}
 	line, _ := readLine(conn, deadline) //nolint:errcheck // only the answer matters

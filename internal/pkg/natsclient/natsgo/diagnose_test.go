@@ -266,6 +266,25 @@ func TestDiagnose_HTTPPort(t *testing.T) {
 	assert.Contains(t, proto.Hint, "8222")
 }
 
+// Like natscope itself, the server takes HTTP/2 too. It keeps silent about a TLS handshake, which must not take the time
+// of the other question.
+func TestDiagnose_HTTPServerThatWaitsForAWholeRequest(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+	srv.Config.Protocols = new(http.Protocols)
+	srv.Config.Protocols.SetHTTP1(true)
+	srv.Config.Protocols.SetUnencryptedHTTP2(true)
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	start := time.Now()
+	res := diagnoseURL(t, &entities.TestConnectionRequest{URLs: []string{"nats://" + strings.TrimPrefix(srv.URL, "http://")}})
+
+	assert.False(t, res.Success)
+	assert.Contains(t, check(t, res, entities.CheckStepProtocol).Detail, "speaks HTTP")
+	assert.Less(t, time.Since(start), 6*time.Second)
+}
+
 func TestDiagnose_WrongPassword(t *testing.T) {
 	t.Parallel()
 	url := startTestServer(t, func(o *server.Options) { o.Username, o.Password = "app", "right" })
