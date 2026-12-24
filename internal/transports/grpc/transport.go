@@ -162,15 +162,7 @@ func (t *Transport) serveSPA(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	t.serveIndex(w, r)
-}
 
-// serveIndex serves the application page, which routes by the address itself.
-func (t *Transport) serveIndex(w http.ResponseWriter, r *http.Request) {
-	if t.frontendFS == nil {
-		http.NotFound(w, r)
-		return
-	}
 	indexFile, err := fs.ReadFile(t.frontendFS, "index.html")
 	if err != nil {
 		http.NotFound(w, r)
@@ -205,7 +197,7 @@ func (t *Transport) Listen(ctx context.Context) error {
 	if err != nil {
 		return coreerrs.WrapOperationWithContext(err, "listen", t.address)
 	}
-	t.listener = &malformedListener{Listener: lis, page: t.malformedPage()}
+	t.listener = lis
 
 	var protocols http.Protocols
 	protocols.SetHTTP1(true)

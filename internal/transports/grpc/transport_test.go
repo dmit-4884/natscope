@@ -4,11 +4,7 @@
 package grpc
 
 import (
-	"bufio"
-	"fmt"
-	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"testing"
 	"testing/fstest"
@@ -79,29 +75,5 @@ func TestTransport_SetsSecurityHeaders(t *testing.T) {
 		assert.Equal(t, "DENY", header.Get("X-Frame-Options"), name)
 		assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"), name)
 		assert.Equal(t, "same-origin", header.Get("Referrer-Policy"), name)
-	}
-}
-
-func TestTransport_MalformedAddress(t *testing.T) {
-	t.Parallel()
-	address := start(t, true, "")
-
-	for _, path := range []string{"/c/1/streams/100%/messages", "/streams/%E0%A4%A/messages"} {
-		conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
-		require.NoError(t, err)
-		_, err = fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: %s\r\n\r\n", path, address)
-		require.NoError(t, err)
-
-		answer, err := http.ReadResponse(bufio.NewReader(conn), nil)
-		require.NoError(t, err)
-		body, err := io.ReadAll(answer.Body)
-		require.NoError(t, err)
-		require.NoError(t, answer.Body.Close())
-		require.NoError(t, conn.Close())
-
-		assert.Equal(t, http.StatusBadRequest, answer.StatusCode, path)
-		assert.Equal(t, "<!doctype html>", string(body), path)
-		assert.Equal(t, "text/html; charset=utf-8", answer.Header.Get("Content-Type"), path)
-		assert.Equal(t, contentPolicy, answer.Header.Get("Content-Security-Policy"), path)
 	}
 }
