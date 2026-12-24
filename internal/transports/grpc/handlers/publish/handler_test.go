@@ -122,7 +122,7 @@ func TestHandler_PublishMessage(t *testing.T) {
 	t.Run("RefusedNamesThePermission", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockPublishService{result: &entities.PublishResult{
-			Error:  new(`Failed to publish message: no permission to publish to "secret.op"`),
+			Error:  new(`no permission to publish to "secret.op"`),
 			Access: &entities.AccessCheck{Status: entities.AccessDenied, Operation: errs.PermissionOperationPublish, Subject: "secret.op"},
 		}}
 		handler := New(svc, &stubProtoService{})

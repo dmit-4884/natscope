@@ -182,7 +182,7 @@ func refused(err error) bool {
 
 func publishFailure(err error) *entities.PublishResult {
 	// Joined errors put each part on a line of its own.
-	result := softFailure("Failed to publish message: " + strings.ReplaceAll(err.Error(), "\n", ": "))
+	result := softFailure(strings.ReplaceAll(err.Error(), "\n", ": "))
 	if errors.Is(err, errs.ErrNATSTimeout) {
 		result = softFailure("NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.")
 	}

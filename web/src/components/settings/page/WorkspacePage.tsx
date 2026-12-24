@@ -161,6 +161,7 @@ export default function WorkspacePage() {
   const deletions = selected.filter((r) => r.deleted.length > 0)
   const deleted = deletions.reduce((total, r) => total + r.deleted.length, 0)
   const changes = selected.reduce((total, r) => total + r.added.length + r.changed.length + r.deleted.length, 0)
+  const left = selected.reduce((total, r) => total + r.skipped.length, 0)
   const canImport = validation.isSuccess && !validating && !importMut.isPending && changes > 0 && problems === 0
 
   const doImport = async () => {
@@ -377,7 +378,11 @@ export default function WorkspacePage() {
                 </p>
               )}
               {preview && !validating && selected.length > 0 && problems === 0 && changes === 0 && (
-                <p className="text-sm text-content-muted">There is nothing to import: your workspace has all of it already.</p>
+                <p className="text-sm text-content-muted">
+                  {left > 0
+                    ? 'There is nothing to import: the file holds only what is left out above or already in your workspace.'
+                    : 'There is nothing to import: your workspace has all of it already.'}
+                </p>
               )}
             </div>
           )}

@@ -215,7 +215,7 @@ func TestPublish_CoreDeniedIsASoftFailure(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, resp.Error)
-	assert.Equal(t, `Failed to publish message: no permission to publish to "secret.op"`, *resp.Error)
+	assert.Equal(t, `no permission to publish to "secret.op"`, *resp.Error)
 	assert.Equal(t, &entities.AccessCheck{
 		Status:    entities.AccessDenied,
 		Operation: errs.PermissionOperationPublish,
@@ -236,7 +236,7 @@ func TestPublish_FailureTexts(t *testing.T) {
 		},
 		"joined errors stay on one line": {
 			err:  errors.Join(errors.New("nats: connection closed"), errors.New("broken pipe")),
-			want: "Failed to publish message: nats: connection closed: broken pipe",
+			want: "nats: connection closed: broken pipe",
 		},
 	}
 	for name, tt := range tests {

@@ -10,7 +10,8 @@ Three steps from a running binary to reading messages. This assumes Natscope is
 
 ## 1. Add a connection
 
-The first screen lists **Saved Connections**. Click **New Connection**, then:
+The first screen lists your saved connections, and says **No saved connections** at the start. Click **New Connection**,
+then:
 
 1. Give it a **Name**, or leave it to take that of the server.
 2. Enter one or more URLs under **Servers**. Several URLs give you cluster failover. Schemes:

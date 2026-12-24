@@ -248,6 +248,14 @@ describe('WorkspacePage', () => {
     expect(screen.getByTestId('workspace-import-btn')).toBeDisabled()
   })
 
+  it('does not call a file that is left out a part of the workspace', async () => {
+    api.validateWorkspace.mockResolvedValue(previewOf(report({ skipped: [{ item: 'orders.>', text: 'its proto source is neither here nor in the file' }] })))
+    render(<WorkspacePage />)
+    uploadFile()
+    expect(await screen.findByText(/holds only what is left out above/)).toBeInTheDocument()
+    expect(screen.queryByText(/has all of it already/)).not.toBeInTheDocument()
+  })
+
   it('leaves the result on the page and says what is not finished', async () => {
     api.importWorkspace.mockResolvedValue([
       report({ key: 'proto_sources', added: ['shop'], unfinished: [{ item: 'shop', text: 'the version main was not fetched' }] }),
