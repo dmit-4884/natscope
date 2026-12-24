@@ -4,6 +4,7 @@ import { useActiveConnection } from '@/contexts/connection'
 import { WarningIcon } from '@/components/ui'
 import { pathOnConnection, settingsPaths } from '@/utils/paths'
 import { SavedConnectionList } from './SavedConnectionList'
+import { UnsentMessages } from './UnsentMessages'
 
 interface Props {
   /** The name the connection had while this tab worked with it. */
@@ -13,7 +14,7 @@ interface Props {
 /** What the address of a connection shows that this natscope does not have. The page of the link opens on another one. */
 export function ConnectionNotFoundPage({ name }: Props) {
   const { pathname, search } = useLocation()
-  const { refetch } = useActiveConnection()
+  const { connectionId, refetch } = useActiveConnection()
 
   // The list may be older than the link.
   const checked = useRef(false)
@@ -37,9 +38,10 @@ export function ConnectionNotFoundPage({ name }: Props) {
               : 'Natscope has no connection with this address. It was deleted, or the link comes from another natscope. Choose a connection to open the same page there.'}
           </p>
         </div>
+        {connectionId && <UnsentMessages key={connectionId} connectionId={connectionId} />}
         <SavedConnectionList pageOf={(id) => pathOnConnection(pathname + search, id)} />
         <p className="text-center text-sm">
-          <Link to={settingsPaths.connections} className="text-accent hover:text-accent-text">
+          <Link to={settingsPaths(null).connections} className="text-accent hover:text-accent-text">
             Manage connections
           </Link>
         </p>

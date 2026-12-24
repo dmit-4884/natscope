@@ -85,17 +85,48 @@ describe('draft store', () => {
     const store = (await openTab(session)).store()
     const big = renderHook(() => store.useDraft(texts))
     act(() => store.patch(texts, { text: 'old' }))
-    expect(big.result.current[0]).toMatchObject({ value: { text: 'old' }, kept: true })
+    expect(big.result.current[0]).toMatchObject({ value: { text: 'old' }, savedIn: 'tab' })
 
     act(() => store.patch(texts, { text: 'x'.repeat(500) }))
     store.patch(events, { text: 'second' })
 
-    expect(big.result.current[0].kept).toBe(false)
+    expect(big.result.current[0].savedIn).toBe('nowhere')
     expect(big.result.current[0].value.text).toHaveLength(500)
     const reloaded = (await openTab(session)).store()
     expect(reloaded.get(events).text).toBe('second')
     expect(reloaded.get(texts).text).toBe('cut')
     expect((await openTab(memoryStorage())).store().get(texts).text).toBe('cut')
+  })
+
+  it('reads the whole draft again when the tab had room for a part of it only', async () => {
+    const session = memoryStorage(200)
+    const store = (await openTab(session)).store()
+    const draft = renderHook(() => store.useDraft(texts))
+    act(() => store.patch(texts, { text: 'x'.repeat(500) }))
+    expect(draft.result.current[0].savedIn).toBe('shared')
+    expect((await openTab(session)).store().get(texts).text).toHaveLength(500)
+  })
+
+  it('says that a draft is not kept any more once another tab saves its own over it', async () => {
+    const store = (await openTab(memoryStorage(200))).store()
+    const draft = renderHook(() => store.useDraft(texts))
+    act(() => store.patch(texts, { text: 'x'.repeat(500) }))
+    ;(await openTab(memoryStorage())).store().patch(texts, { text: 'other' })
+    const key = shared.key(0)!
+
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key, newValue: '1:{"text":"other"}' })))
+    expect(draft.result.current[0]).toMatchObject({ savedIn: 'nowhere', value: { text: 'x'.repeat(500) } })
+  })
+
+  it('leaves the drafts of a deleted connection to the tab that has them', async () => {
+    const session = memoryStorage()
+    const tab = await openTab(session)
+    tab.store().patch(events, { text: 'typed' })
+    tab.unshareConnectionDrafts('c1')
+
+    expect(shared.length).toBe(0)
+    expect((await openTab(session)).store().ofConnection('c1')).toEqual([{ streamName: 'EVENTS', value: { text: 'typed', size: 1 } }])
+    expect((await openTab(memoryStorage())).store().ofConnection('c1')).toEqual([])
   })
 
   it('works without any storage', async () => {

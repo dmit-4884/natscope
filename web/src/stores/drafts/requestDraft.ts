@@ -36,12 +36,18 @@ const store = createDraftStore<RequestDraft>({
 })
 
 export function useRequestDraft(connectionId: string) {
-  const [{ value, kept }, patch] = store.useDraft({ connectionId })
-  return [value, patch, kept] as const
+  const [{ value, savedIn }, patch] = store.useDraft({ connectionId })
+  return [value, patch, savedIn !== 'nowhere'] as const
 }
 
 export function getRequestDraft(connectionId: string): RequestDraft {
   return store.get({ connectionId })
+}
+
+/** The request somebody typed on a connection, or null. */
+export function unsentRequest(connectionId: string): RequestDraft | null {
+  const draft = getRequestDraft(connectionId)
+  return draft.payload.trim() !== '' || draft.headers.length > 0 ? draft : null
 }
 
 export function patchRequestDraft(connectionId: string, patch: Partial<RequestDraft>): void {

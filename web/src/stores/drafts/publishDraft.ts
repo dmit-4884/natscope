@@ -73,6 +73,15 @@ export function getPublishDraft(scope: StreamScope): MessageDraft & { pattern: s
   return { pattern, ...messageOf(messages, pattern) }
 }
 
+/** The messages somebody typed for the streams of a connection. */
+export function unsentMessages(connectionId: string): { streamName: string; pattern: string; message: MessageDraft }[] {
+  return store.ofConnection(connectionId).flatMap(({ streamName, value }) =>
+    Object.entries(value.messages)
+      .filter(([, { messageJson, headers }]) => messageJson.trim() !== EMPTY_MESSAGE.messageJson || headers.length > 0)
+      .map(([pattern, message]) => ({ streamName, pattern, message })),
+  )
+}
+
 /** Whether the form of the stream holds something the user would miss. */
 export function hasPublishDraft(scope: StreamScope): boolean {
   const { pattern, messages } = store.get(scope)
@@ -80,7 +89,7 @@ export function hasPublishDraft(scope: StreamScope): boolean {
 }
 
 export function usePublishDraft(scope: StreamScope) {
-  const [{ value, kept }, patch] = store.useDraft(scope)
+  const [{ value, savedIn }, patch] = store.useDraft(scope)
   const { pattern, messages } = value
   const { connectionId, streamName } = scope
   const setPattern = useCallback((next: string) => patch({ pattern: next }), [patch])
@@ -89,5 +98,5 @@ export function usePublishDraft(scope: StreamScope) {
     [connectionId, streamName],
   )
   const message = useMemo(() => messageOf(messages, pattern), [messages, pattern])
-  return { pattern, message, kept, setPattern, setMessage }
+  return { pattern, message, kept: savedIn !== 'nowhere', setPattern, setMessage }
 }

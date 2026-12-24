@@ -20,8 +20,8 @@ export interface Draft<T> {
   value: T
   /** When the user changed it last, null for an untouched one. */
   editedAt: number | null
-  /** False once the browser had no room for it: the draft is on the screen only. */
-  kept: boolean
+  /** Where a reload finds the whole draft; `nowhere` once the browser had no room for it. */
+  savedIn: 'tab' | 'shared' | 'nowhere'
 }
 
 export interface DraftStoreOptions<T> {
@@ -63,11 +63,17 @@ export function dropOldDrafts(): void {
   }
 }
 
+// The tab had room for a part of a draft only, and now another tab saves its own over the whole one.
+window.addEventListener('storage', ({ key, newValue }) => {
+  const draft = key === null ? undefined : drafts.get(key)
+  if (draft?.savedIn === 'shared' && editedAtOf(newValue ?? '') !== draft.editedAt) put(key!, { ...draft, savedIn: 'nowhere' })
+})
+
+const isIn = (prefix: string) => (key: string) => key.startsWith(prefix)
+
 function drop(keyPrefix: string) {
   for (const key of drafts.keys()) if (key.startsWith(keyPrefix)) drafts.delete(key)
-  for (const store of [tabStore, localStore]) {
-    for (const key of store.keys()) if (key.startsWith(keyPrefix)) store.remove(key)
-  }
+  for (const store of [tabStore, localStore]) store.keys().filter(isIn(keyPrefix)).forEach(store.remove)
   listeners.forEach((listener) => listener())
 }
 
@@ -75,9 +81,13 @@ const names = new Set<string>()
 
 const connectionPrefix = (name: string, connectionId: string) => `${PREFIX}:${name}:${encodeURIComponent(connectionId)}:`
 
-/** Removes every draft of a connection that is gone. */
 export function dropConnectionDrafts(connectionId: string): void {
   names.forEach((name) => drop(connectionPrefix(name, connectionId)))
+}
+
+/** Leaves the drafts of a deleted connection to the tabs that have them open. */
+export function unshareConnectionDrafts(connectionId: string): void {
+  names.forEach((name) => localStore.keys().filter(isIn(connectionPrefix(name, connectionId))).forEach(localStore.remove))
 }
 
 /**
@@ -88,11 +98,11 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
   names.add(name)
   const keyOf = (scope: DraftScope) => connectionPrefix(name, scope.connectionId) + encodeURIComponent(scope.streamName ?? '')
 
-  const parse = (raw: string | null): Draft<T> | null => {
+  const parse = (raw: string | null, savedIn: Draft<T>['savedIn']): Draft<T> | null => {
     if (raw === null) return null
     try {
       const saved = schema.safeParse({ ...empty, ...(parseIntJson(raw.slice(raw.indexOf(':') + 1)) as object) })
-      return saved.success ? { value: saved.data, editedAt: editedAtOf(raw) || null, kept: true } : null
+      return saved.success ? { value: saved.data, editedAt: editedAtOf(raw) || null, savedIn } : null
     } catch {
       return null
     }
@@ -101,11 +111,15 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
   const read = (key: string): Draft<T> => {
     const known = drafts.get(key) as Draft<T> | undefined
     if (known) return known
-    let draft = parse(tabStore.get(key))
+    const own = tabStore.get(key)
+    const shared = tabOnly ? null : localStore.get(key)
+    // Of two copies of one edit the longer is the whole one: the tab may have had no room for all of it.
+    const cut = own !== null && shared !== null && editedAtOf(own) === editedAtOf(shared) && own.length < shared.length
+    let draft = cut ? null : parse(own, 'tab')
     if (!draft) {
-      draft = (tabOnly ? null : parse(localStore.get(key))) ?? { value: empty, editedAt: null, kept: true }
+      draft = parse(shared, 'shared') ?? { value: empty, editedAt: null, savedIn: 'tab' }
       // From here on the draft is this tab's, whatever the other tabs save.
-      if (!tabOnly) tabStore.set(key, serialize(draft.value, draft.editedAt))
+      if (!tabOnly && !cut && tabStore.set(key, serialize(draft.value, draft.editedAt))) draft.savedIn = 'tab'
     }
     drafts.set(key, draft)
     return draft
@@ -123,7 +137,7 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
     }
     const inTab = save(tabStore)
     const shared = !tabOnly && save(localStore)
-    put(key, { value, editedAt, kept: inTab || shared })
+    put(key, { value, editedAt, savedIn: inTab ? 'tab' : shared ? 'shared' : 'nowhere' })
   }
 
   const patch = (scope: DraftScope, change: Partial<T>) => {
@@ -149,7 +163,14 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
       const key = keyOf(scope)
       localStore.remove(key)
       tabStore.set(key, serialize(empty, null))
-      put(key, { value: empty, editedAt: null, kept: true })
+      put(key, { value: empty, editedAt: null, savedIn: 'tab' })
+    },
+
+    /** The drafts of a connection, by the stream they belong to. */
+    ofConnection(connectionId: string): { streamName: string; value: T }[] {
+      const prefix = connectionPrefix(name, connectionId)
+      const keys = new Set([...drafts.keys(), ...tabStore.keys(), ...localStore.keys()].filter(isIn(prefix)))
+      return [...keys].map((key) => ({ streamName: decodeURIComponent(key.slice(prefix.length)), value: read(key).value }))
     },
 
     dropConnection: (connectionId: string) => drop(connectionPrefix(name, connectionId)),

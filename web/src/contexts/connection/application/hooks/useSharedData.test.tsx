@@ -29,8 +29,8 @@ async function openTab(queries: Record<string, unknown[]>) {
   const { sharedDataChanged } = await import('@/hooks/sharedData')
   const { connectionMoved } = await import('../connectionData')
   const { useSharedData } = await import('./useSharedData')
-  const client = new QueryClient()
-  for (const key of Object.values(queries)) client.setQueryData(key, 'read')
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  for (const key of Object.values(queries)) client.setQueryData(key, key[0] === 'connections' ? [{ id: 'c1' }] : 'read')
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   renderHook(() => useSharedData(), { wrapper })
   const stale = () => Object.keys(queries).filter((name) => client.getQueryState(queries[name])?.isInvalidated)
