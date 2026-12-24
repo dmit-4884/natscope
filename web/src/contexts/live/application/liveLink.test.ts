@@ -90,8 +90,8 @@ describe('LiveLink', () => {
     await later(0)
     expect(feed.getState().link.status).toBe('reconnecting')
     const before = calls.length
-    await later(15_000)
-    expect(calls.length).toBeGreaterThan(before)
+    for (let waited = 0; calls.length === before && waited < 15_000; waited += 500) await later(500)
+    expect(calls).toHaveLength(before + 1)
     calls.at(-1)!.send(started)
     await later(0)
     expect(feed.getState().link.status).toBe('live')
