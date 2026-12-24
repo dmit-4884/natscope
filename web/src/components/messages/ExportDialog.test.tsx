@@ -155,6 +155,21 @@ describe('ExportDialog range export', () => {
     expect(api.getMessages.mock.calls[0][1]).toMatchObject({ subject_filter: 'orders.eu.>', max_payload_bytes: 0 })
   })
 
+  it('names the file by the stream and the date on the clock', async () => {
+    api.getMessages.mockResolvedValue(page(1, 3, false))
+    const names: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download)
+    })
+    const user = userEvent.setup()
+    renderRange()
+    await user.click(screen.getByTestId('export-scope-range'))
+    await user.click(screen.getByTestId('export-confirm'))
+    await waitFor(() => expect(names).toHaveLength(1))
+    expect(names[0]).toMatch(/^ORDERS-messages-\d{4}-\d\d-\d\dT\d\d-\d\d\.ndjson$/)
+    click.mockRestore()
+  })
+
   it('applies every filter of the list to an export from the server, and names them', async () => {
     api.searchMessages
       .mockImplementationOnce(async function* () {

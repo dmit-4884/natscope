@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import type { FilterValues } from '@/types/messages'
 import type { Message } from '@/types/nats'
 import { FieldErrors, Modal, NumberField, DownloadIcon } from '@/components/ui'
+import { datedFileName, downloadBlob } from '@/utils/download'
 import { formatCount } from '@/utils/formatters'
 import { getErrorMessage } from '@/api/errors'
 import { getMessages, searchMessages } from '@/api/messages'
@@ -121,17 +122,8 @@ export default function ExportDialog({
     includeDecoded: options.includeDecoded,
   })
 
-  const download = (parts: BlobPart[], mime: string, extension: string) => {
-    const blob = new Blob(parts, { type: mime })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${streamName}-messages-${Date.now()}.${extension}`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }
+  const download = (parts: BlobPart[], mime: string, extension: string) =>
+    downloadBlob(new Blob(parts, { type: mime }), datedFileName(`${streamName}-messages`, extension, { withTime: true }))
 
   // Server-side full-range export: page forward from first seq, full payloads
   // (max_payload_bytes: 0), up to limit.
