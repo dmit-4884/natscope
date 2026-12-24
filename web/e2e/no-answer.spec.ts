@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { call, deleteConnectionsByPrefix, deleteStream, deleteTemplatesByPrefix, recreateStream, streamMessageCount } from './api'
-import { test, expect } from './fixtures'
+import { test, expect, pageOf } from './fixtures'
 
 const STREAM = 'E2E_NO_ANSWER'
 const RPC = '**/natscope.*/**'
@@ -94,7 +94,8 @@ test.describe('without an answer', () => {
     await expect(problem(page)).toContainText('Cannot connect to NATS at 127.0.0.1:4: connection refused')
     await expect(page.getByRole('button', { name: /^Not connected/ })).toBeVisible()
 
-    await page.goto('/settings/connections')
+    const [, deadId] = /\/c\/([^/]+)/.exec(page.url())!
+    await page.goto(pageOf(deadId, '/settings/connections'))
     const card = page.locator('.group').filter({ hasText: 'e2e-dead' })
     await expect(card.getByText('Not connected')).toBeVisible()
     await expect(card.getByText('Connected', { exact: true })).toHaveCount(0)

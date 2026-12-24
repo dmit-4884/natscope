@@ -135,7 +135,7 @@ test.describe('drafts', () => {
     await text.fill(broken)
     await updateStream(env.connectionId, DRAFTY, { maxMsgs: '80' })
 
-    await expect(page.getByTestId('edit-notice')).toContainText('once the JSON is complete', { timeout: 15_000 })
+    await expect(page.getByTestId('edit-notice')).toContainText('once the mistake below is fixed', { timeout: 15_000 })
     await expect(text).toHaveValue(broken)
     await text.fill(broken.replace('"max_msgs": ', '"max_msgs": 100'))
     await expect(text).toHaveValue(/"description": "mine"[^]*"max_msgs": 80/)
