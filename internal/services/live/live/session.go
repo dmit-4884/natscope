@@ -56,6 +56,8 @@ type session struct {
 	counters entities.LiveCounters
 	entries  []entities.LiveEntry
 	linkDown bool
+	// seenAt is when the link was last up.
+	seenAt time.Time
 }
 
 // run passes on what comes from source until ctx ends, the source fails, or one of the ends closes.
@@ -227,8 +229,13 @@ func (s *session) sendStats() error {
 	if err := s.flush(); err != nil {
 		return err
 	}
+	if !s.linkDown {
+		s.seenAt = time.Now()
+	}
 	messages, bytes := s.speed.speed()
-	return s.emit(&entities.LiveEvent{Stats: &entities.LiveStats{Counters: s.counters, MessagesPerSecond: messages, BytesPerSecond: bytes}})
+	return s.emit(&entities.LiveEvent{Stats: &entities.LiveStats{
+		Counters: s.counters, MessagesPerSecond: messages, BytesPerSecond: bytes, SeenAt: s.seenAt,
+	}})
 }
 
 func (s *session) checkLink() error {

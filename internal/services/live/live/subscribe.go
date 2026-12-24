@@ -99,6 +99,9 @@ func (s *Service) follow(ctx context.Context, connectionID string, in *entities.
 		if in.StreamCreatedAt != nil {
 			opts.StreamCreatedAt = *in.StreamCreatedAt
 		}
+		if in.SeenAt != nil {
+			opts.SeenAt = *in.SeenAt
+		}
 	}
 	for event, err := range s.natsService.FollowStream(ctx, connectionID, in.Name, opts) {
 		it := item{started: event.Started, message: event.Message, gap: event.Gap, err: err, sequence: event.Sequence}

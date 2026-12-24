@@ -35,6 +35,9 @@ type LiveStreamSource struct {
 
 	// StreamCreatedAt is when the stream FromSequence counts in was created; nil when unknown.
 	StreamCreatedAt *time.Time
+
+	// SeenAt is when that stream was last seen, see FollowOptions.
+	SeenAt *time.Time
 }
 
 // LiveSubjectsSource listens on core NATS subjects.
@@ -95,6 +98,9 @@ type LiveStarted struct {
 
 	// StreamCreatedAt is nil for core NATS subjects.
 	StreamCreatedAt *time.Time
+
+	// SeenAt is when the stream was seen like this; nil for core NATS subjects.
+	SeenAt *time.Time
 }
 
 // LiveConnection reports a change of the NATS connection a session runs over.
@@ -179,6 +185,9 @@ type LiveStats struct {
 	// MessagesPerSecond and BytesPerSecond are nil until they have been measured long enough.
 	MessagesPerSecond *float64
 	BytesPerSecond    *float64
+
+	// SeenAt is when the session last had a connection to NATS.
+	SeenAt time.Time
 }
 
 // LiveError is a non-fatal in-stream notification; fatal errors are returned
@@ -213,6 +222,10 @@ type FollowOptions struct {
 
 	// StreamCreatedAt is when the stream FromSequence counts in was created; zero when unknown.
 	StreamCreatedAt time.Time
+
+	// SeenAt is when that stream was last seen. In another stream of the name, such as that of another server, only the
+	// messages stored later are new; zero takes all of them for new.
+	SeenAt time.Time
 
 	// MaxBacklog passes over the oldest of more messages than this between FromSequence and the end of the stream.
 	MaxBacklog uint64

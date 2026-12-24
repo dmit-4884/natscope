@@ -252,6 +252,31 @@ func TestFollowStream_NoticesAStreamThatStartedAnew(t *testing.T) {
 	assert.Equal(t, []entities.LiveGap{{Reason: entities.LiveGapRecreated}}, gaps)
 }
 
+// The connection was moved to another server, whose stream of the same name has a history of its own.
+func TestFollowStream_LeavesOutTheHistoryOfAnotherServer(t *testing.T) {
+	t.Parallel()
+	for name, retention := range map[string]jetstream.RetentionPolicy{"limits": jetstream.LimitsPolicy, "queue": jetstream.WorkQueuePolicy} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			url, js, _ := followServer(t, jetstream.StreamConfig{Name: "S", Subjects: []string{"s.>"}, Retention: retention})
+			publishNumbers(t, js, "s.a", 1, 30)
+			time.Sleep(clockSkew + 100*time.Millisecond)
+			seen := time.Now()
+			publishNumbers(t, js, "s.a", 31, 33)
+
+			f := startFollowing(t, dialClient(t, url), "S", entities.FollowOptions{
+				FromSequence: 8, StreamCreatedAt: time.Now().Add(-time.Hour), SeenAt: seen,
+			}, nil)
+			f.waitFor(t, 3)
+			publishNumbers(t, js, "s.a", 34, 34)
+			f.waitFor(t, 4)
+			payloads, _, gaps := f.state()
+			assert.Equal(t, numbers(31, 34), payloads)
+			assert.Equal(t, []entities.LiveGap{{Reason: entities.LiveGapRecreated}}, gaps)
+		})
+	}
+}
+
 func TestFollowStream_EndsWhenTheStreamIsDeleted(t *testing.T) {
 	t.Parallel()
 	for name, opts := range map[string]entities.FollowOptions{"consumer": {}, "by number": {WithoutConsumer: true}} {

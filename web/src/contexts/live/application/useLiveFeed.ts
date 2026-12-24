@@ -41,6 +41,7 @@ function toRequest(feed: LiveFeed, connectionId: string, source: LiveSource): Li
         subjectFilter: source.subjectFilter,
         fromSequence: position?.sequence,
         streamCreatedAt: position?.streamCreatedAt,
+        seenAt: position?.seenAt,
       },
     },
     filter: source.conditions,

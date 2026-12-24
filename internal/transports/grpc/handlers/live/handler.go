@@ -145,6 +145,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 			Counters:          toProtoLiveCounters(ev.Stats.Counters),
 			MessagesPerSecond: ev.Stats.MessagesPerSecond,
 			BytesPerSecond:    ev.Stats.BytesPerSecond,
+			SeenAt:            timestamppb.New(ev.Stats.SeenAt),
 		}}
 	case ev.Error != nil:
 		liveErr := &livepb.LiveError{

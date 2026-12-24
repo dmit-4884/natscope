@@ -54,7 +54,7 @@ func (f *follower) byNumber(ctx context.Context) error {
 			err = f.readTo(ctx, info, shelf)
 		}
 		if err == nil {
-			f.failures = 0
+			f.failures, f.seen = 0, asked
 			shelf.listen(ctx, f.c, info.Config.Subjects)
 			shelf.expire(asked.Add(-copyLifetime))
 		} else if err = f.goOn(ctx, err); err != nil {
@@ -82,7 +82,7 @@ func (f *follower) readTo(ctx context.Context, info *jetstream.StreamInfo, shelf
 			return err
 		}
 	}
-	if err := f.goOnIn(info); err != nil {
+	if err := f.goOnIn(ctx, info); err != nil {
 		return err
 	}
 	for last := info.State.LastSeq; f.next <= last; {

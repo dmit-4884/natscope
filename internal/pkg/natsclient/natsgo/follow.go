@@ -58,7 +58,7 @@ func (c *Client) FollowStream(ctx context.Context, streamName string, opts entit
 		if opts.SubjectFilter == ">" {
 			opts.SubjectFilter = ""
 		}
-		f := &follower{c: c, name: streamName, opts: opts, next: opts.FromSequence, created: opts.StreamCreatedAt, yield: yield}
+		f := &follower{c: c, name: streamName, opts: opts, next: opts.FromSequence, created: opts.StreamCreatedAt, seen: opts.SeenAt, yield: yield}
 		if err := f.run(ctx); err != nil && !errors.Is(err, errFollowStopped) && ctx.Err() == nil {
 			yield(entities.FollowEvent{}, wrapErr(err))
 		}
@@ -73,9 +73,10 @@ type follower struct {
 	yield  func(entities.FollowEvent, error) bool
 	stream jetstream.Stream
 
-	// next is the first sequence not dealt with yet, in the stream created at created.
+	// next is the first sequence not dealt with yet, in the stream created at created and last seen at seen.
 	next    uint64
 	created time.Time
+	seen    time.Time
 
 	// failures counts the errors since the last success.
 	failures int
@@ -108,7 +109,10 @@ func (f *follower) run(ctx context.Context) error {
 	info := stream.CachedInfo()
 	byNumber := f.opts.WithoutConsumer || info.Config.Retention != jetstream.LimitsPolicy || info.Config.MaxConsumers > 0
 
-	gaps := f.locate(info)
+	gaps, err := f.locate(ctx, info)
+	if err != nil {
+		return err
+	}
 	passed, err := f.passOver(ctx, info, byNumber)
 	if err != nil {
 		return err
@@ -129,14 +133,18 @@ func (f *follower) run(ctx context.Context) error {
 }
 
 func (f *follower) emitStarted() error {
-	created := f.created
-	return f.emit(entities.FollowEvent{Started: &entities.LiveStarted{NextSequence: f.next, StreamCreatedAt: &created}})
+	created, seen := f.created, f.seen
+	return f.emit(entities.FollowEvent{Started: &entities.LiveStarted{NextSequence: f.next, StreamCreatedAt: &created, SeenAt: &seen}})
 }
 
 // goOnIn goes on in the stream as info shows it now, and says so when it counts anew.
-func (f *follower) goOnIn(info *jetstream.StreamInfo) error {
+func (f *follower) goOnIn(ctx context.Context, info *jetstream.StreamInfo) error {
 	anew := f.countsAnew(info)
-	if err := f.emitGaps(f.locate(info)); err != nil {
+	gaps, err := f.locate(ctx, info)
+	if err != nil {
+		return err
+	}
+	if err := f.emitGaps(gaps); err != nil {
 		return err
 	}
 	if anew {
@@ -147,22 +155,44 @@ func (f *follower) goOnIn(info *jetstream.StreamInfo) error {
 
 // locate moves next to the first sequence there is to read in the stream as info shows it, and tells what is missing
 // before it.
-func (f *follower) locate(info *jetstream.StreamInfo) []entities.LiveGap {
+func (f *follower) locate(ctx context.Context, info *jetstream.StreamInfo) ([]entities.LiveGap, error) {
 	first, last := max(info.State.FirstSeq, 1), info.State.LastSeq
 	var gaps []entities.LiveGap
 	switch {
 	case f.next == 0:
 		f.next = last + 1
 	case f.countsAnew(info):
+		next, err := f.firstNew(ctx, info)
+		if err != nil {
+			return nil, err
+		}
 		gaps = append(gaps, entities.LiveGap{Reason: entities.LiveGapRecreated})
-		f.next = first
+		f.next = next
 	case f.next < first:
 		// The messages may have been of other subjects than the filter takes.
 		gaps = append(gaps, f.gap(entities.LiveGapRemoved, f.next, first-1, f.countable(first-f.next)))
 		f.next = first
 	}
-	f.created = info.Created
-	return gaps
+	f.created, f.seen = info.Created, time.Now()
+	return gaps, nil
+}
+
+// clockSkew is how far the clocks of natscope and the server may be apart.
+const clockSkew = 2 * time.Second
+
+// firstNew finds where to start in another stream than the one read so far. One created in its place holds only messages
+// from after that was last seen. The stream of another server may hold old ones, which nobody waits for in a live view.
+func (f *follower) firstNew(ctx context.Context, info *jetstream.StreamInfo) (uint64, error) {
+	first, last := max(info.State.FirstSeq, 1), info.State.LastSeq
+	since := f.seen.Add(-clockSkew)
+	switch {
+	case f.seen.IsZero(), !info.State.FirstTime.Before(since):
+		return first, nil
+	case info.State.LastTime.Before(since):
+		return last + 1, nil
+	default:
+		return f.c.resolveSeqByTime(ctx, f.name, "", since)
+	}
 }
 
 // countsAnew reports whether next is not a sequence of the stream that info shows: the stream was created again, or lost
@@ -265,7 +295,7 @@ func (f *follower) byConsumer(ctx context.Context) error {
 			}
 			continue
 		}
-		if err := f.goOnIn(info); err != nil {
+		if err := f.goOnIn(ctx, info); err != nil {
 			return err
 		}
 	}
@@ -318,7 +348,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 			return batchErr
 		}
 		if got > 0 {
-			f.failures = 0
+			f.failures, f.seen = 0, time.Now()
 			size = fetchSize(msgsRead, bytesRead)
 			continue
 		}
@@ -329,7 +359,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 		if lost {
 			return nil
 		}
-		f.failures = 0
+		f.failures, f.seen = 0, time.Now()
 	}
 }
 

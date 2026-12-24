@@ -40,6 +40,7 @@ export interface FeedState {
 export interface FeedPosition {
   sequence: bigint
   streamCreatedAt?: Timestamp
+  seenAt?: Timestamp
 }
 
 const NO_COUNTS: FeedCounts = { received: 0, filtered: 0, skipped: 0 }
@@ -114,6 +115,8 @@ export class LiveFeed {
   private running = NO_COUNTS
 
   private streamCreatedAt?: Timestamp
+  /** When natscope last had the stream before it, by its own clock. */
+  private seenAt?: Timestamp
   /** The last sequence dealt with; null without a stream. */
   private sequence: bigint | null = null
   /** The last sequence before this feed, for reading it again with another filter. */
@@ -158,7 +161,7 @@ export class LiveFeed {
 
   /** Where the next connection to the stream goes on; null for a feed that has not started. */
   position(): FeedPosition | null {
-    return this.sequence === null ? null : { sequence: this.sequence + 1n, streamCreatedAt: this.streamCreatedAt }
+    return this.sequence === null ? null : { sequence: this.sequence + 1n, streamCreatedAt: this.streamCreatedAt, seenAt: this.seenAt }
   }
 
   /** Reads the stream from the start of the feed again when the filter is another one than before. */
@@ -177,7 +180,8 @@ export class LiveFeed {
   }
 
   /** The connection runs. */
-  started({ nextSequence, streamCreatedAt }: LiveStarted): void {
+  started({ nextSequence, streamCreatedAt, seenAt }: LiveStarted): void {
+    this.seenAt = seenAt
     if (nextSequence > 0n) {
       const last = nextSequence - 1n
       const known = this.streamCreatedAt
@@ -210,7 +214,8 @@ export class LiveFeed {
     this.take(rows)
   }
 
-  stats({ counters, messagesPerSecond, bytesPerSecond }: LiveStats): void {
+  stats({ counters, messagesPerSecond, bytesPerSecond, seenAt }: LiveStats): void {
+    this.seenAt = seenAt
     this.count(counters)
     const speed = messagesPerSecond === undefined ? null : { messages: messagesPerSecond, bytes: bytesPerSecond ?? 0 }
     const { speed: shown } = this.state

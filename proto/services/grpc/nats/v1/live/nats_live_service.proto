@@ -99,9 +99,13 @@ message LiveStreamSource {
   // When too many messages have come since, the oldest of them are passed over and leave a gap.
   optional uint64 from_sequence = 3 [(buf.validate.field).uint64.gt = 0];
 
-  // Optional. When the stream that from_sequence counts in was created, as LiveStarted told. A stream created again
-  // under the same name counts anew, and is then read from its first message.
+  // Optional. When the stream that from_sequence counts in was created, as LiveStarted told. Another stream of the same
+  // name counts anew: a new one in its place, or that of another server. It is then read from the first message
+  // stored after seen_at.
   google.protobuf.Timestamp stream_created_at = 4;
+
+  // Optional. The last seen_at of the subscription this one goes on from.
+  google.protobuf.Timestamp seen_at = 5;
 }
 
 // Listens on core NATS subjects. Core NATS keeps no copy: what is missed is gone.
@@ -167,6 +171,9 @@ message LiveStarted {
 
   // Optional. When the stream was created; unset for core NATS subjects.
   google.protobuf.Timestamp stream_created_at = 2;
+
+  // Optional. When the stream was seen like this, by the clock of natscope; unset for core NATS subjects.
+  google.protobuf.Timestamp seen_at = 3;
 }
 
 // Defines messages and gaps delivered in a single server-stream frame.
@@ -254,6 +261,9 @@ message LiveStats {
 
   // Optional. Payload bytes received per second; set together with messages_per_second.
   optional double bytes_per_second = 3;
+
+  // Required. When the subscription last had a connection to NATS, by the clock of natscope.
+  google.protobuf.Timestamp seen_at = 4;
 }
 
 // Defines an error event encountered during live message delivery.
