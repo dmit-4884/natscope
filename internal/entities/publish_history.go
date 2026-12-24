@@ -69,7 +69,7 @@ type PublishHistory struct {
 	Duplicate bool
 
 	// Headers are the NATS headers sent with the message.
-	Headers map[string]string
+	Headers map[string][]string
 
 	// Error is the failure message, nil on success.
 	Error *string
@@ -115,6 +115,6 @@ type PublishHistoryCreate struct {
 	Sequence       *uint64
 	Success        bool
 	Duplicate      bool
-	Headers        map[string]string
+	Headers        map[string][]string
 	Error          *string
 }

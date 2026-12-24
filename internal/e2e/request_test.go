@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
@@ -47,7 +48,7 @@ func TestRequestReply(t *testing.T) {
 			ConnectionId: connID,
 			Subject:      "svc.echo",
 			Data:         "ping",
-			Headers:      map[string]string{"Trace": "t-1"},
+			Headers:      []*natspb.MessageHeader{{Name: "Trace", Values: []string{"t-1"}}},
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, []byte("echo: ping"), resp.Msg.GetData())

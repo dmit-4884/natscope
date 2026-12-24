@@ -69,6 +69,18 @@ func DecodeResultToProto(r *entities.DecodeResult) *protopb.DecodeResult {
 	}
 }
 
+// MessageHeadersFromProto reads headers off the wire; the values of a name listed twice come together.
+func MessageHeadersFromProto(headers []*natspb.MessageHeader) map[string][]string {
+	if len(headers) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(headers))
+	for _, h := range headers {
+		out[h.GetName()] = append(out[h.GetName()], h.GetValues()...)
+	}
+	return out
+}
+
 // MessageHeadersToProto converts message headers for the wire. The NATS client keeps them in a map, so their order in the
 // message is lost; sorted by name they at least stay in one order.
 func MessageHeadersToProto(headers map[string][]string) []*natspb.MessageHeader {

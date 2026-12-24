@@ -214,7 +214,7 @@ func (c *Client) rememberRemoteLevel(level int) int32 {
 }
 
 // headerFeatures lists the version-gated features a publish's headers use.
-func headerFeatures(headers map[string]string) []feature {
+func headerFeatures(headers map[string][]string) []feature {
 	var out []feature
 	add := func(f feature) {
 		if !slices.Contains(out, f) {
@@ -229,7 +229,7 @@ func headerFeatures(headers map[string]string) []feature {
 	}
 	if pattern, ok := headers[headerSchedule]; ok {
 		add(featMsgSchedules)
-		if !strings.HasPrefix(pattern, scheduleAtPrefix) {
+		if len(pattern) == 0 || !strings.HasPrefix(pattern[0], scheduleAtPrefix) {
 			add(featCronSchedules)
 		}
 	}

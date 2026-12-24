@@ -98,7 +98,7 @@ sql:
           - {column: publish_history.duplicate, go_type: bool}
           - {column: publish_history.payload_size, go_type: int}
           - {column: publish_history.sequence, go_type: {type: uint64, pointer: true}}
-          - {column: publish_history.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringMap}}
+          - {column: publish_history.headers, go_type: {import: github.com/dmit-4884/natscope/internal/pkg/sqlitedb, type: StringLists}}
   - engine: sqlite
     schema: internal/storages/migrations
     queries: internal/storages/mappings/sqlite/queries.sql
@@ -172,3 +172,16 @@ sql:
         emit_pointers_for_null_types: true
         rename:
           proto_conflict: ConflictRow
+  - engine: sqlite
+    schema: internal/storages/migrations
+    queries: internal/storages/bookmarks/sqlite/queries.sql
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/storages/bookmarks/sqlite/sqlcgen
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        rename:
+          bookmark: BookmarkRow
+        overrides:
+          - {column: bookmarks.sequence, go_type: uint64}

@@ -225,7 +225,7 @@ type Publisher interface {
 		connectionID string,
 		subject string,
 		data []byte,
-		headers map[string]string,
+		headers map[string][]string,
 	) error
 
 	// PublishToStream publishes to a JetStream stream, returning the ack.
@@ -234,7 +234,7 @@ type Publisher interface {
 		connectionID string,
 		subject string,
 		data []byte,
-		headers map[string]string,
+		headers map[string][]string,
 	) (*entities.PubAck, error)
 }
 
@@ -247,7 +247,7 @@ type Requester interface {
 		connectionID string,
 		subject string,
 		data []byte,
-		headers map[string]string,
+		headers map[string][]string,
 	) (*entities.Reply, error)
 }
 

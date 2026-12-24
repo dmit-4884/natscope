@@ -38,9 +38,9 @@ type mockNATSService struct {
 	natssvc.ConnectionManager
 	natssvc.Publisher
 	natssvc.Requester
-	publishFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.PubAck, error)
-	corePublishFn func(ctx context.Context, connID, subject string, data []byte, headers map[string]string) error
-	requestFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.Reply, error)
+	publishFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error)
+	corePublishFn func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) error
+	requestFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error)
 	urlFn         func(connID string) (string, error)
 	writableErr   error
 }
@@ -49,15 +49,15 @@ func (m *mockNATSService) EnsureWritable(context.Context, string) error {
 	return m.writableErr
 }
 
-func (m *mockNATSService) Publish(ctx context.Context, connID, subject string, data []byte, headers map[string]string) error {
+func (m *mockNATSService) Publish(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) error {
 	return m.corePublishFn(ctx, connID, subject, data, headers)
 }
 
-func (m *mockNATSService) PublishToStream(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.PubAck, error) {
+func (m *mockNATSService) PublishToStream(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error) {
 	return m.publishFn(ctx, connID, subject, data, headers)
 }
 
-func (m *mockNATSService) Request(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.Reply, error) {
+func (m *mockNATSService) Request(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error) {
 	return m.requestFn(ctx, connID, subject, data, headers)
 }
 
@@ -110,7 +110,7 @@ func TestPublish_RawJSON(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, subject string, data []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, subject string, data []byte, _ map[string][]string) (*entities.PubAck, error) {
 			assert.Equal(t, "orders.created", subject)
 			assert.Equal(t, []byte(`{"id":1}`), data, "raw JSON bytes should be passed through")
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 42}, nil
@@ -144,7 +144,7 @@ func TestPublish_ClientHasGoneButHistoryKeepsTheMessage(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(context.Context, string, string, []byte, map[string]string) (*entities.PubAck, error) {
+		publishFn: func(context.Context, string, string, []byte, map[string][]string) (*entities.PubAck, error) {
 			cancel()
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 42}, nil
 		},
@@ -163,9 +163,9 @@ func TestPublish_CoreGoesOverCoreNATSWithoutHistory(t *testing.T) {
 	hist := &recordedHistory{}
 	var gotSubject string
 	var gotData []byte
-	var gotHeaders map[string]string
+	var gotHeaders map[string][]string
 	natsm := &mockNATSService{
-		corePublishFn: func(_ context.Context, _, subject string, data []byte, headers map[string]string) error {
+		corePublishFn: func(_ context.Context, _, subject string, data []byte, headers map[string][]string) error {
 			gotSubject, gotData, gotHeaders = subject, data, headers
 			return nil
 		},
@@ -175,7 +175,7 @@ func TestPublish_CoreGoesOverCoreNATSWithoutHistory(t *testing.T) {
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
 		Subject:      "_INBOX.reply",
-		Headers:      map[string]string{"X-Trace": "t"},
+		Headers:      map[string][]string{"X-Trace": {"t"}},
 		Core:         true,
 	})
 
@@ -184,7 +184,7 @@ func TestPublish_CoreGoesOverCoreNATSWithoutHistory(t *testing.T) {
 	assert.Empty(t, resp.Stream)
 	assert.Equal(t, "_INBOX.reply", gotSubject)
 	assert.Empty(t, gotData, "a core publish may carry no body")
-	assert.Equal(t, map[string]string{"X-Trace": "t"}, gotHeaders)
+	assert.Equal(t, map[string][]string{"X-Trace": {"t"}}, gotHeaders)
 	hist.mu.Lock()
 	defer hist.mu.Unlock()
 	assert.Zero(t, hist.called, "ad hoc core publishes stay out of the stream publish history")
@@ -194,7 +194,7 @@ func TestPublish_CoreDeniedIsASoftFailure(t *testing.T) {
 	t.Parallel()
 
 	natsm := &mockNATSService{
-		corePublishFn: func(context.Context, string, string, []byte, map[string]string) error {
+		corePublishFn: func(context.Context, string, string, []byte, map[string][]string) error {
 			return &errs.NATSPermissionError{Operation: errs.PermissionOperationPublish, Subject: "secret.op"}
 		},
 	}
@@ -232,7 +232,7 @@ func TestPublish_FailureTexts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			natsm := &mockNATSService{
-				publishFn: func(context.Context, string, string, []byte, map[string]string) (*entities.PubAck, error) {
+				publishFn: func(context.Context, string, string, []byte, map[string][]string) (*entities.PubAck, error) {
 					return nil, tt.err
 				},
 			}
@@ -251,9 +251,9 @@ func TestPublish_CounterIncrement(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, data []byte, headers map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, data []byte, headers map[string][]string) (*entities.PubAck, error) {
 			assert.Empty(t, data, "a counter increment carries no body")
-			assert.Equal(t, "+5", headers["Nats-Incr"])
+			assert.Equal(t, []string{"+5"}, headers["Nats-Incr"])
 			return &entities.PubAck{Stream: "HITS", Sequence: 3, Value: "12"}, nil
 		},
 	}
@@ -262,7 +262,7 @@ func TestPublish_CounterIncrement(t *testing.T) {
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
 		Subject:      "hits.page",
-		Headers:      map[string]string{"Nats-Incr": "+5"},
+		Headers:      map[string][]string{"Nats-Incr": {"+5"}},
 	})
 
 	require.NoError(t, err)
@@ -275,7 +275,7 @@ func TestPublish_NoCounterValueForPlainMessages(t *testing.T) {
 	t.Parallel()
 
 	natsm := &mockNATSService{
-		publishFn: func(context.Context, string, string, []byte, map[string]string) (*entities.PubAck, error) {
+		publishFn: func(context.Context, string, string, []byte, map[string][]string) (*entities.PubAck, error) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 1}, nil
 		},
 	}
@@ -302,7 +302,7 @@ func TestPublish_ProtoEncoded(t *testing.T) {
 		},
 	}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, data []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, data []byte, _ map[string][]string) (*entities.PubAck, error) {
 			assert.Equal(t, encoded, data, "encoded protobuf bytes should be published")
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 7}, nil
 		},
@@ -338,7 +338,7 @@ func TestPublish_EncodeError(t *testing.T) {
 		encodeRawFn: func(_ context.Context, _ entities.CodecRequest) ([]byte, error) { return nil, encErr },
 	}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			t.Fatal("nats.PublishToStream should not be called on encode error")
 			return nil, nil
 		},
@@ -391,7 +391,7 @@ func TestPublish_PublishError_RecordedAsFailure(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			return nil, errors.New("stream not found")
 		},
 	}
@@ -419,7 +419,7 @@ func TestPublish_HistoryRecordFailureDoesNotPropagate(t *testing.T) {
 
 	hist := &recordedHistory{err: errors.New("disk full")}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			return &entities.PubAck{Stream: "S", Sequence: 1}, nil
 		},
 	}
@@ -440,7 +440,7 @@ func TestPublish_RespectsCustomTimeoutFromSettings(t *testing.T) {
 
 	called := make(chan struct{})
 	natsm := &mockNATSService{
-		publishFn: func(ctx context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(ctx context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			deadline, ok := ctx.Deadline()
 			require.True(t, ok, "publish must be called with a deadline")
 			require.NotNil(t, deadline)
@@ -465,7 +465,7 @@ func TestPublish_MissingSourceIDForMessageType(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			t.Fatal("nats.PublishToStream should not be called when validation fails up-front")
 			return nil, nil
 		},
@@ -490,7 +490,7 @@ func TestPublish_RejectsWildcardSubject(t *testing.T) {
 	t.Parallel()
 
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			t.Fatal("nats.PublishToStream should not be called for an invalid subject")
 			return nil, nil
 		},
@@ -508,7 +508,7 @@ func TestPublish_RejectsInvalidHeaderName(t *testing.T) {
 	t.Parallel()
 
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			t.Fatal("nats.PublishToStream should not be called for an invalid header name")
 			return nil, nil
 		},
@@ -517,7 +517,7 @@ func TestPublish_RejectsInvalidHeaderName(t *testing.T) {
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "orders.created", Data: "{}",
-		Headers: map[string]string{"Bad Key": "v"},
+		Headers: map[string][]string{"Bad Key": {"v"}},
 	})
 	require.Error(t, err, "an invalid header name must be a transport error, not a silently incomplete publish")
 }
@@ -528,7 +528,7 @@ func TestPublish_SkipsHistoryForUnknownConnection(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			return &entities.PubAck{Stream: "S", Sequence: 1}, nil
 		},
 		urlFn: func(string) (string, error) { return "", errs.ErrSavedConnectionNotFound },
@@ -550,7 +550,7 @@ func TestPublish_HistoryKeepsTextEncodingHeadersAndDuplicate(t *testing.T) {
 
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.PubAck, error) {
+		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 7, Duplicate: true}, nil
 		},
 	}
@@ -560,7 +560,7 @@ func TestPublish_HistoryKeepsTextEncodingHeadersAndDuplicate(t *testing.T) {
 		ConnectionID: "conn-1",
 		Subject:      "orders.created",
 		Data:         "plain text",
-		Headers:      map[string]string{"Nats-Msg-Id": "m-1"},
+		Headers:      map[string][]string{"Nats-Msg-Id": {"m-1"}},
 	})
 	require.NoError(t, err)
 
@@ -569,7 +569,7 @@ func TestPublish_HistoryKeepsTextEncodingHeadersAndDuplicate(t *testing.T) {
 	require.NotNil(t, hist.last)
 	assert.Equal(t, entities.EncodingTypeText, hist.last.EncodingType)
 	assert.True(t, hist.last.Duplicate)
-	assert.Equal(t, map[string]string{"Nats-Msg-Id": "m-1"}, hist.last.Headers)
+	assert.Equal(t, map[string][]string{"Nats-Msg-Id": {"m-1"}}, hist.last.Headers)
 }
 
 func TestPublish_ReadOnlyIsRefusedBeforeEncoding(t *testing.T) {

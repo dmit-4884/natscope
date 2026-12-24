@@ -17,6 +17,7 @@ import (
 
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
@@ -132,7 +133,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 			ConnectionId: connID,
 			Subject:      "core.out",
 			Data:         `{"resent":true}`,
-			Headers:      map[string]string{"X-Trace": "t-1"},
+			Headers:      []*natspb.MessageHeader{{Name: "X-Trace", Values: []string{"t-1"}}},
 			Core:         true,
 		}))
 		require.NoError(t, err)

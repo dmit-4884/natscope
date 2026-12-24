@@ -60,7 +60,7 @@ func (s *Service) Publish(
 	connectionID string,
 	subject string,
 	data []byte,
-	headers map[string]string,
+	headers map[string][]string,
 ) error {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
@@ -75,7 +75,7 @@ func (s *Service) PublishToStream(
 	connectionID string,
 	subject string,
 	data []byte,
-	headers map[string]string,
+	headers map[string][]string,
 ) (*entities.PubAck, error) {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Service) Request(
 	connectionID string,
 	subject string,
 	data []byte,
-	headers map[string]string,
+	headers map[string][]string,
 ) (*entities.Reply, error) {
 	c, err := s.client(ctx, connectionID)
 	if err != nil {

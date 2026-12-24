@@ -98,7 +98,7 @@ func TestHandler_PublishMessage(t *testing.T) {
 		resp, err := handler.PublishMessage(t.Context(), connect.NewRequest(&publishpb.PublishMessageRequest{
 			ConnectionId: "conn-1",
 			Subject:      "hits.page",
-			Headers:      map[string]string{"Nats-Incr": "+1"},
+			Headers:      []*natspb.MessageHeader{{Name: "Nats-Incr", Values: []string{"+1"}}},
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, "12", resp.Msg.GetCounterValue())
@@ -169,7 +169,7 @@ func TestHandler_RequestMessage(t *testing.T) {
 			ConnectionId: "conn-1",
 			Subject:      "svc.ping",
 			Data:         `{"n":1}`,
-			Headers:      map[string]string{"K": "v"},
+			Headers:      []*natspb.MessageHeader{{Name: "K", Values: []string{"v", "w"}}},
 			MessageType:  &msgType,
 			SourceId:     &sourceID,
 			Timeout:      durationpb.New(2 * time.Second),
@@ -181,7 +181,7 @@ func TestHandler_RequestMessage(t *testing.T) {
 		assert.Equal(t, "conn-1", got.ConnectionID)
 		assert.Equal(t, "svc.ping", got.Subject)
 		assert.JSONEq(t, `{"n":1}`, got.Data)
-		assert.Equal(t, map[string]string{"K": "v"}, got.Headers)
+		assert.Equal(t, map[string][]string{"K": {"v", "w"}}, got.Headers)
 		require.NotNil(t, got.MessageType)
 		assert.Equal(t, "api.v1.Ping", *got.MessageType)
 		require.NotNil(t, got.SourceID)

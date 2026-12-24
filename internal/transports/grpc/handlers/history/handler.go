@@ -64,12 +64,15 @@ func (h *Handler) ListPublishHistory(
 
 	return connect.NewResponse(&historypb.ListPublishHistoryResponse{
 		Entries: slices.To(list.Items, func(item *entities.PublishHistory) *historytypespb.PublishHistory {
-			return convert.Convert(
+			entry := convert.Convert(
 				item,
 				&historytypespb.PublishHistory{},
 				convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 				grpchelpers.ProtoCodecs,
+				convert.WithIgnoreFields("Headers"),
 			)
+			entry.Headers = grpchelpers.MessageHeadersToProto(item.Headers)
+			return entry
 		}),
 		NextPageToken: list.NextCursor,
 	}), nil

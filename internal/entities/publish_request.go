@@ -13,8 +13,10 @@ type PublishRequest struct {
 	// Data is the payload: JSON string when MessageType is set, raw text/binary
 	// otherwise.
 	Data string
+	// Raw is the exact payload to send in place of the encoded Data; nil encodes Data.
+	Raw []byte
 	// Headers carries optional NATS message headers.
-	Headers map[string]string
+	Headers map[string][]string
 	// MessageType, when set, triggers proto encoding of Data via
 	// SourceID/SchemaFingerprint.
 	MessageType *string `normalize:"trim,nil_on_empty"`

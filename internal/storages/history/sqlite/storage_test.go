@@ -52,7 +52,7 @@ func TestSave_KeepsEveryField(t *testing.T) {
 		h.Sequence = new(uint64(math.MaxInt64))
 		h.Success = true
 		h.Duplicate = true
-		h.Headers = map[string]string{"Nats-Msg-Id": "1"}
+		h.Headers = map[string][]string{"Nats-Msg-Id": {"1"}}
 		h.Error = new("none")
 	})
 	bare := entities.PublishHistoryNew(func(h *entities.PublishHistory) { h.Subject = "bare" })

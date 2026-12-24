@@ -115,18 +115,12 @@ func (c *Client) GetMessage(ctx context.Context, streamName string, sequence uin
 }
 
 // Publish sends a core NATS message and flushes it.
-func (c *Client) Publish(ctx context.Context, subject string, data []byte, headers map[string]string) error {
+func (c *Client) Publish(ctx context.Context, subject string, data []byte, headers map[string][]string) error {
 	if err := validateNATSSubjectLength("subject", subject); err != nil {
 		return wrapErr(err)
 	}
 
-	msg := &nats.Msg{Subject: subject, Data: data}
-	if len(headers) > 0 {
-		msg.Header = make(nats.Header, len(headers))
-		for k, v := range headers {
-			msg.Header.Set(k, v)
-		}
-	}
+	msg := &nats.Msg{Subject: subject, Data: data, Header: headers}
 
 	ctx, cancel := corecontext.ApplyTimeout(ctx, c.defaultTimeout)
 	defer cancel()
@@ -155,7 +149,7 @@ func (c *Client) PublishToStream(
 	ctx context.Context,
 	subject string,
 	data []byte,
-	headers map[string]string,
+	headers map[string][]string,
 ) (*entities.PubAck, error) {
 	if err := validateNATSSubjectLength("subject", subject); err != nil {
 		return nil, wrapErr(err)
@@ -167,18 +161,7 @@ func (c *Client) PublishToStream(
 		return nil, wrapErr(errors.WrapOperation(err, "resolve stream for subject"))
 	}
 
-	msg := &nats.Msg{
-		Subject: subject,
-		Data:    data,
-	}
-
-	if len(headers) > 0 {
-		msg.Header = make(nats.Header)
-		for k, v := range headers {
-			msg.Header.Set(k, v)
-		}
-	}
-
+	msg := &nats.Msg{Subject: subject, Data: data, Header: headers}
 	ack, err := c.jetStream.PublishMsg(ctx, msg)
 	if err != nil {
 		return nil, wrapErr(err)

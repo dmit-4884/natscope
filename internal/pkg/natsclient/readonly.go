@@ -97,15 +97,15 @@ func (r *readOnlyClient) UnpinConsumer(context.Context, string, string, string) 
 	return errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) Publish(context.Context, string, []byte, map[string]string) error {
+func (r *readOnlyClient) Publish(context.Context, string, []byte, map[string][]string) error {
 	return errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) PublishToStream(context.Context, string, []byte, map[string]string) (*entities.PubAck, error) {
+func (r *readOnlyClient) PublishToStream(context.Context, string, []byte, map[string][]string) (*entities.PubAck, error) {
 	return nil, errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) Request(context.Context, string, []byte, map[string]string) (*entities.Reply, error) {
+func (r *readOnlyClient) Request(context.Context, string, []byte, map[string][]string) (*entities.Reply, error) {
 	return nil, errs.ErrConnectionReadOnly
 }
 

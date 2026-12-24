@@ -73,7 +73,7 @@ type InsertEntryParams struct {
 	Sequence         *uint64
 	Success          bool
 	Duplicate        bool
-	Headers          sqlitedb.StringMap
+	Headers          sqlitedb.StringLists
 	Error            *string
 	CreatedAt        int64
 }

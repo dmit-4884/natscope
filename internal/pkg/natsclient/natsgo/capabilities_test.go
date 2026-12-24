@@ -122,44 +122,44 @@ func TestCheckFeatures(t *testing.T) {
 func TestHeaderFeatures(t *testing.T) {
 	tests := []struct {
 		name    string
-		headers map[string]string
+		headers map[string][]string
 		want    []feature
 	}{
 		{name: "no headers", headers: nil, want: nil},
-		{name: "unrelated headers", headers: map[string]string{"Nats-Msg-Id": "a", "X-Trace": "b"}, want: nil},
-		{name: "message ttl", headers: map[string]string{"Nats-TTL": "5s"}, want: []feature{featMessageTTL}},
-		{name: "counter increment", headers: map[string]string{"Nats-Incr": "+1"}, want: []feature{featMsgCounters}},
+		{name: "unrelated headers", headers: map[string][]string{"Nats-Msg-Id": {"a"}, "X-Trace": {"b"}}, want: nil},
+		{name: "message ttl", headers: map[string][]string{"Nats-TTL": {"5s"}}, want: []feature{featMessageTTL}},
+		{name: "counter increment", headers: map[string][]string{"Nats-Incr": {"+1"}}, want: []feature{featMsgCounters}},
 		{
 			name:    "single delayed schedule",
-			headers: map[string]string{"Nats-Schedule": "@at 2030-01-01T00:00:00Z", "Nats-Schedule-Target": "orders"},
+			headers: map[string][]string{"Nats-Schedule": {"@at 2030-01-01T00:00:00Z"}, "Nats-Schedule-Target": {"orders"}},
 			want:    []feature{featMsgSchedules},
 		},
 		{
 			name:    "schedule ttl needs message ttl",
-			headers: map[string]string{"Nats-Schedule": "@at 2030-01-01T00:00:00Z", "Nats-Schedule-TTL": "5m"},
+			headers: map[string][]string{"Nats-Schedule": {"@at 2030-01-01T00:00:00Z"}, "Nats-Schedule-TTL": {"5m"}},
 			want:    []feature{featMsgSchedules, featMessageTTL},
 		},
 		{
 			name:    "interval schedule",
-			headers: map[string]string{"Nats-Schedule": "@every 5m"},
+			headers: map[string][]string{"Nats-Schedule": {"@every 5m"}},
 			want:    []feature{featMsgSchedules, featCronSchedules},
 		},
 		{
 			name:    "cron schedule with time zone",
-			headers: map[string]string{"Nats-Schedule": "0 0 * * * *", "Nats-Schedule-Time-Zone": "Europe/Amsterdam"},
+			headers: map[string][]string{"Nats-Schedule": {"0 0 * * * *"}, "Nats-Schedule-Time-Zone": {"Europe/Amsterdam"}},
 			want:    []feature{featMsgSchedules, featCronSchedules},
 		},
 		{
 			name:    "subject sampling",
-			headers: map[string]string{"Nats-Schedule": "@at 2030-01-01T00:00:00Z", "Nats-Schedule-Source": "sensors.temp"},
+			headers: map[string][]string{"Nats-Schedule": {"@at 2030-01-01T00:00:00Z"}, "Nats-Schedule-Source": {"sensors.temp"}},
 			want:    []feature{featMsgSchedules, featCronSchedules},
 		},
 		{
 			name:    "scheduled rollup",
-			headers: map[string]string{"Nats-Schedule": "@hourly", "Nats-Schedule-Rollup": "sub"},
+			headers: map[string][]string{"Nats-Schedule": {"@hourly"}, "Nats-Schedule-Rollup": {"sub"}},
 			want:    []feature{featMsgSchedules, featCronSchedules},
 		},
-		{name: "lowercase keys are not recognized by the server", headers: map[string]string{"nats-ttl": "5s", "nats-incr": "1"}, want: nil},
+		{name: "lowercase keys are not recognized by the server", headers: map[string][]string{"nats-ttl": {"5s"}, "nats-incr": {"1"}}, want: nil},
 	}
 
 	for _, tt := range tests {

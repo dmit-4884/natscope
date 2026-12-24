@@ -144,9 +144,12 @@ func publishFailure(err error) *entities.PublishResult {
 	return result
 }
 
-// resolvePayload returns the bytes to publish: Data proto-encoded when
+// resolvePayload returns the bytes to publish: Raw when set, Data proto-encoded when
 // MessageType is set, else verbatim; non-nil pointer means encode failed.
 func (s *Service) resolvePayload(ctx context.Context, in *entities.PublishRequest) ([]byte, *string) {
+	if in.Raw != nil {
+		return in.Raw, nil
+	}
 	if in.MessageType == nil || *in.MessageType == "" {
 		return []byte(in.Data), nil
 	}

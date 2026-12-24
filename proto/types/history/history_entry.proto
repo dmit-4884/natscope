@@ -4,6 +4,7 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/types/history;histo
 
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "types/nats/nats_message.proto";
 
 // Defines record of a message publish operation.
 message PublishHistory {
@@ -41,6 +42,6 @@ message PublishHistory {
   bool payload_truncated = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Required. Whether JetStream deduplicated the message (matched Nats-Msg-Id).
   bool duplicate = 17;
-  // Optional. NATS headers sent with the message.
-  map<string, string> headers = 18;
+  // Optional. NATS headers sent with the message, sorted by name.
+  repeated .natscope.types.nats.MessageHeader headers = 18;
 }

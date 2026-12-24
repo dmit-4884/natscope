@@ -19,7 +19,7 @@ import (
 func newRequestService(
 	t *testing.T,
 	proto *mockProtoService,
-	requestFn func(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.Reply, error),
+	requestFn func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error),
 ) (*Service, *recordedHistory) {
 	t.Helper()
 	hist := &recordedHistory{}
@@ -32,11 +32,11 @@ func TestRequest_RawPayload(t *testing.T) {
 
 	want := &entities.Reply{Subject: "_INBOX.x.1", Data: []byte("pong"), Duration: time.Millisecond}
 	s, hist := newRequestService(t, &mockProtoService{},
-		func(ctx context.Context, connID, subject string, data []byte, headers map[string]string) (*entities.Reply, error) {
+		func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error) {
 			assert.Equal(t, "conn-1", connID)
 			assert.Equal(t, "svc.ping", subject)
 			assert.Equal(t, []byte("ping"), data, "a raw payload is sent verbatim")
-			assert.Equal(t, map[string]string{"K": "v"}, headers)
+			assert.Equal(t, map[string][]string{"K": {"v"}}, headers)
 			deadline, ok := ctx.Deadline()
 			require.True(t, ok, "a request must be bounded by a deadline")
 			assert.WithinDuration(t, time.Now().Add(defaultRequestTimeout), deadline, time.Second)
@@ -47,7 +47,7 @@ func TestRequest_RawPayload(t *testing.T) {
 		ConnectionID: " conn-1 ",
 		Subject:      "svc.ping",
 		Data:         "ping",
-		Headers:      map[string]string{"K": "v"}})
+		Headers:      map[string][]string{"K": {"v"}}})
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
@@ -69,7 +69,7 @@ func TestRequest_ProtoEncoded(t *testing.T) {
 		},
 	}
 	s, _ := newRequestService(t, proto,
-		func(_ context.Context, _, _ string, data []byte, _ map[string]string) (*entities.Reply, error) {
+		func(_ context.Context, _, _ string, data []byte, _ map[string][]string) (*entities.Reply, error) {
 			assert.Equal(t, encoded, data, "the proto-encoded bytes are sent")
 			return &entities.Reply{}, nil
 		})
@@ -93,7 +93,7 @@ func TestRequest_EncodeErrorIsTyped(t *testing.T) {
 		},
 	}
 	s, _ := newRequestService(t, proto,
-		func(context.Context, string, string, []byte, map[string]string) (*entities.Reply, error) {
+		func(context.Context, string, string, []byte, map[string][]string) (*entities.Reply, error) {
 			t.Fatal("nats.Request must not be called on an encode error")
 			return nil, nil
 		})
@@ -111,7 +111,7 @@ func TestRequest_CustomTimeout(t *testing.T) {
 	t.Parallel()
 
 	s, _ := newRequestService(t, &mockProtoService{},
-		func(ctx context.Context, _, _ string, _ []byte, _ map[string]string) (*entities.Reply, error) {
+		func(ctx context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.Reply, error) {
 			deadline, ok := ctx.Deadline()
 			require.True(t, ok)
 			assert.WithinDuration(t, time.Now().Add(250*time.Millisecond), deadline, 200*time.Millisecond)
@@ -136,14 +136,14 @@ func TestRequest_RejectsInvalidInput(t *testing.T) {
 		{name: "empty subject", in: entities.PublishRequest{ConnectionID: "conn-1", Subject: "  "}},
 		{
 			name: "invalid header name",
-			in:   entities.PublishRequest{ConnectionID: "conn-1", Subject: "svc.ping", Headers: map[string]string{"Bad Key": "v"}},
+			in:   entities.PublishRequest{ConnectionID: "conn-1", Subject: "svc.ping", Headers: map[string][]string{"Bad Key": {"v"}}},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s, _ := newRequestService(t, &mockProtoService{},
-				func(context.Context, string, string, []byte, map[string]string) (*entities.Reply, error) {
+				func(context.Context, string, string, []byte, map[string][]string) (*entities.Reply, error) {
 					t.Fatal("nats.Request must not be called for invalid input")
 					return nil, nil
 				})
@@ -158,7 +158,7 @@ func TestRequest_PropagatesNATSErrors(t *testing.T) {
 	t.Parallel()
 
 	s, _ := newRequestService(t, &mockProtoService{},
-		func(context.Context, string, string, []byte, map[string]string) (*entities.Reply, error) {
+		func(context.Context, string, string, []byte, map[string][]string) (*entities.Reply, error) {
 			return nil, errs.ErrNATSNoResponders
 		})
 

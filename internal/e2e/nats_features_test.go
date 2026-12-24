@@ -18,6 +18,7 @@ import (
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // newFeatureConnection creates a saved connection to the harness NATS server.
@@ -292,8 +293,12 @@ func TestPublishFeatureHeaders(t *testing.T) {
 	ctx := t.Context()
 	connID := newFeatureConnection(t, env, "publish-features")
 
-	publish := func(subject, data string, headers map[string]string) *publishpb.PublishMessageResponse {
+	publish := func(subject, data string, values map[string]string) *publishpb.PublishMessageResponse {
 		t.Helper()
+		var headers []*natspb.MessageHeader
+		for name, value := range values {
+			headers = append(headers, &natspb.MessageHeader{Name: name, Values: []string{value}})
+		}
 		resp, err := env.publish.PublishMessage(ctx, connect.NewRequest(&publishpb.PublishMessageRequest{
 			ConnectionId: connID, Subject: subject, Data: data, Headers: headers,
 		}))

@@ -53,8 +53,9 @@ func (h *Handler) PublishMessage(
 	req *connect.Request[publishpb.PublishMessageRequest],
 ) (*connect.Response[publishpb.PublishMessageResponse], error) {
 	in := req.Msg
-	pr := convert.Convert(in, &entities.PublishRequest{}, convert.WithIgnoreFields("Framing"))
+	pr := convert.Convert(in, &entities.PublishRequest{}, convert.WithIgnoreFields("Framing", "Headers"))
 	pr.Framing = grpchelpers.FramingFromProto(in.Framing)
+	pr.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
 	result, err := h.publishService.Publish(ctx, pr)
 	if err != nil {
 		return nil, err
@@ -77,9 +78,10 @@ func (h *Handler) RequestMessage(
 		&entities.RequestMessage{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 		grpchelpers.ProtoCodecs,
-		convert.WithIgnoreFields("Framing"),
+		convert.WithIgnoreFields("Framing", "Headers"),
 	)
 	in.Framing = grpchelpers.FramingFromProto(req.Msg.Framing)
+	in.Headers = grpchelpers.MessageHeadersFromProto(req.Msg.Headers)
 	reply, err := h.publishService.Request(ctx, in)
 	if err != nil {
 		return nil, err

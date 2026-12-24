@@ -6,6 +6,7 @@ import "buf/validate/validate.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/duration.proto";
 import "types/nats/nats_access.proto";
+import "types/nats/nats_message.proto";
 import "types/proto/proto_codec.proto";
 
 // Provides operations for publishing messages to NATS, encoding payloads to protobuf, and validating JSON against protobuf schemas.
@@ -44,8 +45,8 @@ message PublishMessageRequest {
   // Optional. Message payload: JSON when message_type is set, any text otherwise. A message may have no payload.
   string data = 4;
 
-  // Optional. Custom NATS headers to include with the published message. Key-value pairs.
-  map<string, string> headers = 5;
+  // Optional. NATS headers to send with the message; a header with several values is sent several times.
+  repeated .natscope.types.nats.MessageHeader headers = 5;
 
   // Optional. Subject pattern used for publishing (e.g., "ORDERS.*.UPDATES").
   optional string subject_pattern = 6;
@@ -62,6 +63,10 @@ message PublishMessageRequest {
 
   // Optional. Publish over core NATS instead of JetStream: no stream and no ack.
   bool core = 10;
+
+  // Optional. The payload byte for byte, for a stored message sent again unchanged. It goes out as it is; data and
+  // message_type then only tell the publish history what it was.
+  optional bytes raw = 11;
 }
 
 // Defines the response message for publishing a message to NATS.
@@ -108,8 +113,8 @@ message RequestMessageRequest {
   // Optional. Request payload: JSON when message_type is set, raw text otherwise. Empty sends a request without a body.
   string data = 4;
 
-  // Optional. Custom NATS headers to include with the request. Key-value pairs.
-  map<string, string> headers = 5;
+  // Optional. NATS headers to send with the request; a header with several values is sent several times.
+  repeated .natscope.types.nats.MessageHeader headers = 5;
 
   // Optional. Identifier of the proto source whose snapshot is used for protobuf encoding.
   // Required if messageType is set.

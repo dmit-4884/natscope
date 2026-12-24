@@ -33,19 +33,13 @@ func (c *Client) Request(
 	ctx context.Context,
 	subject string,
 	data []byte,
-	headers map[string]string,
+	headers map[string][]string,
 ) (*entities.Reply, error) {
 	if err := validateNATSSubjectLength("subject", subject); err != nil {
 		return nil, wrapErr(err)
 	}
 
-	msg := &nats.Msg{Subject: subject, Data: data}
-	if len(headers) > 0 {
-		msg.Header = make(nats.Header, len(headers))
-		for k, v := range headers {
-			msg.Header.Set(k, v)
-		}
-	}
+	msg := &nats.Msg{Subject: subject, Data: data, Header: headers}
 
 	var (
 		reply *nats.Msg

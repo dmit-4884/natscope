@@ -48,7 +48,7 @@ func (t *Toolset) requestMessage(ctx context.Context, _ *mcp.CallToolRequest, in
 		return nil, requestOutput{}, err
 	}
 
-	req := &entities.PublishRequest{Subject: in.Subject, Headers: in.Headers}
+	req := &entities.PublishRequest{Subject: in.Subject, Headers: headerLists(in.Headers)}
 	enc := publishOutput{Encoding: encodingRaw}
 	if in.JSON != nil || in.Text != "" || in.Type != "" {
 		req, enc, err = t.request(ctx, publishInput{
@@ -84,7 +84,7 @@ func (t *Toolset) requestMessage(ctx context.Context, _ *mcp.CallToolRequest, in
 
 func (t *Toolset) request(ctx context.Context, in publishInput) (*entities.PublishRequest, publishOutput, error) {
 	subject := in.Subject
-	req := &entities.PublishRequest{Subject: subject, Headers: in.Headers}
+	req := &entities.PublishRequest{Subject: subject, Headers: headerLists(in.Headers)}
 	out := publishOutput{Encoding: encodingRaw}
 
 	switch {
@@ -125,4 +125,16 @@ func (t *Toolset) request(ctx context.Context, in publishInput) (*entities.Publi
 		out.Encoding, out.MessageType = encodingProtobuf, *req.MessageType
 	}
 	return req, out, nil
+}
+
+// headerLists gives each header the list of its one value.
+func headerLists(headers map[string]string) map[string][]string {
+	if len(headers) == 0 {
+		return nil
+	}
+	lists := make(map[string][]string, len(headers))
+	for name, value := range headers {
+		lists[name] = []string{value}
+	}
+	return lists
 }

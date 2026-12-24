@@ -162,17 +162,17 @@ type ConsumerManager interface {
 // Publisher publishes messages over core NATS and to JetStream streams.
 type Publisher interface {
 	// Publish sends a core NATS message and flushes it.
-	Publish(ctx context.Context, subject string, data []byte, headers map[string]string) error
+	Publish(ctx context.Context, subject string, data []byte, headers map[string][]string) error
 
 	// PublishToStream publishes to a JetStream stream, returning the ack.
-	PublishToStream(ctx context.Context, subject string, data []byte, headers map[string]string) (*entities.PubAck, error)
+	PublishToStream(ctx context.Context, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error)
 }
 
 // Requester sends core NATS requests.
 type Requester interface {
 	// Request publishes to subject with a reply inbox and returns the first reply
 	// before ctx ends; errs.ErrNATSNoResponders when nothing listens on subject.
-	Request(ctx context.Context, subject string, data []byte, headers map[string]string) (*entities.Reply, error)
+	Request(ctx context.Context, subject string, data []byte, headers map[string][]string) (*entities.Reply, error)
 }
 
 // Subscriber creates live subscriptions over core NATS.

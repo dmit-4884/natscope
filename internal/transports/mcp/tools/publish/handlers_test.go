@@ -78,7 +78,7 @@ func TestRequest(t *testing.T) {
 	req, out, err = ts.request(t.Context(), publishInput{Subject: "logs.app", Text: "plain line", Headers: map[string]string{"k": "v"}})
 	require.NoError(t, err)
 	assert.Equal(t, "plain line", req.Data)
-	assert.Equal(t, map[string]string{"k": "v"}, req.Headers)
+	assert.Equal(t, map[string][]string{"k": {"v"}}, req.Headers)
 	assert.Equal(t, encodingRaw, out.Encoding)
 }
 

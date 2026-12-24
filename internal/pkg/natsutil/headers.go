@@ -37,7 +37,7 @@ func ValidateHeaderName(name string) bool {
 }
 
 // ValidateHeaderNames returns an error for the first header key that is not a valid RFC 7230 token.
-func ValidateHeaderNames(headers map[string]string) error {
+func ValidateHeaderNames(headers map[string][]string) error {
 	for name := range headers {
 		if !ValidateHeaderName(name) {
 			return &errs.NATSValidationError{

@@ -38,8 +38,8 @@ func TestValidateHeaderNames(t *testing.T) {
 	t.Parallel()
 
 	require := assert.New(t)
-	require.NoError(ValidateHeaderNames(map[string]string{"X-Ok": "ok"}))
+	require.NoError(ValidateHeaderNames(map[string][]string{"X-Ok": {"ok"}}))
 	require.NoError(ValidateHeaderNames(nil))
-	require.Error(ValidateHeaderNames(map[string]string{"a b": "space"}))
-	require.Error(ValidateHeaderNames(map[string]string{"X-Ok": "ok", "": "empty"}))
+	require.Error(ValidateHeaderNames(map[string][]string{"a b": {"space"}}))
+	require.Error(ValidateHeaderNames(map[string][]string{"X-Ok": {"ok"}, "": {"empty"}}))
 }
