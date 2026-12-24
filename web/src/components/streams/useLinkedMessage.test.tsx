@@ -82,4 +82,42 @@ describe('useLinkedMessage', () => {
     expect(mockedGet).not.toHaveBeenCalled()
     expect(onMissing).not.toHaveBeenCalled()
   })
+
+  it('keeps the message clicked last while the address still names the one before', async () => {
+    mockedGet.mockResolvedValue(message(20))
+    const onFound = vi.fn()
+    const client = createTestQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const view = renderHook(
+      ({ param, selected }: { param: string; selected: SelectedMessage | null }) =>
+        useLinkedMessage({ connectionId: 'conn-1', streamName: 'ORDERS', param, selected, onFound, onMissing: vi.fn() }),
+      { wrapper, initialProps: { param: 'history-20', selected: null as SelectedMessage | null } },
+    )
+    await waitFor(() => expect(onFound).toHaveBeenCalledTimes(1))
+    const open = (sequence: number): SelectedMessage => ({ id: `history-${sequence}`, sequence, subject: 's', timestamp: 0, data_base64: '', data_size: 0 })
+    view.rerender({ param: 'history-20', selected: open(20) })
+
+    view.rerender({ param: 'history-20', selected: open(77) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    view.rerender({ param: 'history-77', selected: open(77) })
+    expect(onFound).toHaveBeenCalledTimes(1)
+
+    mockedGet.mockResolvedValue(message(21))
+    view.rerender({ param: 'history-21', selected: open(77) })
+    await waitFor(() => expect(onFound).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'history-21' })))
+  })
+
+  it('reads the message of the address again after everything read from the connection was dropped', async () => {
+    mockedGet.mockResolvedValue(message(20))
+    const onFound = vi.fn()
+    const client = createTestQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const view = renderHook(
+      ({ selected }: { selected: SelectedMessage | null }) =>
+        useLinkedMessage({ connectionId: 'conn-1', streamName: 'ORDERS', param: 'history-20', selected, onFound, onMissing: vi.fn() }),
+      { wrapper, initialProps: { selected: { id: 'history-20', sequence: 20, subject: 's', timestamp: 0, data_base64: '', data_size: 0 } as SelectedMessage | null } },
+    )
+    view.rerender({ selected: null })
+    await waitFor(() => expect(onFound).toHaveBeenCalled())
+  })
 })
