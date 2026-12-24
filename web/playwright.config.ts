@@ -29,7 +29,11 @@ export default defineConfig({
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      use: {
+        ...devices['Desktop Firefox'],
+        // The policy moves a page to another process, and Playwright then misses that the page has loaded now and then.
+        launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } },
+      },
     },
     {
       name: 'webkit',

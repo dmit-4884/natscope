@@ -445,6 +445,14 @@ export async function deleteStream(connectionId: string, name: string): Promise<
   }
 }
 
+const BOOKMARKS_SERVICE = 'natscope.bookmarks.v1.BookmarksService'
+
+/** Bookmarks stay when their stream is gone, so a test takes its own away. */
+export async function deleteBookmarks(connectionId: string): Promise<void> {
+  const { bookmarks = [] } = await call<{ bookmarks?: { id: string }[] }>(BOOKMARKS_SERVICE, 'ListBookmarks', { connectionId })
+  for (const { id } of bookmarks) await call(BOOKMARKS_SERVICE, 'DeleteBookmark', { id })
+}
+
 /** Create a subject mapping. */
 export async function createMapping(pattern: string, messageType: string, sourceId: string): Promise<void> {
   await call('natscope.mappings.v1.MappingsService', 'CreateMapping', { pattern, messageType, sourceId })

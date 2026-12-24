@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { deleteStream, messageExists, publishBytes, publishRaw, recreateStream, resetSettings, storedMessage, streamLastSeq } from './api'
+import { deleteBookmarks, deleteStream, messageExists, publishBytes, publishRaw, recreateStream, resetSettings, storedMessage, streamLastSeq } from './api'
 import { test, expect, type Env } from './fixtures'
 
 const STREAM = 'E2E_MESSAGES'
@@ -22,6 +22,7 @@ test.describe('messages of a stream', () => {
     await recreateStream(env.connectionId, STREAM, { subjects: ['e2e.messages.>'] })
   })
   test.afterEach(async ({ env }) => {
+    await deleteBookmarks(env.connectionId)
     await deleteStream(env.connectionId, STREAM)
     await deleteStream(env.connectionId, OTHER)
   })

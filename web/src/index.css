@@ -54,7 +54,9 @@
 }
 
 @layer base {
-  ::placeholder {
+  /* As exact as the rule of Tailwind it takes the place of, whose gray is too pale to read. */
+  input::placeholder,
+  textarea::placeholder {
     color: theme('colors.content.tertiary');
     opacity: 1;
   }
