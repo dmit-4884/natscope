@@ -135,12 +135,13 @@ describe('the frame of the pages', () => {
   })
 
   it('opens the pages all the same when the list of connections does not load', async () => {
-    vi.mocked(connectionsApi.getConnections).mockRejectedValue(new Error('backend is down'))
+    // A page of the test before may have asked after its mocks were cleared.
+    vi.mocked(connectionsApi.getConnections).mockClear().mockRejectedValue(new Error('backend is down'))
     await open('/c/dev/streams')
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
 
     expect(screen.getByRole('heading', { name: 'Streams', level: 1 })).toBeInTheDocument()
-    expect(vi.mocked(connectionsApi.getConnections).mock.calls.length).toBeLessThan(3)
+    expect(connectionsApi.getConnections).toHaveBeenCalledTimes(1)
 
     vi.mocked(connectionsApi.getConnections).mockResolvedValue([saved('dev')])
     fireEvent.click(screen.getByRole('button', { name: /Unknown connection/ }))

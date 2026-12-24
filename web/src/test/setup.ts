@@ -36,3 +36,11 @@ Blob.prototype.arrayBuffer ??= function arrayBuffer(this: Blob) {
 afterEach(() => {
   cleanup()
 })
+
+// The test files run in threads of one process, where a channel of one name connects them all: each file is a browser of its own.
+const file = crypto.randomUUID()
+globalThis.BroadcastChannel = class extends BroadcastChannel {
+  constructor(name: string) {
+    super(`${name}:${file}`)
+  }
+}
