@@ -52,6 +52,10 @@ When no reply arrives, the panel tells you why:
 - **No reply within the timeout**: something is subscribed but did not answer in time.
 - **No permission**: your user may not publish to the subject or subscribe to its reply inbox; the
   panel names the missing permission.
+- **No service answered**: a stream collects the subject and confirmed that it stored the request, and that
+  receipt is the only answer. The request stays in the stream.
+- **The connection to NATS was lost**: a reply has nowhere to arrive any more. A service may have handled the
+  request all the same, so check before you send it again.
 
 ## Protobuf
 
