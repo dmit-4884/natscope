@@ -1,100 +1,49 @@
-import { useMemo, useState } from 'react'
-import { useOutletContext, useSearchParams } from 'react-router-dom'
-import { getErrorMessage } from '@/api/errors'
+import { useState } from 'react'
+import { useOutletContext } from 'react-router-dom'
+import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
+import { ExportMappingsModal } from '@/components/mappings/ExportMappingsModal'
+import { ImportMappingsModal } from '@/components/mappings/ImportMappingsModal'
+import { mappingsToJson } from '@/components/mappings/mappingFile'
+import { MappingsList } from '@/components/mappings/MappingsList'
 import { Button } from '@/components/ui'
 import { useMappingItems } from '@/contexts/mappings'
-import { ConnectionsMappingsTab } from '@/components/connections/manager/ConnectionsMappingsTab'
-import { ImportMappingsModal } from '@/components/mappings/ImportMappingsModal'
-import { ExportMappingsModal } from '@/components/mappings/ExportMappingsModal'
-import { useMappingImportExport } from '@/components/mappings/useMappingImportExport'
+import { copyText } from '@/utils/clipboard'
 import { plural } from '@/utils/plural'
-import { toast } from '@/utils/toast'
-import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import { SettingsPage } from './SettingsPage'
 
 export default function MappingsPage() {
-  const ctx = useOutletContext<ConnectionOutletContext | undefined>()
-  const connectionId = ctx?.connectionId || null
-
-  const [searchParams] = useSearchParams()
-  const subject = searchParams.get('subject')
-  const messageType = searchParams.get('type') ?? ''
-  const sourceId = searchParams.get('source') ?? ''
-  const initial = useMemo(() => (subject ? { subject, messageType, sourceId } : null), [subject, messageType, sourceId])
-
-  const [showImportModal, setShowImportModal] = useState(false)
-  const [showExportModal, setShowExportModal] = useState(false)
+  const connectionId = useOutletContext<ConnectionOutletContext | undefined>()?.connectionId || null
+  const [dialog, setDialog] = useState<'import' | 'export' | null>(null)
   const { data: mappings } = useMappingItems()
-
-  const {
-    importError,
-    setImportError,
-    exportToFile,
-    exportToClipboard,
-    parseText,
-    parseFile,
-    commit,
-    isCommitting,
-  } = useMappingImportExport({ onImportSuccess: () => setShowImportModal(false) })
-
-  const copyAll = async () => {
-    try {
-      await exportToClipboard()
-      toast.success('Mappings copied to clipboard')
-    } catch (error) {
-      toast.error(getErrorMessage(error))
-    }
-  }
+  const isEmpty = !mappings || mappings.length === 0
+  const close = () => setDialog(null)
 
   return (
     <SettingsPage
       title="Mappings"
       description="Bind NATS subject patterns to proto message types"
       meta={mappings ? `${plural(mappings.length, 'mapping')} configured` : null}
-      scroll="fill"
       actions={
         <>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setImportError('')
-              setShowImportModal(true)
-            }}
-          >
+          <Button variant="secondary" onClick={() => setDialog('import')}>
             Import
           </Button>
-          <Button variant="secondary" onClick={() => setShowExportModal(true)}>
+          <Button variant="secondary" onClick={() => setDialog('export')} disabled={isEmpty}>
             Export
           </Button>
-          <Button variant="secondary" onClick={() => void copyAll()}>
+          <Button
+            variant="secondary"
+            onClick={() => mappings && void copyText(mappingsToJson(mappings), `${plural(mappings.length, 'mapping')} copied to clipboard`)}
+            disabled={isEmpty}
+          >
             Copy
           </Button>
         </>
       }
     >
-      <ConnectionsMappingsTab
-        connectionId={connectionId}
-        initial={initial}
-      />
-
-      {showImportModal && (
-        <ImportMappingsModal
-          onClose={() => setShowImportModal(false)}
-          parseText={parseText}
-          parseFile={parseFile}
-          commit={commit}
-          isCommitting={isCommitting}
-          error={importError}
-        />
-      )}
-
-      {showExportModal && (
-        <ExportMappingsModal
-          onClose={() => setShowExportModal(false)}
-          onExport={exportToFile}
-          onCopy={exportToClipboard}
-        />
-      )}
+      <MappingsList connectionId={connectionId} />
+      {dialog === 'import' && <ImportMappingsModal onClose={close} />}
+      {dialog === 'export' && <ExportMappingsModal onClose={close} />}
     </SettingsPage>
   )
 }

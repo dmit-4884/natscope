@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { ProtoSource } from '@/api/protoSources'
 import type { SchemaType } from '@/api/proto'
-import { groupByPackage, shortTypeName, useSchemaTypes } from '@/contexts/proto'
+import { groupByPackage, shortTypeName, useSchemaTypes, useTypeSearch } from '@/contexts/proto'
 import { EmptyState, QueryErrorState, SearchInput, Select, SkeletonRows, Toggle } from '@/components/ui'
 import { plural } from '@/utils/plural'
 import { cn } from '@/utils/cn'
@@ -20,15 +20,17 @@ export default function SchemaBrowser({ sources }: Props) {
   const sourceNames = useMemo(() => new Map(sources.map((s) => [s.id, s.name])), [sources])
   const typeSources = useMemo(() => [...new Set(types.map((t) => t.sourceId))], [types])
 
-  const visible = useMemo(() => {
-    const needle = search.trim().toLowerCase()
-    return types.filter(
-      (t) =>
-        (showImported || !t.dependency) &&
-        (!sourceFilter || t.sourceId === sourceFilter) &&
-        (!needle || t.fullName.toLowerCase().includes(needle) || t.comment.toLowerCase().includes(needle)),
-    )
-  }, [types, search, sourceFilter, showImported])
+  const isSearching = search.trim() !== ''
+  const found = useTypeSearch(search)
+  /** The types the search found, with the member it found them by. */
+  const matches = useMemo(() => new Map((found.data ?? []).map((m) => [m.id, m.member])), [found.data])
+  const visible = useMemo(
+    () =>
+      types.filter(
+        (t) => (showImported || !t.dependency) && (!sourceFilter || t.sourceId === sourceFilter) && (!isSearching || matches.has(t.id)),
+      ),
+    [types, isSearching, matches, sourceFilter, showImported],
+  )
 
   const groups = useMemo(() => groupByPackage(visible), [visible])
   const selected = types.find((t) => t.id === selectedId) ?? null
@@ -46,7 +48,7 @@ export default function SchemaBrowser({ sources }: Props) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4" data-testid="schema-browser">
       <div className="space-y-2 min-w-0">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search types or comments…" size="sm" debounce={0} clearable />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search types, fields, values or comments…" size="sm" debounce={150} loading={found.isFetching} clearable />
         <div className="flex flex-wrap items-center gap-3">
           {typeSources.length > 1 && (
             <Select
@@ -66,7 +68,11 @@ export default function SchemaBrowser({ sources }: Props) {
           </span>
           <span className="ml-auto text-xs text-content-tertiary tabular-nums">{plural(visible.length, 'type')}</span>
         </div>
-        {groups.length === 0 ? (
+        {isSearching && found.isError ? (
+          <QueryErrorState error={found.error} title="The search failed" onRetry={() => void found.refetch()} />
+        ) : isSearching && found.isPending ? (
+          <SkeletonRows count={4} />
+        ) : groups.length === 0 ? (
           <EmptyState size="sm" title="No types match" description="Change the search or show imported types." />
         ) : (
           <div className="max-h-[32rem] overflow-y-auto border border-border rounded-md divide-y divide-gray-100">
@@ -76,7 +82,7 @@ export default function SchemaBrowser({ sources }: Props) {
                 <ul>
                   {list.map((t) => (
                     <li key={t.id}>
-                      <TypeRow type={t} sourceName={typeSources.length > 1 ? sourceNames.get(t.sourceId) : undefined} active={t.id === selectedId} onSelect={() => setSelectedId(t.id)} />
+                      <TypeRow type={t} member={isSearching ? matches.get(t.id) : undefined} sourceName={typeSources.length > 1 ? sourceNames.get(t.sourceId) : undefined} active={t.id === selectedId} onSelect={() => setSelectedId(t.id)} />
                     </li>
                   ))}
                 </ul>
@@ -102,12 +108,14 @@ export default function SchemaBrowser({ sources }: Props) {
 
 interface TypeRowProps {
   type: SchemaType
+  /** The field, value or method a search found the type by. */
+  member?: string
   sourceName?: string
   active: boolean
   onSelect: () => void
 }
 
-function TypeRow({ type, sourceName, active, onSelect }: TypeRowProps) {
+function TypeRow({ type, member, sourceName, active, onSelect }: TypeRowProps) {
   return (
     <button
       type="button"
@@ -121,7 +129,13 @@ function TypeRow({ type, sourceName, active, onSelect }: TypeRowProps) {
     >
       <KindBadge kind={type.kind} />
       <span className="font-mono text-xs text-content-primary shrink-0">{shortTypeName(type.fullName)}</span>
-      {type.comment && <span className="text-xs text-content-tertiary truncate">{type.comment}</span>}
+      {member ? (
+        <span className="text-xs text-content-secondary truncate" data-testid="schema-match" title={member}>
+          {member}
+        </span>
+      ) : (
+        type.comment && <span className="text-xs text-content-tertiary truncate">{type.comment}</span>
+      )}
       {sourceName && <span className="ml-auto text-2xs text-content-muted shrink-0">{sourceName}</span>}
     </button>
   )

@@ -1,4 +1,6 @@
+import Tooltip from '@/components/common/Tooltip'
 import type { MappingItem, MappingHealthInfo } from '@/contexts/mappings'
+import { shadowOf } from '@/shared/domain/resolveMapping'
 import { Badge, Button, ClipboardIcon, DataTable, EmptyState, PlusIcon, RowActionButton, WarningIcon, type DataTableColumn } from '@/components/ui'
 import { MappingHealthBadge } from './MappingHealthBadge'
 import { FRAMING_LABELS } from './framingLabels'
@@ -12,23 +14,26 @@ function isSpecificSubject(pattern: string): boolean {
 
 interface Props {
   items: MappingItem[]
-  healthById?: Record<string, MappingHealthInfo>
-  sourceNamesById?: Record<string, string>
-  onEdit?: (item: MappingItem) => void
-  onDelete: (id: string) => void
+  /** Every mapping, the ones a search leaves out included. */
+  all: MappingItem[]
+  healthById: Map<string, MappingHealthInfo>
+  isHealthUnknown: boolean
+  sourceNamesById: Map<string, string>
+  onEdit: (item: MappingItem) => void
+  onDelete: (item: MappingItem) => void
   onAdd?: () => void
-  searchFilter: string
 }
 
-export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDelete, onAdd, searchFilter }: Props) {
+export function MappingTable({ items, all, healthById, isHealthUnknown, sourceNamesById, onEdit, onDelete, onAdd }: Props) {
+  const isFiltered = all.length > 0
   if (items.length === 0) {
     return (
       <EmptyState
         icon={MAPPINGS_ICON}
-        title={searchFilter ? 'No mappings match your search' : 'No mappings configured'}
-        description={searchFilter ? undefined : 'Add your first mapping to start decoding messages by subject pattern.'}
+        title={isFiltered ? 'No mappings match your search' : 'No mappings configured'}
+        description={isFiltered ? undefined : 'Add your first mapping to start decoding messages by subject pattern.'}
         action={
-          searchFilter || !onAdd ? undefined : (
+          isFiltered || !onAdd ? undefined : (
             <Button onClick={onAdd} icon={<PlusIcon />}>
               Add mapping
             </Button>
@@ -58,6 +63,13 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
             >
               <WarningIcon className="w-3.5 h-3.5" />
             </span>
+          )}
+          {shadowOf(item, all) && (
+            <Tooltip content="Another source maps the same pattern, and that mapping was created first. Of equal patterns the first one decodes.">
+              <Badge size="sm" variant="warning" className="shrink-0" data-testid="mapping-unused">
+                Not used
+              </Badge>
+            </Tooltip>
           )}
         </div>
       ),
@@ -98,8 +110,8 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       width: 'w-[14%]',
       from: 720,
       render: (item) => {
-        const sourceName = sourceNamesById?.[item.sourceId]
-        const sourceDeleted = healthById?.[item.id]?.health === 'source_missing'
+        const sourceName = sourceNamesById.get(item.sourceId)
+        const sourceDeleted = healthById.get(item.id)?.health === 'source_missing'
         return (
           <span
             className={`inline-flex items-center px-2 py-0.5 text-xs rounded border truncate max-w-full ${
@@ -121,7 +133,7 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       header: 'Health',
       width: 'w-[16%]',
       from: 600,
-      render: (item) => <MappingHealthBadge info={healthById?.[item.id]} />,
+      render: (item) => <MappingHealthBadge info={healthById.get(item.id)} isUnknown={isHealthUnknown} />,
     },
   ]
 
@@ -134,10 +146,8 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       rowClassName={(item) => (isSpecificSubject(item.pattern) ? 'bg-status-warning-bg' : '')}
       rowActions={(item) => (
         <>
-          {onEdit && (
-            <RowActionButton kind="edit" onClick={() => onEdit(item)} label={`Edit mapping ${item.pattern}`} />
-          )}
-          <RowActionButton kind="delete" onClick={() => onDelete(item.id)} label={`Delete mapping ${item.pattern}`} />
+          <RowActionButton kind="edit" onClick={() => onEdit(item)} label={`Edit mapping ${item.pattern}`} />
+          <RowActionButton kind="delete" onClick={() => onDelete(item)} label={`Delete mapping ${item.pattern}`} />
         </>
       )}
     />

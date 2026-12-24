@@ -20,8 +20,7 @@ function renderFooter(overrides: Partial<Props> = {}) {
     onSelectRef: vi.fn(),
     onRefresh: vi.fn(),
     isBusy: false,
-    actionError: null,
-    outcome: null,
+    children: null,
     ...overrides,
   }
   render(<ProtoSourceRefFooter {...props} />)
@@ -95,28 +94,5 @@ describe('ProtoSourceRefFooter', () => {
     expect(alert).toHaveTextContent('repository not accessible or not a git server')
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(props.onRetryRefs).toHaveBeenCalledTimes(1)
-  })
-
-  it('reports the compile outcome', () => {
-    renderFooter({ outcome: { valid: true, messageTypes: 3, fileDescriptors: 2, diagnostics: [] } })
-    expect(screen.getByTestId('ref-compile-ok')).toHaveTextContent('Compiled 3 message types')
-  })
-
-  it('shows diagnostics when the selected ref does not compile', () => {
-    renderFooter({
-      outcome: {
-        valid: false,
-        messageTypes: 0,
-        fileDescriptors: 0,
-        diagnostics: [{ severity: 'error', file: 'shop.proto', line: 3, column: 17, message: 'syntax error' }],
-      },
-    })
-    expect(screen.queryByTestId('ref-compile-ok')).not.toBeInTheDocument()
-    expect(screen.getByText(/syntax error/)).toBeInTheDocument()
-  })
-
-  it('shows progress while fetching', () => {
-    renderFooter({ isBusy: true, selectedRef: { name: 'v1', kind: 'tag', revision: SHA_A } })
-    expect(screen.getByText('Fetching and compiling…')).toBeInTheDocument()
   })
 })

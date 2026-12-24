@@ -30,6 +30,8 @@ export interface DecodeIssue {
 
 export interface DecodeNotes {
   status: DecodeStatus
+  /** Subject pattern of the mapping that gave the type; undefined when no mapping did. */
+  mappingPattern?: string
   /** Where in the payload reading stopped; the payload size when it did not. */
   validBytes: number
   /** The first of `issueCount`. */

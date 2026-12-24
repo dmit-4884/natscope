@@ -3,6 +3,7 @@ import type { Framing } from '@/api/framing'
 import { FRAMING_LABELS } from '@/components/mappings/framingLabels'
 import type { MappingLookup } from '@/contexts/mappings'
 import type { EncodingMode } from '@/stores/drafts/messageParts'
+import { plural } from '@/utils/plural'
 
 interface Props {
   encodingMode: EncodingMode
@@ -89,7 +90,7 @@ export function EncodingModeSelector({
 
       <div className="flex items-center gap-2">
         {!isJsonMode && protoFieldCount !== undefined && (
-          <span className="text-xs text-accent-text">{protoFieldCount} fields</span>
+          <span className="text-xs text-accent-text">{plural(protoFieldCount, 'field')}</span>
         )}
         {!mappedMessageType && mappingLookup === 'ready' && (
           <button onClick={onAddMapping} className="text-xs text-accent hover:text-blue-800 underline">

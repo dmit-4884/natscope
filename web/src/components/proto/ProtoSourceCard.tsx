@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Button, RowActionButton, Toggle } from '@/components/ui'
+import { DestructiveConfirm, RowActionButton, Toggle } from '@/components/ui'
+import Tooltip from '@/components/common/Tooltip'
+import { useMappingItems } from '@/contexts/mappings'
 import {
   useDeleteProtoSource,
   useSourceRefs,
@@ -10,10 +12,26 @@ import {
   useUploadSchema,
 } from '@/contexts/proto'
 import type { ProtoSource, ProtoSourceType, CompileOutcome } from '@/api/protoSources'
+import { plural } from '@/utils/plural'
 import { ProtoSourceRefFooter } from './ProtoSourceRefFooter'
 import { ProtoSourceLocalFooter } from './ProtoSourceLocalFooter'
 import { ProtoSourceUploadFooter } from './ProtoSourceUploadFooter'
+import { SourceBuildState } from './SourceBuildState'
 import type { PreparedUpload } from './schemaUpload'
+import { watchState, type WatchState } from './watchState'
+
+const BUSY_TEXT: Record<ProtoSourceType, string> = {
+  git: 'Fetching and compiling…',
+  bsr: 'Downloading the schema…',
+  local: 'Compiling…',
+  upload: 'Compiling…',
+}
+
+const WATCH_LOOK: Record<WatchState, { label: string; tip: string; className: string }> = {
+  on: { label: 'watching', tip: 'A saved .proto file is compiled at once', className: 'bg-status-success-bg text-emerald-700' },
+  off: { label: 'watcher off', tip: 'Changed files are compiled when you press Compile now', className: 'bg-surface-tertiary text-content-tertiary' },
+  failed: { label: 'not watching', tip: 'The watcher is on, but changes go unnoticed. The reason is below', className: 'bg-status-warning-light text-amber-700' },
+}
 
 const TYPE_BADGE_CONFIG: Record<ProtoSourceType, { bg: string; text: string; label: string }> = {
   git: { bg: 'bg-accent-muted', text: 'text-accent-text', label: 'Git' },
@@ -28,7 +46,6 @@ interface ProtoSourceCardProps {
 }
 
 export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps) {
-  const [isDeleting, setIsDeleting] = useState(false)
   const [showConfirmDelete, setShowConfirmDelete] = useState(false)
   const [showRefPicker, setShowRefPicker] = useState(false)
   const [outcome, setOutcome] = useState<CompileOutcome | null>(null)
@@ -47,13 +64,11 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
   } = useSourceRefs(showRefPicker && (source.sourceType === 'git' || source.sourceType === 'bsr') ? source.id : null)
 
   const handleDelete = async () => {
-    setIsDeleting(true)
     try {
       await deleteMutation.mutateAsync({ id: source.id })
     } catch {
       /* toasted globally */
     } finally {
-      setIsDeleting(false)
       setShowConfirmDelete(false)
     }
   }
@@ -82,8 +97,11 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
   }
 
   const handleUpload = async (upload: PreparedUpload) => {
+    setOutcome(null)
     try {
-      return (await uploadMutation.mutateAsync({ sourceId: source.id, content: upload.content })).outcome
+      const result = await uploadMutation.mutateAsync({ sourceId: source.id, content: upload.content })
+      setOutcome(result.outcome)
+      return result.outcome
     } catch {
       return undefined
     }
@@ -105,7 +123,9 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
     }
   }
 
-
+  const watch = watchState(source)
+  const isBusy = selectMutation.isPending || refreshMutation.isPending || uploadMutation.isPending
+  const buildState = <SourceBuildState source={source} busyText={BUSY_TEXT[source.sourceType]} isBusy={isBusy} outcome={outcome} />
   const typeBadge = TYPE_BADGE_CONFIG[source.sourceType]
   const isDisabled = !source.enabled
   const repoDisplayName =
@@ -131,33 +151,16 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
               >
                 {typeBadge.label}
               </span>
-              {/*
-                Live watcher signal next to the type pill — applies only to
-                local sources. fsnotify is the live channel that turns "edit
-                .proto in IDE" into "decoder picks up new schema", so its state
-                belongs in the header, not just the footer's toggle.
-              */}
               {source.sourceType === 'local' && source.enabled && (
-                <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-2xs font-medium ${
-                    source.watcherEnabled
-                      ? 'bg-status-success-bg text-emerald-700'
-                      : 'bg-surface-tertiary text-content-tertiary'
-                  }`}
-                  title={
-                    source.watcherEnabled
-                      ? 'fsnotify is watching this directory — saves trigger automatic recompile'
-                      : 'File watcher is off — recompile must be triggered manually'
-                  }
-                >
+                <Tooltip content={WATCH_LOOK[watch].tip}>
                   <span
-                    aria-hidden="true"
-                    className={`w-1 h-1 rounded-full ${
-                      source.watcherEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
-                    }`}
-                  />
-                  {source.watcherEnabled ? 'watching' : 'watcher off'}
-                </span>
+                    data-testid="watch-state"
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-2xs font-medium ${WATCH_LOOK[watch].className}`}
+                  >
+                    <span aria-hidden="true" className={`w-1 h-1 rounded-full bg-current ${watch === 'on' ? 'animate-pulse' : ''}`} />
+                    {WATCH_LOOK[watch].label}
+                  </span>
+                </Tooltip>
               )}
             </div>
             {repoDisplayName && (
@@ -168,6 +171,11 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
             {source.sourceType === 'local' && source.localPath && (
               <p className="text-xs text-content-muted truncate mt-0.5 font-mono" title={source.localPath}>
                 {source.localPath}
+              </p>
+            )}
+            {source.secretsMissing && (
+              <p className="text-xs text-status-error-text mt-1">
+                The access token of this source is lost, so Natscope does not refresh it. Edit the source to enter the token again.
               </p>
             )}
           </div>
@@ -210,33 +218,27 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
               onRetryRefs={() => void refetchRefs()}
               onSelectRef={(ref) => void handleSelectRef(ref)}
               onRefresh={() => void handleRefresh()}
-              isBusy={selectMutation.isPending || refreshMutation.isPending}
-              actionError={
-                selectMutation.isError
-                  ? (selectMutation.error as Error)
-                  : refreshMutation.isError
-                    ? (refreshMutation.error as Error)
-                    : null
-              }
-              outcome={outcome}
-            />
+              isBusy={isBusy || !!source.building}
+            >
+              {buildState}
+            </ProtoSourceRefFooter>
           )}
 
           {source.sourceType === 'local' && (
             <ProtoSourceLocalFooter
               localPath={source.localPath}
-              enabled={source.enabled}
               watcherEnabled={source.watcherEnabled}
+              watch={watch}
+              watchProblem={source.watchProblem}
               onCompile={() => void handleRefresh()}
               onToggleWatcher={handleToggleWatcher}
               isCompiling={refreshMutation.isPending}
               isWatcherPending={watcherMutation.isPending}
-              compileError={refreshMutation.isError ? (refreshMutation.error as Error) : null}
-              compileResult={outcome}
-              diagnostics={outcome?.diagnostics ?? source.lastCompile?.diagnostics}
               detectedRoots={source.lastCompile?.roots}
               rootsOrigin={source.lastCompile?.rootsOrigin}
-            />
+            >
+              {buildState}
+            </ProtoSourceLocalFooter>
           )}
 
           {source.sourceType === 'upload' && (
@@ -244,33 +246,54 @@ export default function ProtoSourceCard({ source, onEdit }: ProtoSourceCardProps
               activeSchema={source.activeSchema}
               onUpload={handleUpload}
               isUploading={uploadMutation.isPending}
-              uploadError={uploadMutation.isError ? (uploadMutation.error as Error) : null}
-            />
+            >
+              {buildState}
+            </ProtoSourceUploadFooter>
           )}
         </div>
       </div>
 
-      {/* Delete confirmation */}
-      {showConfirmDelete && (
-        <div className="px-3 pb-3">
-          <div className="flex items-center justify-between gap-3 p-3 bg-status-error-bg rounded-md border border-red-100">
-            <span className="text-xs text-red-700">Delete this source?</span>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setShowConfirmDelete(false)}
-                disabled={isDeleting}
-              >
-                Cancel
-              </Button>
-              <Button size="sm" variant="danger" onClick={handleDelete} loading={isDeleting}>
-                Delete
-              </Button>
-            </div>
-          </div>
-        </div>
+      <DestructiveConfirm
+        isOpen={showConfirmDelete}
+        title="Delete proto source"
+        description={<DeleteWarning source={source} />}
+        onCancel={() => setShowConfirmDelete(false)}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}
+
+const LISTED_MAPPINGS = 5
+
+function DeleteWarning({ source }: { source: ProtoSource }) {
+  const { data: mappings, isLoading } = useMappingItems()
+  const used = (mappings ?? []).filter((m) => m.sourceId === source.id)
+  const pinned = used.filter((m) => m.pinnedFingerprint).length
+  return (
+    <div className="space-y-2">
+      <p>
+        Delete <strong className="break-all">{source.name}</strong> with every schema version it has stored
+        {pinned > 0 && `, also ${pinned === 1 ? 'the one a mapping is' : `those ${pinned} mappings are`} pinned to`}? This cannot be undone.
+      </p>
+      {used.length > 0 && (
+        <>
+          <p>
+            {plural(used.length, 'mapping')} {used.length === 1 ? 'uses' : 'use'} it. Messages on{' '}
+            {used.length === 1 ? 'this subject' : 'these subjects'} will show as bytes:
+          </p>
+          <ul className="list-disc pl-5 font-mono text-xs">
+            {used.slice(0, LISTED_MAPPINGS).map((m) => (
+              <li key={m.id} className="break-all">
+                {m.pattern}
+              </li>
+            ))}
+            {used.length > LISTED_MAPPINGS && <li>and {used.length - LISTED_MAPPINGS} more</li>}
+          </ul>
+        </>
       )}
+      {!mappings && <p>{isLoading ? 'Counting the mappings that use it…' : 'The mappings did not load, so it is unknown which of them use it.'}</p>}
+      {mappings && used.length === 0 && <p>No mapping uses it.</p>}
     </div>
   )
 }

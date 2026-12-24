@@ -462,6 +462,11 @@ function UnifiedMessageViewer({
                   <span className="text-sm font-mono text-accent bg-accent-light px-2 py-1 rounded truncate">
                     {decoded.type}
                   </span>
+                  {!picked && decoded.notes?.mappingPattern && (
+                    <span className="text-xs text-content-tertiary truncate" title={decoded.notes.mappingPattern} data-testid="decoded-via">
+                      via {decoded.notes.mappingPattern}
+                    </span>
+                  )}
                   {guess && !picked && (
                     <Tooltip content="No mapping matches this subject. This type decodes every byte and scores higher than any other.">
                       <Badge variant="primary" shape="pill" data-testid="decoded-auto">

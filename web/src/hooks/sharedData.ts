@@ -12,7 +12,7 @@ const SHARED = {
   templates: [['templates']],
   bookmarks: [['bookmarks']],
   /** The proto sources without their schemas. */
-  sources: [['protoSources', 'sources']],
+  sources: [['protoSources', 'sources'], ['protoSources', 'source']],
   schemas: [['protoSources'], ['proto'], ['mappings']],
 } satisfies Record<string, QueryKey[]>
 

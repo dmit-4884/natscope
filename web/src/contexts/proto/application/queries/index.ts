@@ -1,5 +1,6 @@
 export {
   useSchemaTypes,
+  useTypeSearch,
   useMessageTypes,
   useTypeDescription,
   useMessageExample,
@@ -24,5 +25,7 @@ export {
   useSourceRefs,
   useSelectSourceRef,
   useSourceRevisions,
+  useStoredVersions,
+  useSourceChanges,
   useUploadSchema,
 } from './useProtoSources'

@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
+import { useQueries, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getProtoSources,
   getProtoSource,
@@ -15,11 +16,14 @@ import {
   selectSourceRef,
   listSourceRevisions,
   uploadSchema,
+  getSourceVersions,
   type CreateProtoSourceRequest,
   type SchemaUploadContent,
   type UpdateProtoSourceRequest,
 } from '@/api/protoSources'
-import { sharedDataChanged } from '@/hooks/sharedData'
+import { rereadSharedData, sharedDataChanged } from '@/hooks/sharedData'
+
+const CHANGES_POLL_MS = 2_000
 
 const protoSourcesKeys = {
   all: ['protoSources'] as const,
@@ -27,6 +31,7 @@ const protoSourcesKeys = {
   source: (id: string) => [...protoSourcesKeys.all, 'source', id] as const,
   refs: (sourceId: string) => [...protoSourcesKeys.all, 'refs', sourceId] as const,
   revisions: (sourceId: string) => [...protoSourcesKeys.all, 'revisions', sourceId] as const,
+  versions: () => ['protoVersions'] as const,
 }
 
 export function useProtoSources() {
@@ -52,7 +57,7 @@ export function useCreateProtoSource() {
   return useMutation({
     meta: { action: 'add the source' },
     mutationFn: (data: CreateProtoSourceRequest) => createProtoSource(data),
-    onSuccess: () => sharedDataChanged(queryClient, 'sources'),
+    onSuccess: ({ outcome }) => sharedDataChanged(queryClient, outcome ? 'schemas' : 'sources'),
   })
 }
 
@@ -137,6 +142,35 @@ export function useSourceRevisions(sourceId: string | null) {
     queryFn: () => listSourceRevisions(sourceId!),
     enabled: !!sourceId,
   })
+}
+
+/** The fingerprints of the schema versions each source has stored; a source is missing while they load. */
+export function useStoredVersions(sourceIds: string[]): Map<string, Set<string>> {
+  return useQueries({
+    queries: sourceIds.map((id) => ({ queryKey: protoSourcesKeys.revisions(id), queryFn: () => listSourceRevisions(id) })),
+    combine: (results) =>
+      new Map(results.flatMap(({ data }, i) => (data ? [[sourceIds[i], new Set(data.map((r) => r.fingerprint))]] : []))),
+  })
+}
+
+/** Reads the sources and schemas again when the server says they changed: a watched file, a build that ended, another client. */
+export function useSourceChanges(): void {
+  const queryClient = useQueryClient()
+  const { data } = useQuery({
+    queryKey: protoSourcesKeys.versions(),
+    queryFn: ({ signal }) => getSourceVersions(signal),
+    refetchInterval: CHANGES_POLL_MS,
+    refetchOnWindowFocus: 'always',
+    staleTime: 0,
+  })
+  const seen = useRef(data)
+  useEffect(() => {
+    const before = seen.current
+    seen.current = data
+    if (!before || !data) return
+    if (before.schemas !== data.schemas) rereadSharedData(queryClient, ['schemas'])
+    else if (before.sources !== data.sources) rereadSharedData(queryClient, ['sources'])
+  }, [data, queryClient])
 }
 
 export function useUploadSchema() {

@@ -40,6 +40,12 @@ export interface ProtoSource {
   activeSchema?: SchemaRevision
   /** Whether an access token for the server of the repository is stored. */
   hasToken?: boolean
+  /** The stored token is gone from the secret vault; the server leaves the repository alone until it is entered again or removed. */
+  secretsMissing?: boolean
+  /** A schema of the source is being fetched or compiled right now. */
+  building?: boolean
+  /** Why changes in the watched directory go unnoticed; empty while they do not. */
+  watchProblem?: string
   created_at: number
   updated_at?: number
 }
@@ -101,6 +107,8 @@ export interface CreateProtoSourceRequest {
   watcherEnabled?: boolean
   importRoots?: string[]
   excludePrefixes?: string[]
+  /** The schema of an upload source. */
+  upload?: SchemaUploadContent
 }
 
 export interface UpdateProtoSourceRequest {
@@ -169,6 +177,9 @@ function toProtoSource(p: ProtoSourceProto): ProtoSource {
     selectedRef: p.selectedRef ? fromPbRef(p.selectedRef) : undefined,
     activeSchema: p.activeSchema ? fromPbRevision(p.activeSchema) : undefined,
     hasToken: p.hasToken,
+    secretsMissing: p.secretsMissing,
+    building: p.building,
+    watchProblem: p.watchProblem,
     created_at: tsToMillis(p.createdAt),
     updated_at: tsToMillis(p.updatedAt) || undefined,
   }
@@ -240,7 +251,15 @@ export async function getProtoSource(id: string): Promise<ProtoSource> {
   return toProtoSource(response.source!)
 }
 
-export async function createProtoSource(data: CreateProtoSourceRequest): Promise<ProtoSource> {
+/** The files or the set as both calls that upload take it. */
+function uploadToProto(upload: SchemaUploadContent) {
+  return upload.kind === 'files'
+    ? { case: 'files' as const, value: { files: upload.files } }
+    : { case: 'descriptorSet' as const, value: upload.data }
+}
+
+/** There is no source when the schema it was to be created with does not compile; the outcome says why. */
+export async function createProtoSource(data: CreateProtoSourceRequest): Promise<{ source?: ProtoSource; outcome?: CompileOutcome }> {
   const response = await sourcesClient.createSource({
     name: data.name,
     sourceType: sourceTypeToProto(data.sourceType),
@@ -250,8 +269,9 @@ export async function createProtoSource(data: CreateProtoSourceRequest): Promise
     watcherEnabled: data.watcherEnabled,
     importRoots: data.importRoots ?? [],
     excludePrefixes: data.excludePrefixes ?? [],
+    content: data.upload && uploadToProto(data.upload),
   })
-  return toProtoSource(response.source!)
+  return { source: response.source && toProtoSource(response.source), outcome: response.outcome && fromPbOutcome(response.outcome) }
 }
 
 /** An empty list means "leave unchanged" to the server; one empty string clears the stored list. */
@@ -339,17 +359,17 @@ export async function selectSourceRef(sourceId: string, ref: string): Promise<So
 }
 
 export async function uploadSchema(sourceId: string, content: SchemaUploadContent): Promise<SourceUpdateResult> {
-  const response = await sourcesClient.uploadSchema({
-    sourceId,
-    content:
-      content.kind === 'files'
-        ? { case: 'files', value: { files: content.files } }
-        : { case: 'descriptorSet', value: content.data },
-  })
+  const response = await sourcesClient.uploadSchema({ sourceId, content: uploadToProto(content) })
   return { source: toProtoSource(response.source!), outcome: fromPbOutcome(response.outcome) }
 }
 
 export async function listSourceRevisions(sourceId: string): Promise<SchemaRevision[]> {
   const response = await sourcesClient.listRevisions({ sourceId })
   return response.revisions.map(fromPbRevision)
+}
+
+/** Two texts that change with the sources and with the schemas payloads decode with. */
+export async function getSourceVersions(signal?: AbortSignal): Promise<{ sources: string; schemas: string }> {
+  const { sources, schemas } = await sourcesClient.getVersions({}, { signal })
+  return { sources, schemas }
 }

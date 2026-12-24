@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Spinner, UploadIcon } from '@/components/ui'
+import { useFileDrop } from '@/hooks/useFileDrop'
 import { cn } from '@/utils/cn'
 import { pickedFromDrop, pickedFromList, prepareUpload, type PickedFile, type PreparedUpload } from './schemaUpload'
 
@@ -13,7 +14,6 @@ interface Props {
 export function SchemaUploadPicker({ onPick, busy = false, disabled = false, selected }: Props) {
   const filesInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
-  const [dragging, setDragging] = useState(false)
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const blocked = disabled || busy || reading
@@ -34,24 +34,15 @@ export function SchemaUploadPicker({ onPick, busy = false, disabled = false, sel
     }
   }
 
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    setDragging(false)
-    if (!blocked) void pickedFromDrop(e.dataTransfer).then(accept)
-  }
+  const { isDragging, dropProps } = useFileDrop((files) => void pickedFromDrop(files).then(accept), blocked)
 
   return (
     <div
       data-testid="schema-upload-dropzone"
-      onDragOver={(e) => {
-        e.preventDefault()
-        if (!blocked) setDragging(true)
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={handleDrop}
+      {...dropProps}
       className={cn(
         'rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors',
-        dragging ? 'border-border-focus bg-accent-light/40' : 'border-border bg-surface-secondary',
+        isDragging ? 'border-border-focus bg-accent-light/40' : 'border-border bg-surface-secondary',
       )}
     >
       <UploadIcon className="w-6 h-6 mx-auto text-content-muted" />

@@ -101,7 +101,7 @@ func TestWatch_ADirectoryMissingAtTheStartIsWatchedOnceItAppears(t *testing.T) {
 	lookNow(t, svc, "src")
 	time.Sleep(20 * time.Millisecond)
 	assert.False(t, changeNoticed(svc, "src"), "the directory is not there yet")
-	require.ErrorContains(t, svc.Err("src"), "there is no directory "+dir)
+	require.ErrorContains(t, svc.Err("src"), "the directory is not there")
 
 	writeFile(t, filepath.Join(dir, "api", "a.proto"))
 	lookNow(t, svc, "src")
@@ -235,7 +235,7 @@ func TestWatch_ReportsAFolderThatGrowsPastTheLimit(t *testing.T) {
 	require.NoError(t, os.RemoveAll(dir))
 	require.Eventually(t, func() bool { return len(dirsOf(svc, "src")) == 0 }, 3*time.Second, 5*time.Millisecond)
 	changeNoticed(svc, "src")
-	require.ErrorContains(t, svc.Err("src"), "there is no directory "+dir)
+	require.ErrorContains(t, svc.Err("src"), "the directory is not there")
 	writeFile(t, filepath.Join(dir, "a.proto"))
 	lookNow(t, svc, "src")
 	requireReported(t, svc, "src", "the directory is back")

@@ -1,121 +1,77 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useProtoSources } from '@/contexts/proto'
+import { useState } from 'react'
+import type { MappingItem } from '@/api/mappings'
+import { Alert, Button, Dropdown, Modal } from '@/components/ui'
 import { useMappingItems } from '@/contexts/mappings'
-import { Modal, Button, Dropdown, WarningIcon } from '@/components/ui'
+import { useProtoSources } from '@/contexts/proto'
+import { copyText } from '@/utils/clipboard'
+import { datedFileName, downloadBlob } from '@/utils/download'
 import { plural } from '@/utils/plural'
+import { mappingsToJson } from './mappingFile'
 
-interface Props {
-  onClose: () => void
-  onExport: (sourceId: string) => void
-  onCopy: (sourceId: string) => Promise<void> | void
-  /** If provided, modal opens with this source pre-selected. */
-  initialSourceId?: string
-}
+const NO_ITEMS: MappingItem[] = []
 
-const ALL_SOURCES = ''
-
-export function ExportMappingsModal({ onClose, onExport, onCopy, initialSourceId = ALL_SOURCES }: Props) {
+export function ExportMappingsModal({ onClose }: { onClose: () => void }) {
   const { data: sources = [] } = useProtoSources()
-  const { data: items = [] } = useMappingItems()
-  const [sourceId, setSourceId] = useState<string>(initialSourceId)
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState('')
-  const resetTimer = useRef<ReturnType<typeof setTimeout>>()
+  const { data: items = NO_ITEMS } = useMappingItems()
+  const [sourceId, setSourceId] = useState('')
+  const of = (id: string) => (id ? items.filter((m) => m.sourceId === id) : items)
+  const selected = of(sourceId)
+  const pinned = selected.filter((m) => m.pinnedFingerprint).length
 
-  useEffect(() => {
-    return () => {
-      if (resetTimer.current) clearTimeout(resetTimer.current)
-    }
-  }, [])
-
-  const countsBySource = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const m of items) counts.set(m.sourceId, (counts.get(m.sourceId) ?? 0) + 1)
-    return counts
-  }, [items])
-
-  const options = useMemo(() => {
-    const all = [{ value: ALL_SOURCES, label: `All sources (${items.length})` }]
-    const perSource = sources.map((s) => {
-      const n = countsBySource.get(s.id) ?? 0
-      const label = s.sourceType === 'local' ? `${s.name} (local)` : s.name
-      return { value: s.id, label: `${label} (${n})` }
-    })
-    return [...all, ...perSource]
-  }, [sources, items.length, countsBySource])
-
-  const selectedCount =
-    sourceId === ALL_SOURCES ? items.length : countsBySource.get(sourceId) ?? 0
-
-  const disabled = selectedCount === 0
-
-  const handleDownload = () => {
-    onExport(sourceId)
+  const download = () => {
+    downloadBlob(mappingsToJson(selected), datedFileName('subject-mappings', 'json'))
     onClose()
-  }
-
-  const handleCopy = async () => {
-    try {
-      await onCopy(sourceId)
-    } catch (err) {
-      setCopied(false)
-      setCopyError(err instanceof Error ? err.message : 'Failed to copy to clipboard')
-      return
-    }
-    setCopyError('')
-    setCopied(true)
-    if (resetTimer.current) clearTimeout(resetTimer.current)
-    resetTimer.current = setTimeout(() => setCopied(false), 1500)
   }
 
   return (
     <Modal
       isOpen
       onClose={onClose}
-      title="Export Mappings"
+      title="Export mappings"
       size="md"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="secondary" onClick={handleCopy} disabled={disabled}>
-            {copied ? 'Copied' : 'Copy to clipboard'}
+          <Button
+            variant="secondary"
+            onClick={() => void copyText(mappingsToJson(selected), `${plural(selected.length, 'mapping')} copied to clipboard`)}
+            disabled={selected.length === 0}
+          >
+            Copy to clipboard
           </Button>
-          <Button onClick={handleDownload} disabled={disabled}>
+          <Button onClick={download} disabled={selected.length === 0}>
             Download
           </Button>
         </>
       }
     >
       <div className="p-6 space-y-4">
-        <div className="space-y-2">
-          <label className="block text-2xs font-medium text-content-tertiary uppercase tracking-wide">
+        <div>
+          <label htmlFor="export-mappings-source" className="block text-sm font-medium text-gray-700 mb-1">
             Source
           </label>
           <Dropdown
-            options={options}
+            id="export-mappings-source"
+            options={[
+              { value: '', label: `All sources (${items.length})` },
+              ...sources.map((s) => ({ value: s.id, label: `${s.name} (${of(s.id).length})` })),
+            ]}
             value={sourceId}
             onChange={setSourceId}
-            placeholder="Pick a source…"
           />
-          <p className="text-xs text-content-tertiary">
-            {selectedCount > 0
-              ? `${plural(selectedCount, 'mapping')} will be exported.`
-              : 'No mappings match the selected source.'}
+          <p className="mt-1 text-xs text-content-tertiary">
+            {selected.length > 0 ? `${plural(selected.length, 'mapping')} will be exported.` : 'No mapping uses this source.'}
           </p>
         </div>
-        <p className="text-xs text-content-muted">
-          Source IDs are not included in the export — the importing user picks a target source.
-        </p>
-        {copyError && (
-          <div
-            data-testid="copy-error"
-            className="flex items-start gap-2 px-3 py-2 rounded-button bg-status-error-bg border border-red-200 text-xs text-red-700"
-          >
-            <WarningIcon className="w-4 h-4 flex-shrink-0 mt-0.5" />
-            <span>{copyError}</span>
-          </div>
+        <p className="text-xs text-content-tertiary">The file does not name the sources. Whoever imports it picks them.</p>
+        {pinned > 0 && (
+          <Alert variant="warning">
+            {plural(pinned, 'mapping')} {pinned === 1 ? 'is' : 'are'} pinned to a schema version. The file names the version but does
+            not hold it, so the pin works only where the source has that version. An export of the workspace carries the
+            schemas along.
+          </Alert>
         )}
       </div>
     </Modal>

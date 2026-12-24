@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { DestructiveConfirm, Modal, Button, SubmitButton } from '@/components/ui'
+import { useUnsavedChanges } from '@/components/common/unsavedChanges'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
@@ -134,6 +135,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
       initial.headers ?? {},
       (initial.wildcards ?? []).filter(Boolean),
     ])
+  useUnsavedChanges(isOpen && isEdited)
   const [asksToDiscard, setAsksToDiscard] = useState(false)
   const close = () => {
     // Escape reaches this dialog as well as the question on top of it.

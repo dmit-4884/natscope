@@ -2,6 +2,7 @@ import { useEffect, type MouseEvent } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useDisplayPreferences } from '@/contexts/settings'
 import { useSharedData } from '@/contexts/connection'
+import { useSourceChanges } from '@/contexts/proto'
 import { useVisibleHeight } from '@/hooks/useVisibleHeight'
 import { toast } from '@/utils/toast'
 import Toaster from './Toaster'
@@ -37,6 +38,7 @@ export default function RootLayout() {
   useDocumentTitle()
   useVisibleHeight()
   useSharedData()
+  useSourceChanges()
 
   return (
     <UnsavedChangesProvider>

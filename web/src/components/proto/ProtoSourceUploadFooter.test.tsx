@@ -8,9 +8,9 @@ const pick = (name: string, content: string) =>
   })
 
 describe('ProtoSourceUploadFooter', () => {
-  it('opens the picker until something is uploaded and reports the compile', async () => {
+  it('opens the picker until something is uploaded', async () => {
     const onUpload = vi.fn().mockResolvedValue({ valid: true, messageTypes: 3, fileDescriptors: 2, diagnostics: [] })
-    render(<ProtoSourceUploadFooter onUpload={onUpload} isUploading={false} />)
+    render(<ProtoSourceUploadFooter onUpload={onUpload} isUploading={false}>build</ProtoSourceUploadFooter>)
 
     expect(screen.getByText('Nothing uploaded yet')).toBeInTheDocument()
     pick('order.proto', 'syntax = "proto3";')
@@ -20,37 +20,37 @@ describe('ProtoSourceUploadFooter', () => {
       kind: 'files',
       files: [{ path: 'order.proto', content: 'syntax = "proto3";' }],
     })
-    expect(await screen.findByTestId('upload-ok')).toHaveTextContent('Compiled: 2 file descriptors, 3 message types')
-    expect(screen.queryByTestId('schema-upload-dropzone')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByTestId('schema-upload-dropzone')).not.toBeInTheDocument())
   })
 
-  it('keeps the picker open and lists diagnostics when the upload does not compile', async () => {
+  it('keeps the picker open when the upload does not compile', async () => {
     const onUpload = vi.fn().mockResolvedValue({
       valid: false,
       messageTypes: 0,
       fileDescriptors: 0,
-      diagnostics: [{ severity: 'error', file: 'order.proto', line: 1, column: 1, message: 'syntax error' }],
+      diagnostics: [],
     })
     render(
       <ProtoSourceUploadFooter
         activeSchema={{ revision: 'abc123def456', fingerprint: 'fp', compiledAt: 1, messageCount: 4, active: true }}
         onUpload={onUpload}
         isUploading={false}
-      />,
+      >
+        build
+      </ProtoSourceUploadFooter>,
     )
 
     expect(screen.getByTestId('upload-revision')).toHaveTextContent('abc123def456')
     fireEvent.click(screen.getByTestId('upload-new-version'))
     pick('order.proto', 'broken')
 
-    expect(await screen.findByText('syntax error')).toBeInTheDocument()
+    await waitFor(() => expect(onUpload).toHaveBeenCalled())
     expect(screen.getByTestId('schema-upload-dropzone')).toBeInTheDocument()
-    expect(screen.queryByTestId('upload-ok')).not.toBeInTheDocument()
   })
 
   it('says when the selection has nothing to upload', async () => {
     const onUpload = vi.fn()
-    render(<ProtoSourceUploadFooter onUpload={onUpload} isUploading={false} />)
+    render(<ProtoSourceUploadFooter onUpload={onUpload} isUploading={false}>build</ProtoSourceUploadFooter>)
     pick('notes.txt', 'x')
     expect(await screen.findByRole('alert')).toHaveTextContent('No .proto files or descriptor set in the selection.')
     expect(onUpload).not.toHaveBeenCalled()

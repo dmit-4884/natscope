@@ -173,7 +173,7 @@ func (s *Service) watchRootLocked(entry *watchEntry) (found bool) {
 // awaitRootLocked looks for the missing directory of entry until it is there, then watches it and reports a change.
 // The system announces a new directory only to a watch on its parent, which on macOS would open every file in there.
 func (s *Service) awaitRootLocked(entry *watchEntry) {
-	entry.err = errs.InvalidRequest("there is no directory %s: natscope goes on with it once it is back", entry.path)
+	entry.err = errs.InvalidRequest("the directory is not there, and natscope goes on once it is back")
 	if entry.comeback != nil {
 		entry.comeback.Stop()
 	}

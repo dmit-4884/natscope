@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useId, useMemo } from 'react'
 import { cn } from '@/utils/cn'
+import { holdsText } from '@/utils/holdsText'
 import { ChevronDownIcon, CheckIcon } from './icons'
 import { scrollWithin, usePopupPlacement } from './popupPlacement'
 import { useListKeys } from './useListKeys'
@@ -7,6 +8,8 @@ import { useListKeys } from './useListKeys'
 export interface SearchableSelectOption {
   value: string
   label: string
+  /** More text the search looks through, such as the full name of what the label shortens. */
+  keywords?: string
   disabled?: boolean
 }
 
@@ -27,7 +30,9 @@ export interface SearchableSelectProps {
   error?: boolean
   /** Change handler */
   onChange?: (value: string) => void
+  /** The accessible name; a visible <label> goes with `id` instead. */
   label?: string
+  id?: string
   /** Additional class name */
   className?: string
 }
@@ -42,6 +47,7 @@ export function SearchableSelect({
   error = false,
   onChange,
   label,
+  id,
   className,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false)
@@ -55,15 +61,14 @@ export function SearchableSelect({
 
   const uid = useId()
   const listboxId = `${uid}-listbox`
+  const valueId = `${uid}-value`
   const optionId = (index: number) => `${uid}-option-${index}`
 
   const selectedOption = options.find((opt) => opt.value === value)
 
   // Filter options by search
   const filteredOptions = useMemo(() => {
-    if (!search.trim()) return options
-    const searchLower = search.toLowerCase()
-    return options.filter((opt) => opt.label.toLowerCase().includes(searchLower))
+    return options.filter((opt) => holdsText(search, opt.label, opt.keywords))
   }, [options, search])
 
   const { highlighted, setHighlighted, move } = useListKeys(filteredOptions)
@@ -151,13 +156,16 @@ export function SearchableSelect({
       {/* Trigger button */}
       <button
         ref={triggerRef}
+        id={id}
         type="button"
         onClick={handleToggle}
         disabled={disabled || loading}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-controls={isOpen ? listboxId : undefined}
+        // A label alone would hide from a screen reader what is chosen.
         aria-label={label}
+        aria-describedby={label || id ? valueId : undefined}
         className={cn(
           'w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg border bg-surface-primary text-left',
           'transition-colors duration-150',
@@ -169,7 +177,7 @@ export function SearchableSelect({
           isOpen && 'ring-2 ring-border-focus border-border-focus'
         )}
       >
-        <span className={cn('truncate', !selectedOption && 'text-content-tertiary')}>
+        <span id={valueId} className={cn('truncate', !selectedOption && 'text-content-tertiary')}>
           {loading ? 'Loading...' : selectedOption?.label || placeholder}
         </span>
         <ChevronDownIcon

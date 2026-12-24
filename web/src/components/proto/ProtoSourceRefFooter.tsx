@@ -1,10 +1,9 @@
-import { useState } from 'react'
-import { Badge, Button, Input, SearchableSelect, Spinner } from '@/components/ui'
+import { useState, type ReactNode } from 'react'
+import { Badge, Button, Input, SearchableSelect } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import type { CompileOutcome, ProtoRef, SchemaRevision } from '@/api/protoSources'
+import type { ProtoRef, SchemaRevision } from '@/api/protoSources'
 import { getErrorMessage } from '@/api/errors'
 import { plural } from '@/utils/plural'
-import { CompileDiagnosticsList } from './CompileDiagnosticsList'
 import { TagIcon } from './protoCardIcons'
 
 const TEXT = {
@@ -15,7 +14,6 @@ const TEXT = {
     placeholder: 'Select a tag or branch…',
     commit: 'Commit SHA',
     commitPlaceholder: 'or a 40-character commit SHA',
-    busy: 'Fetching and compiling…',
   },
   bsr: {
     pick: 'Pick a label or commit to load',
@@ -24,7 +22,6 @@ const TEXT = {
     placeholder: 'Select a label…',
     commit: 'Commit ID',
     commitPlaceholder: 'or a 32-character commit ID',
-    busy: 'Downloading the schema…',
   },
 }
 
@@ -41,8 +38,8 @@ interface Props {
   onSelectRef: (ref: string) => void
   onRefresh: () => void
   isBusy: boolean
-  actionError?: Error | null
-  outcome?: CompileOutcome | null
+  /** How the build goes. */
+  children: ReactNode
 }
 
 const shortRevision = (revision: string) => revision.slice(0, 7)
@@ -60,8 +57,7 @@ export function ProtoSourceRefFooter({
   onSelectRef,
   onRefresh,
   isBusy,
-  actionError,
-  outcome,
+  children,
 }: Props) {
   const [commit, setCommit] = useState('')
   const text = TEXT[registry]
@@ -153,19 +149,7 @@ export function ProtoSourceRefFooter({
         </div>
       )}
 
-      {isBusy && (
-        <div className="flex items-center gap-2 text-xs text-content-secondary py-2 px-3 bg-accent-light rounded-md">
-          <Spinner size="sm" />
-          <span>{text.busy}</span>
-        </div>
-      )}
-      {actionError && <ErrorAlert compact message={getErrorMessage(actionError)} />}
-      {outcome?.valid && (
-        <div className="text-xs text-status-success-text p-2 bg-status-success-bg rounded" data-testid="ref-compile-ok">
-          Compiled {plural(outcome.messageTypes, 'message type')}
-        </div>
-      )}
-      {outcome && outcome.diagnostics.length > 0 && <CompileDiagnosticsList diagnostics={outcome.diagnostics} compact />}
+      {children}
     </div>
   )
 }

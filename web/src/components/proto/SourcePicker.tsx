@@ -1,56 +1,33 @@
-import { useMemo } from 'react'
 import { useProtoSources } from '@/contexts/proto'
 import { Dropdown } from '@/components/ui'
 
 interface Props {
   value: string
   onChange: (sourceId: string) => void
-  /** When true, only enabled sources are shown. Default true. */
-  onlyEnabled?: boolean
-  className?: string
   placeholder?: string
+  /** The accessible name; a visible <label> goes with `id` instead. */
+  label?: string
   id?: string
-  disabled?: boolean
-  /** Visual size, mapped to Dropdown size. Default `md`. */
-  size?: 'sm' | 'md' | 'lg'
 }
 
-/**
- * SourcePicker — single-select dropdown of proto sources.
- *
- * Built on top of the project's custom `Dropdown` (not native <select>) so it
- * matches the rest of the design system: rounded-md trigger with chevron, popup
- * list with hover/focus states, keyboard navigation, click-outside.
- */
-export function SourcePicker({
-  value,
-  onChange,
-  onlyEnabled = true,
-  className,
-  placeholder = 'Select source…',
-  disabled,
-  size = 'md',
-}: Props) {
+/** Picks an enabled proto source. The one that is picked already stays in the list when it is off or deleted. */
+export function SourcePicker({ value, onChange, placeholder = 'Select source…', label, id }: Props) {
   const { data: sources, isLoading } = useProtoSources()
-
-  const options = useMemo(() => {
-    const visible = onlyEnabled ? (sources ?? []).filter((s) => s.enabled) : (sources ?? [])
-    return visible.map((src) => ({
-      value: src.id,
-      label: src.sourceType === 'local' ? `${src.name} (local)` : src.name,
-    }))
-  }, [sources, onlyEnabled])
+  const options = (sources ?? [])
+    .filter((source) => source.enabled || source.id === value)
+    .map((source) => ({ value: source.id, label: source.enabled ? source.name : `${source.name} (off)` }))
+  if (sources && value && !sources.some((source) => source.id === value)) options.unshift({ value, label: 'Deleted source' })
 
   return (
     <Dropdown
+      id={id}
+      label={label}
       options={options}
       value={value}
       onChange={onChange}
-      placeholder={isLoading ? 'Loading sources…' : placeholder}
-      disabled={disabled || isLoading || options.length === 0}
+      placeholder={sources && options.length === 0 ? 'No enabled proto sources' : placeholder}
+      disabled={options.length === 0}
       loading={isLoading}
-      size={size}
-      className={className}
     />
   )
 }

@@ -37,9 +37,11 @@ function HexField(props: HexFieldProps) {
 export function FramingFields({ value, onChange }: Props) {
   return (
     <div className="space-y-2">
+      <label htmlFor="mapping-framing" className="block text-xs font-medium text-gray-700 -mb-1">
+        Framing
+      </label>
       <Select
-        size="sm"
-        aria-label="Framing"
+        id="mapping-framing"
         value={value.kind}
         onChange={(e) => onChange({ ...value, kind: e.target.value as FramingKindName })}
         options={KIND_OPTIONS}
@@ -86,7 +88,7 @@ export function FramingFields({ value, onChange }: Props) {
         </div>
       )}
       <p className="text-xs text-content-tertiary">
-        natscope strips the framing before decoding and adds it when publishing to this pattern.
+        Natscope strips the framing before decoding and adds it when publishing to this pattern.
       </p>
     </div>
   )

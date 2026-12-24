@@ -7,6 +7,7 @@ import SchemaBrowser from './SchemaBrowser'
 
 const hoisted = vi.hoisted(() => ({
   listSchemaTypes: vi.fn(),
+  searchSchemaTypes: vi.fn(),
   describeSchemaType: vi.fn(),
   getProtoMessageExample: vi.fn(),
 }))
@@ -111,11 +112,13 @@ describe('SchemaBrowser', () => {
     expect(within(detail).getByText('shop.Order')).toBeInTheDocument()
   })
 
-  it('filters by name or comment', async () => {
+  it('shows what the server found, with the member that holds the text', async () => {
+    hoisted.searchSchemaTypes.mockResolvedValue([{ id: 'src|shop.Status', member: 'STATUS_PAID: The money is here.' }])
     render(<SchemaBrowser sources={sources} />)
     await screen.findByText('Order')
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search types or comments…' }), { target: { value: 'lifecycle' } })
-    expect(await screen.findByText('Status')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search types, fields, values or comments…' }), { target: { value: ' paid ' } })
+    expect(await screen.findByTestId('schema-match')).toHaveTextContent('STATUS_PAID: The money is here.')
+    expect(hoisted.searchSchemaTypes).toHaveBeenLastCalledWith('paid')
     expect(screen.queryByText('Order')).not.toBeInTheDocument()
   })
 

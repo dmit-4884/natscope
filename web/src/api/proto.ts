@@ -171,6 +171,18 @@ export async function listSchemaTypes(sourceId?: string): Promise<SchemaType[]> 
   return response.types.map(toType)
 }
 
+export interface TypeMatch {
+  /** The `id` of the type. */
+  id: string
+  /** The field, value or method the text is in, with its comment; empty when the type itself has it. */
+  member: string
+}
+
+export async function searchSchemaTypes(query: string): Promise<TypeMatch[]> {
+  const response = await registryClient.searchTypes({ query })
+  return response.matches.map((m) => ({ id: schemaTypeId(m.sourceId, m.fullName), member: m.member }))
+}
+
 export async function describeSchemaType(
   sourceId: string,
   fullName: string,

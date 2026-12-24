@@ -45,6 +45,7 @@ export function toDecodedPayload(result: PbDecodeResult | undefined): DecodedPay
     decode_error: result.error,
     decode_notes: {
       status: DECODE_STATUS[result.status],
+      mappingPattern: result.mappingPattern || undefined,
       validBytes: result.validBytes,
       issues: result.issues.map((i) => ({
         kind: ISSUE_KINDS[i.kind],

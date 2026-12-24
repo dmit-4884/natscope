@@ -12,7 +12,6 @@ import {
   useValidateRepository,
   useProtoSource,
   useRefreshSource,
-  useUploadSchema,
 } from '@/contexts/proto'
 import type {
   CompileOutcome,
@@ -105,8 +104,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
   const validateLocal = useValidateLocalPath()
   const validateRepo = useValidateRepository()
   const refreshMutation = useRefreshSource()
-  const uploadMutation = useUploadSchema()
-  const isCompiling = refreshMutation.isPending || uploadMutation.isPending
+  const isCompiling = refreshMutation.isPending
   const isValidating = validateLocal.isPending || validateRepo.isPending
 
   const lastHydratedFor = useRef<string | null>(null)
@@ -147,7 +145,14 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     isValidating ||
     !name.trim() ||
     ((sourceType === 'git' || sourceType === 'bsr') && !repository.trim()) ||
-    (sourceType === 'local' && !localPath.trim())
+    (sourceType === 'local' && !localPath.trim()) ||
+    (sourceType === 'upload' && !saved && !pendingUpload)
+
+  // The result of a save comes below a form that may be taller than the window.
+  const result = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (compileOut || compileErr) result.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [compileOut, compileErr])
 
   const handleValidateLocalPath = async () => {
     if (!localPath.trim()) return null
@@ -198,11 +203,13 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     return true
   }
 
-  // Saves without navigating away; shared by "Save" (navigates after) and
-  // "Save & Compile" (stays to render the result).
-  const persist = async (): Promise<string> => {
+  /**
+   * Saves without leaving the page, for "Save" and "Save & Compile". Undefined when there is nothing saved, as an uploaded
+   * schema did not compile.
+   */
+  const persist = async (): Promise<string | undefined> => {
     const isRemote = sourceType === 'git' || sourceType === 'bsr'
-    let source: ProtoSource
+    let source: ProtoSource | undefined
     if (saved) {
       const data: UpdateProtoSourceRequest = {
         name: name !== saved.name ? name : undefined,
@@ -221,8 +228,14 @@ export default function ProtoSourceEditPage({ mode }: Props) {
         ...(sourceType === 'local' && { localPath, watcherEnabled }),
         importRoots: cleanedImportRoots,
         excludePrefixes: cleanedExcludePrefixes,
+        upload: sourceType === 'upload' ? pendingUpload?.content : undefined,
       }
-      source = await createMutation.mutateAsync(data)
+      const result = await createMutation.mutateAsync(data)
+      source = result.source
+      if (!source) {
+        setCompileOut(result.outcome ?? null)
+        return undefined
+      }
     }
     if (!isEdit) setCreated(source)
     setIsTokenRemoved(false)
@@ -230,29 +243,20 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     return source.id
   }
 
-  const handleSave = async () => {
+  /** Clears what the last save said and checks the address; a wrong one gets the focus, with the reason under it. */
+  const startSave = async (): Promise<boolean> => {
     setError(null)
-    const ok = await validateBeforeSave()
-    if (!ok) {
-      setError(
-        sourceType === 'local'
-          ? 'Directory path is not valid — see the error below.'
-          : sourceType === 'bsr'
-            ? 'Module is not accessible — see the error below.'
-            : 'Repository is not accessible — see the error below.',
-      )
-      return
-    }
+    setCompileErr(null)
+    setCompileOut(null)
+    if (await validateBeforeSave()) return true
+    document.getElementById(sourceType === 'local' ? 'localPath' : 'repository')?.focus()
+    return false
+  }
+
+  const handleSave = async () => {
+    if (!(await startSave())) return
     try {
-      const sourceId = await persist()
-      if (sourceType === 'upload' && pendingUpload) {
-        setCompileOut(null)
-        const { outcome } = await uploadMutation.mutateAsync({ sourceId, content: pendingUpload.content })
-        if (!outcome.valid) {
-          setCompileOut(outcome)
-          return
-        }
-      }
+      if (!(await persist())) return
       release()
       navigate(settingsPaths.protoSources)
     } catch (err) {
@@ -263,23 +267,10 @@ export default function ProtoSourceEditPage({ mode }: Props) {
   // Save, then compile in place. Compilation errors are diagnostics, not a save
   // failure — they render in the result panel below, the source still saved.
   const handleSaveAndCompile = async () => {
-    setError(null)
-    setCompileErr(null)
-    setCompileOut(null)
-    const ok = await validateBeforeSave()
-    if (!ok) {
-      setError(
-        sourceType === 'local'
-          ? 'Directory path is not valid — see the error below.'
-          : sourceType === 'bsr'
-            ? 'Module is not accessible — see the error below.'
-            : 'Repository is not accessible — see the error below.',
-      )
-      return
-    }
+    if (!(await startSave())) return
     try {
       const sourceId = await persist()
-      if (sourceType !== 'git' || saved?.selectedRef) {
+      if (sourceId) {
         setCompileOut((await refreshMutation.mutateAsync({ sourceId })).outcome)
       }
     } catch (err) {
@@ -305,18 +296,19 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     <div className="space-y-5">
       {/* The type of a stored source is final. */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-2">Source Type</label>
+        <span id="source-type" className="block text-sm font-medium text-gray-700 mb-2">Source Type</span>
         {saved ? (
           <Badge variant={TYPE_BADGE[sourceType]} size="sm">{sourceType.toUpperCase()}</Badge>
         ) : (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div role="group" aria-labelledby="source-type" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {TYPE_OPTIONS.map((opt) => {
                 const selected = sourceType === opt.value
                 return (
                   <button
                     key={opt.value}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setSourceType(opt.value)}
                     className={`px-3 py-2 rounded-md border text-left transition-all ${
                       selected
@@ -384,7 +376,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </Button>
             </div>
             {gitValidate && (
-              <div className={`mt-2 text-xs px-3 py-2 rounded ${
+              <div role={gitValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded ${
                 gitValidate.valid ? 'bg-status-success-bg text-green-700' : 'bg-status-error-bg text-red-700'
               }`}>
                 {gitValidate.valid
@@ -443,11 +435,11 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </Button>
             </div>
             {localValidate && (
-              <div className={`mt-2 text-xs px-3 py-2 rounded ${
+              <div role={localValidate.valid ? 'status' : 'alert'} className={`mt-2 text-xs px-3 py-2 rounded ${
                 localValidate.valid ? 'bg-status-success-bg text-green-700' : 'bg-status-error-bg text-red-700'
               }`}>
                 {localValidate.valid
-                  ? `Valid path - ${plural(localValidate.protoFileCount, '.proto file')} found`
+                  ? `${plural(localValidate.protoFileCount, '.proto file')} found`
                   : localValidate.error || 'Invalid path'}
               </div>
             )}
@@ -455,10 +447,10 @@ export default function ProtoSourceEditPage({ mode }: Props) {
           {!saved && (
             <div className="flex items-center justify-between">
               <div>
-                <label className="text-sm font-medium text-gray-700">Enable File Watcher</label>
+                <span className="text-sm font-medium text-gray-700">Enable File Watcher</span>
                 <p className="text-xs text-content-muted mt-0.5">Automatically recompile on file changes</p>
               </div>
-              <Toggle checked={watcherEnabled} onChange={setWatcherEnabled} label="Enable file watcher" />
+              <Toggle checked={watcherEnabled} onChange={setWatcherEnabled} label="Enable File Watcher" />
             </div>
           )}
         </>
@@ -471,9 +463,11 @@ export default function ProtoSourceEditPage({ mode }: Props) {
             <p className="text-xs text-content-tertiary">Upload a new version from the source card.</p>
           ) : (
             <SchemaUploadPicker
-              onPick={setPendingUpload}
-              busy={uploadMutation.isPending}
-              disabled={isLoading}
+              onPick={(upload) => {
+                setPendingUpload(upload)
+                setCompileOut(null)
+              }}
+              busy={isLoading}
               selected={pendingUpload?.summary}
             />
           )}
@@ -562,6 +556,26 @@ export default function ProtoSourceEditPage({ mode }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] gap-6 max-w-7xl">
           <div className="space-y-6">
             {formColumn}
+            {/* Inline compile result so the user can iterate on Exclude Prefixes /
+                Import Roots without leaving the form. */}
+            {(compileOut || compileErr) && (
+              <div ref={result} role="alert" className="space-y-2">
+                {compileErr && <Alert variant="error">{compileErr}</Alert>}
+                {compileOut && (
+                  <>
+                    {compileOut.valid && (
+                      <div className="text-xs px-3 py-2 rounded bg-status-success-bg text-green-700">
+                        Compiled: {plural(compileOut.fileDescriptors, 'file descriptor')},{' '}
+                        {plural(compileOut.messageTypes, 'message type')}
+                      </div>
+                    )}
+                    {compileOut.diagnostics.length > 0 && (
+                      <CompileDiagnosticsList diagnostics={compileOut.diagnostics} />
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {/* Action bar pinned to the end of the form column so the user
                 doesn't have to chase Save buttons across a wide monitor. */}
             <div className="flex items-center gap-3 pt-4 border-t border-border">
@@ -586,26 +600,6 @@ export default function ProtoSourceEditPage({ mode }: Props) {
               </Link>
             </div>
 
-            {/* Inline compile result so the user can iterate on Exclude Prefixes /
-                Import Roots without leaving the form. */}
-            {(compileOut || compileErr) && (
-              <div className="space-y-2">
-                {compileErr && <Alert variant="error">{compileErr}</Alert>}
-                {compileOut && (
-                  <>
-                    {compileOut.valid && (
-                      <div className="text-xs px-3 py-2 rounded bg-status-success-bg text-green-700">
-                        Compiled: {plural(compileOut.fileDescriptors, 'file descriptor')},{' '}
-                        {plural(compileOut.messageTypes, 'message type')}
-                      </div>
-                    )}
-                    {compileOut.diagnostics.length > 0 && (
-                      <CompileDiagnosticsList diagnostics={compileOut.diagnostics} />
-                    )}
-                  </>
-                )}
-              </div>
-            )}
           </div>
           <div />
         </div>

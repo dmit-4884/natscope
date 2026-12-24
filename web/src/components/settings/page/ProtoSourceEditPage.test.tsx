@@ -12,7 +12,6 @@ vi.mock('@/api/protoSources', async (importOriginal) => ({
   updateProtoSource: vi.fn(),
   getProtoSource: vi.fn(),
   refreshSource: vi.fn(),
-  uploadSchema: vi.fn(),
 }))
 
 const api = vi.mocked(protoSourcesApi)
@@ -51,20 +50,23 @@ describe('ProtoSourceEditPage — validate before save', () => {
     await waitFor(() =>
       expect(screen.getByText('no .proto files found at this path')).toBeInTheDocument(),
     )
+    expect(screen.getByLabelText('Directory Path *')).toHaveFocus()
     expect(api.createProtoSource).not.toHaveBeenCalled()
   })
 
   it('saves once the local path validates successfully', async () => {
     api.validateLocalPath.mockResolvedValue({ valid: true, protoFileCount: 2 })
     api.createProtoSource.mockResolvedValue({
-      id: 'src-1',
-      name: 'qa-165-ok',
-      sourceType: 'local',
-      repository: '',
-      localPath: '/tmp/ok',
-      watcherEnabled: true,
-      enabled: true,
-      created_at: 0,
+      source: {
+        id: 'src-1',
+        name: 'qa-165-ok',
+        sourceType: 'local',
+        repository: '',
+        localPath: '/tmp/ok',
+        watcherEnabled: true,
+        enabled: true,
+        created_at: 0,
+      },
     })
 
     renderPage()
@@ -78,18 +80,8 @@ describe('ProtoSourceEditPage — validate before save', () => {
     await waitFor(() => expect(api.createProtoSource).toHaveBeenCalledTimes(1))
   })
 
-  it('creates an upload source and uploads the picked files', async () => {
+  it('creates an upload source with its schema, or says why that does not compile', async () => {
     api.createProtoSource.mockResolvedValue({
-      id: 'src-up',
-      name: 'uploads',
-      sourceType: 'upload',
-      repository: '',
-      watcherEnabled: false,
-      enabled: true,
-      created_at: 0,
-    })
-    api.uploadSchema.mockResolvedValue({
-      source: {} as protoSourcesApi.ProtoSource,
       outcome: { valid: false, messageTypes: 0, fileDescriptors: 0, diagnostics: [
         { severity: 'error', file: 'shop/order.proto', line: 3, column: 1, message: 'syntax error: unexpected identifier' },
       ] },
@@ -99,6 +91,8 @@ describe('ProtoSourceEditPage — validate before save', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Upload/ }))
     fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'uploads' } })
+    const add = screen.getByRole('button', { name: 'Add Source' })
+    expect(add).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Proto files or descriptor set'), {
       target: {
         files: [
@@ -110,30 +104,36 @@ describe('ProtoSourceEditPage — validate before save', () => {
     })
     expect(await screen.findByTestId('schema-upload-selected')).toHaveTextContent('1 .proto file · 1 buf config · 1 other skipped')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Source' }))
+    fireEvent.click(add)
 
-    await waitFor(() => expect(api.uploadSchema).toHaveBeenCalledTimes(1))
-    expect(api.createProtoSource).toHaveBeenCalledWith(expect.objectContaining({ name: 'uploads', sourceType: 'upload' }))
-    expect(api.uploadSchema).toHaveBeenCalledWith('src-up', {
-      kind: 'files',
-      files: [
-        { path: 'order.proto', content: 'syntax = "proto3";' },
-        { path: 'buf.yaml', content: 'version: v2' },
-      ],
-    })
-    expect(await screen.findByText('syntax error: unexpected identifier')).toBeInTheDocument()
+    const error = await screen.findByText('syntax error: unexpected identifier')
+    expect(error.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(api.createProtoSource).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'uploads',
+      sourceType: 'upload',
+      upload: {
+        kind: 'files',
+        files: [
+          { path: 'order.proto', content: 'syntax = "proto3";' },
+          { path: 'buf.yaml', content: 'version: v2' },
+        ],
+      },
+    }))
+    expect(screen.getByRole('button', { name: 'Add Source' })).toBeEnabled()
   })
 
   it('validates a BSR module before creating the source', async () => {
     api.validateRepository.mockResolvedValue({ valid: true })
     api.createProtoSource.mockResolvedValue({
-      id: 'src-bsr',
-      name: 'payments',
-      sourceType: 'bsr',
-      repository: 'buf.build/acme/payments',
-      watcherEnabled: false,
-      enabled: true,
-      created_at: 0,
+      source: {
+        id: 'src-bsr',
+        name: 'payments',
+        sourceType: 'bsr',
+        repository: 'buf.build/acme/payments',
+        watcherEnabled: false,
+        enabled: true,
+        created_at: 0,
+      },
     })
 
     renderPage()
@@ -186,7 +186,7 @@ describe('ProtoSourceEditPage after the first save', () => {
     const local = {
       id: 'src-1', name: 'kind', sourceType: 'local' as const, repository: '', localPath: '/tmp/ok', watcherEnabled: true, enabled: true, created_at: 0,
     }
-    api.createProtoSource.mockResolvedValue(local)
+    api.createProtoSource.mockResolvedValue({ source: local })
     api.updateProtoSource.mockResolvedValue(local)
     api.refreshSource.mockResolvedValue({ source: local, outcome: { valid: true, messageTypes: 3, fileDescriptors: 1, diagnostics: [] } })
     renderPage()
@@ -247,6 +247,15 @@ describe('ProtoSourceEditPage and the stored token', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove token' }))
     fireEvent.click(screen.getByRole('button', { name: 'Keep token' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove token' }))
+    save()
+    await waitFor(() => expect(api.updateProtoSource).toHaveBeenCalledWith('src-1', expect.objectContaining({ token: '' })))
+  })
+
+  it('is asked for again once it is lost, and can be given up', async () => {
+    await openStored({ hasToken: false, secretsMissing: true })
+    expect(screen.getByTestId('token-lost')).toHaveTextContent('not in the secret vault any more')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove token' }))
+    expect(screen.queryByTestId('token-lost')).not.toBeInTheDocument()
     save()
     await waitFor(() => expect(api.updateProtoSource).toHaveBeenCalledWith('src-1', expect.objectContaining({ token: '' })))
   })

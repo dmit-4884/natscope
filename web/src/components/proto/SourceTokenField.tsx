@@ -24,6 +24,7 @@ export function SourceTokenField({ sourceType, saved, repository, token, onToken
     repository.trim() !== saved.repository &&
     repositoryServer(sourceType, repository) !== repositoryServer(sourceType, saved.repository)
   const isKept = hasToken && !isMoved && !isRemoved
+  const isLost = !!saved?.secretsMissing && !token && !isRemoved
 
   return (
     <div>
@@ -31,7 +32,7 @@ export function SourceTokenField({ sourceType, saved, repository, token, onToken
         <label htmlFor="token" className="block text-sm font-medium text-gray-700">
           Access Token {isKept && <span className="text-content-muted font-normal">(a token is saved, leave empty to keep it)</span>}
         </label>
-        {hasToken && !isMoved && !token && (
+        {(hasToken || saved?.secretsMissing) && !isMoved && !token && (
           <Button type="button" size="sm" variant="ghost" onClick={() => onRemovedChange(!isRemoved)} disabled={disabled}>
             {isRemoved ? 'Keep token' : 'Remove token'}
           </Button>
@@ -49,6 +50,11 @@ export function SourceTokenField({ sourceType, saved, repository, token, onToken
         <p className="mt-2 text-xs text-status-warning-text" data-testid="token-moved">
           The saved token belongs to {repositoryHost(sourceType, saved.repository)}. Natscope does not send it to another
           server and removes it when you save. Enter a token if {repositoryHost(sourceType, repository)} needs one.
+        </p>
+      )}
+      {isLost && (
+        <p className="mt-2 text-xs text-status-error-text" data-testid="token-lost">
+          The saved token is not in the secret vault any more. Enter it again, or remove it if the repository needs none.
         </p>
       )}
       {isRemoved && !isMoved && !token && (

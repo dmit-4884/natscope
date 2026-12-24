@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { describeFailure, getErrorMessage } from '@/api/errors'
+import { saveEdit } from '@/hooks/saveEdit'
 import { toast } from '@/utils/toast'
 import { formatDate, formatDateTime } from '@/utils/formatters'
-import { changedFields } from '@/utils/changedFields'
+import { holdsText } from '@/utils/holdsText'
 import { plural } from '@/utils/plural'
-import { stableJson } from '@/utils/stableJson'
 import {
   Button,
   DataTable,
@@ -117,16 +117,7 @@ export default function TemplatesPage() {
   }, [searchParams, templates, templatesLoaded])
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const list = q
-      ? templates.filter(
-          (t) =>
-            t.name.toLowerCase().includes(q) ||
-            t.subject.toLowerCase().includes(q) ||
-            t.messageType.toLowerCase().includes(q),
-        )
-      : [...templates]
-    return list.sort(sortByUpdatedDesc)
+    return templates.filter((t) => holdsText(query, t.name, t.subject, t.messageType)).sort(sortByUpdatedDesc)
   }, [templates, query])
 
   /** The marked templates on screen: a search leaves the others alone. */
@@ -152,18 +143,20 @@ export default function TemplatesPage() {
     try {
       if (editing) {
         const { id, initial } = modal
-        // Only what changed here goes out, so a change of another field somebody else made meanwhile stays.
-        const patch = changedFields(allFields(initial), allFields(values))
-        const fields = Object.keys(patch) as (keyof TemplateValues)[]
-        const current = (await refetch()).data?.find((t) => t.id === id)
-        const theirs = current ? fields.filter((field) => stableJson(allFields(current)[field]) !== stableJson(allFields(initial)[field])) : []
-        if (theirs.length > 0 && !overwrites) {
-          toast.warning(`Somebody changed the ${theirs.map((field) => FIELD_NAMES[field]).join(' and the ')} of this template since you opened it.`, {
-            action: { label: 'Save mine', onClick: () => void handleSave(values, true) },
-          })
-          return
-        }
-        if (fields.length > 0) await updateMutation.mutateAsync({ id, patch })
+        const isSaved = await saveEdit({
+          base: allFields(initial),
+          next: allFields(values),
+          read: async () => {
+            const current = (await refetch()).data?.find((t) => t.id === id)
+            return current && allFields(current)
+          },
+          write: (patch) => updateMutation.mutateAsync({ id, patch }),
+          names: FIELD_NAMES,
+          item: 'template',
+          overwrites,
+          onOverwrite: () => void handleSave(values, true),
+        })
+        if (!isSaved) return
       } else {
         await createMutation.mutateAsync(values)
       }

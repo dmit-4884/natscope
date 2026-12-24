@@ -1,89 +1,72 @@
 import { useMemo } from 'react'
-import { SearchableSelect, type SearchableSelectOption } from '@/components/ui'
-import { shortTypeName, useMessageTypes } from '@/contexts/proto'
+import { QueryErrorState, SearchableSelect, type SearchableSelectOption } from '@/components/ui'
+import { shortTypeName, useMessageTypes, useProtoSources } from '@/contexts/proto'
+import { cn } from '@/utils/cn'
 
 interface Props {
-  /** Source whose snapshot is queried for available types. */
+  /** Source whose active schema gives the types. */
   sourceId: string
-  /** Currently selected fully-qualified message name. */
+  /** Full name of the message type; one the source does not have stays in the list and says so. */
   value: string
   onChange: (messageType: string) => void
-  className?: string
-  placeholder?: string
-  disabled?: boolean
+  id: string
 }
 
-/**
- * ProtoTypePicker — dropdown of proto message types within a single source.
- *
- * Source-scoped: pre-redesign pickers searched a global merged registry, which
- * silently picked the wrong schema when two sources declared the same FQN.
- * This component requires `sourceId` and only shows types from that source's
- * active snapshot.
- *
- * UX: combobox with substring filter and optgroups by package.
- */
-export function ProtoTypePicker({
-  sourceId,
-  value,
-  onChange,
-  className,
-  placeholder = 'Select type…',
-  disabled,
-}: Props) {
-  const { messages, isLoading } = useMessageTypes()
+/** Picks a message type of one source, found by any part of its full name. */
+export function ProtoTypePicker({ sourceId, value, onChange, id }: Props) {
+  const { messages, isLoading, isLoadingError, error, refetch } = useMessageTypes()
+  const { data: sources = [] } = useProtoSources()
+  const source = sources.find((s) => s.id === sourceId)
 
-  const sourceMessages = useMemo(
-    () => messages.filter((m) => m.sourceId === sourceId),
-    [messages, sourceId],
-  )
-
-  const options = useMemo<SearchableSelectOption[]>(() => {
-    const sorted = [...sourceMessages].sort(
+  const types = useMemo(() => {
+    const own = messages.filter((m) => m.sourceId === sourceId)
+    return own.sort(
       (a, b) =>
         Number(a.dependency) - Number(b.dependency) ||
         a.packageName.localeCompare(b.packageName) ||
         a.fullName.localeCompare(b.fullName),
     )
-    return sorted.map((m) => ({
-      value: m.fullName,
-      label: m.packageName ? `${m.packageName} · ${shortTypeName(m.fullName)}` : shortTypeName(m.fullName),
-    }))
-  }, [sourceMessages])
+  }, [messages, sourceId])
 
-  if (!sourceId) {
-    return (
-      <div className="px-3 py-2 text-xs text-amber-700 bg-status-warning-bg border border-amber-200 rounded-md">
-        Pick a source first.
-      </div>
-    )
-  }
+  if (!sourceId) return <Hint id={id}>Pick a source first: the types are those of its schema.</Hint>
+  if (isLoading) return <Hint id={id} className="reveal-after-delay">Loading types…</Hint>
+  if (isLoadingError) return <QueryErrorState error={error} onRetry={() => void refetch()} className="py-4" />
 
-  if (isLoading) {
-    return (
-      <div className="px-3 py-2 text-xs text-content-tertiary bg-surface-secondary border border-border rounded-md reveal-after-delay">
-        Loading types…
-      </div>
-    )
-  }
+  const options: SearchableSelectOption[] = types.map((m) => ({
+    value: m.fullName,
+    label: m.packageName ? `${m.packageName} · ${shortTypeName(m.fullName)}` : m.fullName,
+    keywords: m.fullName,
+  }))
+  const isMissing = value !== '' && !types.some((m) => m.fullName === value)
+  if (isMissing) options.unshift({ value, label: value })
 
-  if (sourceMessages.length === 0) {
-    return (
-      <div className="px-3 py-2 text-xs text-amber-700 bg-status-warning-bg border border-amber-200 rounded-md">
-        No proto types in this source. Compile or pick another source.
-      </div>
-    )
-  }
+  let note = ''
+  if (!source) note = 'This source was deleted. Pick another one.'
+  else if (!source.enabled) note = 'This source is off, so nothing decodes with it. Turn it on in Proto Files to pick another type.'
+  else if (types.length === 0) note = 'This source has no message types yet. Compile it in Proto Files, or pick another source.'
+  else if (isMissing) note = 'This source does not have the type. Pick another type or source.'
 
   return (
-    <SearchableSelect
-      options={options}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      searchPlaceholder="Filter types…"
-      disabled={disabled}
-      className={className}
-    />
+    <>
+      <SearchableSelect
+        id={id}
+        options={options}
+        value={value}
+        onChange={onChange}
+        placeholder="Select type…"
+        searchPlaceholder="Filter types…"
+        disabled={options.length === 0}
+        error={isMissing}
+      />
+      {note && <p className="mt-1 text-xs text-status-warning-text">{note}</p>}
+    </>
+  )
+}
+
+function Hint({ id, className, children }: { id: string; className?: string; children: string }) {
+  return (
+    <output id={id} className={cn('block px-3 py-2 text-xs text-content-tertiary bg-surface-secondary border border-border rounded-md', className)}>
+      {children}
+    </output>
   )
 }

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { listSchemaTypes, describeSchemaType, getProtoMessageExample, getSchemaStatus } from '@/api/proto'
+import { listSchemaTypes, searchSchemaTypes, describeSchemaType, getProtoMessageExample, getSchemaStatus } from '@/api/proto'
 import { decodeMessage, decodeWire, detectMessageType, type TypeCandidate } from '@/api/decode'
 
 export const protoKeys = {
   all: ['proto'] as const,
   types: (sourceId?: string) => [...protoKeys.all, 'types', sourceId ?? ''] as const,
+  search: (query: string) => [...protoKeys.all, 'search', query] as const,
   description: (sourceId: string, fullName: string, reachable: boolean, fingerprint = '') =>
     [...protoKeys.all, 'description', sourceId, fullName, reachable, fingerprint] as const,
   example: (sourceId: string, fullName: string) => [...protoKeys.all, 'example', sourceId, fullName] as const,
@@ -21,10 +22,21 @@ export function useSchemaTypes(sourceId?: string) {
   })
 }
 
+/** The types that hold the text in a name or a comment, their members included; an empty text asks for nothing. */
+export function useTypeSearch(text: string) {
+  const query = text.trim()
+  return useQuery({
+    queryKey: protoKeys.search(query),
+    queryFn: () => searchSchemaTypes(query),
+    enabled: query !== '',
+    placeholderData: (previous) => previous,
+  })
+}
+
 export function useMessageTypes() {
   const query = useSchemaTypes()
   const messages = useMemo(() => (query.data ?? []).filter((t) => t.kind === 'message'), [query.data])
-  return { messages, isLoading: query.isLoading }
+  return { messages, isLoading: query.isLoading, isLoadingError: query.isLoadingError, error: query.error, refetch: query.refetch }
 }
 
 export function useTypeDescription(
