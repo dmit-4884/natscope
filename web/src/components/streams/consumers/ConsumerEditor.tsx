@@ -63,7 +63,7 @@ export function ConsumerEditor({
           <div className="p-4 border-b bg-surface-secondary">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <h2 className="truncate font-semibold text-content-primary">{title}</h2>
+                <h2 className="truncate font-semibold text-content-primary" title={title}>{title}</h2>
                 <p className="text-sm text-content-tertiary mt-1">{subtitle}</p>
               </div>
               {isEditMode && onShowDiff && (

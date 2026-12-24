@@ -45,6 +45,11 @@ const store = createDraftStore({
   name: 'publish',
   empty: { pattern: '', messages: {} },
   schema: z.object({ pattern: z.string(), messages: z.record(z.string(), messageDraftSchema) }),
+  // The message being written is the one too large; those of the other patterns still fit.
+  shrink: ({ pattern, messages }) => ({
+    pattern,
+    messages: Object.fromEntries(Object.entries(messages).filter(([key]) => key !== pattern)),
+  }),
 })
 
 const messageOf = (messages: Record<string, MessageDraft>, pattern: string) =>

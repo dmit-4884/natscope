@@ -95,7 +95,7 @@ describe('draft store', () => {
     const reloaded = (await openTab(session)).store()
     expect(reloaded.get(events).text).toBe('second')
     expect(reloaded.get(texts).text).toBe('cut')
-    expect((await openTab(memoryStorage())).store().get(texts).text).toBe('')
+    expect((await openTab(memoryStorage())).store().get(texts).text).toBe('cut')
   })
 
   it('works without any storage', async () => {

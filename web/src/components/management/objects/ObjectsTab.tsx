@@ -214,7 +214,7 @@ function ObjectsTab() {
         <div className="flex items-center justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="min-w-0 truncate font-semibold text-content-primary">{bucketName}</h1>
+              <h1 className="min-w-0 truncate font-semibold text-content-primary" title={bucketName}>{bucketName}</h1>
               {selectedBucket?.sealed && (
                 <Badge variant="warning" size="sm">Sealed</Badge>
               )}

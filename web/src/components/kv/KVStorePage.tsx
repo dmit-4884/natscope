@@ -386,7 +386,7 @@ export default function KVStorePage() {
       <div className="px-4 py-3 border-b bg-surface-secondary">
         <div className="flex items-center justify-between">
           <div className="min-w-0">
-            <h1 className="truncate font-semibold text-content-primary">{bucketName}</h1>
+            <h1 className="truncate font-semibold text-content-primary" title={bucketName}>{bucketName}</h1>
             <p className="text-sm text-content-tertiary mt-0.5">
               {currentConnection?.name || currentConnection?.urls[0] || 'Unknown connection'}
               {bucketInfo && (
@@ -556,7 +556,7 @@ export default function KVStorePage() {
                           }}
                         >
                           <span className="flex items-center gap-2">
-                            <span className="font-mono text-sm truncate min-w-0">{change.key}</span>
+                            <span className="font-mono text-sm truncate min-w-0" title={change.key}>{change.key}</span>
                             <Badge size="sm" variant={change.operation === 'put' ? 'success' : change.operation === 'delete' ? 'warning' : 'error'}>
                               {change.operation}
                             </Badge>
@@ -591,6 +591,7 @@ export default function KVStorePage() {
                     >
                       <button
                         type="button"
+                        title={key}
                         aria-current={selectedKey === key ? 'true' : undefined}
                         className="w-full text-left p-2 text-sm truncate flex-1 min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-border-focus rounded"
                         onClick={() => {

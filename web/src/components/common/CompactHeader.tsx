@@ -53,7 +53,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
   const [showConnectionDropdown, setShowConnectionDropdown] = useState(false)
   const [showServerInfo, setShowServerInfo] = useState(false)
 
-  const { connectionId: tabConnectionId, connection, isMissing, error } = useActiveConnection()
+  const { connectionId: tabConnectionId, connection, isMissing, isListFailed } = useActiveConnection()
   const connectionId = isMissing ? null : tabConnectionId
   const { status: healthStatus, url: connectedUrl, serverVersion, refetch: refetchHealth } = useConnectionHealth(connectionId)
   // Until it is connected, any of the saved servers may be the one.
@@ -209,7 +209,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
               </>
             ) : (
               <span className="text-content-tertiary">
-                {!connectionId ? 'Choose a connection' : error ? 'Unknown connection' : '\u00a0'}
+                {!connectionId ? 'Choose a connection' : isListFailed ? 'Unknown connection' : '\u00a0'}
               </span>
             )}
 

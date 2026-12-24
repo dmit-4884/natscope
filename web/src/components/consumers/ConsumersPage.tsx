@@ -70,7 +70,7 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
             <div className="font-medium text-content-primary truncate" title={consumer.name}>
               {consumer.name}
             </div>
-            <div className="text-xs text-content-tertiary truncate">
+            <div className="text-xs text-content-tertiary truncate" title={[consumer.stream_name, ...filters].join(' · ')}>
               <span className="font-mono">{consumer.stream_name}</span>
               {filters.length > 0 && <span className="font-mono"> · {filters.join(', ')}</span>}
               {` · ${kind}`}

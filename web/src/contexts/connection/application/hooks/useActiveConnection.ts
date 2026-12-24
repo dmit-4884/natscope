@@ -23,19 +23,21 @@ export interface ActiveConnection {
   connection: SavedConnection | null
   /** The list is there and has no such connection. */
   isMissing: boolean
-  /** Why the list is not there. */
+  /** The list did not load. Stays true while it is tried again, for the page not to come and go. */
+  isListFailed: boolean
   error: Error | null
   refetch: () => void
 }
 
 export function useActiveConnection(): ActiveConnection {
   const connectionId = useConnectionId()
-  const { data, error, refetch } = useConnections()
+  const { data, error, errorUpdateCount, refetch } = useConnections()
   const connection = data?.find((c) => c.id === connectionId) ?? null
   return {
     connectionId,
     connection,
     isMissing: connectionId !== null && data !== undefined && connection === null,
+    isListFailed: data === undefined && errorUpdateCount > 0,
     error: data ? null : error,
     refetch: () => void refetch(),
   }

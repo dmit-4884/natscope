@@ -4,7 +4,6 @@
   "entry": [
     "src/contexts/**/index.ts",
     "src/shared/**/index.ts",
-    "src/stores/streamTabState/index.ts",
     "src/components/ui/index.ts",
     "src/components/common/forms/index.ts",
     "src/test/utils.tsx"

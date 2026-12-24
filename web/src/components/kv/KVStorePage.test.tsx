@@ -342,7 +342,7 @@ describe('KVStorePage', () => {
     fireEvent.change(screen.getByPlaceholderText(/search keys/i), { target: { value: 'alp' } })
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'beta' })).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'alpha' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'alpha' })).toHaveAttribute('title', 'alpha')
     expect(keys.filters.every((f) => !f)).toBe(true)
   })
 

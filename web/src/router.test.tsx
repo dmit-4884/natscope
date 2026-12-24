@@ -108,6 +108,19 @@ describe('the frame of the pages', () => {
     await waitFor(() => expect(location()).toBe('/c/dev/subscribe?x=1'))
   })
 
+  it('opens the pages all the same when the list of connections does not load', async () => {
+    vi.mocked(connectionsApi.getConnections).mockRejectedValue(new Error('backend is down'))
+    await open('/c/dev/streams')
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+
+    expect(screen.getByRole('heading', { name: 'Streams', level: 1 })).toBeInTheDocument()
+    expect(vi.mocked(connectionsApi.getConnections).mock.calls.length).toBeLessThan(3)
+
+    vi.mocked(connectionsApi.getConnections).mockResolvedValue([saved('dev')])
+    fireEvent.click(screen.getByRole('button', { name: /Unknown connection/ }))
+    expect(await screen.findByRole('link', { name: /^Active connection dev/ })).toBeInTheDocument()
+  })
+
   it('keeps the page of a connection deleted in the meantime and says so', async () => {
     const location = await open('/c/eu/streams')
     await waitFor(() => expect(screen.getByTestId('connected-url')).toBeInTheDocument())

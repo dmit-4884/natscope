@@ -7,6 +7,12 @@ const OTHER = 'e2e-address'
 const updateConnection = (id: string, change: object) =>
   call('natscope.nats.connections.v1.ConnectionsService', 'UpdateConnection', { id, ...change })
 
+/** The page takes the shortcut of the system the browser claims to run on. */
+async function openPalette(page: Page) {
+  const mac = await page.evaluate(() => /mac/i.test(navigator.userAgent))
+  await page.keyboard.press(mac ? 'Meta+k' : 'Control+k')
+}
+
 const banner = (page: Page) => page.getByRole('banner')
 
 test.describe('the connection in the address', () => {
@@ -60,7 +66,7 @@ test.describe('the connection in the address', () => {
     await page.goto(pageOf('00000000-0000-4000-8000-000000000000', `/streams/${STREAM}/config`))
     await expect(page.getByRole('heading', { name: 'Connection not found' })).toBeVisible()
 
-    await page.getByRole('main').getByRole('button', { name: /local/ }).click()
+    await page.getByRole('main').getByRole('button', { name: /connection local\b/ }).click()
     await expect(page).toHaveURL(env.at(`/streams/${STREAM}/config`))
   })
 
@@ -103,7 +109,7 @@ test.describe('the connection in the address', () => {
 
     await expect(page.getByRole('heading', { name: `Connection "${OTHER}" was deleted` })).toBeVisible({ timeout: 2_000 })
     await expect(page.getByRole('main').getByRole('button', { name: new RegExp(OTHER) })).toHaveCount(0)
-    await page.getByRole('main').getByRole('button', { name: /local/ }).click()
+    await page.getByRole('main').getByRole('button', { name: /connection local\b/ }).click()
     await expect(page).toHaveURL(env.at(`/streams/${STREAM}/messages`))
   })
 
@@ -135,12 +141,14 @@ test.describe('the connection in the address', () => {
     await page.goto(env.at('/streams'))
     await expect(banner(page).getByText('local', { exact: true })).toBeVisible()
     await page.goto('/settings/preferences')
-    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByRole('heading', { name: 'Preferences', level: 1 })).toBeVisible()
+    await openPalette(page)
     await page.getByRole('combobox').fill(STREAM)
     await page.getByRole('option', { name: `Stream: ${STREAM}` }).click()
     await expect(page).toHaveURL(env.at(`/streams/${STREAM}/messages`))
 
-    await page.keyboard.press('ControlOrMeta+k')
+    await expect(page.getByTestId('stream-tabs')).toBeVisible()
+    await openPalette(page)
     await page.getByRole('option', { name: 'Disconnect' }).click()
     await expect(page.getByRole('heading', { name: 'Saved Connections' })).toBeVisible()
     await page.reload()

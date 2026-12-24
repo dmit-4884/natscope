@@ -85,9 +85,12 @@ test.describe('drafts', () => {
     await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.big', 'drafty.small'] })
     await page.goto(env.at(`/streams/${DRAFTY}/publish`))
     await pick(page, 'drafty.big')
-    await page.evaluate(() => {
-      const view = (document.querySelector('.cm-content') as unknown as { cmView: { view: { dispatch: (t: object) => void; state: { doc: { length: number } } } } }).cmView.view
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: `"${'x'.repeat(11_000_000)}"` } })
+    await expect(editor(page)).toBeVisible()
+    await editor(page).press('ControlOrMeta+a')
+    await editor(page).evaluate((element) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', `"${'x'.repeat(11_000_000)}"`)
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
     })
     await expect(page.getByTestId('draft-not-kept')).toBeVisible()
 

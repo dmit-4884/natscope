@@ -49,7 +49,7 @@ export default function ConnectedLayout() {
   const queryClient = useQueryClient()
   const { pathname, search } = useLocation()
   const inSettings = isSettingsPath(pathname)
-  const { connectionId, connection, isMissing, error } = useActiveConnection()
+  const { connectionId, connection, isMissing, isListFailed } = useActiveConnection()
   const { url, queryError } = useConnectionHealth(isMissing ? null : connectionId)
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export default function ConnectedLayout() {
     if (inSettings) return <Outlet context={outletContext} />
     if (isMissing) return <ConnectionNotFoundPage name={seen?.id === connectionId ? seen?.name : undefined} />
     // Without the list natscope cannot tell whether the connection exists; its pages still answer for themselves.
-    if (connection || error) return <Outlet context={outletContext} />
+    if (connection || isListFailed) return <Outlet context={outletContext} />
     return (
       <div className="flex-1 flex items-center justify-center reveal-after-delay">
         <Spinner size="lg" />
@@ -96,7 +96,7 @@ export default function ConnectedLayout() {
       {/* The key starts the pages of another connection afresh. */}
       <SubscribeSessionProvider key={connectionId} connectionId={connectionId ?? ''}>
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          {connectionId && (connection || error) && <Sidebar connectionId={connectionId} drawerOnly={inSettings} />}
+          {connectionId && (connection || isListFailed) && <Sidebar connectionId={connectionId} drawerOnly={inSettings} />}
           <MainContent>{page()}</MainContent>
         </div>
       </SubscribeSessionProvider>

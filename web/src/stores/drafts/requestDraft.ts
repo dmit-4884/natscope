@@ -32,6 +32,7 @@ const store = createDraftStore<RequestDraft>({
     replyTypes: {},
     requestTypes: {},
   },
+  shrink: (draft) => ({ ...draft, payload: '' }),
 })
 
 export function useRequestDraft(connectionId: string) {

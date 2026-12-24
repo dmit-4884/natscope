@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { ZodType } from 'zod'
-import { localStore, tabStore } from '@/utils/safeStorage'
+import { localStore, tabStore, type SafeStorage } from '@/utils/safeStorage'
 
 const PREFIX = 'natscope:draft'
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000
@@ -110,21 +110,19 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
     return draft
   }
 
-  /** Whether the storage took the text. It holds no older draft in place of one it has no room for. */
-  const store = (storage: typeof tabStore, key: string, raw: string): boolean => {
-    if (storage.set(key, raw)) return true
-    storage.remove(key)
-    return false
-  }
-
   const write = (key: string, value: T) => {
     const editedAt = Date.now()
     const raw = serialize(value, editedAt)
-    const inTab = store(tabStore, key, raw)
-    const shared = !tabOnly && store(localStore, key, raw)
-    const kept = inTab || shared
-    if (!kept && shrink) store(tabStore, key, serialize(shrink(value), editedAt))
-    put(key, { value, editedAt, kept })
+    /** Whether the storage took the draft. It holds no older one in place of one it has no room for. */
+    const save = (storage: SafeStorage): boolean => {
+      if (storage.set(key, raw)) return true
+      storage.remove(key)
+      if (shrink) storage.set(key, serialize(shrink(value), editedAt))
+      return false
+    }
+    const inTab = save(tabStore)
+    const shared = !tabOnly && save(localStore)
+    put(key, { value, editedAt, kept: inTab || shared })
   }
 
   const patch = (scope: DraftScope, change: Partial<T>) => {

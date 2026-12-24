@@ -285,7 +285,7 @@ export default function TemplatesPage() {
       key: 'subject',
       header: 'Subject',
       render: (t) => (
-        <span className="block font-mono text-xs text-content-secondary truncate max-w-[200px]">
+        <span className="block font-mono text-xs text-content-secondary truncate max-w-[200px]" title={t.subject}>
           {t.subject || '—'}
         </span>
       ),
@@ -294,7 +294,7 @@ export default function TemplatesPage() {
       key: 'messageType',
       header: 'Message type',
       render: (t) => (
-        <span className="block font-mono text-xs text-accent-text truncate max-w-[220px]">
+        <span className="block font-mono text-xs text-accent-text truncate max-w-[220px]" title={t.messageType}>
           {t.messageType || '—'}
         </span>
       ),
