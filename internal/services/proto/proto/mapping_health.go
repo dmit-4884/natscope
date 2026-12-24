@@ -37,7 +37,7 @@ func (s *Service) mappingProblem(ctx context.Context, id string) (problem, err e
 		return nil, err
 	}
 	snap, err := s.resolveDescriptorForMapping(ctx, m)
-	if _, ok := errors.AsType[*errs.SchemaError](err); ok {
+	if schemaErr, _ := errors.AsType[*errs.SchemaError](err); schemaErr != nil {
 		return err, nil
 	}
 	if err != nil {
