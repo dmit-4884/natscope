@@ -5,7 +5,8 @@ import Tooltip from '@/components/common/Tooltip'
 import { useMicroServices } from '@/contexts/discovery'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { describePermission, isDenied } from '@/shared/domain/access'
-import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
+import { getRequestDraft, patchRequestDraft, unsentRequest } from '@/stores/drafts/requestDraft'
+import { toast } from '@/utils/toast'
 import {
   Button,
   ChevronLeftIcon,
@@ -97,7 +98,15 @@ export default function ServicesPage() {
   }
 
   const call = (endpoint: MicroEndpoint) => {
-    patchRequestDraft(connectionId, callDraftPatch(endpoint, getRequestDraft(connectionId)))
+    const previous = getRequestDraft(connectionId)
+    const patch = callDraftPatch(endpoint, previous)
+    const isReplaced = patch.payload !== undefined && unsentRequest(connectionId) !== null
+    patchRequestDraft(connectionId, patch)
+    if (isReplaced) {
+      toast.success(`The form is ready for ${endpoint.subject}`, {
+        action: { label: 'Undo', onClick: () => patchRequestDraft(connectionId, previous) },
+      })
+    }
     navigate(paths.request)
   }
 

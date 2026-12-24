@@ -46,6 +46,8 @@ export function callDraftPatch(
     patch.subject = endpoint.subject
     patch.payload = method ? '{}' : ''
     patch.encoding = 'auto'
+    // The headers were meant for the service before.
+    patch.headers = []
   }
   if (method) {
     patch.requestTypes = { ...draft.requestTypes, [endpoint.subject]: { messageType: method.input_type, sourceId: method.source_id } }

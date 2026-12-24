@@ -79,10 +79,12 @@ function patchMessage(scope: StreamScope, change: Partial<MessageDraft>): void {
   store.patch(scope, { messages: { ...messages, [pattern]: { ...messageOf(messages, pattern), ...change } } })
 }
 
-/** Puts a message into the publish form of a stream; what `message` leaves out goes back to its default. */
-export function loadPublishDraft(scope: StreamScope, pattern: string, message: Partial<MessageDraft>): void {
+/** Puts a message into the publish form of a stream; what `message` leaves out goes back to its default. Returns what undoes it. */
+export function loadPublishDraft(scope: StreamScope, pattern: string, message: Partial<MessageDraft>): () => void {
+  const previous = store.get(scope)
   store.patch(scope, { pattern })
   patchMessage(scope, { ...EMPTY_MESSAGE, ...message })
+  return () => store.patch(scope, previous)
 }
 
 export function getPublishDraft(scope: StreamScope): MessageDraft & { pattern: string } {

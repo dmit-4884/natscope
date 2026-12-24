@@ -8,7 +8,7 @@ import { shellQuote } from '@/utils/shell'
 
 export const REQUEST_TIMEOUT_OPTIONS_MS = [500, 1000, 2000, 5000, 10000, 30000, 60000]
 
-export type RequestFailureKind = 'no-responders' | 'timeout' | 'canceled' | 'error'
+export type RequestFailureKind = 'no-responders' | 'timeout' | 'disconnected' | 'canceled' | 'error'
 
 export interface ReplyTypeCandidate {
   id: string
@@ -57,11 +57,12 @@ export function firstWildcardRange(subject: string): [number, number] | null {
 
 /** The nats CLI command that sends the same request. */
 export function requestCliCommand(request: Pick<RequestMessageRequest, 'subject' | 'data' | 'headers' | 'timeout_ms'>): string {
-  const parts = ['nats request', shellQuote(request.subject), shellQuote(request.data)]
+  const parts = ['nats request']
   for (const { key, value } of rowsOfHeaders(request.headers)) parts.push(`-H ${shellQuote(`${key}:${value}`)}`)
   if (request.timeout_ms) parts.push(`--timeout=${request.timeout_ms}ms`)
   if (/\{\{/.test(request.subject + request.data)) parts.push('--no-templates')
-  return parts.join(' ')
+  // After -- a body like -5 or @x is no flag and no file any more.
+  return [...parts, '--', shellQuote(request.subject), shellQuote(request.data)].join(' ')
 }
 
 export function requestFailureKind(error: unknown): RequestFailureKind {
@@ -72,6 +73,8 @@ export function requestFailureKind(error: unknown): RequestFailureKind {
     case 'NATS_TIMEOUT':
     case 'DEADLINE_EXCEEDED':
       return 'timeout'
+    case 'NATS_CONNECTION_CLOSED':
+      return 'disconnected'
     default:
       return 'error'
   }

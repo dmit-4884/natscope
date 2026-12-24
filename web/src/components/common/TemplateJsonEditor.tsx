@@ -1,9 +1,10 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
-import { minifyJson, parseJson, stringifyJson } from '@/utils/json'
+import { formatJsonText, minifyJsonText } from '@/utils/jsonText'
 import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from '@/components/common/editor/protoSchema'
+import type { RewriteText } from '@/components/common/editor/JsonCodeMirror'
 import { LazyJsonCodeMirror } from '@/components/common/editor/LazyJsonCodeMirror'
 import { CopyIcon, RefreshIcon } from '@/components/ui'
 import HelpersDropdown from './HelpersDropdown'
@@ -76,31 +77,6 @@ export default function TemplateJsonEditor({
     [],
   )
 
-  // Temporarily swap {{helpers}} for valid JSON placeholders so the text parses;
-  // restore() puts the originals back.
-  const withPlaceholders = useCallback((text: string): { processed: string, restore: (s: string) => string } => {
-    const placeholders: { placeholder: string, original: string }[] = []
-    let idx = 0
-
-    const processed = text.replace(/\{\{[^}]+\}\}/g, (match) => {
-      const placeholder = `"___HELPER_${idx}___"`
-      placeholders.push({ placeholder: `___HELPER_${idx}___`, original: match })
-      idx++
-      return placeholder
-    })
-
-    const restore = (s: string): string => {
-      let result = s
-      placeholders.forEach(({ placeholder, original }) => {
-        result = result.replace(`"${placeholder}"`, original)
-        result = result.replace(placeholder, original)
-      })
-      return result
-    }
-
-    return { processed, restore }
-  }, [])
-
   // Handle resize drag
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
@@ -126,29 +102,11 @@ export default function TemplateJsonEditor({
     document.addEventListener('mouseup', handleMouseUp)
   }, [editorHeight])
 
-  // Format JSON (preserves {{helpers}})
-  const handleFormat = useCallback(() => {
-    try {
-      const { processed, restore } = withPlaceholders(value)
-      const formatted = stringifyJson(parseJson(processed), 2)
-      onChange(restore(formatted))
-      toast.success('JSON formatted')
-    } catch {
-      toast.error('Cannot format: invalid JSON')
-    }
-  }, [value, onChange, withPlaceholders])
-
-  // Minify JSON (preserves {{helpers}})
-  const handleMinify = useCallback(() => {
-    try {
-      const { processed, restore } = withPlaceholders(value)
-      const minified = minifyJson(processed)
-      onChange(restore(minified))
-      toast.success('JSON minified')
-    } catch {
-      toast.error('Cannot minify: invalid JSON')
-    }
-  }, [value, onChange, withPlaceholders])
+  const rewriteText = useRef<RewriteText | null>(null)
+  const tellResult = (verb: 'format' | 'minify') => (isDone: boolean) =>
+    isDone ? toast.success(`JSON ${verb === 'format' ? 'formatted' : 'minified'}`) : toast.error(`Cannot ${verb}: invalid JSON`)
+  const handleFormat = () => tellResult('format')(rewriteText.current?.(formatJsonText) ?? false)
+  const handleMinify = () => tellResult('minify')(rewriteText.current?.(minifyJsonText) ?? false)
 
   const handleCopy = useCallback(async () => {
     await copyText(value)
@@ -283,7 +241,8 @@ export default function TemplateJsonEditor({
             heightPx={editorHeight}
             placeholder={placeholder}
             onSubmit={onSubmit}
-            onFormat={handleFormat}
+            onReady={(rewrite) => (rewriteText.current = rewrite)}
+            onFormatted={tellResult('format')}
             schema={schema}
             ariaLabel={title ?? 'Payload'}
           />

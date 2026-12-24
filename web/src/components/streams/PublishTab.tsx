@@ -14,6 +14,7 @@ export default function PublishTab() {
     streamGone,
     subjects,
     streamMaxMsgSize,
+    streamWithoutAck,
     streamPublishFeatures,
     handleOpenMappings,
   } = useOutletContext<StreamViewOutletContext>()
@@ -35,6 +36,7 @@ export default function PublishTab() {
           onDraftChange={setMessage}
           draftKept={kept}
           maxMsgSize={streamMaxMsgSize}
+          withoutAck={streamWithoutAck}
           onOpenMappings={handleOpenMappings}
           jetStreamOptions={optionAvailability(unsupportedReason, streamPublishFeatures)}
         />

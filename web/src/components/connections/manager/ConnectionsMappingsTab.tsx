@@ -17,7 +17,8 @@ import { MappingTable } from '@/components/mappings/MappingTable'
 
 interface Props {
   connectionId: string | null
-  initialSubjectPattern?: string | null
+  /** What the form of a new mapping starts with; null leaves it closed. */
+  initial?: { subject: string; messageType: string; sourceId: string } | null
 }
 
 /**
@@ -25,7 +26,7 @@ interface Props {
  * carries sourceId; rows show source/health badges so the user can see why
  * a mapping isn't decoding.
  */
-export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: Props) {
+export function ConnectionsMappingsTab({ connectionId, initial = null }: Props) {
   const [newPattern, setNewPattern] = useState('')
   const [newProtoType, setNewProtoType] = useState('')
   const [newSourceId, setNewSourceId] = useState('')
@@ -45,11 +46,12 @@ export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: 
   const { streams } = useStreamEntities(connectionId)
 
   useEffect(() => {
-    if (initialSubjectPattern) {
-      setShowAddForm(true)
-      setNewPattern(initialSubjectPattern)
-    }
-  }, [initialSubjectPattern])
+    if (!initial) return
+    setShowAddForm(true)
+    setNewPattern(initial.subject)
+    setNewProtoType(initial.messageType)
+    setNewSourceId(initial.sourceId)
+  }, [initial])
 
   const availablePatterns = useMemo(() => {
     if (!streams || streams.length === 0) return []

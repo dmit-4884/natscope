@@ -61,7 +61,7 @@ describe('callDraftPatch', () => {
   const draft = { subject: 'old.subject', payload: 'ping', replyTypes: { x: 'y' }, requestTypes: {} }
 
   it('targets the endpoint subject and keeps a plain JSON draft for an unmatched endpoint', () => {
-    expect(callDraftPatch(endpoint(), draft)).toEqual({ subject: 'orders.create', payload: '', encoding: 'auto' })
+    expect(callDraftPatch(endpoint(), draft)).toEqual({ subject: 'orders.create', payload: '', encoding: 'auto', headers: [] })
     expect(callDraftPatch(endpoint({ subject: 'old.subject' }), draft)).toEqual({})
   })
 
@@ -76,6 +76,7 @@ describe('callDraftPatch', () => {
       subject: 'orders.create',
       payload: '{}',
       encoding: 'auto',
+      headers: [],
       requestTypes: { 'orders.create': { messageType: 'shop.In', sourceId: 'src' } },
       replyTypes: { x: 'y', 'orders.create': 'src|shop.Out' },
     })

@@ -1,15 +1,42 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { PublishOptions } from '@/stores/drafts/publishDraft'
 import type { MessageHeaders } from '@/types/messages'
-import { parseTtl } from '@/utils/duration'
+import { goDuration, parseTtl } from '@/utils/duration'
 import { parseLocalTime, skippedTimeError } from '@/utils/localTime'
 import { readWhole } from '@/utils/numbers'
-import { goDuration } from '@/utils/duration'
+import { streamSubjectError } from './subjectPatternUtils'
 
 export type ScheduleKind = PublishOptions['schedule']['kind']
 
 export const INCREMENT_HEADER = 'Nats-Incr'
 
+
+const CRON_MACROS = ['@yearly', '@annually', '@monthly', '@weekly', '@daily', '@midnight', '@hourly']
+
+/** Why NATS cannot read the expression, as far as its shape tells, or undefined. */
+export function cronError(text: string): string | undefined {
+  const cron = text.trim()
+  if (!cron || CRON_MACROS.includes(cron.toLowerCase())) return undefined
+  const fields = cron.split(/\s+/)
+  if (cron.startsWith('@')) return `Enter six fields or one of ${CRON_MACROS.join(', ')}`
+  if (fields.length !== 6) return `Enter six fields, from seconds to the day of the week; there ${fields.length === 1 ? 'is' : 'are'} ${fields.length}`
+  const wrong = fields.find((field) => !/^[\d*?/,A-Za-z-]+$/.test(field))
+  return wrong && `"${wrong}" is no part of a cron expression`
+}
+
+export function timeZoneError(text: string): string | undefined {
+  const timeZone = text.trim()
+  if (!timeZone) return undefined
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+    return /^[+-]/.test(timeZone) ? 'Enter the name of a time zone, like Europe/Amsterdam' : undefined
+  } catch {
+    return `There is no time zone "${timeZone}". Enter a name like Europe/Amsterdam`
+  }
+}
+
+/** Whether the schedule publishes again and again, for as long as its message is in the stream. */
+export const isRepeating = ({ schedule }: PublishOptions): boolean => schedule.enabled && schedule.kind !== 'at'
 
 export function isIncrement(options: PublishOptions): boolean {
   return options.increment.trim() !== ''
@@ -18,6 +45,7 @@ export function isIncrement(options: PublishOptions): boolean {
 function scheduleHeaders(
   schedule: PublishOptions['schedule'],
   subject: string,
+  streamSubjects: string[] | undefined,
 ): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {}
   if (schedule.kind === 'at') {
@@ -35,6 +63,8 @@ function scheduleHeaders(
   } else {
     const cron = schedule.cron.trim()
     if (!cron) return { headers, error: 'Enter a cron expression' }
+    const wrong = cronError(cron) ?? timeZoneError(schedule.timeZone)
+    if (wrong) return { headers, error: wrong }
     headers['Nats-Schedule'] = cron
     if (schedule.timeZone.trim()) headers['Nats-Schedule-Time-Zone'] = schedule.timeZone.trim()
   }
@@ -44,6 +74,8 @@ function scheduleHeaders(
   if (target === subject) {
     return { headers, error: 'The target subject must differ from the subject holding the schedule' }
   }
+  const targetError = streamSubjectError(target, streamSubjects)
+  if (targetError) return { headers, error: `Target subject: ${targetError}` }
   headers['Nats-Schedule-Target'] = target
 
   const ttl = parseTtl(schedule.ttl)
@@ -56,6 +88,7 @@ export function buildOptionHeaders(
   options: PublishOptions,
   subject: string,
   userHeaders: MessageHeaders,
+  streamSubjects?: string[],
 ): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {}
 
@@ -70,14 +103,13 @@ export function buildOptionHeaders(
   }
 
   if (options.schedule.enabled) {
-    const schedule = scheduleHeaders(options.schedule, subject)
+    const schedule = scheduleHeaders(options.schedule, subject, streamSubjects)
     if (schedule.error) return { headers, error: schedule.error }
     Object.assign(headers, schedule.headers)
   }
 
-  const typed = new Set(Object.keys(userHeaders).map((key) => key.toLowerCase()))
-  const clash = Object.keys(headers).find((key) => typed.has(key.toLowerCase()))
-  if (clash) return { headers, error: `${clash} is set both here and in Headers — remove one` }
+  const clash = Object.keys(headers).find((key) => key in userHeaders)
+  if (clash) return { headers, error: `${clash} is set both here and in Headers: remove one` }
 
   return { headers }
 }

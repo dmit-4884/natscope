@@ -32,6 +32,7 @@ interface Props {
   onLoad: (values: {
     name: string
     subject: string
+    messageType: string
     data: string
     headers: Record<string, string>
     wildcards: string[]
@@ -100,6 +101,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
     onLoad({
       name: template.name,
       subject: template.subject,
+      messageType: template.messageType,
       data: template.data,
       headers: template.headers ?? {},
       wildcards: template.wildcards ?? [],
@@ -275,7 +277,7 @@ function TemplateRow({
         <div className="text-xs text-content-tertiary font-mono truncate" title={t.subject}>{t.subject || '—'}</div>
         {t.messageType && <div className="text-2xs text-accent font-mono truncate">{t.messageType}</div>}
       </button>
-      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex items-center gap-0.5">
         <Tooltip content="Edit in Settings">
           <button
             onClick={(e) => onEdit(e, t)}

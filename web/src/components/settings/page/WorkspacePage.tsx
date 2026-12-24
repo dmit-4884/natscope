@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { downloadBlob } from '@/utils/download'
+import { datedFileName, downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -104,7 +104,7 @@ export default function WorkspacePage() {
   const exportMut = useMutation({
     mutationFn: (keys: string[]) => exportWorkspace(keys),
     onSuccess: (bytes) => {
-      downloadBlob(new Blob([bytes], { type: 'application/json' }), `natscope-workspace-${new Date().toISOString().split('T')[0]}.json`)
+      downloadBlob(new Blob([bytes], { type: 'application/json' }), datedFileName('natscope-workspace', 'json'))
       toast.success('Workspace exported — secrets (credentials, tokens, TLS keys) were not included')
     },
     onError: (e) => toast.error(`Export failed: ${getErrorMessage(e)}`),

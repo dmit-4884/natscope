@@ -15,15 +15,24 @@ beforeEach(() => {
   publishMessageCall.mockResolvedValue({ stream: 'HITS', sequence: 3n, duplicate: false })
 })
 
+const to = { stream: 'HITS', from_mapping: false }
+
 describe('publishMessage', () => {
+  it('names the stream, and asks for no ack where none comes', async () => {
+    await publishMessage({ ...to, connection_id: 'conn-1', subject: 'orders.new', data: 'x', without_ack: true, from_mapping: true })
+
+    expect(publishMessageCall.mock.calls[0][0]).toMatchObject({ stream: 'HITS', core: true, fromMapping: true })
+  })
+
   it('sends a JSON body as a string', async () => {
-    await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: '{"id":9007199254740993}' })
+    await publishMessage({ ...to, connection_id: 'conn-1', subject: 'orders.new', data: '{"id":9007199254740993}' })
 
     expect(publishMessageCall.mock.calls[0][0].data).toBe('{"id":9007199254740993}')
   })
 
   it('sends no body for a counter increment', async () => {
     await publishMessage({
+      ...to,
       connection_id: 'conn-1',
       subject: 'hits.page',
       data: null,
@@ -37,13 +46,13 @@ describe('publishMessage', () => {
   it('returns the counter total', async () => {
     publishMessageCall.mockResolvedValue({ stream: 'HITS', sequence: 3n, duplicate: false, counterValue: '12' })
 
-    const res = await publishMessage({ connection_id: 'conn-1', subject: 'hits.page', data: null })
+    const res = await publishMessage({ ...to, connection_id: 'conn-1', subject: 'hits.page', data: null })
 
     expect(res.counter_value).toBe('12')
   })
 
   it('omits the counter total for plain messages', async () => {
-    const res = await publishMessage({ connection_id: 'conn-1', subject: 'orders.new', data: '{}' })
+    const res = await publishMessage({ ...to, connection_id: 'conn-1', subject: 'orders.new', data: '{}' })
 
     expect(res.counter_value).toBeUndefined()
   })

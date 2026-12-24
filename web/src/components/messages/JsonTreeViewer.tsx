@@ -3,7 +3,8 @@ import { CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { copyText } from '@/utils/clipboard'
-import { ExactNumber, layOutJson, stringifyJson } from '@/utils/json'
+import { ExactNumber, stringifyJson } from '@/utils/json'
+import { formatJsonText } from '@/utils/jsonText'
 import { plural } from '@/utils/plural'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { WindowedRows, type WindowedRowsHandle } from '../common/WindowedRows'
@@ -259,7 +260,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
 
   // Copy entire JSON
   const copyAll = useCallback(() => {
-    const text = source === undefined ? stringifyJson(data, jsonIndentSize) : layOutJson(source, jsonIndentSize)
+    const text = source === undefined ? stringifyJson(data, jsonIndentSize) : (formatJsonText(source, jsonIndentSize) ?? source)
     void copyText(text, `Copied the JSON, ${formatBytes(new Blob([text]).size)}`)
   }, [data, source, jsonIndentSize])
 

@@ -67,6 +67,13 @@ function RequestFailure({ error, request }: { error: unknown; request: RequestMe
           A responder may be subscribed to <code>{subject}</code> but did not answer in time. Raise the timeout or check the service.
         </Alert>
       )
+    case 'disconnected':
+      return (
+        <Alert variant="error" title="The connection to NATS was lost" data-testid="reply-disconnected">
+          A reply to <code>{subject}</code> has nowhere to arrive any more. A responder may have handled the request all the same, so
+          check before you send it again.
+        </Alert>
+      )
     case 'canceled':
       return (
         <Alert variant="info" title="Request canceled" data-testid="reply-canceled">
@@ -128,8 +135,8 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
           <h3 className="text-sm font-semibold text-content-primary">Reply</h3>
           {reply && !pending && (
             <>
-              <Badge variant={serviceError ? 'error' : 'success'} size="sm">
-                {serviceError ? 'Service error' : 'Received'}
+              <Badge variant={serviceError ? 'error' : reply.is_receipt ? 'warning' : 'success'} size="sm">
+                {serviceError ? 'Service error' : reply.is_receipt ? 'Stored, not answered' : 'Received'}
               </Badge>
               <span className="whitespace-nowrap text-xs text-content-tertiary tabular-nums" data-testid="reply-meta">
                 {replyMeta(reply)}
@@ -179,6 +186,17 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
               <p className="text-xs text-content-tertiary truncate" title={reply.subject}>
                 Delivered on <code>{reply.subject}</code>
               </p>
+              {reply.stored_in && (
+                <Alert
+                  variant={reply.is_receipt ? 'warning' : 'info'}
+                  title={reply.is_receipt ? 'No service answered' : undefined}
+                  data-testid="reply-stored"
+                >
+                  {reply.is_receipt
+                    ? `Stream ${reply.stored_in} collects this subject and stored the request. Below is the receipt of the stream; nothing else came in ${formatTimeout(request?.timeout_ms ?? 0)}.`
+                    : `Stream ${reply.stored_in} collects this subject and stored the request too. The reply below is from the service.`}
+                </Alert>
+              )}
               {serviceError && (
                 <Alert
                   variant="error"

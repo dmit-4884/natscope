@@ -110,11 +110,16 @@ describe('firstWildcardRange', () => {
 describe('requestCliCommand', () => {
   it('quotes the subject, body and headers for a shell', () => {
     expect(requestCliCommand({ subject: 'svc.echo', data: `{"name":"O'Neil"}`, headers: { 'X-Id': ['$1'] }, timeout_ms: 500 })).toBe(
-      `nats request 'svc.echo' '{"name":"O'\\''Neil"}' -H 'X-Id:$1' --timeout=500ms`,
+      `nats request -H 'X-Id:$1' --timeout=500ms -- 'svc.echo' '{"name":"O'\\''Neil"}'`,
     )
   })
 
   it('turns CLI templates off for a body that contains {{', () => {
-    expect(requestCliCommand({ subject: 'a', data: '{{x}}' })).toBe(`nats request 'a' '{{x}}' --no-templates`)
+    expect(requestCliCommand({ subject: 'a', data: '{{x}}' })).toBe(`nats request --no-templates -- 'a' '{{x}}'`)
+  })
+
+  it('keeps a body from being read as a flag or a file', () => {
+    expect(requestCliCommand({ subject: 'a', data: '-5' })).toBe(`nats request -- 'a' '-5'`)
+    expect(requestCliCommand({ subject: 'a', data: '@x' })).toBe(`nats request -- 'a' '@x'`)
   })
 })

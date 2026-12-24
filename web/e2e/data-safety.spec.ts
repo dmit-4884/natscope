@@ -27,7 +27,7 @@ test.describe('data safety', () => {
     await page.getByRole('button', { name: /^Format JSON/ }).click()
     await expect(page.locator('.cm-content')).toContainText(BIG_ID)
     await page.getByRole('button', { name: 'Publish Message' }).click()
-    await expect.poll(() => getMessageAt(env.connectionId, SAFE_STREAM, 1).then((m) => m.text, () => '')).toBe(`{"id":${BIG_ID}}`)
+    await expect.poll(() => getMessageAt(env.connectionId, SAFE_STREAM, 1).then((m) => m.text, () => '')).toBe(`{\n  "id": ${BIG_ID}\n}`)
 
     await page.goto(env.at(url))
     await page.getByRole('row').filter({ hasText: 'safety.ids' }).click()

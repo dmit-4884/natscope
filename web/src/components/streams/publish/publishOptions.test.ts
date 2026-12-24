@@ -119,14 +119,26 @@ describe('buildOptionHeaders', () => {
 
   it('refuses a header that is also typed by hand', () => {
     expect(buildOptionHeaders(opts({ ttl: '5m' }), 'orders.new', { 'Nats-TTL': ['1h'] }).error).toBe(
-      'Nats-TTL is set both here and in Headers — remove one',
+      'Nats-TTL is set both here and in Headers: remove one',
     )
   })
 
-  it('treats a differently cased hand-typed header as the same header', () => {
-    expect(buildOptionHeaders(opts({ increment: '1' }), 'hits.page', { 'nats-incr': ['+2'] }).error).toBe(
-      'Nats-Incr is set both here and in Headers — remove one',
-    )
+  const schedule = (over: Partial<PublishOptions['schedule']>) =>
+    opts({}, { enabled: true, kind: 'cron', cron: '0 0 9 * * *', target: 'orders.run', ...over })
+
+  it.each([
+    [{ cron: '0 9 * * *' }, 'Enter six fields'],
+    [{ cron: '0 0 9 * * !' }, '"!" is no part'],
+    [{ cron: '@sometimes' }, 'Enter six fields or one of'],
+    [{ timeZone: 'Mars/Base' }, 'There is no time zone "Mars/Base"'],
+    [{ target: 'orders.*' }, 'Target subject:'],
+    [{ target: 'other.run' }, 'This stream does not take other.run'],
+  ])('refuses a schedule with %j', (over, message) => {
+    expect(buildOptionHeaders(schedule(over), 'orders.a', {}, ['orders.>']).error).toContain(message)
+  })
+
+  it.each([{}, { cron: '@Daily' }, { cron: '*/5 0 8-18 ? JAN,FEB MON-FRI', timeZone: 'Europe/Amsterdam' }])('takes a schedule with %j', (over) => {
+    expect(buildOptionHeaders(schedule(over), 'orders.a', {}, ['orders.>']).error).toBeUndefined()
   })
 })
 

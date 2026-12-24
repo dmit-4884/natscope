@@ -3,7 +3,7 @@ import { Badge, DateTimeField, Dropdown, Input, Toggle } from '@/components/ui'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
 import type { PublishOptions } from '@/stores/drafts/publishDraft'
 import { parseTtl } from '@/utils/duration'
-import type { ScheduleKind } from './publishOptions'
+import { cronError, isRepeating, timeZoneError, type ScheduleKind } from './publishOptions'
 
 interface Props {
   value: PublishOptions
@@ -137,6 +137,7 @@ export function JetStreamOptions({
                     id="publish-schedule-cron"
                     value={schedule.cron}
                     placeholder="0 0 9 * * *"
+                    errorMessage={cronError(schedule.cron)}
                     onChange={(e) => setSchedule({ cron: e.target.value })}
                   />
                 </Field>
@@ -145,6 +146,7 @@ export function JetStreamOptions({
                     id="publish-schedule-tz"
                     value={schedule.timeZone}
                     placeholder="Europe/Amsterdam"
+                    errorMessage={timeZoneError(schedule.timeZone)}
                     onChange={(e) => setSchedule({ timeZone: e.target.value })}
                   />
                 </Field>
@@ -172,6 +174,11 @@ export function JetStreamOptions({
                 onChange={(e) => setSchedule({ ttl: e.target.value })}
               />
             </Field>
+            {isRepeating(value) && (
+              <p className="text-xs text-content-secondary sm:col-span-2" data-testid="schedule-repeats">
+                The schedule runs for as long as this message is in the stream. To stop it, delete the message on the Messages tab.
+              </p>
+            )}
           </div>
         )}
       </div>

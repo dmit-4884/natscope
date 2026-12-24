@@ -4,7 +4,8 @@ import type { HeaderDraft } from '@/stores/drafts/messageParts'
 import type { MessageDraft } from '@/stores/drafts/publishDraft'
 import { decodeBase64ToText } from '@/utils/base64'
 import { placeholdersIn } from '@/utils/helpers'
-import { layOutJson, stringifyJson } from '@/utils/json'
+import { stringifyJson } from '@/utils/json'
+import { formatJsonText } from '@/utils/jsonText'
 import { rowsOfHeaders } from '@/utils/messageHeaders'
 import { EXPECTED_STREAM_HEADER } from '@/components/streams/publish/expectedStream'
 import { countWildcards, extractWildcardValues } from '@/components/streams/publish/subjectPatternUtils'
@@ -71,9 +72,5 @@ export function editablePayload({ dataBase64, decoded }: Pick<ResendMessage, 'da
   if (text === null) return { text: '', binary: true }
   // Somebody has laid a text of several lines out already.
   if (text.includes('\n')) return { text, binary: false }
-  try {
-    return { text: layOutJson(text), binary: false }
-  } catch {
-    return { text, binary: false }
-  }
+  return { text: formatJsonText(text) ?? text, binary: false }
 }

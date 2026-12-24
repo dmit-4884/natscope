@@ -21,7 +21,7 @@ import {
   StaleNotice,
   type DataTableColumn,
 } from '@/components/ui'
-import { downloadBlob } from '@/utils/download'
+import { datedFileName, downloadBlob } from '@/utils/download'
 import { formatCount, formatDateTime, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { useConnectionPaths } from '@/contexts/connection'
@@ -174,9 +174,7 @@ function UnreadableNotice({ streams }: { streams: UnreadableStream[] }) {
   )
 }
 
-function exportName(extension: string, at: number): string {
-  return `consumers-${new Date(at).toISOString().replace(/:/g, '-').slice(0, 19)}.${extension}`
-}
+const exportName = (extension: string, at: number) => datedFileName('consumers', extension, { at, withTime: true })
 
 export default function ConsumersPage() {
   const { connectionId } = useOutletContext<ConnectionOutletContext>()

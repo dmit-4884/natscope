@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { getErrorMessage } from '@/api/errors'
 import { Button } from '@/components/ui'
@@ -17,7 +17,10 @@ export default function MappingsPage() {
   const connectionId = ctx?.connectionId || null
 
   const [searchParams] = useSearchParams()
-  const initialSubjectPattern = searchParams.get('subject')
+  const subject = searchParams.get('subject')
+  const messageType = searchParams.get('type') ?? ''
+  const sourceId = searchParams.get('source') ?? ''
+  const initial = useMemo(() => (subject ? { subject, messageType, sourceId } : null), [subject, messageType, sourceId])
 
   const [showImportModal, setShowImportModal] = useState(false)
   const [showExportModal, setShowExportModal] = useState(false)
@@ -71,7 +74,7 @@ export default function MappingsPage() {
     >
       <ConnectionsMappingsTab
         connectionId={connectionId}
-        initialSubjectPattern={initialSubjectPattern}
+        initial={initial}
       />
 
       {showImportModal && (

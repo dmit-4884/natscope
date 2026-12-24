@@ -61,7 +61,9 @@ export function settingsPaths(connectionId: string | null) {
     protoSources: `${root}/proto`,
     newProtoSource: `${root}/proto/new`,
     protoSource: (id: string) => `${root}/proto/${segment(id)}/edit`,
-    mappings: (subject?: string) => withQuery(`${root}/mappings`, { subject }),
+    /** With a subject the form of a new mapping opens, filled in as far as it is known. */
+    mappings: (subject?: string, type: { messageType?: string; sourceId?: string } = {}) =>
+      withQuery(`${root}/mappings`, { subject, type: type.messageType, source: type.sourceId }),
     templates: (editId?: string) => withQuery(`${root}/templates`, { edit: editId }),
   }
 }

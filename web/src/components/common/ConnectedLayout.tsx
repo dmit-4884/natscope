@@ -25,7 +25,7 @@ export interface ConnectionOutletContext {
   /** The connection in the address; empty in settings opened from the start screen. */
   connectionId: string
   currentConnection: SavedConnection | null
-  handleOpenMappings: (subjectPattern?: string) => void
+  handleOpenMappings: (subjectPattern?: string, type?: { messageType?: string; sourceId?: string }) => void
 }
 
 /** Says when the client went over to another server of the connection, and reads everything again from there. */
@@ -71,7 +71,7 @@ export default function ConnectedLayout() {
 
   const settingsPaths = useSettingsPaths()
   const handleOpenMappings = useCallback(
-    (subjectPattern?: string) => navigate(settingsPaths.mappings(subjectPattern)),
+    (subjectPattern?: string, type?: { messageType?: string; sourceId?: string }) => navigate(settingsPaths.mappings(subjectPattern, type)),
     [navigate, settingsPaths],
   )
 

@@ -45,6 +45,13 @@ export function buildSubject(pattern: string, wildcardValues: string[]): string 
     .join('.')
 }
 
+/** The values for the wildcards when `text` is a whole subject of the pattern instead of a part of one, or null. */
+export function valuesOfWholeSubject(pattern: string, text: string): string[] | null {
+  const subject = text.trim()
+  const hasStaticStart = !['*', '>'].includes(pattern.split('.')[0])
+  return hasStaticStart && subject.includes('.') && matchSubject(subject, pattern) ? extractWildcardValues(pattern, subject) : null
+}
+
 export function countWildcards(pattern: string): number {
   return pattern.split('.').filter((p) => p === '*' || p === '>').length
 }

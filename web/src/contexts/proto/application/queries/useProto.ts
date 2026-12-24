@@ -32,8 +32,10 @@ export function useTypeDescription(
   fullName: string | null,
   includeReachable = false,
   fingerprint?: string,
+  refetchInterval?: number,
 ) {
   return useQuery({
+    refetchInterval,
     queryKey: protoKeys.description(sourceId ?? '', fullName ?? '', includeReachable, fingerprint),
     queryFn: () => describeSchemaType(sourceId!, fullName!, includeReachable, fingerprint),
     enabled: !!sourceId && !!fullName,

@@ -3,9 +3,9 @@ import { rowsOfHeaders } from '@/utils/messageHeaders'
 
 export const EXPECTED_STREAM_HEADER = 'Nats-Expected-Stream'
 
-/** Adds the header that makes the server refuse the message when another stream takes its subject. A header the user set stays. */
-export function withExpectedStream(headers: MessageHeaders, streamName: string): MessageHeaders {
-  return { [EXPECTED_STREAM_HEADER]: [streamName], ...headers }
+/** The headers as they reach the stream: the server adds the one that names it, except to a counter increment. */
+export function sentHeaders(headers: MessageHeaders, streamName: string, isIncrement: boolean): MessageHeaders {
+  return isIncrement ? headers : { [EXPECTED_STREAM_HEADER]: [streamName], ...headers }
 }
 
 /** The bytes the headers add to a message; max_msg_size of a stream covers them too. */

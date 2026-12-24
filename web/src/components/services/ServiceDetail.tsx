@@ -27,7 +27,8 @@ const MEASURING = 'Measuring: rates appear after the next refresh'
 const DEFAULT_QUEUE_GROUP = 'q'
 
 function MetadataChips({ metadata }: { metadata: Record<string, string> }) {
-  const entries = Object.entries(metadata)
+  // The server sends them in any order.
+  const entries = Object.entries(metadata).sort(([a], [b]) => a.localeCompare(b))
   if (entries.length === 0) return null
   return (
     <div className="mt-1.5 flex flex-wrap gap-1">

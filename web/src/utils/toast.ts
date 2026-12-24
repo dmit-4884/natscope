@@ -41,8 +41,9 @@ export const toast = {
       duration: options?.duration ?? calculateDuration(message, { min: 6000, max: 12000 }),
     }))
   },
-  warning: (message: string, options?: { duration?: number }) => {
+  warning: (message: string, options?: { duration?: number; action?: ToastAction }) => {
     return shown(sonnerToast.warning(message, {
+      action: options?.action,
       duration: options?.duration ?? calculateDuration(message) + 2000, // extra time for warnings
     }))
   },

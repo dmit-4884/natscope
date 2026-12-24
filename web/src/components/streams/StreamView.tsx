@@ -42,11 +42,13 @@ export interface StreamViewOutletContext {
   setSelectedMessage: (msg: SelectedMessage | null) => void
   /** The message deleted last on this page. */
   deletedMessage: DeletedMessage | null
-  handleOpenMappings: (subjectPattern?: string) => void
+  handleOpenMappings: ConnectionOutletContext['handleOpenMappings']
   /** Undefined until the stream loads. */
   subjects?: string[]
   /** Stream's max_msg_size limit in bytes (0/undefined = unlimited). */
   streamMaxMsgSize?: number
+  /** The stream does not confirm messages. */
+  streamWithoutAck?: boolean
   /** Stream flags that gate JetStream publish options; undefined until the stream loads. */
   streamPublishFeatures?: StreamPublishFeatures
 }
@@ -128,7 +130,8 @@ export default function StreamView() {
   // Publish tab.
   const handleResend = useCallback(
     ({ pattern, ...draft }: ResendDraft) => {
-      loadPublishDraft(scope, pattern, draft)
+      const undo = loadPublishDraft(scope, pattern, draft)
+      toast.success('The message is in the publish form', { action: { label: 'Undo', onClick: undo } })
       navigate(paths.stream(scope.streamName, 'publish'))
     },
     [scope, paths, navigate],
@@ -226,6 +229,7 @@ export default function StreamView() {
             handleOpenMappings,
             subjects: streamDetail && (streamDetail.subjects ?? []),
             streamMaxMsgSize: streamDetail?.config?.max_msg_size,
+            streamWithoutAck: streamDetail?.config?.no_ack,
             streamPublishFeatures: streamDetail?.config
               ? {
                   msgTtl: !!streamDetail.config.allow_msg_ttl,
@@ -247,7 +251,6 @@ export default function StreamView() {
                   <PublishHistory
                     streamName={streamName}
                     connectionId={connectionId}
-                    subjects={streamDetail?.subjects || []}
                     onLoaded={() => setPublishPane('compose')}
                   />
                 ) : (

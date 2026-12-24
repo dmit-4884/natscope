@@ -1,19 +1,23 @@
 import { useId } from 'react'
-import { wildcardValueError, type PatternSegment } from './subjectPatternUtils'
+import { buildSubject, valuesOfWholeSubject, wildcardValueError, type PatternSegment } from './subjectPatternUtils'
 
 interface Props {
   segments: PatternSegment[]
   wildcardValues: string[]
   onWildcardChange: (index: number, value: string) => void
+  /** All of them at once, from a whole subject that was pasted into one. */
+  onValuesChange: (values: string[]) => void
+  pattern: string
 }
 
-export function EditableSubject({ segments, wildcardValues, onWildcardChange }: Props) {
+export function EditableSubject({ segments, wildcardValues, onWildcardChange, onValuesChange, pattern }: Props) {
   const hasEmpty = wildcardValues.some((v) => !v.trim())
   const errorId = useId()
   const errors = segments.map((segment) =>
     segment.type === 'wildcard' ? wildcardValueError(segment.value, wildcardValues[segment.index!] ?? '') : null,
   )
   const error = errors.find(Boolean)
+  const isDoubled = wildcardValues.some((value) => valuesOfWholeSubject(pattern, value) !== null)
 
   return (
     <div>
@@ -36,6 +40,12 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange }: 
               type="text"
               value={value}
               onChange={(e) => onWildcardChange(wildcardIdx, e.target.value)}
+              onPaste={(e) => {
+                const values = value ? null : valuesOfWholeSubject(pattern, e.clipboardData.getData('text'))
+                if (!values) return
+                e.preventDefault()
+                onValuesChange(values)
+              }}
               placeholder={segment.value}
               aria-label={`Value for wildcard ${wildcardIdx + 1}`}
               aria-invalid={!!errors[i]}
@@ -54,6 +64,11 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange }: 
       {error && (
         <p id={errorId} className="mt-1 text-xs text-status-error-text break-all" data-testid="wildcard-error">
           {error}
+        </p>
+      )}
+      {isDoubled && !error && (
+        <p className="mt-1 text-xs text-status-warning-text break-all" data-testid="subject-doubled">
+          The value is a whole subject already, so the message goes to {buildSubject(pattern, wildcardValues)}.
         </p>
       )}
       {hasEmpty && !error && (

@@ -1,3 +1,5 @@
+import { isJsonText, replaceInJson } from './jsonText'
+import { toLocalInput } from './localTime'
 import { randomUuid } from './uuid'
 
 // Dynamic value templates for JSON editor
@@ -6,6 +8,8 @@ export interface Helper {
   template: string
   description: string
   generate: () => string
+  /** Stands for a number in JSON, unless it is in quotes. */
+  isNumber?: boolean
 }
 
 export const helpers: Helper[] = [
@@ -18,37 +22,40 @@ export const helpers: Helper[] = [
   {
     name: 'Timestamp',
     template: '{{timestamp}}',
-    description: 'ISO timestamp',
+    description: 'ISO timestamp (UTC)',
     generate: () => new Date().toISOString(),
   },
   {
     name: 'Unix',
     template: '{{unix}}',
     description: 'Unix timestamp (seconds)',
+    isNumber: true,
     generate: () => String(Math.floor(Date.now() / 1000)),
   },
   {
     name: 'Unix (ms)',
     template: '{{unix_ms}}',
     description: 'Unix timestamp (milliseconds)',
+    isNumber: true,
     generate: () => String(Date.now()),
   },
   {
     name: 'Date',
     template: '{{date}}',
-    description: 'Current date YYYY-MM-DD',
-    generate: () => new Date().toISOString().split('T')[0],
+    description: 'Current local date YYYY-MM-DD',
+    generate: () => toLocalInput(new Date()).slice(0, 10),
   },
   {
     name: 'Time',
     template: '{{time}}',
-    description: 'Current time HH:MM:SS',
+    description: 'Current local time HH:MM:SS',
     generate: () => new Date().toTimeString().split(' ')[0],
   },
   {
     name: 'Random Int',
     template: '{{random_int}}',
     description: 'Random integer 1-1000',
+    isNumber: true,
     generate: () => String(Math.floor(Math.random() * 1000) + 1),
   },
   {
@@ -64,60 +71,37 @@ export function placeholdersIn(text: string): string[] {
   return helpers.flatMap(({ template }) => [template, template.replace('{{', '{{$')]).filter((placeholder) => text.includes(placeholder))
 }
 
+const HELPER = /\{\{(\$?)([a-z_]+)\}\}/g
+const byName = new Map(helpers.map((helper) => [helper.template.slice(2, -2), helper]))
+
 /**
- * Replace {{helper}} in text with generated values; quotes in JSON context.
- * $ prefix shares: {{$uuid}} generates once. Pass the same sharedValues object
- * across calls (e.g. subject + body) so {{$uuid}} matches in both. The placeholders in `keep` stay.
+ * Fills in the {{helpers}} of a text. In JSON one without quotes stands for a value: a number for the helpers that make one,
+ * otherwise a string. {{$uuid}} has the same value everywhere; pass one `shared` object for texts that belong together, such
+ * as the subject and the body. The placeholders in `keep` stay.
  */
-export function processHelpers(text: string, sharedValues?: Record<string, string>, keep: readonly string[] = []): string {
-  let result = text
-  const shared = sharedValues ?? {}
-
-  // Generate shared ($-prefix) values, skipping any already present
-  for (const helper of helpers) {
-    const sharedTemplate = helper.template.replace('{{', '{{$')
-    if (text.includes(sharedTemplate) && !keep.includes(sharedTemplate) && !shared[sharedTemplate]) {
-      shared[sharedTemplate] = helper.generate()
-    }
+export function processHelpers(text: string, shared: Record<string, string> = {}, keep: readonly string[] = []): string {
+  if (!text.includes('{{')) return text
+  const valueOf = (template: string, sign: string, name: string): string | undefined => {
+    const helper = byName.get(name)
+    if (!helper || keep.includes(template)) return undefined
+    return sign ? (shared[template] ??= helper.generate()) : helper.generate()
   }
-
-  // Process shared ($-prefix) helpers first
-  for (const helper of helpers) {
-    const sharedTemplate = helper.template.replace('{{', '{{$')
-    if (shared[sharedTemplate] && !keep.includes(sharedTemplate)) {
-      const escapedTemplate = sharedTemplate.replace(/[{}$]/g, '\\$&')
-      const value = shared[sharedTemplate]
-
-      // In JSON context (after :), add quotes if not already quoted
-      const jsonContextRegex = new RegExp(`(:\\s*)${escapedTemplate}(?!")`, 'g')
-      result = result.replace(jsonContextRegex, `$1"${value}"`)
-      // Remaining (quoted or non-JSON) get the bare value
-      const remainingRegex = new RegExp(escapedTemplate, 'g')
-      result = result.replace(remainingRegex, value)
-    }
-  }
-
-  // Process regular helpers (each generates a new value)
-  for (const helper of helpers) {
-    if (keep.includes(helper.template)) continue
-    const escapedTemplate = helper.template.replace(/[{}]/g, '\\$&')
-
-    // In JSON context (after :), add quotes if not already quoted
-    const jsonContextRegex = new RegExp(`(:\\s*)${escapedTemplate}(?!")`, 'g')
-    result = result.replace(jsonContextRegex, (_, prefix) => `${prefix}"${helper.generate()}"`)
-    // Remaining (quoted or non-JSON) get the bare value
-    const remainingRegex = new RegExp(escapedTemplate, 'g')
-    result = result.replace(remainingRegex, helper.generate)
-  }
-
-  return result
+  const fill = (part: string) => part.replace(HELPER, (template, sign: string, name: string) => valueOf(template, sign, name) ?? template)
+  if (!isJsonText(text)) return fill(text)
+  const asValue = (template: string) =>
+    template.replace(HELPER, (_, sign: string, name: string) => {
+      const value = valueOf(template, sign, name)
+      if (value === undefined) return template
+      return byName.get(name)!.isNumber ? value : JSON.stringify(value)
+    })
+  return replaceInJson(text, asValue, fill)
 }
 
 /** What the JSON parser says about a text with its placeholders filled in, except the ones to `keep`. */
 export function jsonSyntaxError(value: string, keep?: readonly string[]): string | null {
   if (!value.trim()) return null
   try {
-    JSON.parse(value.includes('{{') ? processHelpers(value, undefined, keep) : value)
+    JSON.parse(processHelpers(value, undefined, keep))
     return null
   } catch (e) {
     return e instanceof Error ? e.message : 'Invalid JSON'

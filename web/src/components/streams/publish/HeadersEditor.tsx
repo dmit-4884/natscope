@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Button, CloseIcon, PlusIcon } from '@/components/ui'
 import { useRowKeys } from '@/hooks/useRowKeys'
-import { isValidHeaderName } from './headerValidation'
+import { headerNameError } from './headerValidation'
 
 export interface HeaderEntry {
   key: string
@@ -71,7 +71,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
   return (
     <div>
       <div className="flex items-center justify-between mb-1">
-        <label className="block text-sm font-medium text-gray-700">Headers</label>
+        <span className="block text-sm font-medium text-gray-700">Headers</span>
         <Button variant="ghost" size="sm" data-repeatable onClick={handleAdd} data-testid="add-header">
           <PlusIcon className="w-4 h-4 mr-1" />
           Add
@@ -88,7 +88,8 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
             const trimmedKey = header.key.trim()
             const known = knownHeaders[trimmedKey]
             const isRepeated = repeatedKeys.has(trimmedKey)
-            const isInvalid = trimmedKey.length > 0 && !isValidHeaderName(trimmedKey)
+            const nameError = headerNameError(header)
+            const isInvalid = nameError !== null
             return (
               <div key={rowKeys.keys[index]}>
                 <div className="flex items-center gap-2">
@@ -96,6 +97,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     value={header.key}
                     onChange={(e) => onUpdate(index, 'key', e.target.value)}
                     placeholder="Key"
+                    aria-label={`Name of header ${index + 1}`}
                     list={DATALIST_ID}
                     aria-invalid={isInvalid}
                     className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus:ring-1 focus:outline-none ${
@@ -108,6 +110,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     value={header.value}
                     onChange={(e) => onUpdate(index, 'value', e.target.value)}
                     placeholder={known?.valuePlaceholder ?? 'Value'}
+                    aria-label={`Value of header ${index + 1}`}
                     className="min-w-0 flex-1 rounded-md border border-border-field px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"
                   />
                   <Button
@@ -121,7 +124,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                 </div>
                 {isInvalid && (
                   <p className="mt-0.5 text-xs text-status-error-text" data-testid="header-invalid-name">
-                    Invalid header name — letters, digits, and {"!#$%&'*+-.^_`|~"} only. It would be dropped, not sent.
+                    {nameError}
                   </p>
                 )}
                 {isRepeated && !isInvalid && (

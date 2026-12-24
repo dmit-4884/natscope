@@ -99,7 +99,7 @@ export function useCreateTemplate() {
         throw error
       }
     },
-    onSuccess: () => sharedDataChanged(qc, 'templates'),
+    onSettled: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -108,7 +108,8 @@ export function useUpdateTemplate() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<TemplateInput> }) => updateTemplate(id, patch),
-    onSuccess: () => sharedDataChanged(qc, 'templates'),
+    // After a refusal too: the template may be gone.
+    onSettled: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -117,7 +118,8 @@ export function useDeleteTemplate() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: deleteTemplate,
-    onSuccess: () => sharedDataChanged(qc, 'templates'),
+    // After a refusal too: the template may be gone.
+    onSettled: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }

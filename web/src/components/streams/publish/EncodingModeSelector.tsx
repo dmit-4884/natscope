@@ -1,4 +1,6 @@
 import Tooltip from '@/components/common/Tooltip'
+import type { Framing } from '@/api/framing'
+import { FRAMING_LABELS } from '@/components/mappings/framingLabels'
 import type { MappingLookup } from '@/contexts/mappings'
 import type { EncodingMode } from '@/stores/drafts/messageParts'
 
@@ -8,6 +10,8 @@ interface Props {
   messageType?: string | null
   mappedMessageType: string | null
   mappingLookup: MappingLookup
+  /** The wrapper the mapping puts around the message. */
+  framing?: Framing
   protoFieldCount?: number
   onModeChange: (mode: EncodingMode) => void
   onAddMapping: () => void
@@ -26,6 +30,7 @@ export function EncodingModeSelector({
   messageType,
   mappedMessageType,
   mappingLookup,
+  framing,
   protoFieldCount,
   onModeChange,
   onAddMapping,
@@ -70,7 +75,10 @@ export function EncodingModeSelector({
         {isJsonMode ? (
           <span className="text-xs text-content-tertiary">Sent as typed: JSON or plain text</span>
         ) : messageType ? (
-          <span className="text-xs text-content-tertiary font-mono break-all">{messageType}</span>
+          <span className="text-xs text-content-tertiary" data-testid="encoded-as">
+            <span className="font-mono break-all">{messageType}</span>
+            {framing && framing.kind !== 'none' && ` in ${FRAMING_LABELS[framing.kind]} framing`}
+          </span>
         ) : null}
       </div>
 

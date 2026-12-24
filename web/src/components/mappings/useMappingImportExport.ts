@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { describeFailure } from '@/api/errors'
 import type { Framing } from '@/api/framing'
 import { writeClipboard } from '@/utils/clipboard'
-import { downloadBlob } from '@/utils/download'
+import { datedFileName, downloadBlob } from '@/utils/download'
 import { useMappingItems, useImportMappings } from '@/contexts/mappings'
 import { exportFraming, importFraming, type ExportedFraming } from './framingExport'
 
@@ -63,7 +63,7 @@ export function useMappingImportExport(opts?: Options) {
   const exportToFile = (sourceId?: string) => {
     downloadBlob(
       JSON.stringify(buildExport(sourceId), null, 2),
-      `subject-mappings-${new Date().toISOString().split('T')[0]}.json`,
+      datedFileName('subject-mappings', 'json'),
     )
   }
 

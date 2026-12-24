@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Modal, Button, SubmitButton } from '@/components/ui'
+import { DestructiveConfirm, Modal, Button, SubmitButton } from '@/components/ui'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
@@ -14,6 +14,7 @@ import { useTemplates, type MessageTemplate } from '@/contexts/templates'
 import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError } from '@/utils/helpers'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
+import { stableJson } from '@/utils/stableJson'
 
 type Mode = 'create' | 'edit' | 'duplicate'
 
@@ -123,15 +124,33 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
   }
   const { submit: save, isSubmitting } = useSubmit(handleSave)
 
+  const isEdited =
+    stableJson([name, subject, messageType, data, entriesToHeaders(headerEntries) ?? {}, wildcardValues.filter(Boolean)]) !==
+    stableJson([
+      initial.name ?? '',
+      initial.subject ?? '',
+      initial.messageType ?? '',
+      initial.data ?? '',
+      initial.headers ?? {},
+      (initial.wildcards ?? []).filter(Boolean),
+    ])
+  const [asksToDiscard, setAsksToDiscard] = useState(false)
+  const close = () => {
+    // Escape reaches this dialog as well as the question on top of it.
+    if (asksToDiscard) return
+    if (isEdited) setAsksToDiscard(true)
+    else onClose()
+  }
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       title={titleByMode[mode]}
       size="xl"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button variant="secondary" onClick={close}>Cancel</Button>
           <SubmitButton disabled={!canSave} loading={isSubmitting} onSubmit={save}>{ctaByMode[mode]}</SubmitButton>
         </>
       }
@@ -178,6 +197,8 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
         {patternHasWildcards && (
           <EditableSubject
             segments={patternSegments}
+            pattern={subject}
+            onValuesChange={setWildcardValues}
             wildcardValues={wildcardValues}
             onWildcardChange={(i, v) =>
               setWildcardValues((prev) => {
@@ -210,6 +231,17 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
           }
         />
       </div>
+      <DestructiveConfirm
+        isOpen={asksToDiscard}
+        title="Discard the changes?"
+        description="What you entered for this template is not saved."
+        confirmLabel="Discard"
+        onCancel={() => setAsksToDiscard(false)}
+        onConfirm={() => {
+          setAsksToDiscard(false)
+          onClose()
+        }}
+      />
     </Modal>
   )
 }

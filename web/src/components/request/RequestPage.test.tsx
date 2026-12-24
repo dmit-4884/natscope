@@ -34,6 +34,7 @@ vi.mock('@/api/proto', () => ({
 }))
 
 vi.mock('@/contexts/mappings', () => ({
+  mappingKeys: { all: ['mappings'] },
   useMappingItems: () => ({ data: [] }),
   useSubjectMapping: () => ({ messageType: null, sourceId: null, lookup: hoisted.lookup, lookupError: null, retryLookup: vi.fn() }),
 }))
@@ -53,6 +54,11 @@ vi.mock('@/components/common/editor/JsonCodeMirror', () => ({
   ),
 }))
 
+vi.mock('@/contexts/streams', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/streams')>()),
+  useStreamEntities: () => ({ streams: [{ name: 'EVENTS', subjects: ['events.>'] }] }),
+}))
+
 const mockedRequest = vi.mocked(requestMessage)
 
 function reply(body: string, headers: Record<string, string> = {}): RequestReply {
@@ -63,6 +69,7 @@ function reply(body: string, headers: Record<string, string> = {}): RequestReply
     size: bytes.length,
     headers,
     duration_ms: 1.5,
+    is_receipt: false,
   }
 }
 
@@ -104,6 +111,7 @@ describe('RequestPage', () => {
       message_type: undefined,
       source_id: undefined,
       timeout_ms: 5000,
+      from_mapping: true,
     })
     expect(screen.getByText('Received')).toBeInTheDocument()
     expect(screen.getByText('_INBOX.abc.1')).toBeInTheDocument()
@@ -325,5 +333,36 @@ describe('RequestPage', () => {
     fireEvent.click(sendButton())
     await waitFor(() => expect(mockedRequest).toHaveBeenCalledTimes(1))
     hoisted.lookup = 'ready'
+  })
+})
+
+describe('RequestPage on a subject a stream collects', () => {
+  const ask = async () => {
+    const editor = await renderPage()
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'events.ask' } })
+    fireEvent.change(editor, { target: { value: 'ping' } })
+  }
+
+  it('says before the request that the stream stores it', async () => {
+    await ask()
+    expect(screen.getByTestId('request-is-stored')).toHaveTextContent('Stream EVENTS collects this subject')
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'svc.echo' } })
+    expect(screen.queryByTestId('request-is-stored')).not.toBeInTheDocument()
+  })
+
+  it('does not pass the receipt of the stream off as a reply', async () => {
+    mockedRequest.mockResolvedValue({ ...reply('{"stream":"EVENTS","seq":7}'), stored_in: 'EVENTS', is_receipt: true })
+    await ask()
+    fireEvent.click(sendButton())
+
+    expect(await screen.findByTestId('reply-stored')).toHaveTextContent('No service answered')
+    expect(screen.queryByText('Received')).not.toBeInTheDocument()
+  })
+
+  it('names a lost connection instead of blaming the service', async () => {
+    mockedRequest.mockRejectedValue(reasonError(Code.Unavailable, 'NATS_CONNECTION_CLOSED'))
+    await ask()
+    fireEvent.click(sendButton())
+    expect(await screen.findByTestId('reply-disconnected')).toBeInTheDocument()
   })
 })

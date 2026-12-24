@@ -20,6 +20,12 @@ export interface PublishRequest {
   /** The payload byte for byte, base64; `data` then only tells the publish history what it was. */
   raw_base64?: string
   headers?: MessageHeaders
+  /** The stream the message is meant for; the server refuses it when another one takes the subject. */
+  stream: string
+  /** The stream confirms nothing, so there is no ack to wait for. */
+  without_ack?: boolean
+  /** Type, source, schema and framing are those of the mapping; the server refuses the message when that is another by now. */
+  from_mapping: boolean
 }
 
 export interface PublishResponse {
@@ -65,6 +71,9 @@ export async function publishMessage(request: PublishRequest): Promise<PublishRe
     headers: toWireHeaders(request.headers),
     subjectPattern: request.subject_pattern || undefined,
     framing: framingToProto(request.framing),
+    stream: request.stream,
+    core: request.without_ack ?? false,
+    fromMapping: request.from_mapping,
   })
   if (response.error) {
     throw new Error(response.error)
@@ -119,6 +128,8 @@ export interface RequestMessageRequest {
   schema_fingerprint?: string
   framing?: Framing
   timeout_ms?: number
+  /** Type, source, schema and framing are those of the mapping; the server refuses the request when that is another by now. */
+  from_mapping: boolean
 }
 
 export interface RequestReply {
@@ -127,6 +138,10 @@ export interface RequestReply {
   size: number
   headers: Record<string, string>
   duration_ms: number
+  /** The stream that collects the subject and stored the request. */
+  stored_in?: string
+  /** No service answered: this is only the receipt of that stream. */
+  is_receipt: boolean
 }
 
 export async function requestMessage(request: RequestMessageRequest, signal?: AbortSignal): Promise<RequestReply> {
@@ -140,6 +155,7 @@ export async function requestMessage(request: RequestMessageRequest, signal?: Ab
     schemaFingerprint: request.schema_fingerprint || undefined,
     framing: framingToProto(request.framing),
     timeout: millisToDur(request.timeout_ms),
+    fromMapping: request.from_mapping,
   }, { signal })
   return {
     subject: response.subject,
@@ -147,6 +163,8 @@ export async function requestMessage(request: RequestMessageRequest, signal?: Ab
     size: response.data.length,
     headers: response.headers,
     duration_ms: durToMillis(response.duration) ?? 0,
+    stored_in: response.storedIn || undefined,
+    is_receipt: response.isReceipt,
   }
 }
 

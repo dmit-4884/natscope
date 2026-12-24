@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/errors'
 import { getProtoMessageExample } from '@/api/proto'
-import { useMappingItems, useSubjectMapping } from '@/contexts/mappings'
+import { isMappingChanged } from '@/api/configChanged'
+import { mappingKeys, useMappingItems, useSubjectMapping } from '@/contexts/mappings'
+import { useStreamEntities } from '@/contexts/streams'
+import { matchSubject } from '@/shared/domain/subjectMatch'
 import { cancelRequest, useRequestHistory, useRequestMessage, type RequestEntry } from '@/contexts/messages'
 import { useMessageTypes, useTypeDescription } from '@/contexts/proto'
 import { useStillCurrent } from '@/hooks/useStillCurrent'
@@ -13,7 +17,7 @@ import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import { PageFrame } from '@/components/common/PageFrame'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
-import { Button, CopyButton, Select } from '@/components/ui'
+import { Alert, Button, CopyButton, Select } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
@@ -23,7 +27,7 @@ import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { EncodingModeSelector } from '../streams/publish/EncodingModeSelector'
 import { encodingBlocker } from '../streams/publish/encodingBlocker'
 import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/publish/HeadersEditor'
-import { isValidHeaderName } from '../streams/publish/headerValidation'
+import { headerNameError } from '../streams/publish/headerValidation'
 import { checkPayload } from '../streams/publish/payloadCheck'
 import { PayloadNote } from '../streams/publish/PayloadNote'
 import { PublishActionBar } from '../streams/publish/PublishActionBar'
@@ -55,6 +59,7 @@ export default function RequestPage() {
   const [draft, updateDraft, draftKept] = useRequestDraft(connectionId)
   const encodingMode = draft.encoding
   const [exampleLoading, setExampleLoading] = useState(false)
+  const queryClient = useQueryClient()
   const request = useRequestMessage(connectionId)
   const history = useRequestHistory(connectionId)
   const lastRequest = history[0]?.state
@@ -113,7 +118,10 @@ export default function RequestPage() {
 
   const startDraftWork = useStillCurrent([connectionId, subject, draft.payload])
 
-  const hasInvalidHeaderName = draft.headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
+  const hasInvalidHeaderName = draft.headers.some((header) => headerNameError(header) !== null)
+
+  const { streams } = useStreamEntities(connectionId)
+  const storedIn = subject && !subjectError ? streams?.find((s) => s.subjects.some((taken) => matchSubject(subject, taken))) : undefined
 
   const disabledReason = useMemo(() => {
     if (!subject) return 'Enter a subject'
@@ -121,7 +129,7 @@ export default function RequestPage() {
     const encodingBlocked = encodingBlocker(encodingMode, mappingLookup, subjectType)
     if (encodingBlocked) return encodingBlocked
     if (payload.error) return 'Fix the payload below'
-    if (hasInvalidHeaderName) return 'Fix the invalid header name below'
+    if (hasInvalidHeaderName) return 'Fix the header names below'
     return null
   }, [subject, subjectError, encodingMode, mappingLookup, subjectType, payload.error, hasInvalidHeaderName])
   const canSend = disabledReason === null
@@ -150,6 +158,11 @@ export default function RequestPage() {
       source_id: sourceId,
       schema_fingerprint: messageType ? mappedFingerprint : undefined,
       framing: messageType ? mappedFraming : undefined,
+      from_mapping: encodingMode !== 'json' && !serviceType,
+    }, {
+      onError: (error) => {
+        if (isMappingChanged(error)) void queryClient.invalidateQueries({ queryKey: mappingKeys.all })
+      },
     })
   }
 
@@ -289,6 +302,12 @@ export default function RequestPage() {
           </p>
         </div>
 
+        {storedIn && (
+          <Alert variant="warning" data-testid="request-is-stored">
+            Stream {String(storedIn.name)} collects this subject. It stores the request, and its consumers get it like any other message.
+          </Alert>
+        )}
+
         {subject && !subjectError && (
           <EncodingModeSelector
             encodingMode={encodingMode}
@@ -296,6 +315,7 @@ export default function RequestPage() {
             messageType={messageType}
             mappedMessageType={subjectType}
             mappingLookup={mappingLookup}
+            framing={mappedMessageType ? mappedFraming : undefined}
             protoFieldCount={protoMessage?.fields.length}
             onModeChange={(encoding) => updateDraft({ encoding })}
             onAddMapping={() => handleOpenMappings(subject)}
@@ -311,7 +331,7 @@ export default function RequestPage() {
         {serviceType && !isJsonMode && (
           <p className="-mt-2 text-xs text-content-tertiary" data-testid="request-type-from-service">
             Type picked from the service endpoint.{' '}
-            <button type="button" onClick={() => handleOpenMappings(subject)} className="text-accent hover:underline">
+            <button type="button" onClick={() => handleOpenMappings(subject, serviceType)} className="text-accent hover:underline">
               Save it as a subject mapping
             </button>{' '}
             to keep it everywhere.

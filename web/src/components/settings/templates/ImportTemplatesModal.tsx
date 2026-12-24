@@ -1,17 +1,15 @@
 import { useRef, useState } from 'react'
-import { Modal, Button } from '@/components/ui'
-import { parseImport, parseImportFile } from './templateImportExport'
+import { describeFailure } from '@/api/errors'
+import { Modal, Button, SubmitButton } from '@/components/ui'
+import { useSubmit } from '@/hooks/useSubmit'
+import type { TemplateValues } from './TemplateEditModal'
+import { parseImport, parseImportFile, type ParsedImport } from './templateImportExport'
 
 interface Props {
   isOpen: boolean
   onClose: () => void
-  onImport: (templates: Array<{
-    name: string
-    subject: string
-    messageType: string
-    data: string
-    headers?: Record<string, string>
-  }>) => void
+  /** Rejects when nothing was imported; the dialog then stays with what was pasted. */
+  onImport: (templates: TemplateValues[]) => Promise<void>
 }
 
 export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
@@ -29,29 +27,20 @@ export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
     onClose()
   }
 
-  const handleFile = async (file: File) => {
+  const importParsed = async (result: ParsedImport) => {
     setError('')
-    const result = await parseImportFile(file)
     if (!result.ok) {
       setError(result.error)
       return
     }
-    onImport(result.templates)
-    setText('')
-    onClose()
-  }
-
-  const handleSubmit = () => {
-    setError('')
-    const result = parseImport(text)
-    if (!result.ok) {
-      setError(result.error)
-      return
+    try {
+      await onImport(result.templates)
+      close()
+    } catch (error) {
+      setError(describeFailure('import the templates', error))
     }
-    onImport(result.templates)
-    setText('')
-    onClose()
   }
+  const { submit, isSubmitting } = useSubmit(() => importParsed(parseImport(text)))
 
   return (
     <Modal
@@ -62,7 +51,7 @@ export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
       footer={
         <>
           <Button variant="secondary" onClick={close}>Cancel</Button>
-          <Button disabled={!text.trim()} onClick={handleSubmit}>Import</Button>
+          <SubmitButton disabled={!text.trim()} loading={isSubmitting} onSubmit={submit}>Import</SubmitButton>
         </>
       }
     >
@@ -82,13 +71,14 @@ export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
             onChange={async (e) => {
               const file = e.target.files?.[0]
               e.target.value = ''
-              if (file) await handleFile(file)
+              if (file) await importParsed(await parseImportFile(file))
             }}
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Or paste JSON</label>
+          <label htmlFor="import-templates-json" className="block text-sm font-medium text-gray-700 mb-1">Or paste JSON</label>
           <textarea
+            id="import-templates-json"
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder='{"version": 1, "templates": [...]}'
@@ -97,7 +87,7 @@ export function ImportTemplatesModal({ isOpen, onClose, onImport }: Props) {
           />
         </div>
         {error && (
-          <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 break-words">
             {error}
           </div>
         )}

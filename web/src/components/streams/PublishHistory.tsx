@@ -8,14 +8,14 @@ import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { placeholdersIn } from '@/utils/helpers'
 import { rowsOfHeaders } from '@/utils/messageHeaders'
-import { parseJson, stringifyJson } from '@/utils/json'
+import { parseJson } from '@/utils/json'
+import { formatJsonText } from '@/utils/jsonText'
 import { loadPublishDraft } from '@/stores/drafts/publishDraft'
-import { EXPECTED_STREAM_HEADER } from './publish/expectedStream'
 import { extractWildcardValues, countWildcards } from './publish/subjectPatternUtils'
 
-// Fetched unfiltered (records span ALL streams) then narrowed client-side;
-// large page so the per-stream filter has enough rows.
-const HISTORY_PAGE_SIZE = 500
+const FIRST_PAGE = 200
+/** More than the server keeps, which is 1,000 and a few on top. */
+const EVERYTHING = 2000
 
 const ENCODING_LABELS: Record<string, string> = {
   json: 'JSON',
@@ -23,11 +23,11 @@ const ENCODING_LABELS: Record<string, string> = {
   text: 'Text',
 }
 
+const NO_ENTRIES: PublishHistoryEntry[] = []
+
 interface PublishHistoryProps {
   streamName: string | null
   connectionId: string | null
-  /** Current stream's subject patterns — used to attribute failed publishes. */
-  subjects?: string[]
   /** Runs once an entry is in the publish form. */
   onLoaded?: () => void
 }
@@ -63,13 +63,7 @@ function EntryDetails({
   onLoadIntoForm: ((entry: PublishHistoryEntry) => void) | null
 }) {
   const handleCopy = async () => {
-    let pretty = entry.payload_json
-    try {
-      pretty = stringifyJson(parseJson(entry.payload_json), 2)
-    } catch {
-      /* keep raw */
-    }
-    await copyText(pretty, 'Payload copied to clipboard')
+    await copyText(formatJsonText(entry.payload_json) ?? entry.payload_json, 'Payload copied to clipboard')
   }
 
   return (
@@ -122,7 +116,7 @@ function EntryDetails({
   )
 }
 
-export default function PublishHistory({ streamName, connectionId, subjects = [], onLoaded }: PublishHistoryProps) {
+export default function PublishHistory({ streamName, connectionId, onLoaded }: PublishHistoryProps) {
   const [selectedEntry, setSelectedEntry] = useState<PublishHistoryEntry | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [showAllStreams, setShowAllStreams] = useState(!streamName)
@@ -133,40 +127,15 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
     }
   }, [streamName])
 
-  const {
-    data: history = [],
-    isLoading: isLoadingAll,
-    error: allError,
-    isLoadingError: isAllMissing,
-    refetch: refetchAll,
-  } = usePublishHistory(connectionId, {
-    pageSize: HISTORY_PAGE_SIZE,
-  })
-  const {
-    data: historyForStream = [],
-    isLoading: isLoadingStream,
-    error: streamError,
-    isLoadingError: isStreamMissing,
-    refetch: refetchStream,
-  } = usePublishHistory(connectionId, {
-    pageSize: HISTORY_PAGE_SIZE,
+  const [showsOlder, setShowsOlder] = useState(false)
+  // A search looks at everything there is.
+  const pageSize = showsOlder || searchTerm ? EVERYTHING : FIRST_PAGE
+  const { data: history, isLoading, error: historyError, isLoadingError, refetch } = usePublishHistory(connectionId, {
+    pageSize,
     stream: !showAllStreams && streamName ? streamName : undefined,
   })
-  const isLoading = showAllStreams ? isLoadingAll : isLoadingAll || isLoadingStream
-  const error = isAllMissing ? allError : !showAllStreams && isStreamMissing ? streamError : null
-  const refetch = () => Promise.all([refetchAll(), refetchStream()])
-
-  const streamHistory = useMemo(() => {
-    if (showAllStreams || !streamName) return history
-    const byId = new Map<string, PublishHistoryEntry>()
-    for (const entry of historyForStream) byId.set(entry.id, entry)
-    for (const entry of history) {
-      if (!entry.success && !entry.stream && !!entry.subject_pattern && subjects.includes(entry.subject_pattern)) {
-        byId.set(entry.id, entry)
-      }
-    }
-    return Array.from(byId.values()).sort((a, b) => b.created_at - a.created_at)
-  }, [history, historyForStream, showAllStreams, streamName, subjects])
+  const streamHistory = history ?? NO_ENTRIES
+  const error = isLoadingError ? historyError : null
 
   const filteredHistory = useMemo(() => {
     if (!searchTerm) return streamHistory
@@ -182,40 +151,25 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
   const loadIntoForm = useCallback(
     (entry: PublishHistoryEntry) => {
       if (!entry.subject_pattern || !streamName || !connectionId) return
-      let body = entry.payload_json
-      try {
-        body = stringifyJson(parseJson(entry.payload_json), 2)
-      } catch {
-        /* keep raw */
-      }
       const wildcards = countWildcards(entry.subject_pattern)
         ? extractWildcardValues(entry.subject_pattern, entry.subject)
         : []
-      // The form adds the header with the open stream itself.
-      const headers = rowsOfHeaders(entry.headers).filter(({ key, value }) => key !== EXPECTED_STREAM_HEADER || value !== streamName)
-      loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, {
-        messageJson: body,
+      const messageJson = formatJsonText(entry.payload_json) ?? entry.payload_json
+      const headers = rowsOfHeaders(entry.headers)
+      const undo = loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, {
+        messageJson,
         wildcards,
         headers,
         // The history holds what was sent: its placeholders are filled in, and the ones left belong to the message.
-        literal: placeholdersIn([body, ...headers.map(({ value }) => value)].join('\n')),
+        literal: placeholdersIn([messageJson, ...headers.map(({ value }) => value)].join('\n')),
       })
-      toast.success('Loaded into publish form')
+      toast.success('Loaded into publish form', { action: { label: 'Undo', onClick: undo } })
       onLoaded?.()
     },
     [streamName, connectionId, onLoaded],
   )
 
-  // Mirror the list's attribution rule (failed publishes match by subject
-  // pattern) so "Load into form" shows for them.
-  const canLoadIntoForm = useCallback(
-    (entry: PublishHistoryEntry) =>
-      !!entry.subject_pattern &&
-      !!streamName &&
-      (entry.stream === streamName ||
-        (!entry.success && !entry.stream && subjects.includes(entry.subject_pattern))),
-    [streamName, subjects],
-  )
+  const canLoadIntoForm = (entry: PublishHistoryEntry) => !!entry.subject_pattern && !!streamName && entry.stream === streamName
 
   return (
     <div className="h-full flex flex-col">
@@ -339,6 +293,20 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
                 )}
               </div>
             ))}
+          </div>
+        )}
+        {!isLoading && !error && streamHistory.length > 0 && (
+          <div className="px-4 py-3 border-t text-xs text-content-tertiary" data-testid="history-extent">
+            {streamHistory.length >= pageSize ? (
+              <>
+                These are the {pageSize} newest entries.{' '}
+                <button type="button" onClick={() => setShowsOlder(true)} className="text-accent hover:text-accent-hover underline">
+                  Show older ones
+                </button>
+              </>
+            ) : (
+              'Natscope keeps the last 1,000 messages you sent, on all connections and streams together.'
+            )}
           </div>
         )}
       </div>

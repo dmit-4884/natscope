@@ -11,7 +11,8 @@ import { getProtoMessageExample } from '@/api/proto'
 import { getMessages } from '@/api/messages'
 import { formatBytes } from '@/utils/formatters'
 import { useTypeDescription } from '@/contexts/proto'
-import { useSubjectMapping } from '@/contexts/mappings'
+import { isMappingChanged } from '@/api/configChanged'
+import { mappingKeys, useSubjectMapping } from '@/contexts/mappings'
 import { streamKeys } from '@/contexts/streams'
 import { DraftNotKept } from '@/components/common/DraftNotKept'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
@@ -19,14 +20,14 @@ import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { draftPayload } from '@/components/messages/resend'
 import { Alert } from '@/components/ui'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
+import { decodeBase64ToText } from '@/utils/base64'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
-import { minifyJson } from '@/utils/json'
 import { headersOfRows } from '@/utils/messageHeaders'
 import { plural } from '@/utils/plural'
 import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
 import { HeadersEditor, type HeaderEntry } from './publish/HeadersEditor'
-import { isValidHeaderName } from './publish/headerValidation'
+import { headerNameError } from './publish/headerValidation'
 import { checkPayload } from './publish/payloadCheck'
 import { PayloadNote } from './publish/PayloadNote'
 import { OriginalNotice } from './publish/OriginalNotice'
@@ -45,12 +46,13 @@ import {
   streamSubjectError,
   wildcardValuesFit,
 } from './publish/subjectPatternUtils'
-import { headerBytes, withExpectedStream } from './publish/expectedStream'
+import { headerBytes, sentHeaders } from './publish/expectedStream'
 import { JetStreamOptions } from './publish/JetStreamOptions'
 import {
   INCREMENT_HEADER,
   buildOptionHeaders,
   isIncrement,
+  isRepeating,
   type OptionAvailability,
 } from './publish/publishOptions'
 
@@ -71,7 +73,9 @@ interface PublishContentProps {
   draftKept?: boolean
   /** Stream max_msg_size in bytes (0/undefined = unlimited). */
   maxMsgSize?: number
-  onOpenMappings?: (subjectPattern: string) => void
+  /** The stream has No Ack on: NATS never confirms a message. */
+  withoutAck?: boolean
+  onOpenMappings?: (subjectPattern: string, type?: { messageType: string }) => void
   /** Why each JetStream publish option is unavailable on this stream/server. */
   jetStreamOptions?: OptionAvailability
 }
@@ -80,18 +84,11 @@ interface PublishContentProps {
 const NOT_STORED = { original: undefined, literal: undefined, leftOut: undefined }
 const NOTHING_WRONG = { error: null, note: null }
 
-/** JSON without its layout; any other text as it is. */
-function compact(text: string): string {
-  try {
-    return minifyJson(text)
-  } catch {
-    return text
-  }
-}
-
 const listsOf = (headers: Record<string, string>) => Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, [value]]))
 
 const AUTO_VALIDATE_DEBOUNCE_MS = 600
+/** Somebody may change the schema while the form is open. */
+const SCHEMA_REFRESH_MS = 10_000
 const HELPER_JSON_DEBOUNCE_MS = 200
 
 export default function PublishContent({
@@ -106,6 +103,7 @@ export default function PublishContent({
   onDraftChange,
   draftKept = true,
   maxMsgSize,
+  withoutAck = false,
   onOpenMappings,
   jetStreamOptions,
 }: PublishContentProps) {
@@ -117,6 +115,7 @@ export default function PublishContent({
   const [prefillLoading, setPrefillLoading] = useState(false)
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
   const [validating, setValidating] = useState(false)
+  const [loadedTemplate, setLoadedTemplate] = useState<{ name: string; subject: string; messageType: string } | null>(null)
 
   const setMessageJson = (json: string) => onDraftChange({ messageJson: json })
   const setHeaders = (next: HeaderEntry[]) => onDraftChange({ headers: next })
@@ -177,14 +176,19 @@ export default function PublishContent({
     onDraftChange({ wildcards })
   }
 
-  const { data: protoDescription, isLoading: protoLoading } = useTypeDescription(sourceId ?? null, messageType ?? null, true, schemaFingerprint)
+  const { data: protoDescription, isLoading: protoLoading } = useTypeDescription(sourceId ?? null, messageType ?? null, true, schemaFingerprint, SCHEMA_REFRESH_MS)
   const protoMessage = protoDescription?.messages[0]
 
   const publishMutation = useMutation({
-    mutationFn: ({ request }: { request: PublishRequest; streamName: string; on: string }) => publishMessage(request),
-    onSuccess: (response, { on }) => {
+    mutationFn: ({ request }: { request: PublishRequest; streamName: string; on: string; repeats: boolean }) => publishMessage(request),
+    onSuccess: (response, { on, request, repeats }) => {
+      if (request.without_ack) {
+        toast.success(`Message sent to ${response.stream}${on}. The stream has No Ack on, so NATS does not confirm it.`)
+        return
+      }
       const counter = response.counter_value !== undefined ? ` · counter is now ${response.counter_value}` : ''
       toast.success(`Message published to ${response.stream}${on}, sequence: ${response.sequence}${counter}`)
+      if (repeats) toast.info(`The schedule runs until you delete message #${response.sequence}.`)
       if (response.duplicate) {
         toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
       }
@@ -192,7 +196,10 @@ export default function PublishContent({
         toast.warning(`The message is published but missing from the publish history: ${response.history_error}`)
       }
     },
-    onError: (error, { streamName: stream, on }) => toast.error(describeFailure(`publish to ${stream}${on}`, error)),
+    onError: (error, { streamName: stream, on }) => {
+      toast.error(describeFailure(`publish to ${stream}${on}`, error))
+      if (isMappingChanged(error)) void queryClient.invalidateQueries({ queryKey: mappingKeys.all })
+    },
     // After an error too: a publish that timed out may still have reached the stream.
     onSettled: (response, _error, sent) => {
       const connection = sent.request.connection_id
@@ -202,10 +209,6 @@ export default function PublishContent({
       queryClient.invalidateQueries({ queryKey: streamKeys.detail(connection, stream) })
     },
   })
-
-  useEffect(() => {
-    setValidationResult(null)
-  }, [subjectPattern])
 
   useEffect(() => {
     if (!messageJson.includes('{{')) return
@@ -290,7 +293,8 @@ export default function PublishContent({
       // doesn't flash on every keystroke.
       setValidating(true)
       try {
-        const data = minifyJson(processHelpers(messageJson, undefined, literal))
+        // As typed, so that a line in the answer is a line of the editor.
+        const data = processHelpers(messageJson, undefined, literal)
         const result = await validateJSON({
           message_type: messageType,
           source_id: sourceId,
@@ -305,7 +309,7 @@ export default function PublishContent({
       }
     }, AUTO_VALIDATE_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [messageJson, literal, messageType, sourceId, schemaFingerprint, jsonError])
+  }, [messageJson, literal, messageType, sourceId, schemaFingerprint, jsonError, protoDescription])
 
   const validationState: ValidationState = !messageType
     ? 'none'
@@ -317,10 +321,7 @@ export default function PublishContent({
           : 'invalid'
         : 'none'
 
-  const hasInvalidHeaderName = useMemo(
-    () => headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim())),
-    [headers],
-  )
+  const hasInvalidHeaderName = useMemo(() => headers.some((header) => headerNameError(header) !== null), [headers])
 
   const headersAsMap = useMemo(() => {
     const out: Record<string, string> = {}
@@ -335,11 +336,11 @@ export default function PublishContent({
   const incrementMode = isIncrement(publishOptions) || INCREMENT_HEADER in headerValues
 
   const optionHeaders = useMemo(
-    () => buildOptionHeaders(publishOptions, finalSubject, headerValues),
-    [publishOptions, finalSubject, headerValues],
+    () => buildOptionHeaders(publishOptions, finalSubject, headerValues, subjects),
+    [publishOptions, finalSubject, headerValues, subjects],
   )
   const messageBytes =
-    payloadBytes + headerBytes(withExpectedStream({ ...headerValues, ...listsOf(optionHeaders.headers) }, streamName))
+    payloadBytes + headerBytes(sentHeaders({ ...headerValues, ...listsOf(optionHeaders.headers) }, streamName, incrementMode))
   const oversize = !incrementMode && !!maxMsgSize && maxMsgSize > 0 && messageBytes > maxMsgSize
 
   const publishDisabledReason = useMemo(() => {
@@ -350,7 +351,7 @@ export default function PublishContent({
     const encodingBlocked = incrementMode || asStored !== undefined ? null : encodingBlocker(encodingMode, mappingLookup, mappedMessageType)
     if (encodingBlocked) return encodingBlocked
     if (!incrementMode && payload.error) return 'Fix the payload below'
-    if (hasInvalidHeaderName) return 'Fix the invalid header name below'
+    if (hasInvalidHeaderName) return 'Fix the header names below'
     if (optionHeaders.error) return optionHeaders.error
     return null
   }, [
@@ -377,11 +378,10 @@ export default function PublishContent({
       const shared: Record<string, string> = {}
       const processedSubject = processHelpers(finalSubject, shared, literal)
       const body = processHelpers(messageJson, shared, literal)
-      const data = incrementMode ? null : compact(body)
       // Headers share the SAME `shared` map as subject/body so {{uuid}}
       // expands per-publish (else JetStream dedups it away).
       const userHeaders = headersOfRows(headers.map(({ key, value }) => ({ key, value: processHelpers(value, shared, literal) })))
-      const options = buildOptionHeaders(publishOptions, processedSubject, userHeaders)
+      const options = buildOptionHeaders(publishOptions, processedSubject, userHeaders, subjects)
       if (options.error) {
         toast.error(options.error)
         return
@@ -390,6 +390,7 @@ export default function PublishContent({
       await publishMutation.mutateAsync({
         streamName,
         on: connectionName ? ` on ${connectionName}` : '',
+        repeats: isRepeating(publishOptions),
         request: {
           connection_id: connectionId,
           subject: processedSubject,
@@ -398,9 +399,13 @@ export default function PublishContent({
           source_id: incrementMode ? undefined : sourceId || undefined,
           schema_fingerprint: incrementMode ? undefined : schemaFingerprint,
           framing: incrementMode || !messageType ? undefined : mappedFraming,
-          data,
+          data: incrementMode ? null : asStored !== undefined && !messageType ? (decodeBase64ToText(asStored) ?? body) : body,
           raw_base64: incrementMode ? undefined : asStored,
-          headers: withExpectedStream({ ...userHeaders, ...listsOf(options.headers) }, streamName),
+          headers: { ...userHeaders, ...listsOf(options.headers) },
+          stream: streamName,
+          without_ack: withoutAck,
+          // A stored message goes out byte for byte, whatever its subject is mapped to now.
+          from_mapping: !incrementMode && asStored === undefined && encodingMode !== 'json',
         },
       })
     } catch {
@@ -409,9 +414,15 @@ export default function PublishContent({
   }
   const { submit: publish } = useSubmit(handlePublish)
 
+  /** The type a loaded template was written for, when the subject is not mapped to it. */
+  const unusedType =
+    loadedTemplate?.messageType && loadedTemplate.subject === subjectPattern && mappingLookup === 'ready' && loadedTemplate.messageType !== messageType
+      ? loadedTemplate
+      : null
+
   const handleAddMapping = () => {
     if (onOpenMappings) {
-      onOpenMappings(subjectPattern)
+      onOpenMappings(subjectPattern, unusedType ?? undefined)
     } else {
       toast.info('Add a mapping in the Mappings panel (Cmd+K → Mappings)')
     }
@@ -423,14 +434,17 @@ export default function PublishContent({
     data,
     headers: tplHeaders,
     wildcards: tplWildcards,
+    messageType: tplType,
   }: {
     name: string
     subject: string
+    messageType: string
     data: string
     headers: Record<string, string>
     wildcards: string[]
   }) => {
     const previous = { pattern: subjectPattern, draft }
+    setLoadedTemplate({ name, subject, messageType: tplType })
 
     onSubjectPatternChange(subject)
     onDraftChange({
@@ -509,6 +523,7 @@ export default function PublishContent({
           messageType={messageType}
           mappedMessageType={mappedMessageType}
           mappingLookup={mappingLookup}
+          framing={mappedFraming}
           protoFieldCount={protoMessage?.fields.length}
           onModeChange={(encoding) => onDraftChange({ encoding })}
           onAddMapping={handleAddMapping}
@@ -518,6 +533,27 @@ export default function PublishContent({
         <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} onSendRaw={() => onDraftChange({ encoding: 'json' })} />
       )}
 
+      {unusedType && !incrementMode && (
+        <Alert variant="warning" data-testid="template-type-unused">
+          The template &quot;{unusedType.name}&quot; was written for {unusedType.messageType}, and{' '}
+          {messageType
+            ? `${lookupSubject} is mapped to ${messageType}, so the message is encoded as that.`
+            : mappedMessageType
+              ? 'JSON is chosen here, so the message is sent as typed.'
+              : `${lookupSubject} has no mapping, so the message is sent as typed.`}{' '}
+          {!mappedMessageType && (
+            <button type="button" onClick={handleAddMapping} className="underline">
+              Add a mapping
+            </button>
+          )}
+        </Alert>
+      )}
+      {withoutAck && subjectPattern && (
+        <Alert variant="info" data-testid="publish-without-ack">
+          This stream has No Ack on. NATS confirms no message, so the form cannot tell whether the stream stored it.
+        </Alert>
+      )}
+
       {subjectPattern && (
         <>
           {patternHasWildcards && (
@@ -525,6 +561,8 @@ export default function PublishContent({
               segments={patternSegments}
               wildcardValues={wildcardValues}
               onWildcardChange={handleWildcardChange}
+              onValuesChange={(wildcards) => onDraftChange({ wildcards })}
+              pattern={subjectPattern}
             />
           )}
           {subjectError && (

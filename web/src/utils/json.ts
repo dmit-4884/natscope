@@ -87,39 +87,6 @@ export function stringifyJson(value: unknown, indent?: number): string {
   return marked.replace(new RegExp(`"${mark}(\\d+)"`, 'g'), (_match, index: string) => exact[Number(index)])
 }
 
-/** Drops the insignificant whitespace and leaves everything else as typed; throws on invalid JSON. */
-export function minifyJson(text: string): string {
-  JSON.parse(text)
-  return text.replace(/"(?:[^"\\]|\\.)*"|\s+/g, (token) => (token.startsWith('"') ? token : ''))
-}
-
-const LAYOUT_TOKEN = /"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g
-
-/**
- * Lays JSON out on lines without changing a value: numbers keep their digits, keys their order and repeats. Throws on
- * invalid JSON.
- */
-export function layOutJson(text: string, indent = 2): string {
-  JSON.parse(text)
-  const tokens = text.match(LAYOUT_TOKEN) ?? []
-  let out = ''
-  let depth = 0
-  const line = () => `\n${' '.repeat(indent * depth)}`
-  tokens.forEach((token, i) => {
-    if (token === '{' || token === '[') {
-      depth++
-      const next = tokens[i + 1]
-      out += token + (next === '}' || next === ']' ? '' : line())
-    } else if (token === '}' || token === ']') {
-      depth--
-      const previous = tokens[i - 1]
-      out += (previous === '{' || previous === '[' ? '' : line()) + token
-    } else if (token === ',') out += token + line()
-    else out += token === ':' ? ': ' : token
-  })
-  return out
-}
-
 /** JSON.parse that returns a bigint for a whole number above 2^53. */
 export function parseIntJson(text: string): unknown {
   return withBigints(parseJson(text))

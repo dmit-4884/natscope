@@ -29,6 +29,7 @@ export function describeOutcome(state: RequestEntry['state']): { tone: OutcomeTo
   if (state.data) {
     const failure = serviceErrorOf(state.data.headers)
     if (failure) return { tone: 'error', text: `Service error ${failure.code ?? ''} · ${replyMeta(state.data)}`.replace('  ', ' ') }
+    if (state.data.is_receipt) return { tone: 'warning', text: `Only stored in ${state.data.stored_in}` }
     return { tone: 'success', text: replyMeta(state.data) }
   }
   if (getAccessDenial(state.error)) return { tone: 'error', text: 'No permission' }
@@ -37,6 +38,8 @@ export function describeOutcome(state: RequestEntry['state']): { tone: OutcomeTo
       return { tone: 'warning', text: 'No responders' }
     case 'timeout':
       return { tone: 'warning', text: 'No reply in time' }
+    case 'disconnected':
+      return { tone: 'error', text: 'Connection lost' }
     case 'canceled':
       return { tone: 'neutral', text: 'Canceled' }
     default:

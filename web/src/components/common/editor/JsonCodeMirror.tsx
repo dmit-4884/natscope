@@ -1,14 +1,33 @@
-import { useMemo, useRef } from 'react'
-import CodeMirror from '@uiw/react-codemirror'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import CodeMirror, { ExternalChange } from '@uiw/react-codemirror'
 import { json } from '@codemirror/lang-json'
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
 import { Prec } from '@codemirror/state'
 import { autocompletion } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
+import { formatJsonText, samePlace } from '@/utils/jsonText'
 import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from './protoSchema'
 import { protoCompletionSource } from './protoCompletion'
+
+/** Replaces the text of the editor with what `change` makes of it; false when it makes nothing of it. */
+export type RewriteText = (change: (text: string) => string | null) => boolean
+
+function rewrite(view: EditorView, change: (text: string) => string | null): boolean {
+  const before = view.state.doc.toString()
+  const after = change(before)
+  if (after === null) return false
+  if (after !== before) {
+    view.dispatch({
+      changes: { from: 0, to: before.length, insert: after },
+      selection: { anchor: samePlace(before, view.state.selection.main.head, after) },
+      userEvent: 'input.format',
+      scrollIntoView: true,
+    })
+  }
+  return true
+}
 
 interface Props {
   value: string
@@ -17,8 +36,9 @@ interface Props {
   placeholder?: string
   /** Called on Cmd/Ctrl+Enter. */
   onSubmit?: (event: SubmitEvent) => void
-  /** Called on Cmd/Ctrl+S. */
-  onFormat?: () => void
+  /** Gets a function that formats the text as one edit of the user, which Cmd/Ctrl+S calls too. */
+  onReady?: (rewrite: RewriteText) => void
+  onFormatted?: (isDone: boolean) => void
   /** When set, completes field names and enum values of this message type. */
   schema?: ProtoSchema
   ariaLabel?: string
@@ -80,7 +100,8 @@ export default function JsonCodeMirror({
   heightPx,
   placeholder,
   onSubmit,
-  onFormat,
+  onReady,
+  onFormatted,
   schema,
   ariaLabel,
 }: Props) {
@@ -88,8 +109,32 @@ export default function JsonCodeMirror({
   // CodeMirror isn't reconfigured on every parent render.
   const submitRef = useRef(onSubmit)
   submitRef.current = onSubmit
-  const formatRef = useRef(onFormat)
-  formatRef.current = onFormat
+  const formattedRef = useRef(onFormatted)
+  formattedRef.current = onFormatted
+
+  const [view, setView] = useState<EditorView | null>(null)
+  // The wrapper holds a new value back while somebody types and then puts it over what was typed meanwhile, so it only gets
+  // the first one.
+  const [initialValue] = useState(value)
+  /** What the editor told and `value` does not show yet. */
+  const told = useRef<string[]>([])
+  const tell = (text: string) => {
+    told.current.push(text)
+    onChange(text)
+  }
+  useEffect(() => {
+    if (!view) return
+    const echo = told.current.lastIndexOf(value)
+    if (echo >= 0) {
+      told.current.splice(0, echo + 1)
+      return
+    }
+    told.current = []
+    const { doc } = view.state
+    if (value !== doc.toString()) {
+      view.dispatch({ changes: { from: 0, to: doc.length, insert: value }, annotations: [ExternalChange.of(true)] })
+    }
+  }, [view, value])
 
   const extensions = useMemo(() => {
     const ext = [
@@ -112,10 +157,8 @@ export default function JsonCodeMirror({
           },
           {
             key: 'Mod-s',
-            run: () => {
-              // Same reasoning: only claim the key when there is a real handler.
-              if (!formatRef.current) return false
-              formatRef.current()
+            run: (target) => {
+              formattedRef.current?.(rewrite(target, formatJsonText))
               return true
             },
           },
@@ -132,11 +175,17 @@ export default function JsonCodeMirror({
 
   return (
     <CodeMirror
-      value={value}
-      onChange={onChange}
+      value={initialValue}
+      onChange={tell}
+      onCreateEditor={(created) => {
+        setView(created)
+        onReady?.((change) => rewrite(created, change))
+      }}
       height={`${heightPx}px`}
       theme="none"
       basicSetup={{ autocompletion: false }}
+      // Tab leads out of the editor; Cmd/Ctrl+] indents.
+      indentWithTab={false}
       extensions={extensions}
     />
   )

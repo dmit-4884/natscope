@@ -103,7 +103,7 @@ test.describe('request / reply', () => {
     await page.locator('.cm-content').fill("it's fine")
     await page.getByRole('button', { name: 'Copy as nats CLI' }).click()
 
-    await expect.poll(clipboard.text).toBe(`nats request 'svc.echo' 'it'\\''s fine' --timeout=5000ms`)
+    await expect.poll(clipboard.text).toBe(`nats request --timeout=5000ms -- 'svc.echo' 'it'\\''s fine'`)
   })
 
   test('the chosen encoding survives a visit to another page', async ({ page, env }) => {

@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { describeFailure, getErrorMessage } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import { formatDate, formatDateTime } from '@/utils/formatters'
+import { changedFields } from '@/utils/changedFields'
 import { plural } from '@/utils/plural'
+import { stableJson } from '@/utils/stableJson'
 import {
   Button,
   DataTable,
@@ -50,6 +52,20 @@ function formatRelative(ts: number): string {
 function headerCount(h?: Record<string, string>): number {
   return h ? Object.keys(h).length : 0
 }
+
+const FIELD_NAMES: Record<keyof TemplateValues, string> = {
+  name: 'name',
+  subject: 'subject',
+  messageType: 'message type',
+  data: 'payload',
+  headers: 'headers',
+  wildcards: 'wildcard values',
+}
+
+/** Without headers and wildcards left out, so that a removed one counts as a change. */
+const allFields = ({ name, subject, messageType, data, headers = {}, wildcards = [] }: TemplateValues) => ({
+  name, subject, messageType, data, headers, wildcards,
+})
 
 export default function TemplatesPage() {
   const { data: templates = [], isFetched: templatesLoaded, isLoading, error, isLoadingError, refetch } = useTemplates()
@@ -113,6 +129,8 @@ export default function TemplatesPage() {
     return list.sort(sortByUpdatedDesc)
   }, [templates, query])
 
+  /** The marked templates on screen: a search leaves the others alone. */
+  const chosen = filtered.filter((t) => selected.has(t.id))
   const allFilteredSelected = filtered.length > 0 && filtered.every((t) => selected.has(t.id))
 
   const toggleAll = () => {
@@ -129,13 +147,23 @@ export default function TemplatesPage() {
 
   const closeModal = () => setModal({ kind: 'closed' })
 
-  const handleSave = async (values: TemplateValues) => {
+  const handleSave = async (values: TemplateValues, overwrites = false) => {
     const editing = modal.kind === 'edit'
     try {
       if (editing) {
-        // The dialog holds the whole template, so headers and wildcards missing from it were removed.
-        const patch = { ...values, headers: values.headers ?? {}, wildcards: values.wildcards ?? [] }
-        await updateMutation.mutateAsync({ id: modal.id, patch })
+        const { id, initial } = modal
+        // Only what changed here goes out, so a change of another field somebody else made meanwhile stays.
+        const patch = changedFields(allFields(initial), allFields(values))
+        const fields = Object.keys(patch) as (keyof TemplateValues)[]
+        const current = (await refetch()).data?.find((t) => t.id === id)
+        const theirs = current ? fields.filter((field) => stableJson(allFields(current)[field]) !== stableJson(allFields(initial)[field])) : []
+        if (theirs.length > 0 && !overwrites) {
+          toast.warning(`Somebody changed the ${theirs.map((field) => FIELD_NAMES[field]).join(' and the ')} of this template since you opened it.`, {
+            action: { label: 'Save mine', onClick: () => void handleSave(values, true) },
+          })
+          return
+        }
+        if (fields.length > 0) await updateMutation.mutateAsync({ id, patch })
       } else {
         await createMutation.mutateAsync(values)
       }
@@ -151,7 +179,7 @@ export default function TemplatesPage() {
   }
 
   const handleBulkDelete = () => {
-    const ids = Array.from(selected)
+    const ids = chosen.map((t) => t.id)
     if (ids.length === 0) return
     setPendingDelete({ kind: 'bulk', ids })
   }
@@ -210,8 +238,19 @@ export default function TemplatesPage() {
     if (!pendingDelete) return null
     if (pendingDelete.kind === 'one') return <span>Delete template <strong>{pendingDelete.name}</strong>?</span>
     if (pendingDelete.kind === 'bulk') {
-      const n = pendingDelete.ids.length
-      return <span>Delete {plural(n, 'template')}?</span>
+      const names = templates.filter((t) => pendingDelete.ids.includes(t.id)).map((t) => t.name)
+      return (
+        <>
+          <p>Delete {names.length === 1 ? 'this template' : `these ${names.length} templates`}?</p>
+          <ul className="mt-2 max-h-48 list-disc overflow-auto pl-5">
+            {names.map((name, i) => (
+              <li key={i} className="break-all">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </>
+      )
     }
     return (
       <span>
@@ -220,19 +259,20 @@ export default function TemplatesPage() {
     )
   })()
 
-  const handleImport = (incoming: TemplateValues[]) => {
-    bulkCreateMutation.mutate(incoming, {
-      onSuccess: (n) => toast.success(`Imported ${plural(n, 'template')}`),
-      onError: (e) => toast.error(describeFailure('import the templates', e)),
-    })
+  const handleImport = async (incoming: TemplateValues[]) => {
+    const n = await bulkCreateMutation.mutateAsync(incoming)
+    toast.success(`Imported ${plural(n, 'template')}`)
   }
+
+  const exported = chosen.length > 0 ? chosen : templates
+  const exportCount = chosen.length > 0 ? ` (${chosen.length})` : ''
 
   const handleExportFile = () => {
     if (templates.length === 0) {
       toast.info('No templates to export')
       return
     }
-    exportToFile(templates)
+    exportToFile(exported)
   }
 
   const handleExportClipboard = async () => {
@@ -241,8 +281,8 @@ export default function TemplatesPage() {
       return
     }
     try {
-      await exportToClipboard(templates)
-      toast.success('Templates copied to clipboard')
+      await exportToClipboard(exported)
+      toast.success(`${plural(exported.length, 'template')} copied to clipboard`)
     } catch (error) {
       toast.error(getErrorMessage(error))
     }
@@ -333,10 +373,10 @@ export default function TemplatesPage() {
             Import
           </Button>
           <Button variant="secondary" onClick={handleExportFile}>
-            Export
+            Export{exportCount}
           </Button>
           <Button variant="secondary" onClick={handleExportClipboard}>
-            Copy
+            Copy{exportCount}
           </Button>
           <Button onClick={() => setModal({ kind: 'create', initial: {} })}>
             New template
@@ -353,12 +393,12 @@ export default function TemplatesPage() {
           resultsCount={filtered.length}
           className="flex-1"
         />
-        {selected.size > 0 && (
+        {chosen.length > 0 && (
           <Button variant="danger" size="sm" onClick={handleBulkDelete} loading={deleteMutation.isPending}>
-            Delete selected ({selected.size})
+            Delete selected ({chosen.length})
           </Button>
         )}
-        {total > 0 && selected.size === 0 && (
+        {total > 0 && chosen.length === 0 && (
           <Button variant="ghost" size="sm" onClick={handleClearAll} loading={deleteAllMutation.isPending}>
             Clear all
           </Button>
@@ -429,7 +469,7 @@ export default function TemplatesPage() {
         mode={modal.kind === 'closed' ? 'create' : modal.kind}
         initial={modal.kind === 'closed' ? {} : modal.initial}
         onClose={closeModal}
-        onSave={handleSave}
+        onSave={(values) => handleSave(values)}
       />
 
       <ImportTemplatesModal

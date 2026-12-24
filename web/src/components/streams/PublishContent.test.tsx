@@ -15,6 +15,7 @@ import type { OptionAvailability } from './publish/publishOptions'
 interface TemplateLoadValues {
   name: string
   subject: string
+  messageType: string
   data: string
   headers: Record<string, string>
   wildcards: string[]
@@ -24,6 +25,7 @@ const hoisted = vi.hoisted(() => ({
   template: {
     name: 'Order created',
     subject: 'orders.created',
+    messageType: '',
     data: '{"id":1}',
     headers: {} as Record<string, string>,
     wildcards: [] as string[],
@@ -49,6 +51,7 @@ vi.mock('@/api/messages', () => ({
 }))
 
 vi.mock('@/contexts/mappings', () => ({
+  mappingKeys: { all: ['mappings'] },
   useSubjectMapping: (subject: string | null) => {
     const lookup = {
       lookup: hoisted.lookup.state,
@@ -93,6 +96,8 @@ function Harness({
   connectionName?: string
   streamGone?: 'deleted' | 'missing'
   subjects?: string[]
+  withoutAck?: boolean
+  onOpenMappings?: (subject: string, type?: { messageType: string }) => void
 }) {
   const [subjectPattern, setSubjectPattern] = useState(initialPattern)
   const [draft, setDraft] = useState<MessageDraft>({
@@ -132,6 +137,7 @@ describe('PublishContent template loading', () => {
     hoisted.template = {
       name: 'Order created',
       subject: 'orders.created',
+      messageType: '',
       data: '{"id":1}',
       headers: {},
       wildcards: [],
@@ -176,6 +182,7 @@ describe('PublishContent template loading', () => {
     hoisted.template = {
       name: 'Shipped',
       subject: 'orders.*.shipped',
+      messageType: '',
       data: '{ still broken',
       headers: {},
       wildcards: ['42'],
@@ -191,6 +198,7 @@ describe('PublishContent template loading', () => {
     hoisted.template = {
       name: 'Shipped',
       subject: 'orders.*.shipped',
+      messageType: '',
       data: '{"id":1}',
       headers: {},
       wildcards: [],
@@ -287,7 +295,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+3'], 'Nats-Expected-Stream': ['ORDERS'] }, message_type: undefined }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+3'] }, message_type: undefined }),
     )
   })
 
@@ -323,7 +331,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': ['t'], 'Nats-TTL': ['5m'], 'Nats-Expected-Stream': ['ORDERS'] } }),
+      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': ['t'], 'Nats-TTL': ['5m'] } }),
     )
   })
 
@@ -380,7 +388,7 @@ describe('PublishContent increment loaded from history', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+5'], 'Nats-Expected-Stream': ['ORDERS'] } }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+5'] } }),
     )
   })
 
@@ -634,5 +642,66 @@ describe('PublishContent after a publish', () => {
     fireEvent.click(publishButton())
 
     await waitFor(() => expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, true]))
+  })
+})
+
+describe('PublishContent sends what it shows', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+  const sent = async () => {
+    const { publishMessage } = await import('@/api/publish')
+    await waitFor(() => expect(publishMessage).toHaveBeenCalled())
+    return vi.mocked(publishMessage).mock.calls[0][0]
+  }
+
+  it('leaves the spaces and line breaks of the body alone', async () => {
+    const body = '{\n  "x" : 1,\n  "x": 2\n}'
+    await renderPublish({ initialJson: body })
+    fireEvent.click(publishButton())
+    expect(await sent()).toMatchObject({ data: body, stream: 'ORDERS', from_mapping: true, without_ack: false })
+  })
+
+  it('does not wait for the ack of a stream that sends none, and says so', async () => {
+    const { toast } = await import('@/utils/toast')
+    await renderPublish({ withoutAck: true })
+    expect(screen.getByTestId('publish-without-ack')).toBeInTheDocument()
+    fireEvent.click(publishButton())
+    expect(await sent()).toMatchObject({ without_ack: true })
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('NATS does not confirm it')))
+  })
+
+  it('takes a whole subject pasted into the wildcard apart', async () => {
+    await renderPublish({ initialPattern: 'orders.>', subjects: ['orders.>'] })
+    const input = screen.getByPlaceholderText('>')
+    fireEvent.paste(input, { clipboardData: { getData: () => 'orders.eu.shipped' } })
+    expect(screen.getByPlaceholderText('>')).toHaveValue('eu.shipped')
+
+    fireEvent.change(input, { target: { value: 'orders.eu.shipped' } })
+    expect(screen.getByTestId('subject-doubled')).toHaveTextContent('goes to orders.orders.eu.shipped')
+  })
+
+  it('wants a name for a header with a value', async () => {
+    await renderPublish({ initialHeaders: [{ key: '', value: 'orphan' }] })
+    expect(screen.getByTestId('header-invalid-name')).toHaveTextContent('Enter a name for this value.')
+    expect(publishButton()).toBeDisabled()
+  })
+
+  it('keeps x-a and X-A apart, as NATS does', async () => {
+    await renderPublish({ initialHeaders: [{ key: 'x-a', value: '1' }, { key: 'X-A', value: '2' }] })
+    expect(screen.queryByTestId('header-repeated')).not.toBeInTheDocument()
+    fireEvent.click(publishButton())
+    expect((await sent()).headers).toEqual({ 'x-a': ['1'], 'X-A': ['2'] })
+  })
+
+  it('says that the type of a template is not used, and offers a mapping for it', async () => {
+    const onOpenMappings = vi.fn()
+    hoisted.template = { ...hoisted.template, messageType: 'shop.Order' }
+    await renderPublish({ onOpenMappings })
+    fireEvent.click(screen.getByTestId('load-template'))
+
+    expect(screen.getByTestId('template-type-unused')).toHaveTextContent('written for shop.Order, and orders.created has no mapping')
+    fireEvent.click(screen.getByRole('button', { name: 'Add a mapping' }))
+    expect(onOpenMappings).toHaveBeenCalledWith('orders.created', expect.objectContaining({ messageType: 'shop.Order' }))
   })
 })
