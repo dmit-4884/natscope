@@ -18,7 +18,8 @@ import (
 const maxResolverCacheEntries = 10000
 
 // MappingResolver resolves NATS subjects to SubjectMapping entries deterministically.
-// Exact match wins; wildcard ties break by specificity, then pattern, then CreatedAt.
+// Exact match wins; wildcard ties break by specificity, then pattern. Of equal patterns, on different sources, the one
+// created first wins.
 // A resolver is rebuilt on every mapping mutation, so its cache needs no invalidation.
 type MappingResolver struct {
 	exact map[string]*entities.SubjectMapping
@@ -42,9 +43,7 @@ func NewMappingResolver(ms entities.SubjectMappings) *MappingResolver {
 		}
 		if hasWildcard(m.Pattern) {
 			r.wild = append(r.wild, m)
-		} else {
-			// If two exact mappings share the same pattern, last write wins;
-			// storage layer already guards against (Pattern, SourceID) duplicates.
+		} else if first := r.exact[m.Pattern]; first == nil || m.CreatedAt.Before(first.CreatedAt) {
 			r.exact[m.Pattern] = m
 		}
 	}

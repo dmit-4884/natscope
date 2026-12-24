@@ -218,3 +218,16 @@ func TestSpecificity(t *testing.T) {
 		}
 	}
 }
+
+func TestMappingResolver_TheOldestOfEqualPatternsWins(t *testing.T) {
+	t.Parallel()
+	for _, pattern := range []string{"orders.new", "orders.*"} {
+		older := &entities.SubjectMapping{Pattern: pattern, SourceID: "a", BaseEntity: entities.BaseEntity{CreatedAt: time.UnixMilli(1)}}
+		newer := &entities.SubjectMapping{Pattern: pattern, SourceID: "b", BaseEntity: entities.BaseEntity{CreatedAt: time.UnixMilli(2)}}
+		for _, order := range []entities.SubjectMappings{{older, newer}, {newer, older}} {
+			if got := NewMappingResolver(order).Resolve("orders.new"); got != older {
+				t.Errorf("%s resolves to the mapping of source %s", pattern, got.SourceID)
+			}
+		}
+	}
+}
