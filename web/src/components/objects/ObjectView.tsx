@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/errors'
 import { checkObject, objectDownloadUrl } from '@/api/objectTransfer'
 import { Button, buttonClassName, DownloadIcon, QueryErrorState, Spinner } from '@/components/ui'
-import { objectKeys, useObjectContent } from '@/contexts/objects'
+import { rereadObjects, useObjectContent } from '@/contexts/objects'
 import type { ObjectInfo } from '@/types/management'
 import { decodeBase64ToText } from '@/utils/base64'
 import { isPlainClick } from '@/utils/clicks'
@@ -75,7 +75,7 @@ function DownloadLink({ connectionId, bucket, object: { name, nuid } }: VersionP
         downloadFrom(url, name)
         return
       }
-      void queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
+      rereadObjects(queryClient, connectionId, bucket)
       if (state === 'gone') toast.error(`Nothing was downloaded: ${name} is no longer in the store`)
       else toast.warning(`Nothing was downloaded: ${name} was replaced after you opened it. The page shows the new version now, so download it again if you want that one`)
     } catch (error) {

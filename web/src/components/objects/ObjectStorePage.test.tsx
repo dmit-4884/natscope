@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Code, ConnectError } from '@connectrpc/connect'
+import { QueryClient } from '@tanstack/react-query'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { checkObject } from '@/api/objectTransfer'
 import type { UploadState } from '@/contexts/objects'
@@ -119,11 +120,14 @@ describe('ObjectStorePage', () => {
     ['replaced', /was replaced after you opened it/],
   ] as const)('looks at the object before the browser downloads it: %s', async (answer, text) => {
     vi.mocked(checkObject).mockResolvedValue(answer)
+    const reread = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     render(page('?object=report.txt'))
     fireEvent.click(screen.getByRole('link', { name: 'Download' }))
     if (text) {
       await waitFor(() => expect([...vi.mocked(toast.error).mock.calls, ...vi.mocked(toast.warning).mock.calls].flat().join()).toMatch(text))
       expect(downloadFrom).not.toHaveBeenCalled()
+      // The count in the header follows along with the list.
+      expect(reread.mock.calls.map(([filters]) => filters?.queryKey?.[3])).toEqual(expect.arrayContaining(['list', 'bucket', 'buckets']))
     } else {
       await waitFor(() => expect(downloadFrom).toHaveBeenCalledWith(expect.stringContaining('name=report.txt'), 'report.txt'))
     }

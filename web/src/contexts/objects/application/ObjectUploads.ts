@@ -4,7 +4,7 @@ import { describeFailure, getErrorMessage } from '@/api/errors'
 import { newUploadId, uploadObject, type ObjectUpload } from '@/api/objectTransfer'
 import type { ObjectInfo } from '@/types/management'
 import { toast } from '@/utils/toast'
-import { objectKeys } from './queries/objectKeys'
+import { objectKeys, rereadObjects } from './queries/objectKeys'
 
 type Request = Omit<ObjectUpload, 'id' | 'replaces' | 'name'>
 
@@ -102,14 +102,8 @@ export class ObjectUploads {
     } catch (error) {
       return this.end(() => toast.error(describeFailure(`upload ${file.name}`, error)))
     } finally {
-      for (const queryKey of [
-        objectKeys.list(connectionId, bucket),
-        objectKeys.object(connectionId, bucket, file.name),
-        objectKeys.bucket(connectionId, bucket),
-        objectKeys.buckets(connectionId),
-      ]) {
-        void queryClient.invalidateQueries({ queryKey })
-      }
+      void queryClient.invalidateQueries({ queryKey: objectKeys.object(connectionId, bucket, file.name) })
+      rereadObjects(queryClient, connectionId, bucket)
     }
   }
 

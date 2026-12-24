@@ -4,7 +4,7 @@ import { isBucketNotFound } from '@/api/errors'
 import { checkObject } from '@/api/objectTransfer'
 import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import type { ObjectInfo } from '@/types/management'
-import { objectKeys } from './objectKeys'
+import { objectKeys, rereadObjects } from './objectKeys'
 
 export function useObjectBuckets(connectionId: string | undefined) {
   return useConnectionQuery({
@@ -54,7 +54,7 @@ export function useObjectContent(connectionId: string, bucket: string, object: O
       // NATS would keep silent about a missing part until the read times out.
       const state = await checkObject({ connectionId, bucket, name }, nuid, signal)
       if (state !== 'ready') {
-        void queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
+        rereadObjects(queryClient, connectionId, bucket)
         throw new Error(state === 'gone' ? 'The object was deleted' : 'The object was replaced')
       }
       return (await api.getObject(connectionId, bucket, name, signal)).data

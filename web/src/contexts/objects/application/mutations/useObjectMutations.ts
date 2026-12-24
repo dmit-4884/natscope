@@ -3,7 +3,7 @@ import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
 import { describeFailure } from '@/api/errors'
 import type { ObjectBucketConfig } from '@/types/management'
-import { objectKeys } from '../queries/objectKeys'
+import { objectKeys, rereadObjects } from '../queries/objectKeys'
 
 export function useCreateObjectBucket(connectionId: string | undefined) {
   const queryClient = useQueryClient()
@@ -69,9 +69,7 @@ export function useDeleteObject(connectionId: string | undefined, bucket: string
     onSuccess: (_, name) => {
       toast.success(`Object "${name}" deleted`)
       queryClient.removeQueries({ queryKey: objectKeys.object(connectionId, bucket, name) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.list(connectionId, bucket) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
-      queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
+      rereadObjects(queryClient, connectionId, bucket)
     },
     onError: (error: Error) => {
       toast.error(describeFailure('delete object', error))
