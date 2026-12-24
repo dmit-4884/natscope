@@ -331,10 +331,11 @@ export default function WorkspacePage() {
                   </li>
                 ))}
               </ul>
-              <p className="text-xs text-red-700">
+              <label htmlFor="replace-confirm" className="block text-xs text-red-700">
                 Type <code className="font-mono font-semibold">{REPLACE_CONFIRM_WORD}</code> to confirm.
-              </p>
+              </label>
               <input
+                id="replace-confirm"
                 type="text"
                 autoFocus
                 value={confirmText}

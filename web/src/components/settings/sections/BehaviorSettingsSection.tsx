@@ -27,7 +27,7 @@ function ToggleRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="flex-1 min-w-0">
-        <label className="text-sm font-medium text-gray-700">{label}</label>
+        <span className="text-sm font-medium text-gray-700">{label}</span>
         <p className="text-xs text-content-tertiary mt-0.5">{description}</p>
       </div>
       <div className="flex-shrink-0 flex items-center h-8">

@@ -260,8 +260,8 @@ export default function ExportDialog({
         {/* Content */}
         <div className="px-6 py-4 space-y-5 overflow-y-auto">
           {/* Format Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Format</label>
+          <div role="group" aria-labelledby="export-format">
+            <span id="export-format" className="block text-sm font-medium text-gray-700 mb-2">Format</span>
             <div className="grid grid-cols-3 gap-2">
               {(['json', 'ndjson', 'csv'] as ExportFormat[]).map((format) => (
                 <button
@@ -287,8 +287,8 @@ export default function ExportDialog({
           </div>
 
           {/* Scope Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Export Scope</label>
+          <div role="group" aria-labelledby="export-scope">
+            <span id="export-scope" className="block text-sm font-medium text-gray-700 mb-2">Export Scope</span>
             <div className="space-y-2">
               <label className="flex items-center gap-2">
                 <input
@@ -341,8 +341,8 @@ export default function ExportDialog({
           </div>
 
           {/* Options */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Options</label>
+          <div role="group" aria-labelledby="export-options">
+            <span id="export-options" className="block text-sm font-medium text-gray-700 mb-2">Options</span>
             <div className="space-y-2">
               <label className="flex items-center gap-2">
                 <input
@@ -376,13 +376,13 @@ export default function ExportDialog({
 
           {/* Limit */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="export-limit" className="block text-sm font-medium text-gray-700 mb-2">
               {LIMIT_LABEL[options.scope]}
             </label>
             <div className="flex items-start gap-2">
               <NumberField
                 key={options.scope}
-                aria-label={LIMIT_LABEL[options.scope]}
+                id="export-limit"
                 size="sm"
                 className="w-40"
                 optional

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useId, useMemo } from 'react'
 import { Button, CloseIcon, PlusIcon } from '@/components/ui'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { headerNameError } from './headerValidation'
@@ -58,6 +58,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
     onRemove(index)
   }
 
+  const labelId = useId()
   const repeatedKeys = useMemo(() => {
     const seen = new Map<string, number>()
     for (const h of headers) {
@@ -69,9 +70,9 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
   }, [headers])
 
   return (
-    <div>
+    <div role="group" aria-labelledby={labelId}>
       <div className="flex items-center justify-between mb-1">
-        <span className="block text-sm font-medium text-gray-700">Headers</span>
+        <span id={labelId} className="block text-sm font-medium text-gray-700">Headers</span>
         <Button variant="ghost" size="sm" data-repeatable onClick={handleAdd} data-testid="add-header">
           <PlusIcon className="w-4 h-4 mr-1" />
           Add

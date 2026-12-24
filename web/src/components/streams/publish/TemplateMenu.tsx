@@ -177,6 +177,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
               type="text"
               autoFocus
               placeholder="Search by name, subject or type…"
+              aria-label="Search templates"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="w-full px-2 py-1 text-xs border border-border-field rounded focus:ring-border-focus focus:border-border-focus"

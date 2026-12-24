@@ -17,11 +17,12 @@ export function EditableSubject({ segments, wildcardValues, onWildcardChange, on
     segment.type === 'wildcard' ? wildcardValueError(segment.value, wildcardValues[segment.index!] ?? '') : null,
   )
   const error = errors.find(Boolean)
+  const labelId = useId()
   const isDoubled = wildcardValues.some((value) => valuesOfWholeSubject(pattern, value) !== null)
 
   return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-2">Subject</label>
+    <div role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="block text-sm font-medium text-gray-700 mb-2">Subject</span>
       <div className="flex items-center flex-wrap gap-0 px-3 py-2 border border-border-strong rounded-lg bg-surface-primary font-mono text-sm">
         {segments.map((segment, i) => {
           if (segment.type === 'static') {

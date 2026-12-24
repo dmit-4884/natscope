@@ -390,6 +390,7 @@ export function ConnectionForm({
               <label className="block">
                 <span className="block text-xs font-medium text-gray-700 mb-1">CA certificate (PEM)</span>
                 <textarea
+                  aria-label="CA certificate (PEM)"
                   value={value.tls.caCert}
                   onChange={(e) => updateTls({ caCert: e.target.value })}
                   placeholder="-----BEGIN CERTIFICATE-----"
@@ -409,6 +410,7 @@ export function ConnectionForm({
                 <label className="block">
                   <span className="block text-xs font-medium text-gray-700 mb-1">Client certificate</span>
                   <textarea
+                    aria-label="Client certificate"
                     value={value.tls.clientCert}
                     onChange={(e) => updateTls({ clientCert: e.target.value })}
                     placeholder="-----BEGIN CERTIFICATE-----"
@@ -426,6 +428,7 @@ export function ConnectionForm({
                 <label className="block">
                   <span className="block text-xs font-medium text-gray-700 mb-1">Client key</span>
                   <textarea
+                    aria-label="Client key"
                     value={value.tls.clientKey}
                     onChange={(e) => updateTls({ clientKey: e.target.value })}
                     placeholder={value.secretsSet.clientKey ? 'Stored — leave blank to keep' : '-----BEGIN PRIVATE KEY-----'}
@@ -483,6 +486,7 @@ export function ConnectionForm({
           </span>
           <Input
             type="text"
+            aria-label="Inbox prefix"
             value={value.inboxPrefix}
             onChange={(e) => update({ inboxPrefix: e.target.value })}
             placeholder="_INBOX"

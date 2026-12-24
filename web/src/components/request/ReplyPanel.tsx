@@ -147,12 +147,12 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
         {actions}
         {messages.length > 0 && (
           <div className="flex w-full items-center gap-2 sm:w-auto">
-            <span className="text-xs text-content-tertiary whitespace-nowrap" aria-hidden="true">
+            <label htmlFor="decode-reply-as" className="text-xs text-content-tertiary whitespace-nowrap">
               Decode as
-            </span>
+            </label>
             <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
               <SearchableSelect
-                label="Decode reply as"
+                id="decode-reply-as"
                 options={typeOptions}
                 value={decodeType ? decodeType.id : NO_DECODING}
                 onChange={onDecodeAsChange}

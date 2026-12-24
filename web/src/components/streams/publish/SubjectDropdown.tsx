@@ -108,14 +108,15 @@ export function SubjectDropdown({ value, options, placeholder, onChange }: Props
         role="combobox"
         onClick={() => (open ? close() : show())}
         onKeyDown={onFieldKeyDown}
-        aria-label={value ? `Subject pattern: ${value}` : placeholder}
+        aria-label="Subject Pattern"
+        aria-describedby={`${uid}-value`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open && highlighted >= 0 ? optionId(highlighted) : undefined}
         className="relative w-full px-3 py-2 pr-8 border border-border-strong rounded-lg bg-surface-primary text-sm text-left focus:ring-2 focus:ring-border-focus focus:border-border-focus focus:outline-none"
       >
-        <span className={value ? 'text-content-primary' : 'text-content-muted'}>{value || placeholder}</span>
+        <span id={`${uid}-value`} className={value ? 'text-content-primary' : 'text-content-muted'}>{value || placeholder}</span>
         <ChevronDownIcon className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-content-muted pointer-events-none" />
       </button>
       {open &&
