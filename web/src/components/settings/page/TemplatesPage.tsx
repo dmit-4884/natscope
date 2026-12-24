@@ -276,7 +276,7 @@ export default function TemplatesPage() {
       key: 'name',
       header: 'Name',
       render: (t) => (
-        <span className="block font-medium text-gray-800 truncate max-w-[240px]" title={t.name}>
+        <span className="block font-medium text-gray-800 truncate" title={t.name}>
           {t.name}
         </span>
       ),
@@ -284,8 +284,9 @@ export default function TemplatesPage() {
     {
       key: 'subject',
       header: 'Subject',
+      from: 480,
       render: (t) => (
-        <span className="block font-mono text-xs text-content-secondary truncate max-w-[200px]" title={t.subject}>
+        <span className="block font-mono text-xs text-content-secondary truncate" title={t.subject}>
           {t.subject || '—'}
         </span>
       ),
@@ -293,8 +294,9 @@ export default function TemplatesPage() {
     {
       key: 'messageType',
       header: 'Message type',
+      from: 600,
       render: (t) => (
-        <span className="block font-mono text-xs text-accent-text truncate max-w-[220px]" title={t.messageType}>
+        <span className="block font-mono text-xs text-accent-text truncate" title={t.messageType}>
           {t.messageType || '—'}
         </span>
       ),
@@ -302,11 +304,15 @@ export default function TemplatesPage() {
     {
       key: 'headers',
       header: 'Headers',
+      from: 720,
+      width: 'w-24',
       render: (t) => <span className="text-xs text-content-tertiary">{headerCount(t.headers) || '—'}</span>,
     },
     {
       key: 'updated',
       header: 'Updated',
+      from: 720,
+      width: 'w-32',
       render: (t) => (
         <span className="text-xs text-content-tertiary" title={formatDateTime(t.updatedAt)}>
           {formatRelative(t.updatedAt)}
@@ -373,7 +379,7 @@ export default function TemplatesPage() {
           />
         ) : (
           <DataTable
-            className="min-w-[760px]"
+            className="table-fixed"
             columns={columns}
             items={filtered}
             rowKey={(t) => t.id}

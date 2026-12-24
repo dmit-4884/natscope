@@ -66,6 +66,7 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       key: 'messageType',
       header: 'Proto Type',
       width: 'w-[34%]',
+      from: 480,
       render: (item) => (
         <div className="flex items-center gap-2 min-w-0">
           <span className="block text-xs text-accent-text font-mono truncate" title={item.messageType}>
@@ -95,6 +96,7 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       key: 'source',
       header: 'Source',
       width: 'w-[14%]',
+      from: 720,
       render: (item) => {
         const sourceName = sourceNamesById?.[item.sourceId]
         const sourceDeleted = healthById?.[item.id]?.health === 'source_missing'
@@ -118,13 +120,14 @@ export function MappingTable({ items, healthById, sourceNamesById, onEdit, onDel
       key: 'health',
       header: 'Health',
       width: 'w-[16%]',
+      from: 600,
       render: (item) => <MappingHealthBadge info={healthById?.[item.id]} />,
     },
   ]
 
   return (
     <DataTable
-      className="min-w-[760px] table-fixed"
+      className="table-fixed"
       columns={columns}
       items={items}
       rowKey={(item) => item.id}

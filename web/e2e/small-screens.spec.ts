@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test'
-import { call, deleteConnectionsByPrefix, publishCore, publishRaw } from './api'
-import { pageOf, test, expect, PLAIN_SUBJECT, STREAM, publishUrl } from './fixtures'
+import { call, createPushConsumer, deleteConnectionsByPrefix, deleteStream, publishCore, publishRaw, recreateStream } from './api'
+import { pageOf, test, expect, PLAIN_SUBJECT, PROTO_PATTERN, STREAM, publishUrl } from './fixtures'
 import { startMicroService } from './microService'
 
 const LONG_NAME_PREFIX = 'e2e-production-with-a-long-name'
+const WITH_CONSUMER = 'E2E_NARROW'
 const PHONE = { width: 375, height: 667 }
 
 const SCREENS = [
@@ -169,5 +170,39 @@ test.describe('small screens', () => {
       await expect(details).toBeHidden()
       await expect(feed.getByText(`${base}.orders`)).toBeVisible()
     })
+  })
+
+  test('the way out of the settings stays beside the tabs', async ({ page }) => {
+    await page.setViewportSize(PHONE)
+    await page.goto('/settings/workspace')
+    await expect(page.getByRole('link', { name: 'Workspace' })).toBeInViewport({ ratio: 0.9 })
+    await expect(page.getByRole('button', { name: 'Close settings' })).toBeInViewport({ ratio: 1 })
+  })
+
+  test('a table gives up columns, never the actions of its rows', async ({ page, env }) => {
+    void env
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/settings/mappings')
+      const row = page.getByRole('row').filter({ hasText: PROTO_PATTERN })
+      await expect(row.getByRole('button', { name: /^Edit mapping/ })).toBeInViewport({ ratio: 1 })
+      await expect(row.getByRole('button', { name: /^Delete mapping/ })).toBeInViewport({ ratio: 1 })
+      await expect(page.getByRole('columnheader', { name: 'Health' })).toBeVisible({ visible: width > 600 })
+    }
+  })
+
+  test('the consumers fit the screen, the status with them', async ({ page, env }) => {
+    await recreateStream(env.connectionId, WITH_CONSUMER, { subjects: ['e2e.narrow.>'] })
+    await createPushConsumer(env.connectionId, WITH_CONSUMER, 'a-consumer-with-quite-a-long-name-for-a-phone', 'e2e.narrow.a', 'e2e.deliver.nobody')
+    for (const width of [360, 768, 1024]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(env.at('/consumers'))
+      await expect(page.getByRole('columnheader', { name: 'Status' })).toBeInViewport({ ratio: 1 })
+      const overflow = await page.getByRole('table').evaluate((table) => table.scrollWidth - table.parentElement!.clientWidth)
+      expect(overflow, `at ${width} pixels`).toBeLessThanOrEqual(0)
+      const name = await page.getByRole('columnheader', { name: 'Consumer', exact: true }).boundingBox()
+      expect(name!.width, `at ${width} pixels`).toBeGreaterThan(130)
+    }
+    await deleteStream(env.connectionId, WITH_CONSUMER)
   })
 })

@@ -50,10 +50,16 @@ export default function SettingsLayout() {
   // A nested outlet does not pass the context of its parent on.
   const parentCtx = useOutletContext<ConnectionOutletContext | undefined>()
 
-  const navRef = useRef<HTMLElement>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const active = navRef.current?.querySelector('[aria-current="page"]')
-    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const tabs = tabsRef.current
+    const active = tabs?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!tabs || !active) return
+    // Not scrollIntoView: the browser would take the tab for the place the next Tab key goes on from.
+    const start = active.offsetLeft - tabs.offsetLeft
+    if (start < tabs.scrollLeft || start + active.offsetWidth > tabs.scrollLeft + tabs.clientWidth) {
+      tabs.scrollLeft = start - (tabs.clientWidth - active.offsetWidth) / 2
+    }
   }, [location.pathname])
 
   // The next visit starts on the same tab, whichever way it was opened.
@@ -67,9 +73,9 @@ export default function SettingsLayout() {
 
   return (
     <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-secondary">
-      {/* Top tab bar — scrolls horizontally on narrow screens instead of wrapping */}
-      <nav ref={navRef} aria-label="Settings" className="shrink-0 bg-surface-primary border-b border-border px-2 sm:px-4">
-        <div className="flex items-center gap-1 overflow-x-auto overflow-y-hidden">
+      {/* On a narrow screen the tabs scroll sideways; the way out stays. */}
+      <nav aria-label="Settings" className="shrink-0 bg-surface-primary border-b border-border px-2 sm:px-4">
+        <div className="flex items-center gap-1">
           <Tooltip content="Close settings">
             <button
               type="button"
@@ -81,26 +87,28 @@ export default function SettingsLayout() {
             </button>
           </Tooltip>
           <div className="h-5 w-px bg-surface-hover mr-1 shrink-0" />
-          {SETTINGS_PAGES.map(({ tab, label }) => {
-            const Icon = TAB_ICONS[tab]
-            return (
-              <NavLink
-                key={tab}
-                to={settingsPaths.tab(tab)}
-                end={false}
-                className={({ isActive }) =>
-                  `group relative flex items-center gap-2 px-3 h-11 shrink-0 whitespace-nowrap text-sm font-medium transition-colors border-b-2 -mb-px ${
-                    isActive
-                      ? 'border-accent text-accent-text'
-                      : 'border-transparent text-content-secondary hover:text-content-primary hover:border-border-strong'
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{label}</span>
-              </NavLink>
-            )
-          })}
+          <div ref={tabsRef} className="flex items-center gap-1 min-w-0 overflow-x-auto overflow-y-hidden">
+            {SETTINGS_PAGES.map(({ tab, label }) => {
+              const Icon = TAB_ICONS[tab]
+              return (
+                <NavLink
+                  key={tab}
+                  to={settingsPaths.tab(tab)}
+                  end={false}
+                  className={({ isActive }) =>
+                    `group relative flex items-center gap-2 px-3 h-11 shrink-0 whitespace-nowrap text-sm font-medium transition-colors border-b-2 -mb-px ${
+                      isActive
+                        ? 'border-accent text-accent-text'
+                        : 'border-transparent text-content-secondary hover:text-content-primary hover:border-border-strong'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{label}</span>
+                </NavLink>
+              )
+            })}
+          </div>
         </div>
       </nav>
 

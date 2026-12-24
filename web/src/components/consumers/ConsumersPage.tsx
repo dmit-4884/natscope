@@ -62,11 +62,10 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
       key: 'consumer',
       header: 'Consumer',
       sortable: true,
-      width: 'w-[28%]',
       render: ({ consumer, kind }) => {
         const filters = getFilterSubjectsArray(consumer)
         return (
-          <div className="min-w-0 max-w-[20rem]">
+          <div className="min-w-0">
             <div className="font-medium text-content-primary truncate" title={consumer.name}>
               {consumer.name}
             </div>
@@ -84,11 +83,13 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
       key: 'status',
       header: 'Status',
       sortable: true,
-      width: 'w-[24%]',
+      width: 'w-40 [@container(min-width:900px)]:w-52',
       render: ({ issues, state }) => <ConsumerStatus issues={issues} state={state} limit={2} />,
     },
     {
       key: 'pending',
+      from: 480,
+      width: 'w-24',
       header: 'Pending',
       hint: 'Messages this consumer has not delivered yet',
       sortable: true,
@@ -97,6 +98,8 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
     },
     {
       key: 'ack',
+      from: 600,
+      width: 'w-28',
       header: 'Waiting for ack',
       hint: 'Delivered messages no client has acknowledged yet, out of the most the consumer allows',
       sortable: true,
@@ -105,6 +108,8 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
     },
     {
       key: 'redelivered',
+      from: 900,
+      width: 'w-32',
       header: 'Redelivered',
       hint: 'Unacknowledged messages the server had to deliver more than once',
       sortable: true,
@@ -113,6 +118,8 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
     },
     {
       key: 'last',
+      from: 720,
+      width: 'w-28',
       header: 'Last delivery',
       hint: 'When the consumer last handed a message to a client',
       sortable: true,
@@ -258,13 +265,12 @@ export default function ConsumersPage() {
             </div>
             <div className="relative flex-1 min-h-0 overflow-auto border-t border-border">
               {rows.length > 0 ? (
-                <DataTable columns={tableColumns} items={rows} rowKey={(r) => r.key} onRowClick={open} rowHref={hrefOf}
+                <DataTable className="table-fixed" columns={tableColumns} items={rows} rowKey={(r) => r.key} onRowClick={open} rowHref={hrefOf}
                   sort={sort}
                   onSortChange={(key) => {
                     if (isConsumerSortKey(key)) setSort((current) => nextSort(current, key))
                   }}
                   rowLabel={(r) => `${r.consumer.name} on ${r.consumer.stream_name}: ${statusText(r.issues, r.state)}`}
-                  className="min-w-[44rem]"
                 />
               ) : (
                 <p className="px-6 py-4 text-sm text-content-tertiary">

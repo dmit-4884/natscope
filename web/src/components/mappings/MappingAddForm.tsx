@@ -100,7 +100,7 @@ export function MappingAddForm({
           placeholder="e.g., events.user.*"
           aria-invalid={!!patternError}
           className={`w-full px-3 py-2 text-sm font-mono border rounded-md focus:ring-border-focus focus:border-border-focus ${
-            patternError ? 'border-status-error-border' : 'border-border-strong'
+            patternError ? 'border-status-error-border' : 'border-border-field'
           }`}
           list="available-patterns"
         />

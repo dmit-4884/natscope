@@ -128,7 +128,7 @@ export default function ServerInfo({ connectionId, onClose }: Props) {
             </div>
 
             {/* Top metrics */}
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <MetricCard label="VERSION" value={data.version} />
               <MetricCard label="MAX PAYLOAD" value={formatBytes(data.max_payload)} />
               <MetricCard label="SECURITY" value={securityLabel(data.tls_required, data.auth_required)} />
