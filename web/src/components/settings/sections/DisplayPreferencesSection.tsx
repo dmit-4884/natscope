@@ -1,13 +1,14 @@
 import type { DisplayPreferencesInput } from '@/contexts/settings'
 import { Dropdown, Toggle } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
+import type { HelpKey } from '../helpContent'
 
 interface Props {
   value: DisplayPreferencesInput
   onChange: (patch: Partial<DisplayPreferencesInput>) => void
   isOpen: boolean
   onToggle: () => void
-  onHelp: (key: string) => void
+  onHelp: (key: HelpKey) => void
 }
 
 export function DisplayPreferencesSection({ value, onChange, isOpen, onToggle, onHelp }: Props) {

@@ -2,12 +2,12 @@
  * Static help content for settings fields.
  * Keys follow `section.field` naming (e.g. `messages.fetchMethod`).
  */
-export interface HelpEntry {
+interface HelpEntry {
   title: string
   body: string
 }
 
-export const HELP: Record<string, HelpEntry> = {
+export const HELP = {
   'messages.fetchMethod': {
     title: 'Fetch Method',
     body: `How messages are retrieved from NATS JetStream streams.
@@ -53,9 +53,9 @@ Realtime follows this setting too. Choose **Direct** when your NATS user may not
   },
   'messages.defaultPageSize': {
     title: 'Default Page Size',
-    body: `Number of messages loaded per page in history mode. Default is 50; max 500 (server hard limit).
+    body: `How many messages History loads at once: when you open a stream, and with each **Load more**. The default is 50.
 
-Affects both the initial load and each "load more" request. Larger pages use more memory in the browser; smaller pages mean more clicks to browse.`,
+Larger portions take more memory in the browser, smaller ones more clicks.`,
   },
   'messages.defaultDirection': {
     title: 'Default Direction',
@@ -65,6 +65,18 @@ Affects both the initial load and each "load more" request. Larger pages use mor
 **Forward** — oldest message first.
 
 You can always toggle direction in the toolbar — this setting only controls the default.`,
+  },
+  'messages.maxPayloadBytesInList': {
+    title: 'Preview Payload Cap',
+    body: `How much of each payload the list and the live view load. The rest stays on the server until you open the message and choose to load it.
+
+\`\`\`
+0      load every payload whole
+4      the first 4 KB of each
+64     the most you can set
+\`\`\`
+
+A small cap keeps streams with large messages quick. History does not decode a protobuf message above the cap until you open it.`,
   },
   'messages.detectTypes': {
     title: 'Detect Message Types',
@@ -147,4 +159,6 @@ Timeout: 60s  →  very tolerant, for unreliable networks
 
 If publishing fails with "timeout", increase this value. Common causes: high server load, network latency, slow disk I/O on the NATS server.`,
   },
-}
+} satisfies Record<string, HelpEntry>
+
+export type HelpKey = keyof typeof HELP

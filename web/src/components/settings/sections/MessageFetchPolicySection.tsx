@@ -1,13 +1,14 @@
 import { MESSAGE_FETCH_POLICY_DEFAULTS, type MessageFetchPolicyInput } from '@/contexts/settings'
 import { Dropdown, NumberField, Toggle } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
+import type { HelpKey } from '../helpContent'
 
 interface Props {
   value: MessageFetchPolicyInput
   onChange: (patch: Partial<MessageFetchPolicyInput>) => void
   isOpen: boolean
   onToggle: () => void
-  onHelp: (key: string) => void
+  onHelp: (key: HelpKey) => void
 }
 
 export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, onHelp }: Props) {
@@ -30,7 +31,7 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
         />
       </Field>
 
-      <Field label="Default page size" description="Number of messages per page" helpKey="messages.defaultPageSize" onHelp={onHelp}>
+      <Field label="Default page size" description="How many messages the list loads at once" helpKey="messages.defaultPageSize" onHelp={onHelp}>
         <Dropdown
           size="sm"
           value={String(value.defaultPageSize ?? 50)}
@@ -40,6 +41,7 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
             { value: '50', label: '50' },
             { value: '100', label: '100' },
             { value: '250', label: '250' },
+            { value: '500', label: '500' },
           ]}
         />
       </Field>

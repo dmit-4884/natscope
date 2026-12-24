@@ -1,6 +1,7 @@
 import { DurationField } from '@/components/ui'
 import type { PublishPolicyInput } from '@/contexts/settings'
 import { Section, Field } from '../SettingsPrimitives'
+import type { HelpKey } from '../helpContent'
 
 const SECOND = 1_000_000_000
 const MAX_TIMEOUT = 300 * SECOND
@@ -10,7 +11,7 @@ interface Props {
   onChange: (patch: Partial<PublishPolicyInput>) => void
   isOpen: boolean
   onToggle: () => void
-  onHelp: (key: string) => void
+  onHelp: (key: HelpKey) => void
 }
 
 export function PublishPolicySection({ value, onChange, isOpen, onToggle, onHelp }: Props) {

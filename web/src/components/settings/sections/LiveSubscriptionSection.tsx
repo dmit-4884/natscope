@@ -2,6 +2,7 @@ import type { LiveSubscriptionPolicyInput } from '@/contexts/settings'
 import Tooltip from '@/components/common/Tooltip'
 import { NumberField, WarningIcon } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
+import type { HelpKey } from '../helpContent'
 
 const MAX_DISPLAY_RATE = 10_000
 
@@ -12,7 +13,7 @@ interface Props {
   onChange: (patch: Partial<LiveSubscriptionPolicyInput>) => void
   isOpen: boolean
   onToggle: () => void
-  onHelp: (key: string) => void
+  onHelp: (key: HelpKey) => void
 }
 
 export function LiveSubscriptionSection({ value, onChange, isOpen, onToggle, onHelp }: Props) {

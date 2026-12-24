@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { CloseIcon } from '@/components/ui'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
-import { HELP } from './helpContent'
+import { HELP, type HelpKey } from './helpContent'
 import { HELP_PREVIEWS } from './helpPreviews'
 
 function renderInlineMarkdown(text: string): ReactNode[] {
@@ -46,15 +46,13 @@ function renderHelpBody(body: string): ReactNode[] {
 }
 
 interface HelpModalProps {
-  helpKey: string
+  helpKey: HelpKey
   onClose: () => void
 }
 
 export function HelpModal({ helpKey, onClose }: HelpModalProps) {
   const help = HELP[helpKey]
-  const { dialogRef, onKeyDown } = useDialogA11y<HTMLDivElement>(!!help, onClose)
-
-  if (!help) return null
+  const { dialogRef, onKeyDown } = useDialogA11y<HTMLDivElement>(true, onClose)
 
   const renderPreview = HELP_PREVIEWS[helpKey]
 

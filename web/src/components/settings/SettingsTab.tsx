@@ -18,6 +18,7 @@ import { DisplayPreferencesSection } from './sections/DisplayPreferencesSection'
 import { PublishPolicySection } from './sections/PublishPolicySection'
 import { BehaviorSettingsSection } from './sections/BehaviorSettingsSection'
 import { SettingsSaveBar } from './SettingsSaveBar'
+import type { HelpKey } from './helpContent'
 
 const SECTIONS = ['messages', 'live', 'display', 'publish', 'behavior'] as const
 
@@ -51,7 +52,7 @@ export default function SettingsTab() {
     behavior: true,
   })
 
-  const [activeHelp, setActiveHelp] = useState<string | null>(null)
+  const [activeHelp, setActiveHelp] = useState<HelpKey | null>(null)
   const [wrongFields, setWrongFields] = useState<string[]>([])
   /** Counts the resets: each one starts the fields anew, mistakes included. */
   const [resets, setResets] = useState(0)

@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { CopyButton } from '@/components/ui'
 import { formatCount, formatTimestamp as formatTimestampSetting } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
+import type { HelpKey } from './helpContent'
 
 // Interactive HelpModal previews for visual settings: toggle option values and
 // copy rendered output.
 
-export const HELP_PREVIEWS: Record<string, () => ReactElement> = {
+export const HELP_PREVIEWS: Partial<Record<HelpKey, () => ReactElement>> = {
   'display.density': () => <DensityPreview />,
   'display.timestampFormat': () => <TimestampFormatPreview />,
   'display.jsonIndentSize': () => <JsonIndentPreview />,
@@ -586,77 +587,45 @@ function AutoScrollLivePreview() {
 
 const TOTAL_MESSAGES = 1024
 
+const PAGE_SIZES = [25, 50, 100, 250, 500] as const
+
 function DefaultPageSizePreview() {
-  const [pageSize, setPageSize] = useState<25 | 50 | 100 | 250 | 500>(50)
-  const totalPages = Math.ceil(TOTAL_MESSAGES / pageSize)
-  const startSeq = TOTAL_MESSAGES
-  const endSeq = TOTAL_MESSAGES - pageSize + 1
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(50)
+  const [portions, setPortions] = useState(1)
+  const shown = Math.min(TOTAL_MESSAGES, pageSize * portions)
 
   return (
-    <PreviewCard context="Stream → Messages · pagination footer">
-      <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
-        <OptionToggle
-          value={pageSize}
-          onChange={(v) => setPageSize(v as 25 | 50 | 100 | 250 | 500)}
-          options={[
-            { value: 25, label: '25' },
-            { value: 50, label: '50' },
-            { value: 100, label: '100' },
-            { value: 250, label: '250' },
-            { value: 500, label: '500' },
-          ]}
-        />
-        <span className="text-2xs text-content-tertiary">
-          Total stream: <span className="font-medium text-gray-700">{formatCount(TOTAL_MESSAGES)}</span> messages
-        </span>
-      </div>
-
-      <div className="border border-border rounded-md bg-surface-primary overflow-hidden text-xs">
-        <div className="flex items-center gap-3 px-3 py-1.5 bg-surface-secondary border-b border-border text-2xs uppercase tracking-wide text-content-tertiary font-medium">
-          <span className="w-12 shrink-0">Seq</span>
-          <span className="flex-1 min-w-0">Subject</span>
-          <span className="w-14 shrink-0 text-right">Size</span>
-        </div>
-
-        {/* A few rows just to set context. */}
-        <div>
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="flex items-center gap-3 px-3 py-1.5 border-b border-gray-100 text-gray-700"
-            >
-              <span className="font-mono w-12 shrink-0">{startSeq - i}</span>
-              <span className="font-mono text-accent-text truncate flex-1 min-w-0">
-                PROFILES.PERSONS.UPDATES.{(startSeq - i).toString(16)}
-              </span>
-              <span className="text-content-tertiary w-14 shrink-0 text-right tabular-nums">
-                {180 + ((i * 17) % 200)} B
-              </span>
-            </div>
-          ))}
-          <div className="flex items-center gap-3 px-3 py-2 text-2xs text-content-muted italic">
-            … {pageSize - 3} more rows on this page …
+    <PreviewCard context="Stream → Messages · the end of the list">
+      <OptionToggle
+        value={pageSize}
+        onChange={(size) => {
+          setPageSize(size)
+          setPortions(1)
+        }}
+        options={PAGE_SIZES.map((size) => ({ value: size, label: String(size) }))}
+      />
+      <div className="mt-3 border border-border rounded-md bg-surface-primary overflow-hidden text-xs">
+        {[2, 1, 0].map((left) => (
+          <div key={left} className="flex items-center gap-3 px-3 py-1.5 border-b border-gray-100 text-gray-700">
+            <span className="font-mono w-12 shrink-0">{TOTAL_MESSAGES - shown + 1 + left}</span>
+            <span className="font-mono text-accent-text truncate flex-1 min-w-0">orders.eu.created</span>
           </div>
-        </div>
-
-        {/* Pagination footer — the part that this setting actually controls. */}
-        <div className="px-3 py-2 bg-surface-secondary border-t border-border flex items-center justify-between text-2xs ring-2 ring-blue-400/70 ring-inset">
+        ))}
+        <div className="px-3 py-2 bg-surface-secondary flex items-center justify-between text-2xs">
           <span className="text-content-secondary">
-            Showing seqs <span className="font-mono text-content-primary">{endSeq}</span>–
-            <span className="font-mono text-content-primary">{startSeq}</span> ({pageSize} per page)
+            Showing {formatCount(shown)} of {formatCount(TOTAL_MESSAGES)} messages
           </span>
-          <span className="text-content-secondary">
-            Page <span className="font-medium text-content-primary">1</span> of{' '}
-            <span className="font-medium text-content-primary">{formatCount(totalPages)}</span>
-          </span>
+          <button
+            type="button"
+            data-repeatable
+            disabled={shown === TOTAL_MESSAGES}
+            onClick={() => setPortions(portions + 1)}
+            className="px-2 py-0.5 border border-border-strong rounded-md hover:bg-surface-tertiary disabled:opacity-50"
+          >
+            Load more
+          </button>
         </div>
       </div>
-
-      <p className="text-2xs text-accent-text mt-2">
-        ↑ Page size = {pageSize} → {formatCount(totalPages)} pages for {formatCount(TOTAL_MESSAGES)} messages.
-        {pageSize >= 250 && ' Large pages mean more memory in the browser per load.'}
-        {pageSize <= 25 && ' Small pages mean more clicks to browse.'}
-      </p>
     </PreviewCard>
   )
 }

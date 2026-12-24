@@ -1,6 +1,7 @@
 import { cloneElement, isValidElement, useId, type ReactNode } from 'react'
 import Tooltip from '@/components/common/Tooltip'
 import { SettingsSection } from './SettingsSection'
+import type { HelpKey } from './helpContent'
 
 export interface SectionProps {
   title: string
@@ -27,8 +28,8 @@ export function Section({ title, description, isOpen, onToggle, children }: Sect
 export interface FieldProps {
   label: string
   description: string
-  helpKey: string
-  onHelp: (key: string) => void
+  helpKey: HelpKey
+  onHelp: (key: HelpKey) => void
   children: ReactNode
 }
 

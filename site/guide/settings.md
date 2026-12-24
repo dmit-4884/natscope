@@ -29,7 +29,7 @@ Five collapsible sections.
 
 - **Fetch method**: Direct or Consumer, for the message list and for Realtime. Direct needs no right to
   create consumers.
-- **Default page size**: 25, 50, 100 or 250
+- **Default page size**: 25, 50, 100, 250 or 500
 - **Default direction**: Backward or Forward
 - **Preview payload cap (KB)**: how much of a large payload the list preview renders before you ask for
   the whole thing
