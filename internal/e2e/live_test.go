@@ -88,7 +88,8 @@ func TestLiveSubscribe(t *testing.T) {
 	assert.True(t, found, "the published message must arrive on the live subscription")
 }
 
-// TestLiveEndsWhenConnectionReplaced checks that a session ends with a retryable error when its connection drops.
+// TestLiveEndsWhenConnectionReplaced checks that a session outlives a new name of its connection and ends with a
+// retryable error when the connection is replaced.
 func TestLiveEndsWhenConnectionReplaced(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
@@ -129,15 +130,26 @@ func TestLiveEndsWhenConnectionReplaced(t *testing.T) {
 	require.NoError(t, err)
 	defer sub.Close()
 
-	for sub.Receive() {
-		if sub.Msg().GetBatch() != nil {
-			break
+	nextBatch := func() {
+		t.Helper()
+		for sub.Receive() {
+			if sub.Msg().GetBatch() != nil {
+				break
+			}
 		}
+		require.NoError(t, sub.Err())
 	}
-	require.NoError(t, sub.Err())
+	nextBatch()
 
 	_, err = env.connections.UpdateConnection(ctx, connect.NewRequest(&connectionspb.UpdateConnectionRequest{
-		Id: connID, Description: new("replaced"),
+		Id: connID, Name: new("live-renamed"), Description: new("a note"),
+	}))
+	require.NoError(t, err)
+	nextBatch()
+	nextBatch()
+
+	_, err = env.connections.UpdateConnection(ctx, connect.NewRequest(&connectionspb.UpdateConnectionRequest{
+		Id: connID, ReadOnly: new(true),
 	}))
 	require.NoError(t, err)
 

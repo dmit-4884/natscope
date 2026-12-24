@@ -17,8 +17,8 @@ export function ServerTests({ servers }: { servers: ServerTestResult[] }) {
   return (
     <div className="space-y-2" data-testid="server-tests">
       <ul className="space-y-1 text-xs" aria-label="Servers">
-        {servers.map((server) => (
-          <li key={server.url} className="flex items-start gap-2">
+        {servers.map((server, i) => (
+          <li key={i} className="flex items-start gap-2">
             <span
               role="img"
               aria-label={server.success ? 'Connected' : 'Failed'}
