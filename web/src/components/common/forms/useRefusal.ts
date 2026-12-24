@@ -17,5 +17,5 @@ export function useRefusal<T extends object>(fields: FieldSet<T>, value: T | nul
     setRefusal({ of: stableJson(value), message: getErrorMessage(error) })
     return true
   }
-  return { report, atField, field, elsewhere: current && !field ? current.message : undefined }
+  return { report, atField, field, message: current?.message }
 }

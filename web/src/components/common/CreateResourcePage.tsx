@@ -20,6 +20,8 @@ interface CreateResourcePageProps<T> {
   schema: z.ZodType<T>
   /** The form view. */
   children: ReactNode
+  /** Shown above the JSON view, which has no fields to put a message at. */
+  jsonNotice?: ReactNode
   /** Why the value cannot be created yet. */
   blockedReason?: string
   submitLabel: string
@@ -37,6 +39,7 @@ export function CreateResourcePage<T>({
   onChange,
   schema,
   children,
+  jsonNotice,
   blockedReason,
   submitLabel,
   onCreate,
@@ -84,10 +87,13 @@ export function CreateResourcePage<T>({
         </div>
       }
     >
-      <div className={mode === 'form' ? 'max-w-4xl' : 'h-full max-w-4xl'}>
-        <ConfigEditor mode={mode} value={value} onChange={onChange} schema={schema} errors={errors}>
-          {children}
-        </ConfigEditor>
+      <div className={mode === 'form' ? 'max-w-4xl' : 'flex h-full max-w-4xl flex-col'}>
+        {mode === 'json' && jsonNotice}
+        <div className={mode === 'form' ? undefined : 'min-h-0 flex-1'}>
+          <ConfigEditor mode={mode} value={value} onChange={onChange} schema={schema} errors={errors}>
+            {children}
+          </ConfigEditor>
+        </div>
       </div>
     </PageFrame>
   )

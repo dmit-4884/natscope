@@ -156,7 +156,9 @@ export default function StreamConfigTab() {
             notice={
               <>
                 <EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={labelOf} />
-                {refusal.elsewhere && <Alert variant="error" title="NATS refused the change">{refusal.elsewhere}</Alert>}
+                {refusal.message && (!refusal.field || editorMode === 'json') && (
+                  <Alert variant="error" title="NATS refused the change">{refusal.message}</Alert>
+                )}
               </>
             }
             onTextBroken={setIsTextBroken}

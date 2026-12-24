@@ -91,7 +91,7 @@ test.describe('dialogs', () => {
     })
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('It holds 0 messages')
+    await expect(dialog).toContainText('with 0 messages')
     await page.getByPlaceholder(STREAM).fill(STREAM)
     await page.getByRole('button', { name: 'Delete stream', exact: true }).click()
 

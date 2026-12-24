@@ -33,6 +33,7 @@ export default function CreateStreamPage() {
   const refusal = useRefusal(STREAM_FIELDS, formValue)
   const issues = streamIssues(formValue, null)
   const [issue] = issues
+  const refused = refusal.message && <Alert variant="error" title="NATS refused the stream" className="mb-4">{refusal.message}</Alert>
 
   const handleCreate = async () => {
     try {
@@ -53,11 +54,12 @@ export default function CreateStreamPage() {
       onChange={setFormValue}
       schema={streamConfigSchema}
       blockedReason={issue && (issue.missing ? issue.message : `${fieldLabel(STREAM_FIELDS, issue.field)}: ${issue.message}`)}
+      jsonNotice={refused}
       submitLabel="Create Stream"
       onCreate={handleCreate}
       onCancel={() => navigate(paths.streams)}
     >
-      {refusal.elsewhere && <Alert variant="error" title="NATS refused the stream" className="mb-4">{refusal.elsewhere}</Alert>}
+      {!refusal.field && refused}
       <StreamFormFields
         value={formValue}
         onChange={setFormValue}
