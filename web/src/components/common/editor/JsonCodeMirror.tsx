@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { ExternalChange } from '@uiw/react-codemirror'
 import { json } from '@codemirror/lang-json'
 import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view'
-import { Prec, type Text } from '@codemirror/state'
+import { Prec } from '@codemirror/state'
 import { autocompletion } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { tags } from '@lezer/highlight'
@@ -10,6 +10,7 @@ import { formatJsonText, samePlace } from '@/utils/jsonText'
 import type { SubmitEvent } from '@/hooks/useSubmit'
 import type { ProtoSchema } from './protoSchema'
 import { protoCompletionSource } from './protoCompletion'
+import { hasLongWord } from './longWord'
 
 /** Replaces the text of the editor with what `change` makes of it; false when it makes nothing of it. */
 export type RewriteText = (change: (text: string) => string | null) => boolean
@@ -94,17 +95,8 @@ const jsonHighlight = HighlightStyle.define([
   { tag: tags.invalid, color: '#fca5a5' },
 ])
 
-const LONG_WORD_CHARS = 20_000
-/** Minified JSON has no spaces either, but its punctuation breaks it. */
-const LONG_WORD = new RegExp(`[^\\s",:{}[\\]]{${LONG_WORD_CHARS}}`)
-
-function hasLongWord(doc: Text): boolean {
-  for (const line of doc.iterLines()) if (line.length >= LONG_WORD_CHARS && LONG_WORD.test(line)) return true
-  return false
-}
-
 /** Wraps the lines. Not around a word like a file in base64: Safari would look for its breaks for minutes. */
-const wrapping = EditorView.contentAttributes.compute(['doc'], (state) => ({ class: hasLongWord(state.doc) ? '' : 'cm-lineWrapping' }))
+const wrapping = EditorView.contentAttributes.compute(['doc'], (state) => ({ class: hasLongWord(state.doc.iterLines()) ? '' : 'cm-lineWrapping' }))
 
 export default function JsonCodeMirror({
   value,
