@@ -150,8 +150,8 @@ test.describe('every field has the name that stands next to it, and a border one
     test(name, async ({ page, env }) => {
       await page.goto(form.path.startsWith('c/') ? env.at(form.path.slice(1)) : form.path)
       await form.open?.(page)
+      await expect(page.locator('main, [role="dialog"]').last().locator('input, select, textarea, [role="combobox"]').filter({ visible: true }).first()).toBeVisible()
       await unfold(page)
-      expect(await page.locator('main, [role="dialog"]').last().locator('input, select, textarea, [role="combobox"]').count()).toBeGreaterThan(0)
       expect(await badlyNamed(page, form.within)).toEqual([])
       expect(await paleBorders(page, form.within)).toEqual([])
     })
