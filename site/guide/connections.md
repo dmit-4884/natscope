@@ -8,8 +8,8 @@ description: Save NATS connections with any auth method, TLS material and cluste
 A connection is a saved NATS endpoint: one or more server URLs, an auth method, and optional TLS
 material. Natscope keeps as many as you want and switches between them from the header dropdown.
 
-The backend pools connections lazily. It opens a NATS connection on first use and reuses it, so saving a
-connection does not dial anything until you select it.
+The backend pools connections lazily. It opens a NATS connection on first use and reuses it. **Connect** on the
+start screen tests a new connection first; when the test fails, **Save and open it anyway** keeps it all the same.
 
 ## Add a connection
 

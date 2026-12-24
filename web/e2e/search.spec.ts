@@ -64,7 +64,7 @@ test.describe('message search', () => {
 
     const status = page.getByTestId('search-status')
     await expect(status).toHaveAttribute('data-state', 'error')
-    await expect(status).toContainText('invalid regular expression')
+    await expect(status).toContainText('Invalid regular expression')
   })
 
   test('removing the search filter returns to the normal list', async ({ page, env }) => {

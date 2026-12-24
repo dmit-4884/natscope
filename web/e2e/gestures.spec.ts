@@ -1,5 +1,17 @@
 import type { Locator, Page } from '@playwright/test'
-import { createKVBucket, deleteKVBucket, deleteStream, deleteTemplatesByPrefix, putKVBytes, recreateStream, restoreSettings, snapshotSettings, updateBehavior } from './api'
+import {
+  createKVBucket,
+  deleteKVBucket,
+  deleteStream,
+  deleteTemplatesByPrefix,
+  getSettings,
+  putKVBytes,
+  recreateStream,
+  resetSettings,
+  restoreSettings,
+  snapshotSettings,
+  updateBehavior,
+} from './api'
 import { test, expect } from './fixtures'
 
 const STREAM = 'E2E_GESTURES'
@@ -27,8 +39,10 @@ test.describe('double clicks', () => {
   let settings: Awaited<ReturnType<typeof snapshotSettings>>
   test.beforeAll(async () => {
     settings = await snapshotSettings()
+    await resetSettings()
   })
   test.afterAll(async () => {
+    await resetSettings()
     await restoreSettings(settings)
     await deleteTemplatesByPrefix('e2e-gesture')
   })
@@ -37,7 +51,7 @@ test.describe('double clicks', () => {
     await deleteKVBucket(env.connectionId, BUCKET).catch(() => undefined)
     await createKVBucket(env.connectionId, BUCKET)
     for (const key of ['d1', 'd2', 'd3', 'd4']) await putKVBytes(env.connectionId, BUCKET, key, [1])
-    await updateBehavior({ ...settings.settings?.behavior, confirmDeleteKvKey: false })
+    await updateBehavior({ ...(await getSettings()).settings?.behavior, confirmDeleteKvKey: false })
     await page.goto(env.at(`/kv/${BUCKET}`))
     await page.getByRole('button', { name: 'd2', exact: true }).hover()
 

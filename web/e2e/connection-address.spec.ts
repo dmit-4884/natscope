@@ -136,7 +136,7 @@ test.describe('the connection in the address', () => {
     await page.goto('/settings/preferences')
     await expect(page.getByRole('heading', { name: 'Preferences', level: 1 })).toBeVisible()
     await openPalette(page)
-    await page.getByRole('combobox').fill(STREAM)
+    await page.getByRole('combobox', { name: 'Command Palette' }).fill(STREAM)
     await page.getByRole('option', { name: `Stream: ${STREAM}` }).click()
     await expect(page).toHaveURL(env.at(`/streams/${STREAM}/messages`))
 

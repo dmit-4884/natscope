@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import { act, fireEvent, render, renderHook, screen, waitFor } from '@/test/utils'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@/test/utils'
 import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import StreamConfigTab from './StreamConfigTab'
+
+const failure = vi.hoisted(() => ({ error: null as Error | null }))
 
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }
 
@@ -36,7 +38,7 @@ vi.mock('@/contexts/connection', async (importOriginal) => ({
 }))
 vi.mock('@/contexts/streams', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/streams')>()),
-  useStreamDetail: () => ({ data: detail, isLoading: false, error: null, refetch: vi.fn(), isFetching: false }),
+  useStreamDetail: () => ({ data: detail, isLoading: false, error: failure.error, refetch: vi.fn(), isFetching: false }),
   useUpdateStream: () => mutation,
   useDeleteStream: () => mutation,
   usePurgeStream: () => mutation,
@@ -53,6 +55,7 @@ describe('StreamConfigTab', () => {
   beforeEach(() => {
     mutation.mutateAsync.mockReset().mockResolvedValue(undefined)
     dropConnectionDrafts('c1')
+    failure.error = null
     const { result } = renderHook(() => useStreamEditDraft({ connectionId: 'c1', streamName: 'ORDERS' }))
     act(() => result.current.patch({ isEditing: true }))
     render(<MemoryRouter><StreamConfigTab /></MemoryRouter>)
@@ -72,5 +75,16 @@ describe('StreamConfigTab', () => {
     fireEvent.change(screen.getAllByDisplayValue('orders.>').slice(-1)[0], { target: { value: '' } })
 
     expect((await save()).republish).toBeNull()
+  })
+
+  it('keeps the form and the edit when a later refresh of the stream fails', async () => {
+    fireEvent.change(screen.getByPlaceholderText('Optional description'), { target: { value: 'edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+    failure.error = new Error('the connection is down')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+
+    fireEvent.change(screen.getByPlaceholderText('Optional description'), { target: { value: 'edited twice' } })
+    expect(screen.getByPlaceholderText('Optional description')).toHaveValue('edited twice')
+    expect(screen.getByText(/the connection is down/)).toBeInTheDocument()
   })
 })

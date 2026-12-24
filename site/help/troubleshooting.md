@@ -42,6 +42,24 @@ Check, in order:
 The NATS connection is made by the Natscope process, not your browser. A server reachable
 from your laptop is not automatically reachable from a container.
 
+## The header says that something does not answer
+
+The label next to the connection and the line under the header name the side that is silent:
+
+| Label | What happened | What to check |
+| --- | --- | --- |
+| **Natscope does not answer** | The browser gets nothing from the Natscope process, or a proxy in front of it answers instead | That Natscope runs, then the proxy |
+| **Not connected** | Natscope could not open the connection; the line quotes the reason | The server address and credentials |
+| **Reconnecting** | An open connection broke and Natscope is restoring it | The server |
+| **NATS does not answer** | The connection is open but the server sends nothing back for three seconds | The server load, a VPN or a firewall on the way |
+
+Whatever failed to load meanwhile loads by itself once the link is back. **Check now** and **Retry** ask at once.
+
+## An action ended with "it is unknown whether the request went through"
+
+The request left the browser and the answer never came back, so the change may be saved. Natscope reads the lists again:
+look there before you repeat the action.
+
 ## Payloads show as hex instead of JSON
 
 Natscope decodes a payload only when a subject mapping resolves a message type for that subject. Check

@@ -60,6 +60,20 @@ describe('useConsumersOverview', () => {
     expect(getOverviewMock).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps its pace after a call that hung until its timeout', async () => {
+    getOverviewMock.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => setTimeout(() => reject(new Error('NATS did not answer in time')), 15_000)),
+    )
+    getOverviewMock.mockResolvedValue({ consumers: [], streams: [], unreadable: [] })
+    renderHook(() => useConsumersOverview('conn-1', { autoRefresh: true }), { wrapper: makeWrapper() })
+
+    await waitFor(() => expect(getOverviewMock).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000 + CONSUMERS_REFRESH_MS + 1_000)
+    })
+    expect(getOverviewMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
   it('stops polling once the server refuses the listing', async () => {
     getOverviewMock.mockRejectedValue(
       new AccessDeniedError('refused', { status: 'denied', operation: 'publish', subject: '$JS.API.STREAM.LIST' }),

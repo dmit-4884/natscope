@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
+import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { NatsMessageSchema } from '@/gen/types/nats/nats_message_pb'
 
 const subscribeCall = vi.hoisted(() => vi.fn())
@@ -36,6 +37,23 @@ describe('LiveStreamClient', () => {
 
     expect(subscribeCall).toHaveBeenCalledTimes(1)
     expect(subscribeCall.mock.calls[0][0]).toEqual({ connectionId: 'conn-1', subscriptions: [{ subject: 'orders.>' }] })
+    client.disconnect()
+  })
+
+  it('names the cause of a dropped stream in the words of the interface', async () => {
+    const reason = create(ErrorInfoSchema, { reason: 'LIVE_CONNECTION_LOST' })
+    const lost = new ConnectError('live connection was closed or replaced', Code.Unavailable, undefined, [
+      { desc: ErrorInfoSchema, value: reason },
+    ])
+    subscribeCall.mockImplementation(() => ({ [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(lost) }) }))
+    const client = new LiveStreamClient('conn-1')
+    const message = new Promise((resolve) => {
+      client.onError = (error) => resolve(error.message)
+    })
+    client.connect()
+    client.subscribeSubjects(['orders.>'])
+
+    await expect(message).resolves.toBe('The NATS connection was replaced; reconnecting the live stream')
     client.disconnect()
   })
 
