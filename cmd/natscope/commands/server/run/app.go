@@ -159,7 +159,10 @@ func (srv *App) run(ctx context.Context) error {
 	logconsole.Register()
 
 	if err := srv.loadConfig(); err != nil {
-		return errors.Wrapf(err, "failed to load config from '%s'", srv.configPath)
+		if srv.configPath == "" {
+			return errors.WrapOperation(err, "load config from the environment")
+		}
+		return errors.Wrapf(err, "failed to load config from %s", srv.configPath)
 	}
 	if err := applyLogFlags(srv.config.Logger, srv.logLevel, srv.logFormat); err != nil {
 		return err
@@ -237,20 +240,24 @@ func (srv *App) run(ctx context.Context) error {
 	return srv.gracefulShutdown(ctx, di)
 }
 
-// gracefulShutdown waits for a signal or fx error, then stops; a second signal forces exit.
-func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
-	select {
-	case sig := <-srv.sigChan:
-		slog.Default().Info("received shutdown signal", slog.String("signal", sig.String()))
-	case <-di.Wait():
-		slog.Default().Info("application stopped unexpectedly")
-	}
+// forceExit ends the process without cleanup.
+var forceExit = os.Exit
 
+// gracefulShutdown waits for a signal, then stops; a second signal forces exit. fx has a signal channel of its own, which
+// stays unused: read here too, it would leave the same signal in sigChan to be taken for the second one.
+func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
+	sig := <-srv.sigChan
+	slog.Default().Info("received shutdown signal", slog.String("signal", sig.String()))
+
+	stopped := make(chan struct{})
+	defer close(stopped)
 	go func() {
-		if sig, ok := <-srv.sigChan; ok {
+		select {
+		case sig := <-srv.sigChan:
 			slog.Default().Warn("received a second shutdown signal, exiting immediately",
 				slog.String("signal", sig.String()))
-			os.Exit(1)
+			forceExit(1)
+		case <-stopped:
 		}
 	}()
 

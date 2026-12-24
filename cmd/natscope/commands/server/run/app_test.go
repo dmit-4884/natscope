@@ -6,10 +6,13 @@ package run
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
 )
 
 func TestParseMemoryLimit(t *testing.T) {
@@ -56,4 +59,46 @@ func TestRun_StartupErrorNamesTheFile(t *testing.T) {
 
 	require.ErrorContains(t, err, "create database file "+database)
 	assert.NotContains(t, err.Error(), "could not build arguments", "the wiring of the application is no concern of the user")
+}
+
+// fx listens for signals too, so one Ctrl+C fires its channel and ours, in any order. It is still one signal.
+func TestGracefulShutdown_TakesOneSignalForOne(t *testing.T) {
+	forced := make(chan int, 1)
+	forceExit = func(code int) { forced <- code }
+	t.Cleanup(func() { forceExit = os.Exit })
+
+	var fxSignal fx.Shutdowner
+	stopped := false
+	di := fx.New(fx.NopLogger, fx.Populate(&fxSignal), fx.Invoke(func(lc fx.Lifecycle) {
+		lc.Append(fx.StopHook(func() {
+			time.Sleep(50 * time.Millisecond)
+			stopped = true
+		}))
+	}))
+	require.NoError(t, di.Start(t.Context()))
+	srv := NewApp()
+	srv.sigChan = make(chan os.Signal, sigChanBuffer)
+
+	require.NoError(t, fxSignal.Shutdown())
+	time.AfterFunc(20*time.Millisecond, func() { srv.sigChan <- syscall.SIGTERM })
+	require.NoError(t, srv.gracefulShutdown(t.Context(), di))
+
+	assert.True(t, stopped, "the stop hooks run to their end")
+	assert.Empty(t, forced, "one signal taken for two")
+}
+
+func TestGracefulShutdown_SecondSignalForcesExit(t *testing.T) {
+	forced := make(chan int, 1)
+	forceExit = func(code int) { forced <- code }
+	t.Cleanup(func() { forceExit = os.Exit })
+
+	di := fx.New(fx.NopLogger, fx.Invoke(func(lc fx.Lifecycle) {
+		lc.Append(fx.StopHook(func() { assert.Equal(t, 1, <-forced) }))
+	}))
+	require.NoError(t, di.Start(t.Context()))
+	srv := NewApp()
+	srv.sigChan = make(chan os.Signal, sigChanBuffer)
+	srv.sigChan <- syscall.SIGINT
+	srv.sigChan <- syscall.SIGINT
+	require.NoError(t, srv.gracefulShutdown(t.Context(), di))
 }
