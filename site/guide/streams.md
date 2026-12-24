@@ -109,6 +109,9 @@ for cross-account or cross-domain links, lag, when the upstream was last heard f
 server reported. A red dashed link has an error; a dashed link has never reached its upstream. Drag the details
 panel by its header to move it, double-click the header to dock it again, and press `Esc` to close it.
 
+**Fit to view** shows the whole graph. With eight streams or more, **Find a stream** brings one to the middle by its name and
+lists those with a broken link first.
+
 Some upstreams cannot be shown as streams:
 
 - A dashed card with a globe is a stream in another account or JetStream domain.

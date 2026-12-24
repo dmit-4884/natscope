@@ -15,6 +15,7 @@ const MAX_ZOOM = 2
 const ZOOM_STEP = 1.25
 const PAN_STEP = 60
 const GRID = 20
+const MIN_GRID_PX = 10
 const DETAILS_POSITION_KEY = 'nats_relations_details_position'
 
 function storedDetailsPosition(): PanelPosition | null {
@@ -34,6 +35,13 @@ interface View {
   x: number
   y: number
   k: number
+}
+
+/** The distance between the dots on the screen; zoomed out, fewer of them stay. */
+function gridSize(k: number): number {
+  let size = GRID * k
+  while (size < MIN_GRID_PX) size *= 4
+  return size
 }
 
 const clampZoom = (k: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k))
@@ -212,6 +220,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
       nodesById.get(edge.edge.to)?.name ?? edge.edge.to
     }`
 
+  const grid = gridSize(view.k)
   return (
     <div
       ref={containerRef}
@@ -219,7 +228,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
       aria-label="Stream relations graph. Drag or use the arrow keys to pan, plus and minus to zoom, 0 to fit."
       tabIndex={0}
       className="canvas-dots relative flex-1 min-h-0 overflow-hidden bg-surface-secondary cursor-grab active:cursor-grabbing select-none touch-none"
-      style={{ backgroundSize: `${GRID * view.k}px ${GRID * view.k}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
+      style={{ backgroundSize: `${grid}px ${grid}px`, backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
