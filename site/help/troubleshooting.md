@@ -92,6 +92,9 @@ so `auto` falls back to the encrypted file vault, which needs a writable data di
 directory is not persisted (a container with no volume mounted at `/data`), everything goes away with
 the container.
 
+When the vault lost the credentials of a connection, the connection says so and Natscope does not connect until
+you enter them again.
+
 Mount a volume, and set `SECRETS__BACKEND=file` when you want the file vault regardless. See
 [Secrets](/reference/secrets).
 

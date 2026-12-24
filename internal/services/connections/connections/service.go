@@ -221,6 +221,9 @@ func (s *Service) Duplicate(
 	if err != nil {
 		return nil, err
 	}
+	if existing.SecretsMissing { // the copy would have no trace of the credentials it lacks
+		return nil, errs.ErrConnectionSecretsMissing
+	}
 
 	conn := entities.SavedConnectionNew()
 	base := conn.BaseEntity
@@ -260,6 +263,9 @@ func (s *Service) TestConnection(
 		saved, getErr := s.storage.Get(ctx, in.ConnectionID)
 		if getErr != nil {
 			return nil, getErr
+		}
+		if saved.SecretsMissing {
+			return nil, errs.ErrConnectionSecretsMissing
 		}
 		in.URLs, in.Auth, in.TLS = saved.URLs, saved.Auth, saved.TLS
 		if in.Connection == nil {

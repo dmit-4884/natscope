@@ -25,11 +25,55 @@ type Set struct {
 	Values map[string]string
 }
 
+// Lost reports a row whose secrets are not in the vault: it was deleted, or replaced by another.
+func (s Set) Lost() bool {
+	return s.Key != nil && len(s.Values) == 0
+}
+
 // Rows is a table whose rows have secrets in a namespace of the vault.
 type Rows struct {
 	DB        *sqlitedb.DB
 	Vault     secrets.Vault
 	Namespace string
+}
+
+// The namespaces of the tables whose rows have secrets.
+const (
+	Connections  = "connections"
+	ProtoSources = "proto_sources"
+)
+
+// Lost names the rows of db whose secrets are not in vault.
+func Lost(ctx context.Context, db *sqlitedb.DB, vault secrets.Vault) ([]string, error) {
+	type keyed struct{ namespace, name, key string }
+	rows, err := db.Queryer(ctx).QueryContext(ctx, `SELECT ?, name, secrets_key FROM connections WHERE secrets_key IS NOT NULL
+		UNION ALL SELECT ?, name, secrets_key FROM proto_sources WHERE secrets_key IS NOT NULL`, Connections, ProtoSources)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var all []keyed
+	for rows.Next() {
+		var row keyed
+		if err := rows.Scan(&row.namespace, &row.name, &row.key); err != nil {
+			return nil, err
+		}
+		all = append(all, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var lost []string
+	for _, row := range all {
+		values, err := vault.Get(ctx, row.namespace, row.key)
+		if err != nil {
+			return nil, err
+		}
+		if len(values) == 0 {
+			lost = append(lost, row.name)
+		}
+	}
+	return lost, nil
 }
 
 // HasSecrets reports whether any row of db has secrets in a vault.
@@ -60,7 +104,7 @@ func Read[R any](
 			return row, set, err
 		}
 		if again := key(row); again != nil && *again == *set.Key {
-			return row, set, nil // the secrets left the vault by other means
+			return row, set, nil // the set is lost
 		}
 	}
 }

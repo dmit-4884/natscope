@@ -19,9 +19,6 @@ import (
 
 var _ storage.Storage = (*Storage)(nil)
 
-// vaultNamespace holds the secrets of connections in the vault.
-const vaultNamespace = "connections"
-
 var dbErrors = sqlitedb.Errors{
 	NotFound:  errs.ErrSavedConnectionNotFound,
 	Duplicate: errs.ErrConnectionNameAlreadyInUse,
@@ -34,7 +31,7 @@ type Storage struct {
 
 // New returns the connection storage of db, which keeps secrets in vault.
 func New(db *sqlitedb.DB, vault secrets.Vault) *Storage {
-	return &Storage{rows: vaulted.Rows{DB: db, Vault: vault, Namespace: vaultNamespace}}
+	return &Storage{rows: vaulted.Rows{DB: db, Vault: vault, Namespace: vaulted.Connections}}
 }
 
 func (s *Storage) Save(ctx context.Context, connections ...*entities.SavedConnection) error {
@@ -153,12 +150,18 @@ func (s *Storage) add(ctx context.Context, change *vaulted.Change, connections [
 	return nil
 }
 
-// put saves connection and the secrets that differ from those it had before.
+// put saves connection and the secrets that differ from those it had before. A connection whose secrets are lost stays
+// marked until it gets new ones or needs none.
 func (s *Storage) put(ctx context.Context, change *vaulted.Change, before vaulted.Set, connection *entities.SavedConnection) error {
-	key, err := change.Put(ctx, before, secretsOf(connection))
+	if before.Lost() && !connection.TakesSecrets() {
+		before = vaulted.Set{}
+	}
+	secrets := secretsOf(connection)
+	key, err := change.Put(ctx, before, secrets)
 	if err != nil {
 		return err
 	}
+	connection.SecretsMissing = vaulted.Set{Key: key, Values: secrets}.Lost()
 	params := fromConnection(connection)
 	params.SecretsKey = key
 	return dbErrors.Translate(s.queries(ctx).PutConnection(ctx, params))
@@ -183,7 +186,9 @@ func (s *Storage) load(ctx context.Context, row sqlcgen.ConnectionRow) (*entitie
 	if err != nil {
 		return nil, set, dbErrors.Translate(err)
 	}
-	return toConnection(row, set.Values), set, nil
+	connection := toConnection(row, set.Values)
+	connection.SecretsMissing = set.Lost()
+	return connection, set, nil
 }
 
 // loadAll leaves out a row that is deleted meanwhile.

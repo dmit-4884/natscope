@@ -251,4 +251,8 @@ message SavedConnection {
 
   // Optional. Tag shown in the header while the connection is active.
   optional ConnectionLabel label = 14;
+
+  // The credentials the connection was saved with are not in the secret vault any more. Natscope does not connect until
+  // they are entered again.
+  bool secrets_missing = 15 [(google.api.field_behavior) = OUTPUT_ONLY];
 }

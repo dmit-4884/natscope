@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -28,7 +29,11 @@ type Service struct {
 // a service-layer dependency and reaches the pool only as a config resolver.
 func New(dialer natsclient.Dialer, connStore connectionsStorage.Storage) *Service {
 	source := func(ctx context.Context, id string) (*entities.SavedConnection, error) {
-		return connStore.Get(ctx, id)
+		conn, err := connStore.Get(ctx, id)
+		if err == nil && conn.SecretsMissing {
+			return nil, errs.ErrConnectionSecretsMissing
+		}
+		return conn, err
 	}
 	return &Service{
 		pool:   natsclient.NewPool(dialer, source),

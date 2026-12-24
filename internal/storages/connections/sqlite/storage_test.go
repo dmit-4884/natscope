@@ -393,3 +393,40 @@ func TestLists(t *testing.T) {
 	assert.Equal(t, []string{"b"}, names(page.Items))
 	assert.Nil(t, page.NextCursor)
 }
+
+func TestLostSecrets_StayMarkedUntilEnteredAgain(t *testing.T) {
+	t.Parallel()
+
+	edits := []struct {
+		name string
+		edit func(c *entities.SavedConnection)
+		want bool
+	}{
+		{name: "another name", edit: func(c *entities.SavedConnection) { c.Name = "renamed" }, want: true},
+		{name: "the password again", edit: func(c *entities.SavedConnection) { c.Auth.Password = new("again") }},
+		{name: "no authentication", edit: func(c *entities.SavedConnection) { c.Auth = nil }},
+	}
+	for _, tt := range edits {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			storage, vault := newStorage(t)
+			saved := connection("prod")
+			require.NoError(t, storage.Save(t.Context(), saved))
+			got, err := storage.Get(t.Context(), saved.Id)
+			require.NoError(t, err)
+			assert.False(t, got.SecretsMissing)
+
+			vault.Clear()
+			got, err = storage.Get(t.Context(), saved.Id)
+			require.NoError(t, err)
+			assert.True(t, got.SecretsMissing)
+
+			updated, err := storage.Update(t.Context(), saved.Id, tt.edit)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, updated.SecretsMissing)
+			got, err = storage.Get(t.Context(), saved.Id)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.SecretsMissing)
+		})
+	}
+}

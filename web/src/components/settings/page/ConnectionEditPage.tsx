@@ -323,6 +323,11 @@ export default function ConnectionEditPage({ mode }: Props) {
               <Alert variant="error">{error}</Alert>
             </div>
           )}
+          {existing?.secretsMissing && (
+            <Alert variant="error" className="mb-4">
+              The credentials of this connection are not in the secret vault any more. Enter them again to connect.
+            </Alert>
+          )}
           <ConnectionForm
             value={form}
             onChange={setForm}

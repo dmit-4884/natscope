@@ -11,9 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 	"github.com/dmit-4884/natscope/internal/storages/vaulted"
+
+	connectionssqlite "github.com/dmit-4884/natscope/internal/storages/connections/sqlite"
+	sourcessqlite "github.com/dmit-4884/natscope/internal/storages/proto/sources/sqlite"
 )
 
 const namespace = "things"
@@ -144,4 +148,32 @@ func TestRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLost_NamesTheRowsWithoutTheirSecrets(t *testing.T) {
+	t.Parallel()
+	db, vault := storagetest.Open(t), secrets.NewMemory()
+	connections, protoSources := connectionssqlite.New(db, vault), sourcessqlite.New(db, vault)
+	withToken := func(name string) *entities.SavedConnection {
+		return entities.SavedConnectionNew(func(c *entities.SavedConnection) {
+			c.Name, c.URLs = name, []string{"nats://h"}
+			c.Auth = &entities.AuthConfig{Method: entities.AuthMethodToken, Token: new("t")}
+		})
+	}
+	require.NoError(t, connections.Save(t.Context(), withToken("prod"), entities.SavedConnectionNew(func(c *entities.SavedConnection) {
+		c.Name, c.URLs = "open", []string{"nats://h"}
+	})))
+	source := entities.ProtoSourceNew()
+	source.Name, source.SourceType, source.Token = "schemas", entities.SourceTypeGit, new("t")
+	require.NoError(t, protoSources.Save(t.Context(), source))
+
+	lost, err := vaulted.Lost(t.Context(), db, vault)
+	require.NoError(t, err)
+	assert.Empty(t, lost)
+
+	vault.Clear()
+	require.NoError(t, connections.Save(t.Context(), withToken("staging")))
+	lost, err = vaulted.Lost(t.Context(), db, vault)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"prod", "schemas"}, lost)
 }

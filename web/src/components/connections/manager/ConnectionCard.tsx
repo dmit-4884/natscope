@@ -145,6 +145,11 @@ export function ConnectionCard({
               </span>
             )}
           </div>
+          {connection.secretsMissing && (
+            <p className="text-2xs text-status-error-text mt-1">
+              The credentials of this connection are lost. Edit it to enter them again.
+            </p>
+          )}
           {meta && !meta.lastSuccess && meta.lastError && (
             <p
               className="text-2xs text-status-error-text mt-1 truncate"

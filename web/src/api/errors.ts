@@ -67,6 +67,7 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   LIVE_CONSUMER_STALLED: 'The live stream stopped because the page stopped reading it',
   // Connections
   CONNECTION_NOT_FOUND: 'Connection not found',
+  CONNECTION_SECRETS_MISSING: 'The credentials of this connection are lost. Enter them again in its settings',
   CONNECTION_NAME_ALREADY_IN_USE: 'Connection name already in use',
   CLI_CONTEXTS_HOST_DISABLED: "Other machines may reach this Natscope, so it does not read this host's nats CLI contexts: upload the files instead",
   CONNECTION_READ_ONLY: 'This connection is read-only. Turn it off in the connection settings to make changes',

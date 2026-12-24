@@ -13,7 +13,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/altessa-s/go-atlas-core/errors"
-	"github.com/altessa-s/go-atlas/config/observability"
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 	"github.com/altessa-s/go-atlas/observability/metrics"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
@@ -22,6 +22,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/vaulted"
 
+	observabilityconfig "github.com/altessa-s/go-atlas/config/observability"
 	metricsfactory "github.com/altessa-s/go-atlas/factory/observability/metrics"
 	promfactory "github.com/altessa-s/go-atlas/factory/observability/metrics/adapters/prometheus"
 	promadapter "github.com/altessa-s/go-atlas/observability/metrics/adapters/prometheus"
@@ -43,6 +44,10 @@ func InfrastructureModule() fx.Option {
 	return fx.Module("infrastructure",
 		fx.Provide(newMetricsExporter),
 		fx.Provide(newSecretsVault),
+		fx.Invoke(func(lc fx.Lifecycle, db *sqlitedb.DB, vault secrets.Vault) {
+			// In the background: a keychain takes its time with every secret.
+			lc.Append(fx.StartHook(func() { go warnOfLostSecrets(context.Background(), db, vault) }))
+		}),
 		fx.Provide(fx.Annotate(natsgo.NewDialer, fx.As(new(natsclient.Dialer)))),
 		fx.Provide(fx.Annotate(
 			newNATSService,
@@ -76,6 +81,21 @@ func newSecretsVault(cfg *appconfig.Config, db *sqlitedb.DB) (secrets.Vault, err
 		return newFileVault(cfg)
 	default:
 		return newAutoVault(cfg, db)
+	}
+}
+
+// warnOfLostSecrets logs what was saved with secrets the vault does not have any more.
+func warnOfLostSecrets(ctx context.Context, db *sqlitedb.DB, vault secrets.Vault) {
+	defer panics.Handle(ctx)
+	lgr := slog.Default().With(slogx.Module("infra:secrets"))
+	lost, err := vaulted.Lost(ctx, db, vault)
+	if err != nil {
+		lgr.DebugContext(ctx, "could not check the stored secrets", slogx.Error(err))
+		return
+	}
+	if len(lost) > 0 {
+		lgr.WarnContext(ctx, "credentials are missing from the secret vault: enter them again, or stop natscope and restore "+
+			"the vault from a backup", slog.Any("connections_and_sources", lost))
 	}
 }
 

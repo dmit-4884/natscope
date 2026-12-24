@@ -32,6 +32,9 @@ var (
 	// ErrConnectionURLInvalid is returned when a server URL contains "@" but cannot be parsed.
 	ErrConnectionURLInvalid = errors.New("connection: server URL is invalid")
 
+	// ErrConnectionSecretsMissing is returned instead of connecting without the credentials a connection was saved with.
+	ErrConnectionSecretsMissing = errors.New("connection: its credentials are not in the secret vault")
+
 	// ErrConnectionReadOnly is returned when a write is attempted through a read-only connection.
 	ErrConnectionReadOnly = errors.New("connection: read-only")
 

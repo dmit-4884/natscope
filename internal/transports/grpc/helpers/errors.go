@@ -53,6 +53,9 @@ var commonDomainErrors = []struct {
 	{errs.ErrPermissionDenied, errorMapping{codes.PermissionDenied, "permission denied", "PERMISSION_DENIED"}},
 	{secrets.ErrUnavailable, errorMapping{codes.FailedPrecondition, "the OS keychain is not accessible, unlock it and try again", "KEYCHAIN_UNAVAILABLE"}},
 	{errs.ErrSavedConnectionNotFound, errorMapping{codes.NotFound, "connection not found", "CONNECTION_NOT_FOUND"}},
+	{errs.ErrConnectionSecretsMissing, errorMapping{
+		codes.FailedPrecondition, "the credentials of this connection are not in the secret vault any more, enter them again", "CONNECTION_SECRETS_MISSING",
+	}},
 	{errs.ErrConnectionReadOnly, errorMapping{codes.FailedPrecondition, "connection is read-only", "CONNECTION_READ_ONLY"}},
 	{errs.ErrCliContextsHostDisabled, errorMapping{
 		codes.FailedPrecondition, "this host's nats CLI contexts are off while other machines may reach Natscope", "CLI_CONTEXTS_HOST_DISABLED",

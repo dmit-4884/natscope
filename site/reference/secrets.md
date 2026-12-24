@@ -47,6 +47,12 @@ The key is a 256-bit AES key written as 64 hex characters. With it set, Natscope
 the key somewhere the machine cannot read on its own: a password manager, a CI secret, an operator's
 head.
 
+## Lost secrets
+
+A connection whose secrets are missing from the vault is marked in **Settings → Connections**, and Natscope refuses
+to connect with it until you enter them again. Natscope logs the names of such connections and proto sources when it
+starts. Restore the vault from a backup to get them all back.
+
 ## What counts as a secret
 
 - Connection passwords and tokens

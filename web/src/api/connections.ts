@@ -121,6 +121,8 @@ export interface SavedConnection {
   }
   meta?: ConnectionMeta
   readOnly: boolean
+  /** The stored credentials are gone from the secret vault; the server does not connect until they are entered again. */
+  secretsMissing?: boolean
   label?: ConnectionLabel
   createdAt: number
   updatedAt: number
@@ -170,6 +172,7 @@ function toSavedConnection(proto: ProtoSavedConnection): SavedConnection {
     description: proto.description,
     urls: proto.urls,
     readOnly: proto.readOnly,
+    secretsMissing: proto.secretsMissing,
     label: proto.label?.text ? { text: proto.label.text, color: PROTO_TO_LABEL_COLOR[proto.label.color] ?? 'gray' } : undefined,
     createdAt: tsToMillis(proto.createdAt),
     updatedAt: tsToMillis(proto.updatedAt),

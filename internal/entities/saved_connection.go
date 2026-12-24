@@ -300,6 +300,14 @@ type SavedConnection struct {
 	// Meta is the most recent server-probe snapshot; set by the connections
 	// service, never by clients.
 	Meta *ConnectionMeta
+
+	// SecretsMissing means the secrets the connection was saved with are not in the vault; set by the storage.
+	SecretsMissing bool
+}
+
+// TakesSecrets reports whether the settings call for a secret: an auth method, or a client certificate with its key.
+func (c *SavedConnection) TakesSecrets() bool {
+	return (c.Auth != nil && c.Auth.Method != AuthMethodNone) || (c.TLS != nil && ptr.Unwrap(c.TLS.ClientCert) != "")
 }
 
 // SavedConnectionNew creates a new SavedConnection with generated Id and

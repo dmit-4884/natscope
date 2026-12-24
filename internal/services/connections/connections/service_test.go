@@ -801,3 +801,14 @@ func TestService_RejectsALabelTheFormWouldNot(t *testing.T) {
 	})
 	require.NoError(t, err)
 }
+
+func TestLostSecrets_StopEveryUse(t *testing.T) {
+	t.Parallel()
+	lost := &entities.SavedConnection{Name: "prod", URLs: []string{"nats://h"}, SecretsMissing: true}
+	svc := New(&mockStorage{getResult: lost}, &mockLayouts{}, &mockNATSService{}, false)
+
+	_, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c"})
+	require.ErrorIs(t, err, errs.ErrConnectionSecretsMissing)
+	_, err = svc.Duplicate(t.Context(), "c", "copy")
+	require.ErrorIs(t, err, errs.ErrConnectionSecretsMissing)
+}

@@ -19,9 +19,6 @@ import (
 
 var _ storage.Storage = (*Storage)(nil)
 
-// vaultNamespace holds the secrets of proto sources in the vault.
-const vaultNamespace = "proto_sources"
-
 var dbErrors = sqlitedb.Errors{
 	NotFound:  errs.ErrProtoSourceNotFound,
 	Duplicate: errs.ErrProtoSourceNameAlreadyInUse,
@@ -34,7 +31,7 @@ type Storage struct {
 
 // New returns the proto source storage of db, which keeps tokens in vault.
 func New(db *sqlitedb.DB, vault secrets.Vault) *Storage {
-	return &Storage{rows: vaulted.Rows{DB: db, Vault: vault, Namespace: vaultNamespace}}
+	return &Storage{rows: vaulted.Rows{DB: db, Vault: vault, Namespace: vaulted.ProtoSources}}
 }
 
 func (s *Storage) Save(ctx context.Context, sources ...*entities.ProtoSource) error {
