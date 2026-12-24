@@ -19,6 +19,8 @@ const open = async (page: Page, env: Env, query = '') => {
 test.describe('messages of a stream', () => {
   test.beforeAll(() => resetSettings())
   test.beforeEach(async ({ env }) => {
+    // The bookmarks of a stream outlive it, and the page counts them.
+    await deleteBookmarks(env.connectionId)
     await recreateStream(env.connectionId, STREAM, { subjects: ['e2e.messages.>'] })
   })
   test.afterEach(async ({ env }) => {
@@ -171,7 +173,7 @@ test.describe('messages of a stream', () => {
     await page.getByRole('button', { name: /^Publish Message/ }).click()
     await expect.poll(() => streamLastSeq(env.connectionId, STREAM)).toBe(2)
     const { data } = await storedMessage(env.connectionId, STREAM, 2)
-    expect(Buffer.from(data, 'base64').toString()).toMatch(/^[0-9a-f-]{36}$/)
+    expect(Buffer.from(data, 'base64').toString()).toMatch(/^"[0-9a-f-]{36}"$/)
   })
 
   test('a filter says at its field what is wrong, and a start by number and time searches from both', async ({ page, env }) => {

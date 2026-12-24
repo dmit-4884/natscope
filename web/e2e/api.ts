@@ -526,3 +526,9 @@ export async function deleteConnectionsByPrefix(prefix: string): Promise<void> {
     if (c.name.startsWith(prefix)) await call(service, 'DeleteConnection', { id: c.id })
   }
 }
+
+export async function deleteBookmarks(connectionId: string): Promise<void> {
+  const service = 'natscope.bookmarks.v1.BookmarksService'
+  const { bookmarks } = await call<{ bookmarks?: Array<{ id: string }> }>(service, 'ListBookmarks', { connectionId })
+  for (const { id } of bookmarks ?? []) await call(service, 'DeleteBookmark', { id })
+}

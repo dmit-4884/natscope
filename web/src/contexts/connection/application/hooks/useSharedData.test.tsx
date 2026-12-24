@@ -82,7 +82,7 @@ describe('data shared by the tabs', () => {
     expect(b.client.getQueryData(queries.templates)).toBe('read')
   })
 
-  it('is read again when the user returns to the tab, without the remote refs of the sources', async () => {
+  it('is read again when the user returns to the tab, but for the sources, which useSourceChanges follows', async () => {
     const tab = await openTab(queries)
     act(() => focusManager.setFocused(false))
     expect(tab.stale()).toEqual([])
@@ -93,7 +93,7 @@ describe('data shared by the tabs', () => {
       ofTab.setFocused(false)
       ofTab.setFocused(true)
     })
-    expect(tab.stale()).toEqual(['connections', 'layout', 'settings', 'mappings', 'templates', 'sources'])
+    expect(tab.stale()).toEqual(['connections', 'layout', 'settings', 'mappings', 'templates'])
   })
 
   it('works in a browser that forbids the channel', async () => {

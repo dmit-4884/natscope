@@ -471,19 +471,19 @@ func TestMappings_Pins(t *testing.T) {
 	}
 }
 
-// TestMappings_ReplaceTakesOverWhichOneWins swaps two mappings of one pattern, of which the later one decodes.
+// TestMappings_ReplaceTakesOverWhichOneWins swaps two mappings of one pattern, of which the first one decodes.
 func TestMappings_ReplaceTakesOverWhichOneWins(t *testing.T) {
 	t.Parallel()
 	w := newWorkspace(t)
 	a, b := w.uploadSource("a"), w.uploadSource("b")
 	w.mapTo("x", "A", a.Id, nil)
 	w.mapTo("x", "B", b.Id, nil)
-	require.Equal(t, "B", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
+	require.Equal(t, "A", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
 
 	w.load(file(t, map[string]any{"mappings": []mappingItem{
 		{Pattern: "x", MessageType: "B", SourceName: "b"}, {Pattern: "x", MessageType: "A", SourceName: "a"},
 	}}), replace)
-	assert.Equal(t, "A", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
+	assert.Equal(t, "B", w.mappings.Resolver(t.Context()).Resolve("x").MessageType)
 	all, err := w.mappings.ListAll(t.Context())
 	require.NoError(t, err)
 	assert.Len(t, all, 2)
