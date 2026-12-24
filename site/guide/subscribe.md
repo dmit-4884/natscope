@@ -30,7 +30,8 @@ them. Subscribe to them by name, for example `$JS.EVENT.>`, to see them.
 Messages show up newest first with their subject, time and a one-line preview of the payload: the
 decoded JSON when a [subject mapping](/guide/protobuf) matches, the text otherwise. The **request** label
 marks a message whose sender waits for a reply. A message a stream stores has no such label: the stream has
-already confirmed it to the sender. Click a message to open it in the same viewer as stream messages; the
+already confirmed it to the sender. **partly decoded** marks a Protobuf payload whose preview lacks something;
+its tooltip and the viewer say what. Click a message to open it in the same viewer as stream messages; the
 details close with the × in their corner.
 
 A message that matches several of your subjects, such as `orders.created` under both `orders.>` and

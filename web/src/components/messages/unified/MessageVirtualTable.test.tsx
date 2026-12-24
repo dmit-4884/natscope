@@ -190,6 +190,17 @@ describe('MessageVirtualTable live rows', () => {
     expect(rows).toHaveLength(3)
   })
 
+  it('marks a payload its preview does not tell in full', () => {
+    const [whole, partly] = liveMessages([2, 1])
+    const decodeNotes = { validBytes: 4, issueCount: 1, issues: [{ kind: 'wrong_type' as const, path: 'id', number: 1, wireType: 'varint' as const, size: 2, detail: 'expected string' }] }
+    const table = liveTable([{ ...whole, decoded: { id: '1' } }, { ...partly, decoded: { id: null }, decodeNotes: { ...decodeNotes, status: 'partial' } }], true)
+    render(<MessageVirtualTable {...table.props} showPayload />)
+    const [first, second] = within(screen.getByTestId('message-rows')).getAllByRole('row')
+    expect(within(first).queryByTestId('decode-mark')).toBeNull()
+    expect(within(second).getByTestId('decode-mark')).toHaveTextContent('partly decoded')
+    expect(within(second).getByTitle('id: expected string')).toBeInTheDocument()
+  })
+
   it('moves over a gap with the arrow keys', () => {
     const [newer, older] = liveMessages([101, 1])
     render(liveTable([newer, gap, older], true))

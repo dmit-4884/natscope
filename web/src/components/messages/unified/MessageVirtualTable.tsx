@@ -13,6 +13,7 @@ import { CheckIcon, ReplyIcon } from '@/components/ui'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
 import { historyId, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
 import { BookmarkButton } from '../Bookmarks'
+import { decodeMark } from '../decodeLoss'
 import { gapText } from './gapText'
 import { getPayloadPreview, livePayloadPreview } from './messageListUtils'
 
@@ -80,6 +81,7 @@ function GapRow({ gap, translateY }: { gap: FeedGap; translateY: number }) {
 }
 
 function LivePayload({ message, isRequest }: { message: LiveMessage; isRequest: boolean }) {
+  const mark = decodeMark(message)
   return (
     <>
       {isRequest && (
@@ -89,6 +91,17 @@ function LivePayload({ message, isRequest }: { message: LiveMessage; isRequest: 
         >
           <ReplyIcon className="w-3 h-3" />
           request
+        </span>
+      )}
+      {mark && (
+        <span
+          data-testid="decode-mark"
+          className={`shrink-0 rounded px-1 py-0.5 font-sans text-2xs font-medium ${
+            mark.warning ? 'bg-status-warning-bg text-status-warning-text' : 'bg-accent-light text-accent-text'
+          }`}
+          title={mark.details}
+        >
+          {mark.label}
         </span>
       )}
       <span className="truncate">{livePayloadPreview(message) || <span className="font-sans text-content-muted">empty</span>}</span>

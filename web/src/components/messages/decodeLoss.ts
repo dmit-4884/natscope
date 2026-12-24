@@ -20,6 +20,27 @@ export function decodeLoss(notes: DecodeNotes | undefined): DecodeLoss | null {
   return { what: `only its first ${formatBytes(validBytes)} decoded`, onlyUnknown: false }
 }
 
+/** The label of a one-line preview that does not tell the whole payload, with the reasons; null when it does. */
+export function decodeMark(msg: {
+  decodeNotes?: DecodeNotes
+  decodeError?: string
+  decoded?: unknown
+  data_size: number
+}): { label: string; details: string; warning: boolean } | null {
+  const { decodeNotes: notes, decodeError, decoded } = msg
+  const problems = decodeProblems({ decode_notes: notes, decode_error: decodeError })
+  const details = problems.join('\n')
+  if (decoded === undefined || decoded === null) return decodeError ? { label: 'not decoded', details, warning: true } : null
+  if (notes && notes.status !== 'complete') {
+    return { label: 'partly decoded', details, warning: !decodeLoss(notes)?.onlyUnknown }
+  }
+  if (problems.length > 0) return { label: 'partly decoded', details, warning: true }
+  if (notes && msg.data_size === 0) {
+    return { label: 'empty payload', details: 'The payload holds no field, so every field shows its default value.', warning: false }
+  }
+  return null
+}
+
 /** Everything the decoded form of a message lacks, one line each; empty when it tells the whole payload. */
 export function decodeProblems(msg: Pick<Message, 'decode_notes' | 'decode_error'>): string[] {
   const problems = msg.decode_error ? [msg.decode_error] : []
