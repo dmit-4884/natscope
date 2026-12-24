@@ -180,3 +180,23 @@ func TestBridge_SaysWhyItCannotConnect(t *testing.T) {
 		})
 	}
 }
+
+func TestBridge_KeepsThePasswordOfTheAddressToItself(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "no", http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
+	endpoint := strings.Replace(server.URL, "://", "://ann:hunter2@", 1) + "/mcp"
+	client, err := newHTTPClient(endpoint, nil)
+	require.NoError(t, err)
+
+	downstream, _ := mcp.NewInMemoryTransports()
+	err = Bridge(t.Context(), endpoint, client, downstream)
+	require.ErrorContains(t, err, "set webAuth")
+	assert.NotContains(t, err.Error(), "hunter2")
+
+	_, err = newHTTPClient("http://ann:hunter2@127.0.0.1:port/mcp", nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "hunter2")
+}

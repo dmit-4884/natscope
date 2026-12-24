@@ -104,7 +104,7 @@ func Bridge(ctx context.Context, endpoint string, client *http.Client, downstrea
 	upstream, err := mcp.NewClient(&mcp.Implementation{Name: "natscope-mcp-bridge", Version: appinfo.Version}, nil).
 		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &recorded, DisableStandaloneSSE: true}, nil)
 	if err != nil {
-		return connectError(endpoint, answer.status.Load(), err)
+		return connectError(withoutPassword(endpoint), answer.status.Load(), err)
 	}
 	defer upstream.Close() //nolint:errcheck
 
@@ -161,6 +161,15 @@ func connectError(endpoint string, status int64, err error) error {
 	}
 }
 
+// withoutPassword is endpoint for people to read: the program that starts the bridge writes its errors to a log.
+func withoutPassword(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return "the MCP endpoint"
+	}
+	return u.Redacted()
+}
+
 func relay(upstream *mcp.ClientSession, name string) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		params := &mcp.CallToolParams{Name: name}
@@ -214,6 +223,10 @@ const maxRedirects = 10
 func newHTTPClient(endpoint string, auth *appconfig.WebAuthConfig) (*http.Client, error) {
 	base, err := url.Parse(endpoint)
 	if err != nil {
+		// The error of the parser quotes the address, which may hold a password.
+		if parseErr, ok := err.(*url.Error); ok { //nolint:errorlint // url.Parse returns it as it is
+			err = parseErr.Err
+		}
 		return nil, errors.WrapOperation(err, "parse the MCP endpoint")
 	}
 	server := originOf(base)
