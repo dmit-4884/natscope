@@ -32,7 +32,7 @@ func (c *Client) ListStreams(ctx context.Context) ([]entities.StreamInfo, error)
 		if info == nil || strings.HasPrefix(info.Config.Name, "$") {
 			continue
 		}
-		streams = append(streams, *c.withoutFollowers(toStreamInfo(info)))
+		streams = append(streams, *c.withoutOwnConsumers(toStreamInfo(info)))
 	}
 	if err := streamLister.Err(); err != nil {
 		return nil, wrapErr(coreerrs.WrapOperation(err, "list streams"))
@@ -158,7 +158,7 @@ func (c *Client) GetStreamInfo(ctx context.Context, streamName string) (*entitie
 	if err != nil {
 		return nil, err
 	}
-	return c.withoutFollowers(doc.detail()), nil
+	return c.withoutOwnConsumers(doc.detail()), nil
 }
 
 // GetStreamConsumers returns detailed consumer information for a stream.

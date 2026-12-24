@@ -165,6 +165,36 @@ func TestScanMessages_ACallerThatLeavesKeepsNoConsumer(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond)
 }
 
+// TestGetStreamInfo_CountsTheConsumersOfTheUsers reads the count while natscope reads the stream through one of its own.
+func TestGetStreamInfo_CountsTheConsumersOfTheUsers(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	c := dialClient(t, url)
+	js := rawJetStream(t, url)
+	stream, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "S", Subjects: []string{"s.>"}})
+	require.NoError(t, err)
+	_, err = stream.CreateConsumer(t.Context(), jetstream.ConsumerConfig{Durable: "theirs"})
+	require.NoError(t, err)
+	_, err = js.Publish(t.Context(), "s.a", []byte("x"))
+	require.NoError(t, err)
+
+	seen := 0
+	for _, err := range c.ScanMessages(t.Context(), "S", entities.ScanOptions{FromSeq: 1, ToSeq: 1, FetchMethod: fetchMethodConsumer}) {
+		require.NoError(t, err)
+		seen++
+		raw, err := stream.Info(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, 2, raw.State.Consumers, "the server counts both")
+		info, err := c.GetStreamInfo(t.Context(), "S")
+		require.NoError(t, err)
+		assert.Equal(t, 1, info.State.Consumers)
+		list, err := c.ListStreams(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, 1, list[0].State.Consumers)
+	}
+	assert.Equal(t, 1, seen)
+}
+
 // TestConfigChanges_OfOneStreamOrConsumerWaitForEachOther holds the lock of a configuration and starts every call that
 // reads it and writes it back.
 func TestConfigChanges_OfOneStreamOrConsumerWaitForEachOther(t *testing.T) {

@@ -738,7 +738,7 @@ func TestClient_OwnConsumersAreTrackedByName(t *testing.T) {
 	t.Parallel()
 	c := &Client{}
 
-	c.ownConsumers.Store("natscope-live-abc", struct{}{})
+	c.ownConsumers.Store("natscope-live-abc", ownConsumer{stream: "S"})
 	assert.True(t, c.isOwnConsumer("natscope-live-abc"))
 	assert.False(t, c.isOwnConsumer("natscope-live-other"), "a matching prefix is not enough")
 }

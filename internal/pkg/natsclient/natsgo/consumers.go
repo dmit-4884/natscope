@@ -35,6 +35,13 @@ const (
 // ephemeralCleanupTimeout bounds the deletion of a consumer natscope created for itself.
 const ephemeralCleanupTimeout = 5 * time.Second
 
+// ownConsumer is a consumer of this client; none of the users, who see neither its name nor its count.
+type ownConsumer struct {
+	stream string
+	// exists is set once the server has it, and so counts it.
+	exists bool
+}
+
 // readConsumer creates the consumer cfg names to read stream for one call; release deletes it. The consumer is one of
 // the client's own meanwhile. The creation goes on when the caller leaves: only a consumer known to exist can be deleted.
 func (c *Client) readConsumer(
@@ -42,7 +49,8 @@ func (c *Client) readConsumer(
 	stream jetstream.Stream,
 	cfg jetstream.ConsumerConfig,
 ) (_ jetstream.Consumer, release func(), err error) {
-	c.ownConsumers.Store(cfg.Name, struct{}{})
+	own := ownConsumer{stream: stream.CachedInfo().Config.Name}
+	c.ownConsumers.Store(cfg.Name, own)
 	detached := context.WithoutCancel(ctx)
 	remove := func() {
 		defer c.ownConsumers.Delete(cfg.Name)
@@ -73,6 +81,8 @@ func (c *Client) readConsumer(
 			c.ownConsumers.Delete(cfg.Name)
 			return nil, nil, result.err
 		}
+		own.exists = true
+		c.ownConsumers.Store(cfg.Name, own)
 		return result.consumer, remove, nil
 	case <-ctx.Done():
 		go func() {
@@ -88,6 +98,20 @@ func (c *Client) readConsumer(
 func (c *Client) isOwnConsumer(name string) bool {
 	_, own := c.ownConsumers.Load(name)
 	return own
+}
+
+// withoutOwnConsumers takes the consumers this client reads the stream through off the count of its consumers.
+func (c *Client) withoutOwnConsumers(info *entities.StreamInfo) *entities.StreamInfo {
+	if info.State == nil {
+		return info
+	}
+	c.ownConsumers.Range(func(_, value any) bool {
+		if own, ok := value.(ownConsumer); ok && own.exists && own.stream == info.Config.Name && info.State.Consumers > 0 {
+			info.State.Consumers--
+		}
+		return true
+	})
+	return info
 }
 
 // GetConsumersOverview lists every stream, then the consumers of each in parallel; a stream whose consumers

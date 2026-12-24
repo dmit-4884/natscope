@@ -96,11 +96,8 @@ type Client struct {
 	// overviews coalesces concurrent consumers overview listings.
 	overviews singleflight.Group
 
-	// ownConsumers holds the names of the short-lived consumers this client created to read streams.
+	// ownConsumers holds an ownConsumer for every short-lived consumer this client reads a stream through, by its name.
 	ownConsumers sync.Map
-
-	// followed holds the stream of every consumer FollowStream reads through, by the name of the consumer.
-	followed sync.Map
 
 	// remoteLevel is the API level of the JetStream behind api, once an AccountInfo has reported it; levelRefused
 	// records that the server refused the AccountInfo, so it is not asked again.

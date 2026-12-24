@@ -317,8 +317,6 @@ func (f *follower) readConsumer(ctx context.Context) error {
 		return anyConsumer(err, name)
 	}
 	defer release()
-	f.c.followed.Store(name, f.name)
-	defer f.c.followed.Delete(name)
 
 	var received uint64
 	var bytesRead, msgsRead int
@@ -376,21 +374,6 @@ func anyConsumer(err error, name string) error {
 		return &general
 	}
 	return err
-}
-
-// withoutFollowers takes the consumers FollowStream reads through off the count of the consumers of a stream: like in the
-// list of consumers, they are none of the user's.
-func (c *Client) withoutFollowers(info *entities.StreamInfo) *entities.StreamInfo {
-	if info.State == nil {
-		return info
-	}
-	c.followed.Range(func(_, stream any) bool {
-		if stream == info.Config.Name && info.State.Consumers > 0 {
-			info.State.Consumers--
-		}
-		return true
-	})
-	return info
 }
 
 func (f *follower) take(meta *jetstream.MsgMetadata, msg jetstream.Msg) error {
