@@ -106,6 +106,15 @@ func (s *Service) OpenObject(
 	return c.OpenObject(ctx, bucket, name)
 }
 
+// CheckObject fails when a download of the version nuid of an object would.
+func (s *Service) CheckObject(ctx context.Context, connectionID, bucket, name, nuid string) error {
+	c, err := s.client(ctx, connectionID)
+	if err != nil {
+		return err
+	}
+	return c.CheckObject(ctx, bucket, name, nuid)
+}
+
 // PutObjectStream stores an object read from r in an Object Store bucket.
 func (s *Service) PutObjectStream(
 	ctx context.Context,

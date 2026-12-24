@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -44,6 +45,9 @@ const (
 	// maxBytesReached is what the server says when the reason is the size limit of the stream.
 	maxBytesReached = "maximum bytes exceeded"
 )
+
+// uploadIDPattern is what a caller may name a version: it is a token of the subject of the chunks.
+var uploadIDPattern = regexp.MustCompile(`^[a-zA-Z0-9]{16,64}$`)
 
 // PutObject stores an object, serializing writes per (bucket, name) and refusing ones that overflow the bucket.
 func (c *Client) PutObject(ctx context.Context, bucket string, meta entities.ObjectMeta, data []byte) (*entities.ObjectInfo, error) {
@@ -128,9 +132,12 @@ func (c *Client) newObjectUpload(ctx context.Context, bucket string, meta entiti
 		return nil, err
 	}
 
+	if meta.NUID != "" && !uploadIDPattern.MatchString(meta.NUID) {
+		return nil, &errs.NATSValidationError{Description: "the id of an upload has 16 to 64 letters and digits"}
+	}
 	objMeta := convert.Convert(meta, &jetstream.ObjectMeta{})
 	objMeta.Opts = &jetstream.ObjectMetaOptions{ChunkSize: objectChunkSize}
-	id := rand.Text()
+	id := cmp.Or(meta.NUID, rand.Text())
 	u := &objectUpload{
 		c:            c,
 		stream:       stream,

@@ -622,6 +622,9 @@ type KVBucketInfo struct {
 	// MirrorOf is the bucket this one mirrors; empty when it is not a mirror.
 	MirrorOf string
 
+	// LastRevision is the revision written last, 0 for none.
+	LastRevision uint64
+
 	// Raw is the raw JSON representation of the info of the stream behind the bucket.
 	Raw string
 }
@@ -681,17 +684,35 @@ type KVKeysQuery struct {
 	// Filter is a NATS subject pattern over key names; empty lists every key.
 	Filter string
 
+	// Contains is text the names contain, in any case.
+	Contains string
+
+	// IncludeDeleted lists the deleted and purged keys the bucket still has a marker of.
+	IncludeDeleted bool
+
 	// Limit caps the number of keys returned; zero or less applies the default.
 	Limit int
 }
 
+// KVKey is a key in a listing of a bucket.
+type KVKey struct {
+	// Name is the name of the key.
+	Name string
+
+	// Operation is what its last revision did: put, or delete or purge for a key that is gone.
+	Operation string
+}
+
 // KVKeyList is one listing of a bucket's keys.
 type KVKeyList struct {
-	// Keys are the matching key names, each listed once.
-	Keys []string
+	// Keys are the first matching keys by name.
+	Keys []KVKey
 
-	// Truncated reports that more keys matched than the limit allowed.
-	Truncated bool
+	// Total is how many keys match, those past the limit included.
+	Total int
+
+	// Incomplete reports that the bucket has too many keys to read them all, so others may match too.
+	Incomplete bool
 }
 
 // ObjectBucketConfig is the config of a new Object Store bucket.
@@ -812,6 +833,9 @@ type ObjectMeta struct {
 
 	// Metadata is custom key-value metadata.
 	Metadata map[string]string
+
+	// NUID names the new version, so that a caller who lost the answer can tell whether it was stored; empty picks one.
+	NUID string
 
 	// Create stores the object only when the bucket has none of that name; a deleted one does not count.
 	Create bool

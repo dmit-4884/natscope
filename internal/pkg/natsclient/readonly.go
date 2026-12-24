@@ -197,6 +197,10 @@ func (r *readOnlyClient) OpenObject(ctx context.Context, bucket, name string) (i
 	return r.inner.OpenObject(ctx, bucket, name)
 }
 
+func (r *readOnlyClient) CheckObject(ctx context.Context, bucket, name, nuid string) error {
+	return r.inner.CheckObject(ctx, bucket, name, nuid)
+}
+
 func (r *readOnlyClient) PutObjectStream(context.Context, string, entities.ObjectMeta, io.Reader, int64) (*entities.ObjectInfo, error) {
 	return nil, errs.ErrConnectionReadOnly
 }

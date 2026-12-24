@@ -7,8 +7,11 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"regexp"
 
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // The names of the streams behind the buckets: KV_<bucket> and OBJ_<bucket>.
@@ -30,10 +33,22 @@ func (w *jetStreamWatch) readSubjects(stream, subject string) []string {
 	return w.subjectsFor(stream, subjMsgGet, subjDirectGet, subjDirectGetPrefix+subject)
 }
 
-// validateBucketName rejects a bucket whose stream name would exceed MaxNATSNameLength. The name is part of the API
-// subject, and the server closes the connection on a subject longer than its control line.
+// bucketNamePattern is what nats.go takes for the name of a bucket.
+var bucketNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+// validateBucketName rejects a name no bucket has, and one whose stream name would exceed MaxNATSNameLength. The name is
+// part of the API subject, and the server closes the connection on a subject longer than its control line.
 func validateBucketName(streamPrefix, bucket string) error {
-	return wrapErr(validateLength("bucket name", bucket, MaxNATSNameLength-len(streamPrefix)))
+	if err := validateLength("bucket name", bucket, MaxNATSNameLength-len(streamPrefix)); err != nil {
+		return wrapErr(err)
+	}
+	if !bucketNamePattern.MatchString(bucket) {
+		return &errs.NATSValidationError{
+			Description: fmt.Sprintf("the bucket name %q is not allowed: use letters without accents, digits, - and _", bucket),
+			Cause:       jetstream.ErrInvalidBucketName,
+		}
+	}
+	return nil
 }
 
 // watchStore runs fn, a call on a bucket, under a violation watch for subjects. Apart from a violation and a timeout,

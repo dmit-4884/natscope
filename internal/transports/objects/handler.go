@@ -49,9 +49,11 @@ var httpStatuses = map[codes.Code]int{
 const clientTimeout = time.Minute
 
 // Handler downloads an object on GET and uploads one on PUT; the connection, bucket and name query parameters name it.
+// A GET with check=<nuid> only tells whether the download of that version would work: a browser that saves a file shows
+// nobody the reason of a failure.
 // An upload with create=true replaces nothing: it fails with 409 when the bucket has an object of that name. One with
 // replace=<nuid> replaces that version, whose description and headers it keeps, and fails with 409 when the bucket holds
-// another one.
+// another one. An id=<nuid> names the new version, so the client can look for it when the answer is lost.
 type Handler struct {
 	objects natssvc.ObjectStore
 	logger  *slog.Logger
@@ -99,6 +101,14 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		writeMessage(w, http.StatusBadRequest, errMissingTarget.Error())
 		return
 	}
+	if nuid := r.URL.Query().Get("check"); nuid != "" {
+		if err := h.objects.CheckObject(r.Context(), t.connection, t.bucket, t.name, nuid); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	body, info, err := h.objects.OpenObject(r.Context(), t.connection, t.bucket, t.name)
 	if err != nil {
 		h.fail(w, r, err)
@@ -136,7 +146,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	meta := entities.ObjectMeta{Name: t.name, Description: q.Get("description"), Replaces: q.Get("replace")}
+	meta := entities.ObjectMeta{Name: t.name, Description: q.Get("description"), NUID: q.Get("id"), Replaces: q.Get("replace")}
 	if create := q.Get("create"); create != "" {
 		var err error
 		if meta.Create, err = strconv.ParseBool(create); err != nil {

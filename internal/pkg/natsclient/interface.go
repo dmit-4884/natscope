@@ -228,7 +228,7 @@ type KVStore interface {
 	// GetKVBucket returns info for one KeyValue bucket.
 	GetKVBucket(ctx context.Context, bucket string) (*entities.KVBucketInfo, error)
 
-	// ListKVKeys returns up to query.Limit keys matching query.Filter, filtered on the server.
+	// ListKVKeys returns the first query.Limit keys by name that match query.
 	ListKVKeys(ctx context.Context, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error)
 
 	// WatchKV reports every change from now on to keys matching filter; the channel closes when the watch ends.
@@ -281,6 +281,10 @@ type ObjectStore interface {
 	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader. A read at the end of
 	// content that does not match its digest is errs.ErrObjectDamaged.
 	OpenObject(ctx context.Context, bucket string, name string) (io.ReadCloser, *entities.ObjectInfo, error)
+
+	// CheckObject fails when a download of the version nuid of an object would: the object is gone, was replaced, or a
+	// part of its content is missing.
+	CheckObject(ctx context.Context, bucket, name, nuid string) error
 
 	// PutObjectStream stores an object read from r; size, when not negative, is its length. A failed upload leaves the
 	// object of that name as it was. With meta.Create an existing one is errs.ErrObjectAlreadyExists.

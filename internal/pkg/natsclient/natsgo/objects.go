@@ -6,6 +6,7 @@ package natsgo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -248,6 +249,46 @@ func (c *Client) openObject(ctx context.Context, bucket, name string, stall time
 		return nil, nil, wrapErr(err)
 	}
 	return stream, toObjectInfo(info), nil
+}
+
+// CheckObject reports whether a download of the version nuid of an object would work: it fails with errs.ErrObjectNotFound
+// when the object is gone, with errs.ErrObjectChanged when the bucket holds another version, and with
+// errs.ErrObjectDamaged when a part of its content is missing.
+func (c *Client) CheckObject(ctx context.Context, bucket, name, nuid string) error {
+	if err := validateNATSSubjectLength("object name", name); err != nil {
+		return wrapErr(err)
+	}
+	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
+	defer cancel()
+
+	obj, err := c.jetStream.ObjectStore(ctx, bucket)
+	if err != nil {
+		return wrapErr(err)
+	}
+	info, err := obj.GetInfo(ctx, name)
+	if err != nil {
+		return wrapErr(err)
+	}
+	if info.NUID != nuid {
+		return errs.ErrObjectChanged
+	}
+	if info.Opts != nil && info.Opts.Link != nil {
+		return nil
+	}
+
+	stream, err := c.jetStream.Stream(ctx, objectStreamPrefix+bucket)
+	if err != nil {
+		return wrapErr(err)
+	}
+	chunks := fmt.Sprintf(subjObjectChunk, bucket) + nuid
+	stored, err := stream.Info(ctx, jetstream.WithSubjectFilter(chunks))
+	if err != nil {
+		return wrapErr(err)
+	}
+	if stored.State.Subjects[chunks] != uint64(info.Chunks) {
+		return errs.ErrObjectDamaged
+	}
+	return nil
 }
 
 // withStall returns ctx with a reported deadline that stays stall ahead. nats.go gives an object read without a deadline

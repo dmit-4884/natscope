@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
+	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // objectHTTP calls the object transfer route and returns the status and the body.
@@ -108,6 +109,59 @@ func TestObjectDownload_ADamagedObjectFails(t *testing.T) {
 
 	assert.Equal(t, http.StatusInternalServerError, status)
 	assert.Contains(t, string(answer), "the object is damaged")
+}
+
+// TestObjectTransfer_TellsWhichVersionIsStored names the version of an upload and asks whether it can be downloaded: a
+// browser that lost an answer, or is about to save a file, has nothing else to go by.
+func TestObjectTransfer_TellsWhichVersionIsStored(t *testing.T) {
+	env := setupE2E(t)
+	connID := kvObjTestConn(t, env, "object-versions")
+	js := jetStreamFor(t, env.natsURL)
+	store, err := js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "FILES"})
+	require.NoError(t, err)
+	const first, second = "UPLOAD0000000001", "UPLOAD0000000002"
+	put := func(more string) int {
+		status, _ := objectHTTP(t, env, http.MethodPut, connID, "FILES", "o", more, bytes.NewReader([]byte("content")))
+		return status
+	}
+	check := func(nuid string) int {
+		status, _ := objectHTTP(t, env, http.MethodGet, connID, "FILES", "o", "&check="+nuid, nil)
+		return status
+	}
+
+	require.Equal(t, http.StatusNoContent, put("&create=true&id="+first))
+	info, err := store.GetInfo(t.Context(), "o")
+	require.NoError(t, err)
+	assert.Equal(t, first, info.NUID)
+	assert.Equal(t, http.StatusNoContent, check(first))
+	assert.Equal(t, http.StatusBadRequest, put("&id=a.b"), "the id is a token of a subject")
+
+	require.Equal(t, http.StatusNoContent, put("&id="+second))
+	assert.Equal(t, http.StatusConflict, check(first), "another version took its place")
+
+	stream, err := js.Stream(t.Context(), "OBJ_FILES")
+	require.NoError(t, err)
+	require.NoError(t, stream.Purge(t.Context(), jetstream.WithPurgeSubject("$O.FILES.C.>")))
+	assert.Equal(t, http.StatusInternalServerError, check(second), "its content is gone")
+
+	require.NoError(t, store.Delete(t.Context(), "o"))
+	assert.Equal(t, http.StatusNotFound, check(second))
+}
+
+// TestBuckets_ABadNameIsRefusedInWords creates buckets under names NATS clients do not take.
+func TestBuckets_ABadNameIsRefusedInWords(t *testing.T) {
+	env := setupE2E(t)
+	connID := kvObjTestConn(t, env, "bucket-names")
+	for _, name := range []string{"a b", "a.b", "корзина", "a*"} {
+		_, err := env.management.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
+			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: name},
+		}))
+		require.ErrorContains(t, err, "use letters without accents, digits, - and _", name)
+		_, err = env.management.CreateObjectBucket(t.Context(), connect.NewRequest(&managementpb.CreateObjectBucketRequest{
+			ConnectionId: connID, Config: &natstypes.ObjectBucketConfig{Bucket: name},
+		}))
+		require.ErrorContains(t, err, "use letters without accents, digits, - and _", name)
+	}
 }
 
 // TestKVBuckets_APlainStreamIsNoBucket asks to delete a stream that only has the name of a bucket.
