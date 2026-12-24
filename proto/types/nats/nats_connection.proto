@@ -107,11 +107,17 @@ message ConnectionConfig {
 
   // Optional. JetStream domain to manage, e.g. "hub" for a leaf node; API calls go to $JS.<domain>.API. Like the
   // server, a domain may not hold whitespace, ".", "*" or ">".
-  optional string jetstream_domain = 7 [(buf.validate.field).string = {max_len: 256, pattern: "^[^\\s.*>]*$"}];
+  optional string jetstream_domain = 7 [
+    (buf.validate.field).string.max_len = 256,
+    (buf.validate.field).cel = {id: "natscope.connections.jetstream_domain", message: "a JetStream domain is one word without spaces, dots, * or >", expression: "this.matches(r'^[^\\s.*>]*$')"}
+  ];
 
   // Optional. JetStream API prefix imported from another account, e.g. "JS.orders.API"; replaces $JS.API. A subject
   // of non-empty tokens without whitespace or wildcards.
-  optional string jetstream_api_prefix = 8 [(buf.validate.field).string = {max_len: 256, pattern: "^([^\\s.*>]+(\\.[^\\s.*>]+)*)?$"}];
+  optional string jetstream_api_prefix = 8 [
+    (buf.validate.field).string.max_len = 256,
+    (buf.validate.field).cel = {id: "natscope.connections.jetstream_api_prefix", message: "an API prefix has no spaces, wildcards or empty parts, like JS.orders.API", expression: "this.matches(r'^([^\\s.*>]+(\\.[^\\s.*>]+)*)?$')"}
+  ];
 }
 
 // Reconnection behavior settings.
@@ -162,7 +168,10 @@ enum LabelColor {
 // A short colored tag that names a connection's environment, e.g. a red PROD.
 message ConnectionLabel {
   // Required. Tag text. An empty text on update removes the label.
-  string text = 1 [(buf.validate.field).string = {max_len: 16, pattern: "^[^\\p{Cc}\\p{Cf}]*$"}];
+  string text = 1 [
+    (buf.validate.field).string.max_len = 16,
+    (buf.validate.field).cel = {id: "natscope.connections.label_characters", message: "remove the control or invisible characters", expression: "this.matches(r'^[^\\p{Cc}\\p{Cf}]*$')"}
+  ];
 
   // Optional. Tag color.
   LabelColor color = 2 [(buf.validate.field).enum.defined_only = true];

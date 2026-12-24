@@ -606,7 +606,7 @@ message CreateConsumerRequest {
   int32 priority_policy = 32 [(buf.validate.field).int32 = {in: [0, 1, 2, 3]}];
 
   // Optional. Priority group names; required when a priority policy is set.
-  repeated string priority_groups = 33 [(buf.validate.field).repeated.items.string.pattern = "^[a-zA-Z0-9/_=-]{1,16}$"];
+  repeated string priority_groups = 33 [(buf.validate.field).repeated.items.cel = {id: "natscope.nats.priority_group", message: "a group has 1 to 16 letters, digits or the characters / _ = -", expression: "this.matches(r'^[a-zA-Z0-9/_=-]{1,16}$')"}];
 
   // Optional. How long a pinned client may stay idle before it is unpinned (server default 2m).
   google.protobuf.Duration pinned_ttl = 34;
@@ -682,7 +682,7 @@ message UpdateConsumerRequest {
   optional int32 priority_policy = 19 [(buf.validate.field).int32 = {in: [0, 1, 2, 3]}];
 
   // Optional. A non-empty list replaces the priority groups.
-  repeated string priority_groups = 20 [(buf.validate.field).repeated.items.string.pattern = "^[a-zA-Z0-9/_=-]{1,16}$"];
+  repeated string priority_groups = 20 [(buf.validate.field).repeated.items.cel = {id: "natscope.nats.priority_group", message: "a group has 1 to 16 letters, digits or the characters / _ = -", expression: "this.matches(r'^[a-zA-Z0-9/_=-]{1,16}$')"}];
 
   // Optional. Updated pinned client idle timeout.
   google.protobuf.Duration pinned_ttl = 21;
@@ -798,7 +798,7 @@ message UnpinConsumerRequest {
   string consumer_name = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
 
   // Required. Priority group whose pinned client is released.
-  string group = 4 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.pattern = "^[a-zA-Z0-9/_=-]{1,16}$"];
+  string group = 4 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).cel = {id: "natscope.nats.priority_group", message: "a group has 1 to 16 letters, digits or the characters / _ = -", expression: "this.matches(r'^[a-zA-Z0-9/_=-]{1,16}$')"}];
 }
 
 // Defines the response message for unpinning a consumer.

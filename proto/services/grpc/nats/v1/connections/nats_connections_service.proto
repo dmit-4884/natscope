@@ -47,8 +47,9 @@ message CreateConnectionRequest {
   string name = 1 [
     (google.api.field_behavior) = REQUIRED,
     (buf.validate.field).required = true,
-    (buf.validate.field).string = {min_len: 1, max_len: 256, pattern: "^[^\\p{Cc}\\p{Cf}]+$"},
-    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "name must not be blank", expression: "this.matches('\\\\S')"}
+    (buf.validate.field).string = {min_len: 1, max_len: 256},
+    (buf.validate.field).cel = {id: "natscope.connections.name_characters", message: "remove the control or invisible characters", expression: "this.matches(r'^[^\\p{Cc}\\p{Cf}]*$')"},
+    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "enter a name", expression: "this.matches('\\\\S')"}
   ];
 
   // Optional. User description or notes about this connection.
@@ -60,7 +61,10 @@ message CreateConnectionRequest {
     (buf.validate.field).repeated = {
       min_items: 1,
       max_items: 32,
-      items: {string: {min_len: 1, max_len: 2048, pattern: "^(?:(?:nats|tls|ws|wss)://[^ \t\n\r<>]+|(?:[^ \t\n\r<>/@]+@)?(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$"}}
+      items: {
+        string: {min_len: 1, max_len: 2048}
+        cel: {id: "natscope.connections.server_url", message: "enter a server as nats://host:port, tls://, ws:// or wss://, or as host:port", expression: "this.matches(r'^(?:(?:nats|tls|ws|wss)://[^ \\t\\n\\r<>]+|(?:[^ \\t\\n\\r<>/@]+@)?(?:[^ \\t\\n\\r<>:/@\\[\\]]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$')"}
+      }
     }
   ];
 
@@ -116,8 +120,9 @@ message UpdateConnectionRequest {
 
   // Optional. Updated display name for the connection.
   optional string name = 2 [
-    (buf.validate.field).string = {max_len: 256, pattern: "^[^\\p{Cc}\\p{Cf}]*$"},
-    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "name must not be blank", expression: "this.matches('\\\\S')"}
+    (buf.validate.field).string = {max_len: 256},
+    (buf.validate.field).cel = {id: "natscope.connections.name_characters", message: "remove the control or invisible characters", expression: "this.matches(r'^[^\\p{Cc}\\p{Cf}]*$')"},
+    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "enter a name", expression: "this.matches('\\\\S')"}
   ];
 
   // Optional. Updated description.
@@ -126,7 +131,10 @@ message UpdateConnectionRequest {
   // Optional. Updated NATS server URLs. Replaces all existing URLs.
   repeated string urls = 4 [(buf.validate.field).repeated = {
     max_items: 32,
-    items: {string: {min_len: 1, max_len: 2048, pattern: "^(?:(?:nats|tls|ws|wss)://[^ \t\n\r<>]+|(?:[^ \t\n\r<>/@]+@)?(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$"}}
+    items: {
+        string: {min_len: 1, max_len: 2048}
+        cel: {id: "natscope.connections.server_url", message: "enter a server as nats://host:port, tls://, ws:// or wss://, or as host:port", expression: "this.matches(r'^(?:(?:nats|tls|ws|wss)://[^ \\t\\n\\r<>]+|(?:[^ \\t\\n\\r<>/@]+@)?(?:[^ \\t\\n\\r<>:/@\\[\\]]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$')"}
+      }
   }];
 
   // Optional. Updated authentication configuration. Replaces the entire auth config.
@@ -190,7 +198,10 @@ message TestConnectionRequest {
     (buf.validate.field).repeated = {
       min_items: 1,
       max_items: 32,
-      items: {string: {min_len: 1, max_len: 2048, pattern: "^(?:(?:nats|tls|ws|wss)://[^ \t\n\r<>]+|(?:[^ \t\n\r<>/@]+@)?(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$"}}
+      items: {
+        string: {min_len: 1, max_len: 2048}
+        cel: {id: "natscope.connections.server_url", message: "enter a server as nats://host:port, tls://, ws:// or wss://, or as host:port", expression: "this.matches(r'^(?:(?:nats|tls|ws|wss)://[^ \\t\\n\\r<>]+|(?:[^ \\t\\n\\r<>/@]+@)?(?:[^ \\t\\n\\r<>:/@\\[\\]]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]{1,5})?)$')"}
+      }
     }
   ];
 
@@ -344,8 +355,9 @@ message DuplicateConnectionRequest {
   string name = 2 [
     (google.api.field_behavior) = REQUIRED,
     (buf.validate.field).required = true,
-    (buf.validate.field).string = {min_len: 1, max_len: 256, pattern: "^[^\\p{Cc}\\p{Cf}]+$"},
-    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "name must not be blank", expression: "this.matches('\\\\S')"}
+    (buf.validate.field).string = {min_len: 1, max_len: 256},
+    (buf.validate.field).cel = {id: "natscope.connections.name_characters", message: "remove the control or invisible characters", expression: "this.matches(r'^[^\\p{Cc}\\p{Cf}]*$')"},
+    (buf.validate.field).cel = {id: "natscope.connections.name_not_blank", message: "enter a name", expression: "this.matches('\\\\S')"}
   ];
 }
 
@@ -456,7 +468,8 @@ message CliContextFile {
   // Required. File name, e.g. "prod.json"; the context is named after it.
   string name = 1 [
     (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).string = {min_len: 1, max_len: 256, pattern: "^[^/\\\\\\p{Cc}]+$"}
+    (buf.validate.field).string = {min_len: 1, max_len: 256},
+    (buf.validate.field).cel = {id: "natscope.connections.context_file_name", message: "a file name has no slashes or control characters", expression: "this.matches(r'^[^/\\\\\\p{Cc}]*$')"}
   ];
 
   // Required. File content.

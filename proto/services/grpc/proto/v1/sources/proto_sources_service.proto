@@ -59,7 +59,7 @@ message CreateSourceRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 200,
-    (buf.validate.field).string.pattern = "^[^\\x00-\\x1f\\x7f]+$",
+    (buf.validate.field).cel = {id: "natscope.proto.source_name", message: "remove the control characters", expression: "this.matches(r'^[^\\x00-\\x1f\\x7f]*$')"},
     (google.api.field_behavior) = REQUIRED
   ];
 
@@ -127,7 +127,7 @@ message UpdateSourceRequest {
   optional string name = 2 [
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 200,
-    (buf.validate.field).string.pattern = "^[^\\x00-\\x1f\\x7f]+$"
+    (buf.validate.field).cel = {id: "natscope.proto.source_name", message: "remove the control characters", expression: "this.matches(r'^[^\\x00-\\x1f\\x7f]*$')"}
   ];
   optional string repository = 3;
   optional string token = 4;
