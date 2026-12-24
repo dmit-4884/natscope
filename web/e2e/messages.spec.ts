@@ -24,7 +24,6 @@ test.describe('messages of a stream', () => {
     await recreateStream(env.connectionId, STREAM, { subjects: ['e2e.messages.>'] })
   })
   test.afterEach(async ({ env }) => {
-    await deleteBookmarks(env.connectionId)
     await deleteStream(env.connectionId, STREAM)
     await deleteStream(env.connectionId, OTHER)
   })
