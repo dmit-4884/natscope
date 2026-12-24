@@ -14,6 +14,8 @@ import (
 var (
 	// ErrFull means the disk has no space for a change.
 	ErrFull error = sqlite3.FULL
+	// ErrGone means the file was deleted or replaced while it is open.
+	ErrGone = errors.New("the database file was deleted or replaced")
 	// ErrDamaged means the file does not hold what SQLite wrote.
 	ErrDamaged error = sqlite3.CORRUPT
 	// ErrInterrupted means the request ended while its statement ran.

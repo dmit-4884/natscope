@@ -19,12 +19,25 @@ type Queryer interface {
 // txKey is the context key of the transaction open on db.
 type txKey struct{ db *DB }
 
+// writer refuses to change a database whose file is gone.
+type writer struct {
+	*sql.DB
+	db *DB
+}
+
+func (w writer) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if err := w.db.checkFile(); err != nil {
+		return nil, err
+	}
+	return w.DB.ExecContext(ctx, query, args...)
+}
+
 // Queryer returns the transaction WithTransaction put on ctx, or the database itself outside one.
 func (db *DB) Queryer(ctx context.Context) Queryer {
 	if tx, ok := ctx.Value(txKey{db}).(*sql.Tx); ok {
 		return tx
 	}
-	return db.pool
+	return writer{DB: db.pool, db: db}
 }
 
 // WithTransaction runs fn in a transaction and commits it when fn returns nil. Statements join it through the context
@@ -34,6 +47,9 @@ func (db *DB) Queryer(ctx context.Context) Queryer {
 func (db *DB) WithTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, nested := ctx.Value(txKey{db}).(*sql.Tx); nested {
 		return fn(ctx)
+	}
+	if err := db.checkFile(); err != nil {
+		return err
 	}
 	conn, err := db.pool.Conn(ctx)
 	if err != nil {

@@ -98,6 +98,12 @@ you enter them again.
 Mount a volume, and set `SECRETS__BACKEND=file` when you want the file vault regardless. See
 [Secrets](/reference/secrets).
 
+## Nothing can be saved: natscope.db was deleted or replaced
+
+The database file disappeared while Natscope was running. Natscope still shows what it has read and refuses
+changes, because they would be lost with the process. Put the file back, or restart Natscope to begin with an empty
+workspace.
+
 ## Still stuck
 
 Open an issue at [github.com/dmit-4884/natscope/issues](https://github.com/dmit-4884/natscope/issues)

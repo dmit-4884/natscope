@@ -5,6 +5,7 @@ package fx
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/errors"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/connections"
 	"github.com/dmit-4884/natscope/internal/storages/history"
@@ -26,6 +28,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/storages/settings"
 	"github.com/dmit-4884/natscope/internal/storages/templates"
 
+	slogx "github.com/altessa-s/go-slogx"
 	connectionssqlite "github.com/dmit-4884/natscope/internal/storages/connections/sqlite"
 	historysqlite "github.com/dmit-4884/natscope/internal/storages/history/sqlite"
 	layoutssqlite "github.com/dmit-4884/natscope/internal/storages/layouts/sqlite"
@@ -64,9 +67,16 @@ func newDatabase(cfg *appconfig.Config, lc fx.Lifecycle) (*sqlitedb.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), dataDirPerm); err != nil {
 		return nil, errors.WrapOperation(err, "create data directory")
 	}
+	_, statErr := os.Stat(path)
 	db, err := sqlitedb.Open(context.Background(), path, migrations.FS)
 	if err != nil {
 		return nil, err
+	}
+	// The vault is written after the database, so one without the other means that the database was lost.
+	if os.IsNotExist(statErr) && secrets.HasFile(filepath.Dir(path)) {
+		slog.Default().With(slogx.Module("infra:database")).Warn("natscope.db is missing beside its secret vault: "+
+			"started with an empty workspace; to get the old one back, stop natscope and restore the file from a backup",
+			slog.String("path", path))
 	}
 	lc.Append(fx.StopHook(db.Close))
 	return db, nil

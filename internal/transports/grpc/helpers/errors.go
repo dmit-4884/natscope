@@ -48,6 +48,11 @@ var commonDomainErrors = []struct {
 	{sqlitedb.ErrInterrupted, errorMapping{codes.Canceled, "canceled", "CANCELED"}},
 	{sqlitedb.ErrFull, errorMapping{codes.ResourceExhausted, diskFullMessage, "DISK_FULL"}},
 	{syscall.ENOSPC, errorMapping{codes.ResourceExhausted, diskFullMessage, "DISK_FULL"}},
+	{sqlitedb.ErrGone, errorMapping{
+		codes.DataLoss,
+		"nothing can be saved: natscope.db was deleted or replaced while natscope runs. Put the file back, or restart natscope to begin anew",
+		"DATABASE_GONE",
+	}},
 	{sqlitedb.ErrDamaged, errorMapping{codes.DataLoss, "the database file is damaged, restore natscope.db from a backup", "DATABASE_DAMAGED"}},
 	{errs.ErrUnauthorized, errorMapping{codes.Unauthenticated, "unauthorized", "UNAUTHORIZED"}},
 	{errs.ErrPermissionDenied, errorMapping{codes.PermissionDenied, "permission denied", "PERMISSION_DENIED"}},

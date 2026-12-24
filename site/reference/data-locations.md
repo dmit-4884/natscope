@@ -19,6 +19,9 @@ Default `~/.natscope/data`, overridden with `STORAGE__LOCAL__DATA_DIR`.
 | `secrets.vault` | The encrypted secret vault, present only when the `file` backend is in use. |
 | `vault.key` | The vault encryption key, written only when `SECRETS__FILE_KEY` is unset. |
 
+Do not delete or replace `natscope.db` while Natscope runs: it then refuses every change. When Natscope starts
+with a vault but no database, it logs a warning and opens an empty workspace.
+
 One Natscope process uses a data directory at a time. A second one stops at startup and names the locked
 file.
 

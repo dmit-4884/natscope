@@ -36,6 +36,8 @@ PRAGMA foreign_keys = on;
 // DB is an open database. It has one connection, so statements run one at a time.
 type DB struct {
 	pool *sql.DB
+	path string
+	file os.FileInfo
 }
 
 // Open opens the database at path, creates it when missing and applies the migrations it has not seen yet.
@@ -49,11 +51,26 @@ func Open(ctx context.Context, path string, migrations fs.FS) (*DB, error) {
 	}
 	pool.SetMaxOpenConns(1)
 
-	db := &DB{pool: pool}
-	if err := db.migrate(ctx, migrations); err != nil {
+	db := &DB{pool: pool, path: path}
+	if err = db.migrate(ctx, migrations); err != nil {
 		return nil, errors.Join(describeOpenError(path, err), db.Close())
 	}
+	if db.file, err = os.Stat(path); err != nil {
+		return nil, errors.Join(fmt.Errorf("open database %s: %w", path, err), db.Close())
+	}
 	return db, nil
+}
+
+// checkFile reports whether the open file is still the one at the path. SQLite keeps writing to a file that was deleted
+// or replaced, and everything it saved there is lost with the process.
+func (db *DB) checkFile() error {
+	if db.file == nil { // the migrations run before the file is known
+		return nil
+	}
+	if now, err := os.Stat(db.path); err != nil || !os.SameFile(db.file, now) {
+		return fmt.Errorf("%w: %s", ErrGone, db.path)
+	}
+	return nil
 }
 
 // Close releases the lock on the database file.

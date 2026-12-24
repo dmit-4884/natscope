@@ -4,6 +4,8 @@
 package sqlitedb_test
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -196,4 +198,31 @@ func TestOpen_RefusesMigrationThatLeavesOrphans(t *testing.T) {
 	_, err := sqlitedb.Open(t.Context(), path, script(createParentAndChild, "DELETE FROM parents;"))
 	require.ErrorContains(t, err, "000002_second.sql")
 	require.ErrorContains(t, err, "rows refer to rows that do not exist")
+}
+
+func TestWrites_AreRefusedOnceTheFileIsGone(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not let an open file be deleted")
+	}
+
+	for name, lose := range map[string]func(path string) error{
+		"deleted": os.Remove,
+		"replaced": func(path string) error {
+			return errors.Join(os.Rename(path, path+".old"), os.WriteFile(path, nil, 0o600))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "test.db")
+			db := openAt(t, path, script(createItems))
+			t.Cleanup(func() { require.NoError(t, db.Close()) })
+			insertItem(t, db, "a", 1)
+			require.NoError(t, lose(path))
+
+			require.ErrorIs(t, insertIn(t.Context(), db, "b"), sqlitedb.ErrGone)
+			require.ErrorIs(t, db.WithTransaction(t.Context(), func(ctx context.Context) error { return insertIn(ctx, db, "b") }), sqlitedb.ErrGone)
+			assert.Equal(t, 1, countItems(t, db), "what is open can still be read")
+		})
+	}
 }
