@@ -9,7 +9,7 @@ import { formatBytes, formatDateTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import {
-  getActiveConnectionId,
+  connectionMoved,
   inboxPrefixError,
   jetStreamTargetErrors,
   parseServerUrls,
@@ -23,10 +23,11 @@ import {
 } from '@/contexts/connection'
 import { ConnectionForm } from '@/components/connections/manager/ConnectionForm'
 import { ConnectionChecks } from '@/components/connections/manager/ConnectionChecks'
+import { ServerTests } from '@/components/connections/manager/ServerTests'
 import { emptyTls, noSecretsSet, type ConnectionFormData } from '@/components/connections/manager/connectionFormData'
 import { buildAuth, changesDestination, connectionPatch } from '@/components/connections/manager/connectionPatch'
-import { forgetConnectionData } from '@/stores/session'
 import { connectionChecks, type SavedConnection, type TestConnectionResponse } from '@/api/connections'
+import { settingsPaths } from '@/utils/paths'
 
 interface Props {
   mode: 'create' | 'edit'
@@ -184,7 +185,7 @@ export default function ConnectionEditPage({ mode }: Props) {
     }
   }
 
-  const handleCancel = () => navigate('/settings/connections')
+  const handleCancel = () => navigate(settingsPaths.connections)
 
   const checkUrls = () => {
     const servers = parseServerUrls(form.urls)
@@ -213,7 +214,7 @@ export default function ConnectionEditPage({ mode }: Props) {
       if (isEdit && id) {
         const patch = connectionPatch(form, snapshot, existing?.connection)
         await updateMutation.mutateAsync({ id, connection: patch })
-        if (id === getActiveConnectionId() && changesDestination(patch)) forgetConnectionData(queryClient)
+        if (changesDestination(patch)) connectionMoved(queryClient, id)
         toast.success('Connection updated')
       } else {
         const labelText = form.labelText.trim()
@@ -230,7 +231,7 @@ export default function ConnectionEditPage({ mode }: Props) {
         toast.success('Connection saved')
       }
       release()
-      navigate('/settings/connections')
+      navigate(settingsPaths.connections)
     } catch (err) {
       const msg = getErrorMessage(err) || 'Save failed'
       setError(msg)
@@ -266,7 +267,7 @@ export default function ConnectionEditPage({ mode }: Props) {
           <p className="text-sm font-medium text-content-primary">Connection not found</p>
           <p className="text-xs">It may have been deleted. Return to the list to pick another.</p>
           <Link
-            to="/settings/connections"
+            to={settingsPaths.connections}
             className="text-sm text-accent hover:text-accent-text"
           >
             Back to connections
@@ -359,6 +360,11 @@ export default function ConnectionEditPage({ mode }: Props) {
                   This test used the saved servers, credentials and TLS settings, not your edits to them. Save to test those
                   edits.
                 </span>
+              </div>
+            )}
+            {testResult && testResult.data.servers.length > 1 && (
+              <div className="mb-3 pb-3 border-b border-gray-100">
+                <ServerTests servers={testResult.data.servers} />
               </div>
             )}
             {testResult && connectionChecks(testResult.data).length > 0 && (

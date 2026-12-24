@@ -6,6 +6,7 @@ import Tooltip from '@/components/common/Tooltip'
 import { useConsumers } from '@/contexts/streams'
 import { describePermission } from '@/shared/domain/access'
 import { plural } from '@/utils/plural'
+import { useConnectionPaths } from '@/contexts/connection'
 import { messageFates, type FateState } from '../streams/consumers/messageFate'
 
 interface Props {
@@ -51,6 +52,7 @@ const BADGE: Record<FateState, 'success' | 'warning' | 'primary' | 'default'> = 
 }
 
 export function MessageConsumers({ connectionId, streamName, message }: Props) {
+  const paths = useConnectionPaths()
   const [open, setOpen] = useState(false)
   const { data: consumers, error, isLoading, isFetching, refetch } = useConsumers(connectionId, streamName)
 
@@ -111,7 +113,7 @@ export function MessageConsumers({ connectionId, streamName, message }: Props) {
             {result.fates.map((fate) => (
               <li key={fate.consumer.name} className="flex items-center gap-2 min-w-0">
                 <Link
-                  to={`/streams/${encodeURIComponent(streamName)}/consumers?consumer=${encodeURIComponent(fate.consumer.name)}`}
+                  to={paths.stream(streamName, 'consumers', { consumer: fate.consumer.name })}
                   className="font-mono text-accent hover:text-accent-text truncate"
                 >
                   {fate.consumer.name}

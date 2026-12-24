@@ -1,4 +1,4 @@
-import { matchSubject } from '@/shared/domain/subjectMatch'
+import { matchSubject, subjectsOverlap } from '@/shared/domain/subjectMatch'
 import { publishSubjectError } from '@/components/subscribe/subscribeUtils'
 import { processHelpers } from '@/utils/helpers'
 
@@ -65,18 +65,28 @@ export function wildcardValuesFit(pattern: string, wildcardValues: string[]): bo
   return wildcards.every((wildcard, i) => wildcardValueError(wildcard, wildcardValues[i] ?? '') === null)
 }
 
+const SHOWN_SUBJECTS = 3
+
+function notTaken(subject: string, streamSubjects: string[]): string {
+  if (streamSubjects.length === 0) return 'This stream has no subjects of its own, so nothing can be published to it'
+  const shown = streamSubjects.slice(0, SHOWN_SUBJECTS).join(', ')
+  const more = streamSubjects.length - SHOWN_SUBJECTS
+  return `This stream does not take ${subject}. It takes ${shown}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** Why a stream with these subjects takes nothing the pattern could become, or null; `undefined` subjects are not known yet. */
+export function streamPatternError(pattern: string, streamSubjects: string[] | undefined): string | null {
+  if (!streamSubjects || streamSubjects.some((taken) => subjectsOverlap(pattern, taken))) return null
+  return notTaken(pattern, streamSubjects)
+}
+
 /** Why a stream with these subjects cannot take a message on the subject, or null. The {{helpers}} count as filled in. */
-export function streamSubjectError(subject: string, streamSubjects: string[]): string | null {
+export function streamSubjectError(subject: string, streamSubjects: string[] | undefined): string | null {
   const filled = processHelpers(subject)
   const error = publishSubjectError(filled)
   if (error) return error
-  if (streamSubjects.length === 0 || subjectMatchesStream(filled, streamSubjects)) return null
-  return `This stream does not take ${filled}`
-}
-
-export function subjectMatchesStream(candidate: string, streamSubjects: string[]): boolean {
-  if (!candidate) return false
-  return streamSubjects.some((filter) => matchSubject(candidate, filter))
+  if (!streamSubjects || streamSubjects.some((taken) => matchSubject(filled, taken))) return null
+  return notTaken(filled, streamSubjects)
 }
 
 /**

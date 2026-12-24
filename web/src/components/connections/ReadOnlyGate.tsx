@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { EmptyState, LockClosedIcon } from '@/components/ui'
+import { EmptyState, LockClosedIcon, QueryErrorState } from '@/components/ui'
 import { useActiveConnection, useConnectionPolicy } from '@/contexts/connection'
+import { settingsPaths } from '@/utils/paths'
 
 export function ReadOnlyGate({ children }: { children: ReactNode }) {
   const { readOnly, known } = useConnectionPolicy()
-  const { connectionId } = useActiveConnection()
-  if (!known) return null
+  const { connectionId, error, refetch } = useActiveConnection()
+  if (!known) return error && <QueryErrorState error={error} title="Failed to load the connection" onRetry={refetch} className="m-auto" />
   if (!readOnly) return children
   return (
     <div className="flex-1 flex items-center justify-center">
@@ -16,7 +17,7 @@ export function ReadOnlyGate({ children }: { children: ReactNode }) {
         description="Natscope refuses every write through it. Turn read-only off in the connection settings to publish or change anything."
         action={
           connectionId ? (
-            <Link to={`/settings/connections/${connectionId}/edit`} className="text-sm font-medium text-accent hover:text-accent-text">
+            <Link to={settingsPaths.connection(connectionId)} className="text-sm font-medium text-accent hover:text-accent-text">
               Connection settings
             </Link>
           ) : undefined

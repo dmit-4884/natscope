@@ -23,6 +23,7 @@ import type {
 import { CompileDiagnosticsList } from '@/components/proto/CompileDiagnosticsList'
 import { SchemaUploadPicker } from '@/components/proto/SchemaUploadPicker'
 import type { PreparedUpload } from '@/components/proto/schemaUpload'
+import { settingsPaths } from '@/utils/paths'
 
 // Splits a textarea value into a clean list of paths. Accepts both newlines
 // and commas as separators (often pasted from CLI args, JSON arrays, etc.).
@@ -262,7 +263,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
         }
       }
       release()
-      navigate('/settings/proto')
+      navigate(settingsPaths.protoSources)
     } catch (err) {
       setError(getErrorMessage(err) || 'Failed to save proto source')
     }
@@ -305,7 +306,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
     return (
       <div className="flex-1 flex items-center justify-center text-sm text-content-tertiary">
         Source not found.{' '}
-        <Link to="/settings/proto" className="ml-1 text-accent hover:underline">Back to Proto Files</Link>
+        <Link to={settingsPaths.protoSources} className="ml-1 text-accent hover:underline">Back to Proto Files</Link>
       </div>
     )
   }
@@ -544,7 +545,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
       header={
         <div className="bg-surface-primary border-b border-border px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
           <Link
-            to="/settings/proto"
+            to={settingsPaths.protoSources}
             className="text-sm text-content-tertiary hover:text-content-primary flex items-center gap-1"
           >
             ← Back
@@ -585,7 +586,7 @@ export default function ProtoSourceEditPage({ mode }: Props) {
                 </SubmitButton>
               )}
               <Link
-                to="/settings/proto"
+                to={settingsPaths.protoSources}
                 className="px-3 h-9 inline-flex items-center text-sm text-gray-700 hover:bg-surface-tertiary rounded-md"
               >
                 Cancel

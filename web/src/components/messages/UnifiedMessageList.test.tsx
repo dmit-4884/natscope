@@ -94,7 +94,7 @@ vi.mock('@/contexts/settings', () => ({
 }))
 
 import { searchMessages } from '@/api/messages'
-import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import { useMessagesView } from '@/stores/drafts/messagesView'
 import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import UnifiedMessageList from './UnifiedMessageList'
 
@@ -118,7 +118,7 @@ function streamNotFoundError(): ConnectError {
 
 let scopes = 0
 
-function renderList(scope = { connectionUrl: 'nats://a', streamName: `ORDERS_WORKQUEUE-${++scopes}` }) {
+function renderList(scope = { connectionId: 'conn-1', streamName: `ORDERS_WORKQUEUE-${++scopes}` }) {
   return render(
     <UnifiedMessageList
       scope={scope}
@@ -148,13 +148,13 @@ describe('UnifiedMessageList paging', () => {
 describe('UnifiedMessageList open message', () => {
   it('follows the page when a mapping change decodes the open message as another type', () => {
     fixtures.messagesError = null
-    const scope = { connectionUrl: 'nats://a', streamName: 'REMAPPED' }
+    const scope = { connectionId: 'conn-1', streamName: 'REMAPPED' }
     const message = (decoded_type: string) => ({
       sequence: 7, subject: 'orders.pb', timestamp: 0, data_base64: 'CJYB', data_size: 3, content_type: 'binary' as const, decoded: { id: '150' }, decoded_type,
     })
     let openType: string | undefined
     function Page() {
-      const [view, setView] = useMessagesViewEntry(scope)
+      const [view, setView] = useMessagesView(scope)
       openType = view.selectedMessage?.decodedType
       return (
         <>
@@ -198,7 +198,7 @@ describe('UnifiedMessageList realtime skipped count', () => {
 describe('UnifiedMessageList view state', () => {
   it('keeps the applied filters when the tab is opened again', async () => {
     fixtures.messagesError = null
-    const scope = { connectionUrl: 'nats://a', streamName: 'KEEP' }
+    const scope = { connectionId: 'conn-1', streamName: 'KEEP' }
     const first = renderList(scope)
     fireEvent.click(screen.getByRole('button', { name: /filters/i }))
     fireEvent.change(screen.getByLabelText(/payload search/i), { target: { value: 'needle' } })
@@ -224,7 +224,7 @@ describe('UnifiedMessageList view state', () => {
     render(
       <>
         <UnifiedMessageList
-          scope={{ connectionUrl: 'nats://a', streamName: 'LIVE' }}
+          scope={{ connectionId: 'conn-1', streamName: 'LIVE' }}
           streamName="ORDERS_WORKQUEUE"
           connectionId="conn-1"
           onSelectMessage={() => {}}
@@ -276,7 +276,7 @@ describe('UnifiedMessageList search', () => {
 
   it('takes a deleted message out of the results', async () => {
     fixtures.messagesError = null
-    const scope = { connectionUrl: 'nats://a', streamName: `ORDERS_WORKQUEUE-${++scopes}` }
+    const scope = { connectionId: 'conn-1', streamName: `ORDERS_WORKQUEUE-${++scopes}` }
     const list = (deletedMessage: DeletedMessage | null) => (
       <UnifiedMessageList scope={scope} streamName="ORDERS_WORKQUEUE" connectionId="conn-1" onSelectMessage={() => {}} deletedMessage={deletedMessage} />
     )

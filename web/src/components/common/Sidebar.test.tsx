@@ -4,14 +4,17 @@ import { act, fireEvent, render, screen } from '@/test/utils'
 import { resetSidebarUi, useSidebarUiStore } from '@/stores/sidebarUiStore'
 import Sidebar from './Sidebar'
 
-vi.mock('@/contexts/connection', () => ({ useConnectionPolicy: () => ({ readOnly: false, label: null }) }))
+vi.mock('@/contexts/connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/connection')>()),
+  useConnectionPolicy: () => ({ readOnly: false, label: null }),
+}))
 vi.mock('../streams/StreamList', () => ({ default: () => null }))
 vi.mock('../kv/KVList', () => ({ default: () => null }))
 vi.mock('../objects/ObjectList', () => ({ default: () => null }))
 
 function renderSidebar(props: { drawerOnly?: boolean } = {}) {
   return render(
-    <MemoryRouter initialEntries={['/services']}>
+    <MemoryRouter initialEntries={['/c/conn-1/services']}>
       <Sidebar connectionId="conn-1" {...props} />
     </MemoryRouter>,
   )

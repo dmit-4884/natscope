@@ -6,7 +6,7 @@ import { EmptyState, MinusIcon, PlusIcon, QueryErrorState, RefreshIcon, Relation
 import { cn } from '@/utils/cn'
 import { parseIntOr } from '@/utils/numbers'
 import { plural } from '@/utils/plural'
-import { safeGetItem, safeSetItem } from '@/utils/safeStorage'
+import { localStore } from '@/utils/safeStorage'
 import Tooltip from '../common/Tooltip'
 import type { StreamViewOutletContext } from './StreamView'
 import { layoutGraph, neighborhood } from './relations/graph'
@@ -22,7 +22,7 @@ const clampDepth = (depth: number) => Math.min(MAX_DEPTH, Math.max(MIN_DEPTH, de
 export default function StreamRelationsTab() {
   const { connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
   const { data, error, isLoading, isFetching, refetch } = useStreamRelations(connectionId)
-  const [depth, setDepth] = useState(() => clampDepth(parseIntOr(safeGetItem(DEPTH_KEY) ?? '', DEFAULT_DEPTH)))
+  const [depth, setDepth] = useState(() => clampDepth(parseIntOr(localStore.get(DEPTH_KEY) ?? '', DEFAULT_DEPTH)))
   const [hidden, setHidden] = useState<ReadonlySet<StreamRelationKind>>(() => new Set())
 
   const visible = useMemo(() => (data ? neighborhood(data, streamName, depth, hidden) : null), [data, streamName, depth, hidden])
@@ -30,7 +30,7 @@ export default function StreamRelationsTab() {
   const fitKey = `${streamName}\n${depth}\n${[...hidden].sort().join()}`
 
   useEffect(() => {
-    safeSetItem(DEPTH_KEY, String(depth))
+    localStore.set(DEPTH_KEY, String(depth))
   }, [depth])
 
   const changeDepth = (delta: number) => setDepth((prev) => clampDepth(prev + delta))

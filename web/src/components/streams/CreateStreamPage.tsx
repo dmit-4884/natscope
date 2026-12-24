@@ -4,6 +4,7 @@ import type { StreamCreateRequest } from '@/types/management'
 import { useCreateStream } from '@/contexts/streams'
 import { StreamFormFields } from '@/components/common/forms'
 import { streamConfigSchema } from '@/components/common/forms/configSchemas'
+import { useConnectionPaths } from '@/contexts/connection'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { CreateResourcePage } from '../common/CreateResourcePage'
 import { buildStreamCreatePayload } from './config/streamFieldDefinitions'
@@ -22,6 +23,7 @@ const defaultStreamConfig: StreamCreateRequest = {
 }
 
 export default function CreateStreamPage() {
+  const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
   const [formValue, setFormValue] = useState<StreamCreateRequest>(defaultStreamConfig)
@@ -31,7 +33,7 @@ export default function CreateStreamPage() {
   const handleCreate = async () => {
     try {
       const result = await createStream.mutateAsync(buildStreamCreatePayload(formValue))
-      return () => navigate(`/streams/${encodeURIComponent(result.name)}/messages`)
+      return () => navigate(paths.stream(result.name))
     } catch {
       return undefined // toasted by the mutation hook; stay on the form
     }
@@ -51,7 +53,7 @@ export default function CreateStreamPage() {
       }
       submitLabel="Create Stream"
       onCreate={handleCreate}
-      onCancel={() => navigate('/streams')}
+      onCancel={() => navigate(paths.streams)}
     >
       <StreamFormFields
         value={formValue}

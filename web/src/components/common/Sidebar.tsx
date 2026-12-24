@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
@@ -7,6 +7,7 @@ import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { useConnectionPolicy } from '@/contexts/connection'
+import { connectionPaths, isInSection, type ConnectionPaths } from '@/utils/paths'
 import { PlusIcon, ServicesIcon, SignalIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
 import { useSubscribeStatus, type SubscribeStatus } from '../subscribe/subscribeSession'
 import StreamList from '../streams/StreamList'
@@ -43,11 +44,11 @@ interface PageEntry {
   icon: React.ReactNode
 }
 
-const PAGE_ENTRIES: PageEntry[] = [
-  { to: '/consumers', label: 'Consumers', icon: <UsersIcon /> },
-  { to: '/request', label: 'Request / Reply', icon: <SwitchHorizontalIcon /> },
-  { to: '/subscribe', label: 'Subscribe', icon: <SignalIcon /> },
-  { to: '/services', label: 'Services', icon: <ServicesIcon /> },
+const pageEntries = (paths: ConnectionPaths): PageEntry[] => [
+  { to: paths.consumers, label: 'Consumers', icon: <UsersIcon /> },
+  { to: paths.request, label: 'Request / Reply', icon: <SwitchHorizontalIcon /> },
+  { to: paths.subscribe, label: 'Subscribe', icon: <SignalIcon /> },
+  { to: paths.services, label: 'Services', icon: <ServicesIcon /> },
 ]
 
 type Listening = Extract<SubscribeStatus, 'live' | 'connecting'> | null
@@ -158,14 +159,15 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
     })
   }, [queryClient, connectionId])
 
-  // Determine active section based on URL
-  const isStreams = location.pathname.includes('/streams/') && !!streamName
-  const isKV = location.pathname.includes('/kv')
-  const isObjects = location.pathname.includes('/objects')
-  const isPage = (entry: PageEntry) => location.pathname.startsWith(entry.to)
+  const paths = useMemo(() => connectionPaths(connectionId), [connectionId])
+  const entries = pageEntries(paths)
+  const isStreams = isInSection(location.pathname, paths.streams) && !!streamName
+  const isKV = isInSection(location.pathname, paths.kvBuckets)
+  const isObjects = isInSection(location.pathname, paths.objectBuckets)
+  const isPage = (entry: PageEntry) => isInSection(location.pathname, entry.to)
   const subscribeStatus = useSubscribeStatus()
   const isListening = (entry: PageEntry): Listening =>
-    entry.to === '/subscribe' && (subscribeStatus === 'live' || subscribeStatus === 'connecting') ? subscribeStatus : null
+    entry.to === paths.subscribe && (subscribeStatus === 'live' || subscribeStatus === 'connecting') ? subscribeStatus : null
 
   // Mini-rail mode: narrow strip of section icons that navigate on click.
   const rail = (
@@ -177,7 +179,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
       <Tooltip content="Streams">
         <button
           type="button"
-          onClick={() => navigate('/streams')}
+          onClick={() => navigate(paths.streams)}
           className={`p-1.5 rounded transition-colors ${
             isStreams
               ? 'text-accent bg-accent-muted/70'
@@ -191,7 +193,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
       <Tooltip content="KV Stores">
         <button
           type="button"
-          onClick={() => navigate('/kv')}
+          onClick={() => navigate(paths.kvBuckets)}
           className={`p-1.5 rounded transition-colors ${
             isKV
               ? 'text-accent bg-accent-muted/70'
@@ -205,7 +207,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
       <Tooltip content="Object Store">
         <button
           type="button"
-          onClick={() => navigate('/objects')}
+          onClick={() => navigate(paths.objectBuckets)}
           className={`p-1.5 rounded transition-colors ${
             isObjects
               ? 'text-accent bg-accent-muted/70'
@@ -216,7 +218,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           {OBJECTS_ICON}
         </button>
       </Tooltip>
-      {PAGE_ENTRIES.map((entry) => (
+      {entries.map((entry) => (
         <RailButton
           key={entry.to}
           entry={entry}
@@ -242,7 +244,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           storageKey="streams"
           isActive={isStreams}
           onOpen={invalidateStreams}
-          actions={<CreateLink to="/streams/new" label="Create stream" />}
+          actions={<CreateLink to={paths.newStream} label="Create stream" />}
         >
           <StreamList connectionId={connectionId} />
         </CollapsibleSection>
@@ -254,7 +256,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           storageKey="kv"
           isActive={isKV}
           onOpen={invalidateStreams}
-          actions={<CreateLink to="/kv/new" label="Create KV bucket" />}
+          actions={<CreateLink to={paths.newKVBucket} label="Create KV bucket" />}
         >
           <KVList connectionId={connectionId} />
         </CollapsibleSection>
@@ -266,12 +268,12 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           storageKey="objects"
           isActive={isObjects}
           onOpen={invalidateObjects}
-          actions={<CreateLink to="/objects/new" label="Create object bucket" />}
+          actions={<CreateLink to={paths.newObjectBucket} label="Create object bucket" />}
         >
           <ObjectList connectionId={connectionId} />
         </CollapsibleSection>
 
-        {PAGE_ENTRIES.map((entry) => (
+        {entries.map((entry) => (
           <PageLink key={entry.to} entry={entry} active={isPage(entry)} listening={isListening(entry)} />
         ))}
       </div>

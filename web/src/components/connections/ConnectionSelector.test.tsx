@@ -17,11 +17,12 @@ vi.mock('@/api/connections', async (importOriginal) => ({
   testConnection: vi.fn(),
 }))
 
-const active = vi.hoisted(() => ({ id: null as string | null }))
+const last = vi.hoisted(() => ({ id: null as string | null, forget: vi.fn() }))
 
 vi.mock('@/contexts/connection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/connection')>()),
-  getActiveConnectionId: () => active.id,
+  lastConnectionId: () => last.id,
+  forgetLastConnection: last.forget,
 }))
 
 const api = vi.mocked(connectionsApi)
@@ -38,26 +39,53 @@ function openNewForm() {
 describe('ConnectionSelector', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    active.id = null
+    last.id = null
     api.getConnections.mockResolvedValue([])
   })
 
-  it('shows nothing while it resumes the remembered connection', async () => {
-    active.id = 'prod'
-    api.getConnections.mockResolvedValue([
-      { id: 'prod', name: 'prod', urls: ['nats://prod:4222'], readOnly: false, createdAt: 0, updatedAt: 0 },
-    ] as connectionsApi.SavedConnection[])
+  const prod: connectionsApi.SavedConnection = {
+    id: 'prod', name: 'prod', urls: ['nats://prod:4222'], readOnly: false, createdAt: 0, updatedAt: 0,
+  }
+
+  function renderHome(state?: object) {
+    api.getConnections.mockResolvedValue([prod])
     render(
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[{ pathname: '/', state }]}>
         <Routes>
           <Route path="/" element={<ConnectionSelector />} />
-          <Route path="/streams" element={<p>streams page</p>} />
+          <Route path="/c/prod/streams" element={<p>streams page</p>} />
         </Routes>
       </MemoryRouter>,
     )
+  }
+
+  it('shows nothing while it goes on to the last connection', async () => {
+    last.id = 'prod'
+    renderHome()
 
     expect(screen.queryByText('Connect to your NATS server to get started')).not.toBeInTheDocument()
     expect(await screen.findByText('streams page')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['a connection that is gone', '%%%zzz', undefined],
+    ['a disconnect', 'prod', { choosing: true }],
+  ])('offers the list after %s', async (_why, id, state) => {
+    last.id = id
+    renderHome(state)
+
+    expect(await screen.findByRole('button', { name: /prod/ })).toBeInTheDocument()
+    expect(screen.queryByText('streams page')).not.toBeInTheDocument()
+    expect(last.forget).toHaveBeenCalledTimes(state ? 1 : 0)
+  })
+
+  it('stays on the list when the chosen server does not answer', async () => {
+    api.testConnection.mockResolvedValue({ success: false, error: 'dial tcp: refused', servers: [] } as unknown as connectionsApi.TestConnectionResponse)
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: /prod/ }))
+
+    expect(await screen.findByText('dial tcp: refused')).toBeInTheDocument()
+    expect(screen.queryByText('streams page')).not.toBeInTheDocument()
   })
 
   it('reports a failed create inline only — the global mutation handler owns the toast', async () => {
@@ -116,6 +144,7 @@ describe('ConnectionSelector', () => {
     api.testConnection.mockResolvedValue({
       success: false,
       error: '[unavailable] nats: no servers available for connection',
+      servers: [],
     } as unknown as connectionsApi.TestConnectionResponse)
     openNewForm()
 

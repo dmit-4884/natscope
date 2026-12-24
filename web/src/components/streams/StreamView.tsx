@@ -3,21 +3,12 @@ import { Outlet, useParams, useOutletContext, useSearchParams, useLocation, useN
 import { Code } from '@connectrpc/connect'
 import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage, isErrorCode } from '@/api/errors'
+import { useConnectionPaths } from '@/contexts/connection'
 import { streamKeys, useConsumers, useStreamDetail, useStreamRelations } from '@/contexts/streams'
-import {
-  type StreamScope,
-  isScopeReady,
-} from '@/stores/streamTabState'
-import {
-  usePublishDraftEntry,
-  getPublishDraftEntry,
-  getPatternDraft,
-  setLastPattern,
-  setPatternDraft,
-  clearPatternDraft,
-  type HeaderDraft,
-} from '@/stores/streamTabState/publishDraftStore'
-import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import type { StreamScope } from '@/stores/drafts/draftStore'
+import { useMessagesView } from '@/stores/drafts/messagesView'
+import type { HeaderDraft } from '@/stores/drafts/messageParts'
+import { hasPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { toast } from '@/utils/toast'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
@@ -33,31 +24,23 @@ import StreamNotFoundState from './StreamNotFoundState'
 import StreamTabs from './StreamTabs'
 import { isStreamNotFound } from './streamErrors'
 import { useLinkedMessage } from './useLinkedMessage'
-import { subjectMatchesStream } from './publish/subjectPatternUtils'
 import type { StreamPublishFeatures } from './publish/publishOptions'
 
-const EMPTY_HEADERS: HeaderDraft[] = []
-
 export interface StreamViewOutletContext {
-  /** Stream-scoped storage key (connection URL + stream name). */
+  /** What the drafts and the view of this stream belong to. */
   scope: StreamScope
   connectionId: string
+  connectionName?: string
   streamName: string
+  /** The stream was deleted; only the Publish tab with a draft still opens. */
+  streamGone: boolean
   selectedMessage: SelectedMessage | null
   setSelectedMessage: (msg: SelectedMessage | null) => void
   /** The message deleted last on this page. */
   deletedMessage: DeletedMessage | null
   handleOpenMappings: (subjectPattern?: string) => void
-  // Publish form state — sourced from publishDraftStore via StreamView.
-  publishPattern: string
-  setPublishPattern: (pattern: string) => void
-  publishWildcards: string[]
-  setPublishWildcards: (wildcards: string[]) => void
-  publishMessageJson: string
-  setPublishMessageJson: (json: string) => void
-  publishHeaders: HeaderDraft[]
-  setPublishHeaders: (headers: HeaderDraft[]) => void
-  subjects: string[]
+  /** Undefined until the stream loads. */
+  subjects?: string[]
   /** Stream's max_msg_size limit in bytes (0/undefined = unlimited). */
   streamMaxMsgSize?: number
   /** Stream flags that gate JetStream publish options; undefined until the stream loads. */
@@ -70,71 +53,11 @@ export default function StreamView() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
 
-  // The single per-stream scope used by every store keyed by (connection,
-  // stream).
-  const scope: StreamScope = useMemo(
-    () => ({
-      connectionUrl: currentConnection?.urls[0] || null,
-      streamName: streamName || '',
-    }),
-    [currentConnection?.urls, streamName],
-  )
+  const paths = useConnectionPaths()
+  const scope: StreamScope = useMemo(() => ({ connectionId, streamName: streamName ?? '' }), [connectionId, streamName])
 
-  // Selected message state — persisted per scope (sessionStorage).
-  const [messagesView, setMessagesView] = useMessagesViewEntry(scope)
+  const [messagesView, setMessagesView] = useMessagesView(scope)
   const selectedMessage = messagesView.selectedMessage
-
-  // Publish state via the scoped store; derive the active pattern's draft
-  // below.
-  const [publishEntry] = usePublishDraftEntry(scope)
-  const publishPattern = publishEntry.lastPattern
-  const activeDraft = useMemo(
-    () => getPatternDraft(publishEntry, publishPattern),
-    [publishEntry, publishPattern],
-  )
-  const publishWildcards = activeDraft.wildcards
-  const publishMessageJson = activeDraft.messageJson
-  const publishHeaders = activeDraft.headers ?? EMPTY_HEADERS
-
-  const setPublishPattern = useCallback(
-    (pattern: string) => {
-      if (!isScopeReady(scope)) return
-      setLastPattern(scope, pattern)
-    },
-    [scope],
-  )
-
-  // Setters read lastPattern fresh from the store (not closed-over state) so
-  // same-tick setPattern+setJson calls land in the right pattern's draft.
-  const setPublishWildcards = useCallback(
-    (wildcards: string[]) => {
-      if (!isScopeReady(scope)) return
-      const pattern = getPublishDraftEntry(scope).lastPattern
-      if (!pattern) return
-      setPatternDraft(scope, pattern, { wildcards })
-    },
-    [scope],
-  )
-
-  const setPublishMessageJson = useCallback(
-    (messageJson: string) => {
-      if (!isScopeReady(scope)) return
-      const pattern = getPublishDraftEntry(scope).lastPattern
-      if (!pattern) return
-      setPatternDraft(scope, pattern, { messageJson })
-    },
-    [scope],
-  )
-
-  const setPublishHeaders = useCallback(
-    (headers: HeaderDraft[]) => {
-      if (!isScopeReady(scope)) return
-      const pattern = getPublishDraftEntry(scope).lastPattern
-      if (!pattern) return
-      setPatternDraft(scope, pattern, { headers })
-    },
-    [scope],
-  )
 
   const { rightPanelPct, containerRef, separatorProps } = useResizablePanel()
   const compact = useCompactLayout()
@@ -143,15 +66,6 @@ export default function StreamView() {
   const { data: streamDetail, error: streamError } = useStreamDetail(streamName ?? null, connectionId)
   useStreamRelations(connectionId)
   useConsumers(connectionId ?? undefined, streamName)
-
-  useEffect(() => {
-    if (!isScopeReady(scope)) return
-    const currentSubjects = streamDetail?.subjects
-    if (currentSubjects && publishPattern && !subjectMatchesStream(publishPattern, currentSubjects)) {
-      clearPatternDraft(scope, publishPattern)
-      setLastPattern(scope, '')
-    }
-  }, [streamDetail?.subjects, publishPattern, scope])
 
   // Select a message: sync to URL (shareable) + persist for survival across
   // navigation.
@@ -198,14 +112,10 @@ export default function StreamView() {
   // Publish tab.
   const handleResend = useCallback(
     (draft: { pattern: string; wildcards: string[]; messageJson: string; headers: HeaderDraft[] }) => {
-      if (!streamName) return
-      setPublishPattern(draft.pattern)
-      setPublishWildcards(draft.wildcards)
-      setPublishMessageJson(draft.messageJson)
-      setPublishHeaders(draft.headers)
-      navigate(`/streams/${encodeURIComponent(streamName)}/publish`)
+      loadPublishDraft(scope, draft.pattern, { wildcards: draft.wildcards, messageJson: draft.messageJson, headers: draft.headers })
+      navigate(paths.stream(scope.streamName, 'publish'))
     },
-    [streamName, navigate, setPublishPattern, setPublishWildcards, setPublishMessageJson, setPublishHeaders],
+    [scope, paths, navigate],
   )
 
   // Determine current tab from URL
@@ -222,8 +132,9 @@ export default function StreamView() {
   const streamDeleted = streamMissing && !!streamDetail
   const queryClient = useQueryClient()
   useEffect(() => {
-    if (streamDeleted) queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
-  }, [streamDeleted, queryClient, connectionId])
+    // The lists still offer the stream.
+    if (streamMissing) queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
+  }, [streamMissing, queryClient, connectionId])
 
   // Arrow navigation — must be called before the early return (hooks rule).
   const isMessagesTab = !isPublishTab && !isFullWidthTab
@@ -240,16 +151,16 @@ export default function StreamView() {
     return null
   }
 
-  if (streamMissing) {
+  const unsentMessage = streamMissing && hasPublishDraft(scope)
+  if (streamMissing && !(isPublishTab && unsentMessage)) {
     return (
       <div className="flex-1 flex items-center justify-center bg-surface-primary">
         <h1 className="sr-only">Stream: {streamName}</h1>
-        <StreamNotFoundState streamName={streamName} deleted={streamDeleted} />
+        <StreamNotFoundState streamName={streamName} deleted={streamDeleted} unsentMessage={unsentMessage} />
       </div>
     )
   }
 
-  const baseUrl = `/streams/${encodeURIComponent(streamName)}`
   const showPublishHistoryOnly = compact && isPublishTab && publishPane === 'history'
   const showDetails = !compact || showPublishHistoryOnly || (isMessagesTab && !!selectedMessage)
 
@@ -260,7 +171,7 @@ export default function StreamView() {
           <h1 className="text-sm font-semibold text-content-primary mb-3 truncate short:sr-only" title={streamName}>
             Stream: {streamName}
           </h1>
-          <StreamTabs baseUrl={baseUrl} />
+          <StreamTabs streamName={streamName} />
         </div>
       </div>
       {compact && isPublishTab && (
@@ -285,20 +196,14 @@ export default function StreamView() {
           <Outlet context={{
             scope,
             connectionId,
+            connectionName: currentConnection?.name,
             streamName,
+            streamGone: streamMissing,
             selectedMessage,
             setSelectedMessage: handleSelectMessage,
             deletedMessage,
             handleOpenMappings,
-            publishPattern,
-            setPublishPattern,
-            publishWildcards,
-            setPublishWildcards,
-            publishMessageJson,
-            setPublishMessageJson,
-            publishHeaders,
-            setPublishHeaders,
-            subjects: streamDetail?.subjects || [],
+            subjects: streamDetail && (streamDetail.subjects ?? []),
             streamMaxMsgSize: streamDetail?.config?.max_msg_size,
             streamPublishFeatures: streamDetail?.config
               ? {
@@ -321,7 +226,6 @@ export default function StreamView() {
                   <PublishHistory
                     streamName={streamName}
                     connectionId={connectionId}
-                    connectionUrl={currentConnection?.urls[0] || null}
                     subjects={streamDetail?.subjects || []}
                     onLoaded={() => setPublishPane('compose')}
                   />

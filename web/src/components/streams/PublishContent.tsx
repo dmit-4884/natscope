@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStillCurrent } from '@/hooks/useStillCurrent'
@@ -13,9 +13,12 @@ import { formatBytes } from '@/utils/formatters'
 import { useTypeDescription } from '@/contexts/proto'
 import { useSubjectMapping } from '@/contexts/mappings'
 import { streamKeys } from '@/contexts/streams'
+import { DraftNotKept } from '@/components/common/DraftNotKept'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { editablePayload } from '@/components/messages/resend'
+import { Alert } from '@/components/ui'
+import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
 import { minifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
@@ -26,7 +29,7 @@ import { HeadersEditor, type HeaderEntry } from './publish/HeadersEditor'
 import { isValidHeaderName } from './publish/headerValidation'
 import { checkPayload } from './publish/payloadCheck'
 import { PayloadNote } from './publish/PayloadNote'
-import { EncodingModeSelector, type EncodingMode } from './publish/EncodingModeSelector'
+import { EncodingModeSelector } from './publish/EncodingModeSelector'
 import { encodingBlocker } from './publish/encodingBlocker'
 import { ValidationResultDisplay } from './publish/ValidationResultDisplay'
 import { TemplateMenu } from './publish/TemplateMenu'
@@ -36,32 +39,34 @@ import {
   parsePattern,
   buildSubject,
   countWildcards,
+  streamPatternError,
   streamSubjectError,
   wildcardValuesFit,
 } from './publish/subjectPatternUtils'
 import { headerBytes, withExpectedStream } from './publish/expectedStream'
 import { JetStreamOptions } from './publish/JetStreamOptions'
 import {
-  EMPTY_PUBLISH_OPTIONS,
   INCREMENT_HEADER,
   buildOptionHeaders,
   isIncrement,
   type OptionAvailability,
-  type PublishOptions,
 } from './publish/publishOptions'
 
 interface PublishContentProps {
-  subjects: string[]
+  /** What the stream takes; undefined until it is known. */
+  subjects?: string[]
   connectionId: string
+  /** Told in the outcome of a publish, which may come after a switch to another connection. */
+  connectionName?: string
   streamName: string
+  /** The stream is no more: the message stays to be copied. */
+  streamGone?: boolean
   subjectPattern: string
   onSubjectPatternChange: (pattern: string) => void
-  wildcardValues: string[]
-  onWildcardValuesChange: (values: string[]) => void
-  messageJson: string
-  onMessageJsonChange: (json: string) => void
-  headers: HeaderEntry[]
-  onHeadersChange: (headers: HeaderEntry[]) => void
+  draft: MessageDraft
+  onDraftChange: (change: Partial<MessageDraft>) => void
+  /** False when a reload would lose the draft. */
+  draftKept?: boolean
   /** Stream max_msg_size in bytes (0/undefined = unlimited). */
   maxMsgSize?: number
   onOpenMappings?: (subjectPattern: string) => void
@@ -86,40 +91,27 @@ const HELPER_JSON_DEBOUNCE_MS = 200
 export default function PublishContent({
   subjects,
   connectionId,
+  connectionName,
   streamName,
+  streamGone = false,
   subjectPattern,
   onSubjectPatternChange,
-  wildcardValues,
-  onWildcardValuesChange,
-  messageJson,
-  onMessageJsonChange,
-  headers,
-  onHeadersChange,
+  draft,
+  onDraftChange,
+  draftKept = true,
   maxMsgSize,
   onOpenMappings,
   jetStreamOptions,
 }: PublishContentProps) {
-  const [publishOptions, setPublishOptions] = useState<PublishOptions>(EMPTY_PUBLISH_OPTIONS)
+  const { wildcards: wildcardValues, messageJson, headers, encoding: encodingMode, options: publishOptions } = draft
   const [helperJsonCheck, setHelperJsonCheck] = useState<{ value: string; error: string | null } | null>(null)
   const [exampleLoading, setExampleLoading] = useState(false)
   const [prefillLoading, setPrefillLoading] = useState(false)
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null)
   const [validating, setValidating] = useState(false)
-  const [encodingMode, setEncodingMode] = useState<EncodingMode>('auto')
 
-  const addHeader = useCallback(
-    () => onHeadersChange([...headers, { key: '', value: '' }]),
-    [headers, onHeadersChange],
-  )
-  const removeHeader = useCallback(
-    (index: number) => onHeadersChange(headers.filter((_, i) => i !== index)),
-    [headers, onHeadersChange],
-  )
-  const updateHeader = useCallback(
-    (index: number, field: 'key' | 'value', val: string) =>
-      onHeadersChange(headers.map((h, i) => (i === index ? { ...h, [field]: val } : h))),
-    [headers, onHeadersChange],
-  )
+  const setMessageJson = (json: string) => onDraftChange({ messageJson: json })
+  const setHeaders = (next: HeaderEntry[]) => onDraftChange({ headers: next })
 
   const queryClient = useQueryClient()
 
@@ -156,37 +148,37 @@ export default function PublishContent({
 
   const valuesFit = useMemo(() => wildcardValuesFit(subjectPattern, wildcardValues), [subjectPattern, wildcardValues])
   const subjectError = useMemo(
-    () => (subjectPattern && unfilledWildcards === 0 && valuesFit ? streamSubjectError(finalSubject, subjects) : null),
+    () =>
+      !subjectPattern
+        ? null
+        : unfilledWildcards === 0 && valuesFit
+          ? streamSubjectError(finalSubject, subjects)
+          : streamPatternError(subjectPattern, subjects),
     [subjectPattern, unfilledWildcards, valuesFit, finalSubject, subjects],
   )
 
   const payloadBytes = useMemo(() => new TextEncoder().encode(messageJson).length, [messageJson])
   const startDraftWork = useStillCurrent([connectionId, streamName, lookupSubject, messageJson])
 
-  const handlePatternChange = (pattern: string) => {
-    onSubjectPatternChange(pattern)
-    onWildcardValuesChange(new Array(countWildcards(pattern)).fill(''))
-  }
-
   const handleWildcardChange = (index: number, value: string) => {
-    const newValues = [...wildcardValues]
-    newValues[index] = value
-    onWildcardValuesChange(newValues)
+    const wildcards = Array.from({ length: countWildcards(subjectPattern) }, (_, i) => wildcardValues[i] ?? '')
+    wildcards[index] = value
+    onDraftChange({ wildcards })
   }
 
   const { data: protoDescription, isLoading: protoLoading } = useTypeDescription(sourceId ?? null, messageType ?? null, true, schemaFingerprint)
   const protoMessage = protoDescription?.messages[0]
 
   const publishMutation = useMutation({
-    mutationFn: ({ request }: { request: PublishRequest; streamName: string }) => publishMessage(request),
-    onSuccess: (response) => {
+    mutationFn: ({ request }: { request: PublishRequest; streamName: string; on: string }) => publishMessage(request),
+    onSuccess: (response, { on }) => {
       const counter = response.counter_value !== undefined ? ` · counter is now ${response.counter_value}` : ''
-      toast.success(`Message published to ${response.stream}, sequence: ${response.sequence}${counter}`)
+      toast.success(`Message published to ${response.stream}${on}, sequence: ${response.sequence}${counter}`)
       if (response.duplicate) {
         toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
       }
     },
-    onError: (error) => toast.error(`Error: ${getErrorMessage(error)}`),
+    onError: (error, { streamName: stream, on }) => toast.error(`Publishing to ${stream}${on} failed: ${getErrorMessage(error)}`),
     // After an error too: a publish that timed out may still have reached the stream.
     onSettled: (response, _error, sent) => {
       const connection = sent.request.connection_id
@@ -226,7 +218,7 @@ export default function PublishContent({
         toast.info('The draft changed, so the example was not loaded')
         return
       }
-      onMessageJsonChange(JSON.stringify(response.example, null, 2))
+      setMessageJson(JSON.stringify(response.example, null, 2))
     } catch (error) {
       toast.error(`Failed to generate example: ${getErrorMessage(error)}`)
     } finally {
@@ -262,7 +254,7 @@ export default function PublishContent({
         toast.error(blocked)
         return
       }
-      onMessageJsonChange(editablePayload({ dataBase64: msg.data_base64, decoded: msg.decoded }).text)
+      setMessageJson(editablePayload({ dataBase64: msg.data_base64, decoded: msg.decoded }).text)
       if (msg.decoded_unknown_fields) {
         toast.warning(
           `Loaded message #${msg.sequence} without ${plural(msg.decoded_unknown_fields, 'field')} the schema does not know`,
@@ -345,9 +337,10 @@ export default function PublishContent({
   const oversize = !incrementMode && !!maxMsgSize && maxMsgSize > 0 && messageBytes > maxMsgSize
 
   const publishDisabledReason = useMemo(() => {
+    if (streamGone) return 'The stream was deleted'
     if (!subjectPattern) return 'Select a subject pattern'
-    if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
     if (!valuesFit || subjectError) return 'Fix the subject above'
+    if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
     const encodingBlocked = incrementMode ? null : encodingBlocker(encodingMode, mappingLookup, mappedMessageType)
     if (encodingBlocked) return encodingBlocked
     if (!incrementMode && payload.error) return 'Fix the payload below'
@@ -355,6 +348,7 @@ export default function PublishContent({
     if (optionHeaders.error) return optionHeaders.error
     return null
   }, [
+    streamGone,
     subjectPattern,
     unfilledWildcards,
     valuesFit,
@@ -391,6 +385,7 @@ export default function PublishContent({
 
       await publishMutation.mutateAsync({
         streamName,
+        on: connectionName ? ` on ${connectionName}` : '',
         request: {
           connection_id: connectionId,
           subject: processedSubject,
@@ -430,32 +425,24 @@ export default function PublishContent({
     headers: Record<string, string>
     wildcards: string[]
   }) => {
-    // Snapshot current draft for the toast's Undo.
-    const prev = {
-      pattern: subjectPattern,
-      wildcards: [...wildcardValues],
-      messageJson,
-      headers: headers.map((h) => ({ ...h })),
-    }
+    const previous = { pattern: subjectPattern, draft }
 
     onSubjectPatternChange(subject)
-    onMessageJsonChange(data)
-    onHeadersChange(Object.entries(tplHeaders).map(([key, value]) => ({ key, value })))
-    // Resize wildcard array to the new pattern's slots, fill positionally from
-    // template; trailing slots stay empty.
-    const slotCount = countWildcards(subject)
-    const next = new Array(slotCount).fill('')
-    for (let i = 0; i < Math.min(tplWildcards.length, slotCount); i++) next[i] = tplWildcards[i]
-    onWildcardValuesChange(next)
+    onDraftChange({
+      messageJson: data,
+      headers: Object.entries(tplHeaders).map(([key, value]) => ({ key, value })),
+      // The saved values fill the slots in turn; slots without one stay empty.
+      wildcards: Array.from({ length: countWildcards(subject) }, (_, i) => tplWildcards[i] ?? ''),
+      encoding: 'auto',
+      options: EMPTY_PUBLISH_OPTIONS,
+    })
 
     toast.success(`Loaded template "${name}"`, {
       action: {
         label: 'Undo',
         onClick: () => {
-          onSubjectPatternChange(prev.pattern)
-          onMessageJsonChange(prev.messageJson)
-          onHeadersChange(prev.headers)
-          onWildcardValuesChange(prev.wildcards)
+          onSubjectPatternChange(previous.pattern)
+          onDraftChange(previous.draft)
         },
       },
     })
@@ -469,6 +456,12 @@ export default function PublishContent({
 
   return (
     <div className="p-4 space-y-4" onKeyDown={onSubmitShortcut(publish)}>
+      {streamGone && (
+        <Alert variant="error" title="This stream was deleted" data-testid="publish-stream-gone">
+          Nothing can be published to {streamName} any more. Your message stays here, so you can copy it.
+        </Alert>
+      )}
+      <DraftNotKept kept={draftKept} />
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <span className="block text-sm font-medium text-gray-700">Subject Pattern</span>
@@ -483,9 +476,9 @@ export default function PublishContent({
         </div>
         <SubjectDropdown
           value={subjectPattern}
-          options={subjects}
+          options={subjects ?? []}
           placeholder="Select Subject Pattern"
-          onChange={handlePatternChange}
+          onChange={onSubjectPatternChange}
         />
       </div>
 
@@ -503,12 +496,12 @@ export default function PublishContent({
           mappedMessageType={mappedMessageType}
           mappingLookup={mappingLookup}
           protoFieldCount={protoMessage?.fields.length}
-          onModeChange={setEncodingMode}
+          onModeChange={(encoding) => onDraftChange({ encoding })}
           onAddMapping={handleAddMapping}
         />
       )}
       {subjectPattern && !incrementMode && encodingMode !== 'json' && mappingLookup === 'failed' && (
-        <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} onSendRaw={() => setEncodingMode('json')} />
+        <MappingLookupNotice error={lookupError} onRetry={() => void retryLookup()} onSendRaw={() => onDraftChange({ encoding: 'json' })} />
       )}
 
       {subjectPattern && (
@@ -529,7 +522,7 @@ export default function PublishContent({
           <div className="flex-1 min-h-0">
             <TemplateJsonEditor
               value={messageJson}
-              onChange={onMessageJsonChange}
+              onChange={setMessageJson}
               error={payload.error ?? undefined}
               onUseExample={handleUseExample}
               exampleLoading={exampleLoading}
@@ -560,9 +553,14 @@ export default function PublishContent({
             )}
           </div>
 
-          <HeadersEditor headers={headers} onAdd={addHeader} onRemove={removeHeader} onUpdate={updateHeader} />
+          <HeadersEditor
+            headers={headers}
+            onAdd={() => setHeaders([...headers, { key: '', value: '' }])}
+            onRemove={(index) => setHeaders(headers.filter((_, i) => i !== index))}
+            onUpdate={(index, field, value) => setHeaders(headers.map((h, i) => (i === index ? { ...h, [field]: value } : h)))}
+          />
 
-          <JetStreamOptions value={publishOptions} onChange={setPublishOptions} {...jetStreamOptions} />
+          <JetStreamOptions value={publishOptions} onChange={(options) => onDraftChange({ options })} {...jetStreamOptions} />
 
           <PublishActionBar
             validationState={validationState}

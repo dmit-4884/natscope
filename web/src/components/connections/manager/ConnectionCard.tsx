@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
 import { stripErrorCodePrefix } from '@/api/errors'
 import { LockClosedIcon, RowActionButton } from '@/components/ui'
@@ -9,7 +10,8 @@ interface Props {
   connection: SavedConnection
   isActive: boolean
   isPinging?: boolean
-  onConnect: () => void
+  /** The page the Connect button opens. */
+  connectTo: string
   onPing?: () => void
   onDuplicate?: () => void
   onEdit?: () => void
@@ -36,7 +38,7 @@ export function ConnectionCard({
   connection,
   isActive,
   isPinging = false,
-  onConnect,
+  connectTo,
   onPing,
   onDuplicate,
   onEdit,
@@ -80,7 +82,7 @@ export function ConnectionCard({
             cluster wraps onto its own row instead of crushing the text. */}
         <div className="flex-1 min-w-[200px]">
           <div className="flex items-center gap-2">
-            <span className="font-medium text-sm text-content-primary truncate">{connection.name}</span>
+            <span className="font-medium text-sm text-content-primary truncate" title={connection.name}>{connection.name}</span>
             <ConnectionBadges policy={{ readOnly: connection.readOnly, label: connection.label ?? null }} />
             {isActive && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-2xs bg-status-success-light text-green-700 rounded-full font-medium">
@@ -98,7 +100,9 @@ export function ConnectionCard({
             </p>
           )}
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="text-xs text-content-muted font-mono truncate">{connection.urls.join(', ')}</span>
+            <span className="text-xs text-content-muted font-mono truncate" title={connection.urls.join(', ')}>
+              {connection.urls.join(', ')}
+            </span>
             {authLabel && (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-2xs bg-surface-tertiary text-content-tertiary rounded-full shrink-0">
                 <LockClosedIcon className="w-2.5 h-2.5" />
@@ -153,12 +157,12 @@ export function ConnectionCard({
 
         <div className="flex items-center gap-1 shrink-0 ml-auto">
           {!isActive && (
-            <button
-              onClick={onConnect}
+            <Link
+              to={connectTo}
               className="px-3 py-1.5 text-xs font-medium bg-accent text-content-inverse rounded-md hover:bg-accent-hover transition-colors shadow-sm"
             >
               Connect
-            </button>
+            </Link>
           )}
           {onPing && (
             <RowActionButton

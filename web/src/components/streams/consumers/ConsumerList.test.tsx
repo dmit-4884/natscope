@@ -15,7 +15,7 @@ const billing: ConsumerInfo = {
 function renderList(overrides: Partial<Parameters<typeof ConsumerList>[0]> = {}) {
   const onSelect = vi.fn()
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/c/conn-1/streams']}>
       <ConsumerList
         streamName="ORDERS"
         consumers={[billing]}
@@ -38,7 +38,7 @@ describe('ConsumerList', () => {
     const onSelect = renderList()
 
     const link = screen.getByRole('link', { name: /billing/ })
-    expect(link).toHaveAttribute('href', '/streams/ORDERS/consumers?consumer=billing')
+    expect(link).toHaveAttribute('href', '/c/conn-1/streams/ORDERS/consumers?consumer=billing')
 
     expect(fireEvent.click(link, { ctrlKey: true })).toBe(true)
     expect(onSelect).not.toHaveBeenCalled()

@@ -3,15 +3,9 @@ import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'rea
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import { CloseIcon, BoltIcon, DocumentIcon, CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { safeSetItem } from '@/utils/safeStorage'
-import { readSettingsReturn, clearSettingsReturn, SETTINGS_LAST_TAB_KEY, SETTINGS_PAGES, type SettingsTab } from './settingsNav'
-
-const TAB_PATTERN = /^\/settings\/([^/]+)/
-
-function tabFromPath(pathname: string): string | null {
-  const m = pathname.match(TAB_PATTERN)
-  return m ? m[1] : null
-}
+import { tabPage } from '@/contexts/connection'
+import { HOME_PATH, settingsPaths } from '@/utils/paths'
+import { rememberSettingsTab, SETTINGS_PAGES, type SettingsTab } from './settingsNav'
 
 function MappingsIcon({ className }: { className?: string }) {
   return (
@@ -51,8 +45,7 @@ const TAB_ICONS: Record<SettingsTab, ComponentType<{ className?: string }>> = {
 export default function SettingsLayout() {
   const location = useLocation()
   const navigate = useNavigate()
-  // React Router does not propagate outlet context through a nested `<Outlet>`
-  // automatically — forward it explicitly or child pages lose `handleSwitchConnection`.
+  // A nested outlet does not pass the context of its parent on.
   const parentCtx = useOutletContext<ConnectionOutletContext | undefined>()
 
   const navRef = useRef<HTMLElement>(null)
@@ -61,20 +54,10 @@ export default function SettingsLayout() {
     active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [location.pathname])
 
-  // Persist the last visited tab so reopening Settings drops the user where
-  // they left off, regardless of how they got here (button or direct URL).
-  useEffect(() => {
-    const tab = tabFromPath(location.pathname)
-    if (tab) {
-      safeSetItem(SETTINGS_LAST_TAB_KEY, tab)
-    }
-  }, [location.pathname])
+  // The next visit starts on the same tab, whichever way it was opened.
+  useEffect(() => rememberSettingsTab(location.pathname.split('/')[2] ?? ''), [location.pathname])
 
-  const handleClose = () => {
-    const returnTo = readSettingsReturn()
-    clearSettingsReturn()
-    navigate(returnTo && !returnTo.startsWith('/settings') ? returnTo : '/streams')
-  }
+  const handleClose = () => navigate(tabPage() ?? HOME_PATH)
 
   return (
     <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-secondary">
@@ -97,7 +80,7 @@ export default function SettingsLayout() {
             return (
               <NavLink
                 key={tab}
-                to={`/settings/${tab}`}
+                to={settingsPaths.tab(tab)}
                 end={false}
                 className={({ isActive }) =>
                   `group relative flex items-center gap-2 px-3 h-11 shrink-0 whitespace-nowrap text-sm font-medium transition-colors border-b-2 -mb-px ${

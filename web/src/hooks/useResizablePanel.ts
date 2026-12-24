@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { safeGetItem, safeSetItem } from '@/utils/safeStorage'
+import { localStore } from '@/utils/safeStorage'
 
-const RIGHT_PANEL_WIDTH_KEY = 'nats_right_panel_width'
+const RIGHT_PANEL_WIDTH_KEY = 'natscope:details-width'
 const DEFAULT_RIGHT_PANEL_PCT = 50
 const MIN_PANEL_PCT = 20
 const MAX_PANEL_PCT = 80
@@ -11,8 +11,8 @@ const clamp = (pct: number) => Math.min(Math.max(pct, MIN_PANEL_PCT), MAX_PANEL_
 
 export function useResizablePanel() {
   const [rightPanelPct, setRightPanelPct] = useState(() => {
-    const saved = safeGetItem(RIGHT_PANEL_WIDTH_KEY)
-    return saved ? Number(saved) : DEFAULT_RIGHT_PANEL_PCT
+    const saved = Number(localStore.get(RIGHT_PANEL_WIDTH_KEY) || NaN)
+    return Number.isFinite(saved) ? clamp(saved) : DEFAULT_RIGHT_PANEL_PCT
   })
   const isDragging = useRef(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -31,7 +31,7 @@ export function useResizablePanel() {
         isDragging.current = false
         document.body.style.cursor = ''
         document.body.style.userSelect = ''
-        safeSetItem(RIGHT_PANEL_WIDTH_KEY, String(Math.round(latestPctRef.current)))
+        localStore.set(RIGHT_PANEL_WIDTH_KEY, String(Math.round(latestPctRef.current)))
       }
     }
     document.addEventListener('mousemove', handleMouseMove)
@@ -56,7 +56,7 @@ export function useResizablePanel() {
     setRightPanelPct((prev) => {
       const next = clamp(prev + step)
       latestPctRef.current = next
-      safeSetItem(RIGHT_PANEL_WIDTH_KEY, String(Math.round(next)))
+      localStore.set(RIGHT_PANEL_WIDTH_KEY, String(Math.round(next)))
       return next
     })
   }, [])

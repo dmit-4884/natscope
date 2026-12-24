@@ -1,12 +1,16 @@
 import { useNavigate } from 'react-router-dom'
+import { useConnectionPaths } from '@/contexts/connection'
 import { Button, EmptyState, WarningIcon } from '@/components/ui'
 
 interface StreamNotFoundStateProps {
   streamName: string
   deleted?: boolean
+  /** The publish form of the stream holds a message the user may want back. */
+  unsentMessage?: boolean
 }
 
-export default function StreamNotFoundState({ streamName, deleted = false }: StreamNotFoundStateProps) {
+export default function StreamNotFoundState({ streamName, deleted = false, unsentMessage = false }: StreamNotFoundStateProps) {
+  const paths = useConnectionPaths()
   const navigate = useNavigate()
 
   return (
@@ -20,9 +24,14 @@ export default function StreamNotFoundState({ streamName, deleted = false }: Str
           : 'It may have been deleted, or it lives on a different connection.'
       }
       action={
-        <Button onClick={() => navigate('/streams')}>
-          Back to streams
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => navigate(paths.streams)}>Back to streams</Button>
+          {unsentMessage && (
+            <Button variant="secondary" onClick={() => navigate(paths.stream(streamName, 'publish'))}>
+              Open your unsent message
+            </Button>
+          )}
+        </div>
       }
     />
   )

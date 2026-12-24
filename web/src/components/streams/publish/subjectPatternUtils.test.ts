@@ -3,7 +3,8 @@ import {
   buildSubject,
   countWildcards,
   extractWildcardValues,
-  subjectMatchesStream,
+  streamPatternError,
+  streamSubjectError,
 } from './subjectPatternUtils'
 
 describe('extractWildcardValues', () => {
@@ -54,38 +55,42 @@ describe('extractWildcardValues', () => {
   })
 })
 
-describe('subjectMatchesStream', () => {
-  it('matches the exact configured subject', () => {
-    expect(subjectMatchesStream('orders.>', ['orders.>'])).toBe(true)
-    expect(subjectMatchesStream('orders.created', ['orders.created', 'orders.paid'])).toBe(true)
+describe('streamSubjectError', () => {
+  it.each([
+    ['orders.created', ['orders.created', 'orders.paid']],
+    ['orders.custom.test', ['orders.>']],
+    ['orders.custom', ['orders.*']],
+    ['metrics.cpu', ['orders.>', 'metrics.*']],
+  ])('takes %s on %j', (subject, taken) => {
+    expect(streamSubjectError(subject, taken)).toBeNull()
   })
 
-  it('keeps a custom subject covered by a > filter', () => {
-    expect(subjectMatchesStream('orders.custom.test', ['orders.>'])).toBe(true)
+  it.each([
+    ['events.created', ['orders.>']],
+    ['orders', ['orders.>']],
+    ['orders.a.b', ['orders.*']],
+  ])('refuses %s on %j and says what the stream takes', (subject, taken) => {
+    expect(streamSubjectError(subject, taken)).toBe(`This stream does not take ${subject}. It takes ${taken.join(', ')}`)
   })
 
-  it('keeps a custom subject covered by a * filter', () => {
-    expect(subjectMatchesStream('orders.custom', ['orders.*'])).toBe(true)
+  it('shortens a long list of subjects', () => {
+    expect(streamSubjectError('x', ['a', 'b', 'c', 'd', 'e'])).toBe('This stream does not take x. It takes a, b, c and 2 more')
   })
 
-  it('rejects a foreign subject not covered by any filter', () => {
-    expect(subjectMatchesStream('events.created', ['orders.>'])).toBe(false)
-    expect(subjectMatchesStream('orders.shipped', ['orders.created', 'orders.paid'])).toBe(false)
+  it('tells a stream without subjects, such as a mirror, from one that has not loaded', () => {
+    expect(streamSubjectError('orders.new', [])).toContain('has no subjects of its own')
+    expect(streamSubjectError('orders.new', undefined)).toBeNull()
+  })
+})
+
+describe('streamPatternError', () => {
+  it('lets a pattern through that some subject of the stream fits', () => {
+    expect(streamPatternError('orders.*', ['orders.created'])).toBeNull()
+    expect(streamPatternError('*.eu.>', ['orders.*.new'])).toBeNull()
   })
 
-  it('rejects a subject too short for a > filter', () => {
-    expect(subjectMatchesStream('orders', ['orders.>'])).toBe(false)
-  })
-
-  it('rejects a subject longer than a * filter', () => {
-    expect(subjectMatchesStream('orders.a.b', ['orders.*'])).toBe(false)
-  })
-
-  it('returns false for an empty candidate', () => {
-    expect(subjectMatchesStream('', ['orders.>'])).toBe(false)
-  })
-
-  it('matches when any of several filters covers the subject', () => {
-    expect(subjectMatchesStream('metrics.cpu', ['orders.>', 'metrics.*'])).toBe(true)
+  it('refuses a pattern the stream has nothing in common with', () => {
+    expect(streamPatternError('dr.>', ['dr2.>'])).toBe('This stream does not take dr.>. It takes dr2.>')
+    expect(streamPatternError('dr.*.x', ['dr.*'])).not.toBeNull()
   })
 })

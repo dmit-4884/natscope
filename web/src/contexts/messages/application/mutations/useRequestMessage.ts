@@ -15,8 +15,7 @@ export interface RequestEntry {
 const MAX_ENTRIES = 20
 const MAX_REPLY_BYTES = 32 * 1024 * 1024
 
-const REQUEST_KEY = 'request'
-const requestKey = (connectionId: string) => [REQUEST_KEY, connectionId] as const
+const requestKey = (connectionId: string) => ['request', connectionId] as const
 
 const inFlight = new Map<string, AbortController>()
 
@@ -56,11 +55,11 @@ export function cancelRequest(connectionId: string): void {
   inFlight.get(connectionId)?.abort()
 }
 
-/** Forgets every request and reply, for example when the connection is left. */
-export function clearRequestHistory(queryClient: QueryClient): void {
-  for (const controller of inFlight.values()) controller.abort()
+/** Forgets the requests sent on the connection and their replies. */
+export function clearRequestHistory(queryClient: QueryClient, connectionId: string): void {
+  cancelRequest(connectionId)
   const cache = queryClient.getMutationCache()
-  for (const mutation of cache.findAll({ mutationKey: [REQUEST_KEY] })) cache.remove(mutation)
+  for (const mutation of cache.findAll({ mutationKey: requestKey(connectionId) })) cache.remove(mutation)
 }
 
 /** The requests sent on this connection, newest first. */

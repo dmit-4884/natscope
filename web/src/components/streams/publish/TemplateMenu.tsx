@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { getErrorMessage } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import { DestructiveConfirm, ChevronDownIcon, PencilIcon, TrashIcon, ClipboardIcon } from '@/components/ui'
@@ -11,7 +11,7 @@ import {
   useTemplates,
   type MessageTemplate,
 } from '@/contexts/templates'
-import { rememberSettingsReturn } from '@/components/settings/page/settingsNav'
+import { settingsPaths } from '@/utils/paths'
 import { TemplateEditModal, type TemplateValues } from '@/components/settings/templates/TemplateEditModal'
 
 interface Props {
@@ -44,7 +44,6 @@ interface Props {
  */
 export function TemplateMenu({ subjectPattern, messageType, messageJson, headers, wildcards, onLoad }: Props) {
   const navigate = useNavigate()
-  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [showSaveModal, setShowSaveModal] = useState(false)
@@ -126,14 +125,12 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   const handleEdit = (e: React.MouseEvent, t: MessageTemplate) => {
     e.stopPropagation()
     setOpen(false)
-    rememberSettingsReturn(location.pathname + location.search)
-    navigate(`/settings/templates?edit=${encodeURIComponent(t.id)}`)
+    navigate(settingsPaths.templates(t.id))
   }
 
   const goToManage = () => {
     setOpen(false)
-    rememberSettingsReturn(location.pathname + location.search)
-    navigate('/settings/templates')
+    navigate(settingsPaths.templates())
   }
 
   const headersCount = Object.keys(headers).length
@@ -272,8 +269,8 @@ function TemplateRow({
         className="flex-1 min-w-0 text-left cursor-pointer"
         onClick={() => onLoad(t)}
       >
-        <div className="font-medium text-sm text-gray-700 truncate">{t.name}</div>
-        <div className="text-xs text-content-tertiary font-mono truncate">{t.subject || '—'}</div>
+        <div className="font-medium text-sm text-gray-700 truncate" title={t.name}>{t.name}</div>
+        <div className="text-xs text-content-tertiary font-mono truncate" title={t.subject}>{t.subject || '—'}</div>
         {t.messageType && <div className="text-2xs text-accent font-mono truncate">{t.messageType}</div>}
       </button>
       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">

@@ -38,10 +38,10 @@ const baseBucket: KVBucketInfo = {
 
 function renderPage() {
   render(
-    <MemoryRouter initialEntries={['/kv/CONFIG/edit']}>
+    <MemoryRouter initialEntries={['/c/conn-1/kv/CONFIG/edit']}>
       <Routes>
-        <Route path="/kv/:bucketName/edit" element={<EditKVPage />} />
-        <Route path="/kv/:bucketName" element={<p>bucket page</p>} />
+        <Route path="/c/:connectionId/kv/:bucketName/edit" element={<EditKVPage />} />
+        <Route path="/c/:connectionId/kv/:bucketName" element={<p>bucket page</p>} />
       </Routes>
     </MemoryRouter>,
   )

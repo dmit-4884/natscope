@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, useParams, useNavigate, useOutletContext } from 'react-router-dom'
-import { useConnectionPolicy } from '@/contexts/connection'
+import { useConnectionPolicy, useConnectionPaths } from '@/contexts/connection'
 import {
   useKVBuckets,
   useKVKeys,
@@ -18,12 +18,10 @@ import { getErrorMessage } from '@/api/errors'
 import { formatBytes, formatCount, formatDateTime, formatNsDuration, formatTime } from '@/utils/formatters'
 import { decodeBase64ToBytes, decodeBase64ToText, decodeBase64ToUtf8 } from '@/utils/base64'
 import { plural } from '@/utils/plural'
-import { bucketPath } from '@/utils/bucketPath'
 import { useConfirmation } from '@/contexts/settings'
 import type { KVChange, KVEntry } from '@/types/management'
 import {
   Button,
-  DestructiveConfirm,
   Modal,
   Input,
   Badge,
@@ -42,6 +40,7 @@ import {
   tabPanelProps,
   type DestructiveConfirmProps,
 } from '@/components/ui'
+import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import Tooltip from '../common/Tooltip'
 import { BackToList } from '../common/BackToList'
 import { MappingLookupNotice } from '../common/MappingLookupNotice'
@@ -165,6 +164,7 @@ interface NewKey {
 const EMPTY_KEY: NewKey = { name: '', value: '', ttl: '' }
 
 export default function KVStorePage() {
+  const paths = useConnectionPaths()
   const { bucketName } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
   const { connectionId, currentConnection } = useOutletContext<ConnectionOutletContext>()
@@ -336,7 +336,7 @@ export default function KVStorePage() {
       if (action.type === 'delete-bucket') {
         await deleteBucket.mutateAsync(action.name)
         release()
-        navigate('/kv')
+        navigate(paths.kvBuckets)
       } else if (action.type === 'clear-bucket') {
         await purgeBucket.mutateAsync(action.name)
         setSelectedKey(null)
@@ -403,7 +403,7 @@ export default function KVStorePage() {
                 ...(mirrorOf ? [] : [
                   {
                     label: 'Edit bucket…',
-                    onSelect: () => navigate(`/kv/${encodeURIComponent(bucketName)}/edit`),
+                    onSelect: () => navigate(paths.editKVBucket(bucketName)),
                   },
                   {
                     label: 'Clear bucket…',
@@ -433,7 +433,7 @@ export default function KVStorePage() {
           title={`Mirror of ${mirrorOf}`}
           description="NATS serves a mirror's keys under the name of the bucket it mirrors, so they are read and written there."
           action={
-            <Link to={bucketPath('kv', mirrorOf)} className="text-accent hover:text-accent-text">
+            <Link to={paths.kvBucket(mirrorOf)} className="text-accent hover:text-accent-text">
               {mirrorOf}
             </Link>
           }
@@ -711,7 +711,7 @@ export default function KVStorePage() {
                   ) : (
                     <p className="text-xs text-content-tertiary">
                       To give keys a TTL, set a key TTL marker in the{' '}
-                      <Link to={`/kv/${encodeURIComponent(bucketName)}/edit`} className="text-accent hover:text-accent-text">
+                      <Link to={paths.editKVBucket(bucketName)} className="text-accent hover:text-accent-text">
                         bucket settings
                       </Link>
                       .
@@ -978,7 +978,7 @@ export default function KVStorePage() {
       )}
 
       {confirmAction && (
-        <DestructiveConfirm
+        <ConnectionConfirm
           isOpen
           {...confirmCopy(confirmAction)}
           onCancel={() => setConfirmAction(null)}

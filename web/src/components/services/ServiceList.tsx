@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import type { MicroService } from '@/api/discovery'
 import { plural } from '@/utils/plural'
+import { useConnectionPaths } from '@/contexts/connection'
 import { HealthBadge } from './HealthBadge'
 import { healthOf, sumWindows, type EndpointWindow } from './serviceRates'
 import { formatErrorShare, formatRequestRate } from './servicesUtils'
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function ServiceList({ services, windows, statsShown }: Props) {
+  const paths = useConnectionPaths()
   return (
     <nav aria-label="Services" className="py-1">
       <ul>
@@ -20,7 +22,7 @@ export function ServiceList({ services, windows, statsShown }: Props) {
           return (
             <li key={service.name}>
               <NavLink
-                to={`/services/${encodeURIComponent(service.name)}`}
+                to={paths.service(service.name)}
                 className={({ isActive }) =>
                   `group block w-full text-left px-4 py-2.5 border-l-2 transition-colors ${
                     isActive ? 'bg-accent-light border-l-accent' : 'border-l-transparent hover:bg-surface-secondary'

@@ -1,4 +1,5 @@
-import { DestructiveConfirm, Input, NumberInput } from '@/components/ui'
+import { Input, NumberInput } from '@/components/ui'
+import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
 import type { ConsumerInfo } from '@/types/nats'
 import { parseResetSequence } from './consumerUtils'
@@ -35,11 +36,11 @@ const VERBS: Record<ConsumerConfirmType, string> = { delete: 'Delete', pause: 'P
  */
 export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }: Props) {
   const verb = VERBS[action.type]
-  const name = <strong>{action.consumer.name}</strong>
+  const name = <strong className="break-all">{action.consumer.name}</strong>
 
   if (action.type === 'delete') {
     return (
-      <DestructiveConfirm
+      <ConnectionConfirm
         isOpen
         title={`${verb} Consumer`}
         description={<span>This will delete the consumer {name}. It can be recreated if needed.</span>}
@@ -61,7 +62,7 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
     const canSeek = RESETTABLE_TO_SEQUENCE.has(action.consumer.config?.deliver_policy ?? 'all')
     const sequenceInvalid = parseResetSequence(action.resetSequence) === null
     return (
-      <DestructiveConfirm
+      <ConnectionConfirm
         isOpen
         title={`${verb} Consumer`}
         description={
@@ -106,7 +107,7 @@ export function ConsumerConfirmDialog({ action, onChange, onCancel, onConfirm }:
     !Number.isFinite(pauseMinutes) || pauseMinutes < MIN_PAUSE_MINUTES || pauseMinutes > MAX_PAUSE_MINUTES
 
   return (
-    <DestructiveConfirm
+    <ConnectionConfirm
       isOpen
       title={`${verb} Consumer`}
       description={

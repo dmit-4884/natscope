@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Badge, Dropdown, Input, Toggle } from '@/components/ui'
 import { SectionPanel } from '@/components/common/forms/SectionPanel'
-import type { PublishOptions, ScheduleKind } from './publishOptions'
+import type { PublishOptions } from '@/stores/drafts/publishDraft'
+import type { ScheduleKind } from './publishOptions'
 
 interface Props {
   value: PublishOptions

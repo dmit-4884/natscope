@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { StreamRelationKind, StreamRelationNode } from '@/types/nats'
 import { FitViewIcon, MinusIcon, PlusIcon, WarningIcon } from '@/components/ui'
 import { cn } from '@/utils/cn'
-import { safeGetItem, safeRemoveItem, safeSetItem } from '@/utils/safeStorage'
+import { localStore } from '@/utils/safeStorage'
 import Tooltip from '../../common/Tooltip'
 import type { EdgePath, GraphLayout } from './graph'
 import { RelationDetails, type PanelPosition } from './RelationDetails'
@@ -19,7 +19,7 @@ const DETAILS_POSITION_KEY = 'nats_relations_details_position'
 
 function storedDetailsPosition(): PanelPosition | null {
   try {
-    const value = JSON.parse(safeGetItem(DETAILS_POSITION_KEY) ?? 'null') as unknown
+    const value = JSON.parse(localStore.get(DETAILS_POSITION_KEY) ?? 'null') as unknown
     if (value && typeof value === 'object' && 'x' in value && 'y' in value) {
       const { x, y } = value as { x: unknown; y: unknown }
       if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)) return { x, y }
@@ -101,8 +101,8 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
   }, [layout.width, layout.height, fit])
 
   useEffect(() => {
-    if (detailsPosition) safeSetItem(DETAILS_POSITION_KEY, JSON.stringify(detailsPosition))
-    else safeRemoveItem(DETAILS_POSITION_KEY)
+    if (detailsPosition) localStore.set(DETAILS_POSITION_KEY, JSON.stringify(detailsPosition))
+    else localStore.remove(DETAILS_POSITION_KEY)
   }, [detailsPosition])
 
   useEffect(() => {

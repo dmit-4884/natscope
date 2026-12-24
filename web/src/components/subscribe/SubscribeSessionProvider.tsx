@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useLivePolicy } from '@/contexts/settings'
-import { useSubscribeDraft, withRecentSubjects } from '@/stores/subscribeDraftStore'
+import { useSubscribeDraft, withRecentSubjects } from '@/stores/drafts/subscribeDraft'
 import type { SelectedMessage } from '@/types/messages'
 import { useLiveSubscription } from '../messages/unified/useLiveSubscription'
 import {
@@ -23,6 +23,7 @@ function sessionStatus(running: boolean, allDenied: boolean, connected: boolean,
   return connected ? 'live' : 'connecting'
 }
 
+/** The feed of the Subscribe page, which outlives a visit to another page. Give it the connection as its key. */
 export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const [draft, updateDraft] = useSubscribeDraft(connectionId)
   const [running, setRunning] = useState(false)
@@ -31,16 +32,6 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const [selected, setSelected] = useState<SelectedMessage | null>(null)
   const [muted, setMuted] = useState<string[]>([])
   const [rateOverride, setDisplayRate] = useState<number | null>(null)
-  const [sessionFor, setSessionFor] = useState(connectionId)
-  if (sessionFor !== connectionId) {
-    setSessionFor(connectionId)
-    setRunning(false)
-    setQuery('')
-    setSubjectFilter(null)
-    setSelected(null)
-    setMuted([])
-    setDisplayRate(null)
-  }
   const liveSettings = useLivePolicy()
   const displayRate = rateOverride ?? liveSettings.maxDisplayRate ?? 0
 
@@ -59,11 +50,6 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
     subjectLimits,
     exclude: muted,
   })
-
-  const { clearMessages } = live
-  useEffect(() => {
-    clearMessages()
-  }, [connectionId, clearMessages])
 
   const recentSubjects = draft.recentSubjects
   const start = useCallback(

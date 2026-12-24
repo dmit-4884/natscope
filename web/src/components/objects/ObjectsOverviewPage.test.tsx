@@ -28,10 +28,10 @@ vi.mock('@/contexts/objects', async (importOriginal) => ({
 
 describe('ObjectsOverviewPage', () => {
   it('leaves out the count of a bucket whose objects could not be counted', () => {
-    render(<MemoryRouter><ObjectsOverviewPage /></MemoryRouter>)
+    render(<MemoryRouter initialEntries={['/c/conn-1/streams']}><ObjectsOverviewPage /></MemoryRouter>)
 
-    expect(screen.getByText('files').closest('button')).toHaveTextContent('0 objects · 2.00 KB')
-    expect(screen.getByText('locked').closest('button')).toHaveTextContent('locked')
-    expect(screen.getByText('locked').closest('button')).not.toHaveTextContent('object')
+    expect(screen.getByText('files').closest('a')).toHaveTextContent('0 objects · 2.00 KB')
+    expect(screen.getByText('locked').closest('a')).toHaveTextContent('locked')
+    expect(screen.getByText('locked').closest('a')).not.toHaveTextContent('object')
   })
 })

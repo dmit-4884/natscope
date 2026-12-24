@@ -1,27 +1,24 @@
 import { useOutletContext } from 'react-router-dom'
 import { useServerCapabilities } from '@/contexts/connection'
+import { usePublishDraft } from '@/stores/drafts/publishDraft'
 import PublishContent from './PublishContent'
 import { optionAvailability } from './publish/publishOptions'
 import type { StreamViewOutletContext } from './StreamView'
 
 export default function PublishTab() {
   const {
+    scope,
     connectionId,
+    connectionName,
     streamName,
+    streamGone,
     subjects,
-    publishPattern,
-    setPublishPattern,
-    publishWildcards,
-    setPublishWildcards,
-    publishMessageJson,
-    setPublishMessageJson,
-    publishHeaders,
-    setPublishHeaders,
     streamMaxMsgSize,
     streamPublishFeatures,
     handleOpenMappings,
   } = useOutletContext<StreamViewOutletContext>()
   const { unsupportedReason } = useServerCapabilities(connectionId)
+  const { pattern, message, kept, setPattern, setMessage } = usePublishDraft(scope)
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -29,15 +26,14 @@ export default function PublishTab() {
         <PublishContent
           subjects={subjects}
           connectionId={connectionId}
+          connectionName={connectionName}
           streamName={streamName}
-          subjectPattern={publishPattern}
-          onSubjectPatternChange={setPublishPattern}
-          wildcardValues={publishWildcards}
-          onWildcardValuesChange={setPublishWildcards}
-          messageJson={publishMessageJson}
-          onMessageJsonChange={setPublishMessageJson}
-          headers={publishHeaders}
-          onHeadersChange={setPublishHeaders}
+          streamGone={streamGone}
+          subjectPattern={pattern}
+          onSubjectPatternChange={setPattern}
+          draft={message}
+          onDraftChange={setMessage}
+          draftKept={kept}
           maxMsgSize={streamMaxMsgSize}
           onOpenMappings={handleOpenMappings}
           jetStreamOptions={optionAvailability(unsupportedReason, streamPublishFeatures)}

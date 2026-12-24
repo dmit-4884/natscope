@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
-import { invalidateDecodedValues } from '@/hooks/invalidateDecodedValues'
+import { rereadSharedData } from '@/hooks/sharedData'
 
 import type { LiveStreamClient } from '../LiveStreamClient'
 
@@ -21,10 +21,7 @@ export function useProtoReloadInvalidation(client: LiveStreamClient | null) {
     client.onProtoReload = (payload) => {
       previous?.(payload)
 
-      queryClient.invalidateQueries({ queryKey: ['proto'] })
-      queryClient.invalidateQueries({ queryKey: ['mappings'] })
-      queryClient.invalidateQueries({ queryKey: ['protoSources'] })
-      invalidateDecodedValues(queryClient)
+      rereadSharedData(queryClient, ['schemas'])
 
       toast.info(`Proto schemas reloaded — ${plural(payload.messages_count, 'message type')} available`, { id: 'proto-reload' })
     }

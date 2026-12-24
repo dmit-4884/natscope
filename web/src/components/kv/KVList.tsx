@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useConnectionPolicy, useSidebarLayoutPending } from '@/contexts/connection'
+import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { useStreamNames } from '@/contexts/streams'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
-import { bucketPath } from '@/utils/bucketPath'
 
 const KV_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -20,9 +19,8 @@ interface KVListProps {
   connectionId: string
 }
 
-const bucketHref = (name: string) => bucketPath('kv', name)
-
 export default function KVList({ connectionId }: KVListProps) {
+  const paths = useConnectionPaths()
   const { readOnly } = useConnectionPolicy()
   const layoutPending = useSidebarLayoutPending(connectionId)
   const { bucketName: selectedBucket } = useParams()
@@ -68,7 +66,7 @@ export default function KVList({ connectionId }: KVListProps) {
             </button>
             {!readOnly && (
               <Link
-                to={`/kv/new`}
+                to={paths.newKVBucket}
                 className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text"
               >
                 <PlusIcon className="w-4 h-4" />
@@ -85,7 +83,7 @@ export default function KVList({ connectionId }: KVListProps) {
     <div>
       {!readOnly && (
         <Link
-          to={`/kv/new`}
+          to={paths.newKVBucket}
           className="px-3 py-2.5 flex items-center gap-2 border-b border-border bg-surface-secondary hover:bg-surface-tertiary transition-colors"
         >
           <span className="text-content-muted">
@@ -102,7 +100,7 @@ export default function KVList({ connectionId }: KVListProps) {
         section="kv"
         names={buckets}
         selectedName={selectedBucket}
-        hrefFor={bucketHref}
+        hrefFor={paths.kvBucket}
         noun="KV bucket"
         isRefreshing={isFetching}
         onRefresh={() => refetch()}

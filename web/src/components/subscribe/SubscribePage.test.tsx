@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@/test/utils'
-import { clearAllSubscribeDrafts } from '@/stores/subscribeDraftStore'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
 import type { LiveMessage } from '../messages/unified/messageListUtils'
 import { useLiveSubscription } from '../messages/unified/useLiveSubscription'
 import { SubscribeSessionProvider } from './SubscribeSessionProvider'
@@ -108,7 +108,7 @@ function addSubject(subject: string) {
 
 describe('SubscribePage', () => {
   beforeEach(() => {
-    clearAllSubscribeDrafts()
+    dropConnectionDrafts('conn-1')
     mappingItems.data = []
     streamSubjects.list = []
     mockedLive.mockReset()
@@ -270,7 +270,7 @@ describe('SubscribePage', () => {
       return null
     }
     const page = (connectionId: string) => (
-      <SubscribeSessionProvider connectionId={connectionId}>
+      <SubscribeSessionProvider key={connectionId} connectionId={connectionId}>
         <SubscribePage />
         <Frame />
       </SubscribeSessionProvider>

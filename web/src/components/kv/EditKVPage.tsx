@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import type { KVBucketConfig, KVBucketInfo, KVBucketSettings } from '@/types/management'
 import { useKVBuckets, useUpdateKVBucket } from '@/contexts/kv'
-import { useServerCapabilities } from '@/contexts/connection'
+import { useServerCapabilities, useConnectionPaths } from '@/contexts/connection'
 import { Button, EmptyState, QueryErrorState, SkeletonRows } from '@/components/ui'
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
 import { kvHistoryError } from '@/components/management/kv/kvHistory'
 import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
-import { bucketPath } from '@/utils/bucketPath'
 import { changedFields } from '@/utils/changedFields'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import { PageFrame } from '../common/PageFrame'
@@ -45,6 +44,7 @@ function toSettings(form: KVBucketConfig): KVBucketSettings {
 }
 
 export default function EditKVPage() {
+  const paths = useConnectionPaths()
   const { bucketName } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
   const { connectionId, currentConnection } = useOutletContext<ConnectionOutletContext>()
@@ -68,7 +68,7 @@ export default function EditKVPage() {
       <EmptyState
         title="Bucket not found"
         description={`There is no KV bucket "${bucketName ?? ''}" on this connection.`}
-        action={<Link to="/kv" className="text-sm text-accent hover:text-accent-text">All KV buckets</Link>}
+        action={<Link to={paths.kvBuckets} className="text-sm text-accent hover:text-accent-text">All KV buckets</Link>}
       />
     )
   }
@@ -77,7 +77,7 @@ export default function EditKVPage() {
   const settings = { ...toSettings(original), ...changes }
   const keyTtlLocked = !!info.limit_marker_ttl
   const valid = !kvHistoryError(value.history) && !kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked)
-  const back = () => navigate(bucketPath('kv', bucketName))
+  const back = () => navigate(paths.kvBucket(bucketName))
 
   const save = async () => {
     try {

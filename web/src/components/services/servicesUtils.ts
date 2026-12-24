@@ -1,7 +1,7 @@
 import type { MicroEndpoint, MicroService } from '@/api/discovery'
 import { schemaTypeId } from '@/api/proto'
 import { matchSubject } from '@/shared/domain/subjectMatch'
-import type { RequestDraft } from '@/stores/requestDraftStore'
+import type { RequestDraft } from '@/stores/drafts/requestDraft'
 import { formatNanoseconds } from '@/utils/formatters'
 import type { WindowTotal } from './serviceRates'
 

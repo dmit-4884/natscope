@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@/test/utils'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { render as renderWithClient, screen, fireEvent, waitFor } from '@/test/utils'
 import { AccessDeniedError } from '@/shared/domain/access'
 import { CorePublishDialog } from './CorePublishDialog'
 
@@ -31,6 +33,8 @@ vi.mock('@/components/common/TemplateJsonEditor', () => ({
     />
   ),
 }))
+
+const render = (ui: ReactElement) => renderWithClient(<MemoryRouter>{ui}</MemoryRouter>)
 
 describe('CorePublishDialog', () => {
   beforeEach(() => {

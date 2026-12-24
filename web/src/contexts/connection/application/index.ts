@@ -1,4 +1,5 @@
 export * from './queries'
 export * from './mutations'
 export * from './hooks'
-export * from './activeConnectionStorage'
+export * from './tabPage'
+export { connectionMoved } from './connectionData'

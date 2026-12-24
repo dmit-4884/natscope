@@ -2,20 +2,16 @@ import { useState, useCallback, useMemo } from 'react'
 import { Command } from 'cmdk'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useNavigate } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
-import { clearActiveConnection, useActiveConnection } from '@/contexts/connection'
-import { kvKeys } from '@/contexts/kv'
-import { objectKeys } from '@/contexts/objects'
+import { useConnectionId, useConnectionPaths } from '@/contexts/connection'
+import { useObjectBuckets } from '@/contexts/objects'
 import { useDisplayPreferences, useUpdateSettings } from '@/contexts/settings'
-import { isRegularStreamName, streamKeys } from '@/contexts/streams'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
-import { SETTINGS_PAGES, rememberSettingsReturn } from '@/components/settings/page/settingsNav'
-import { endSession } from '@/stores/session'
+import { SETTINGS_PAGES } from '@/components/settings/page/settingsNav'
 import { usePreferencesStore } from '@/stores/preferencesStore'
-import type { KVBucketInfo, ObjectBucketInfo } from '@/types/management'
-import { bucketPath } from '@/utils/bucketPath'
-import { useLeave } from './unsavedChanges'
+import { HOME_PATH, settingsPaths } from '@/utils/paths'
+
+const SHOWN_RECENT_COMMANDS = 5
 
 interface CommandItem {
   id: string
@@ -59,8 +55,6 @@ function PaletteGroup({ heading, items, onRun, recent = false, labelClassName }:
 export default function CommandPalette() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
-  const leave = useLeave()
-  const queryClient = useQueryClient()
   const density = useDisplayPreferences().density
   const { mutate: updateSettings } = useUpdateSettings()
   const recentCommands = usePreferencesStore((s) => s.recentCommands)
@@ -88,99 +82,68 @@ export default function CommandPalette() {
     [addRecentCommand]
   )
 
-  const { connectionId } = useActiveConnection()
+  const connectionId = useConnectionId()
+  const paths = useConnectionPaths()
+  const wanted = open ? connectionId : null
+  const streams = useStreamNames(wanted)
+  const objectBuckets = useObjectBuckets(wanted ?? undefined)
+  const loadingResources = streams.isLoading || objectBuckets.isLoading
+
   const resourceCommands = useMemo<CommandItem[]>(() => {
-    if (!open || !connectionId) return []
-    const out: CommandItem[] = []
-    const streamNames = queryClient.getQueryData<string[]>(streamKeys.names(connectionId)) ?? []
-    for (const name of streamNames.filter(isRegularStreamName)) {
-      out.push({
-        id: `stream-${name}`,
-        label: `Stream: ${name}`,
+    const resource = (kind: string, label: string, names: Iterable<string>, to: (name: string) => string): CommandItem[] =>
+      [...names].map((name) => ({
+        id: `${kind}-${name}`,
+        label: `${label}: ${name}`,
         group: 'Resources',
-        action: () => navigate(`/streams/${encodeURIComponent(name)}/messages`),
-      })
-    }
-    const kvBuckets = queryClient.getQueryData<KVBucketInfo[]>(kvKeys.buckets(connectionId))
-    const kvBucketNames = new Set<string>((kvBuckets ?? []).map((b) => b.bucket))
-    for (const name of streamNames) {
-      if (name.startsWith('KV_')) kvBucketNames.add(name.slice('KV_'.length))
-    }
-    for (const name of kvBucketNames) {
-      out.push({
-        id: `kv-${name}`,
-        label: `KV bucket: ${name}`,
-        group: 'Resources',
-        action: () => navigate(bucketPath('kv', name)),
-      })
-    }
-    const objBuckets = queryClient.getQueryData<ObjectBucketInfo[]>(objectKeys.buckets(connectionId))
-    const objBucketNames = new Set<string>((objBuckets ?? []).map((b) => b.bucket))
-    for (const name of streamNames) {
-      if (name.startsWith('OBJ_')) objBucketNames.add(name.slice('OBJ_'.length))
-    }
-    for (const name of objBucketNames) {
-      out.push({
-        id: `obj-${name}`,
-        label: `Object bucket: ${name}`,
-        group: 'Resources',
-        action: () => navigate(bucketPath('objects', name)),
-      })
-    }
-    return out
-  }, [open, connectionId, queryClient, navigate])
+        action: () => navigate(to(name)),
+      }))
+    const streamNames = streams.data ?? []
+    // Every bucket is a stream behind the scenes, and the names of the streams come first.
+    const named = (prefix: string) => streamNames.filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length))
+    return [
+      ...resource('stream', 'Stream', streamNames.filter(isRegularStreamName), (name) => paths.stream(name)),
+      ...resource('kv', 'KV bucket', named('KV_'), paths.kvBucket),
+      ...resource(
+        'obj',
+        'Object bucket',
+        new Set([...named('OBJ_'), ...(objectBuckets.data ?? []).map((b) => b.bucket)]),
+        paths.objectBucket,
+      ),
+    ]
+  }, [streams.data, objectBuckets.data, paths, navigate])
+
+  const go = (id: string, label: string, to: string): CommandItem => ({
+    id,
+    label: `Go to ${label}`,
+    group: 'Navigation',
+    action: () => navigate(to),
+  })
+
+  const connectionCommands: CommandItem[] = connectionId
+    ? [
+        go('go-streams', 'Streams', paths.streams),
+        go('go-kv', 'KV Stores', paths.kvBuckets),
+        go('go-objects', 'Object Stores', paths.objectBuckets),
+        go('go-consumers', 'Consumers', paths.consumers),
+        go('go-request', 'Request / Reply', paths.request),
+        go('go-subscribe', 'Subscribe', paths.subscribe),
+        go('go-services', 'Services', paths.services),
+        {
+          id: 'disconnect',
+          label: 'Disconnect',
+          group: 'Connection',
+          action: () => navigate(HOME_PATH, { state: { choosing: true } }),
+        },
+      ]
+    : []
 
   const commands: CommandItem[] = [
-    {
-      id: 'go-streams',
-      label: 'Go to Streams',
-      group: 'Navigation',
-      action: () => navigate('/streams'),
-    },
-    {
-      id: 'go-kv',
-      label: 'Go to KV Stores',
-      group: 'Navigation',
-      action: () => navigate('/kv'),
-    },
-    {
-      id: 'go-objects',
-      label: 'Go to Object Stores',
-      group: 'Navigation',
-      action: () => navigate('/objects'),
-    },
-    {
-      id: 'go-consumers',
-      label: 'Go to Consumers',
-      group: 'Navigation',
-      action: () => navigate('/consumers'),
-    },
-    {
-      id: 'go-request',
-      label: 'Go to Request / Reply',
-      group: 'Navigation',
-      action: () => navigate('/request'),
-    },
-    {
-      id: 'go-subscribe',
-      label: 'Go to Subscribe',
-      group: 'Navigation',
-      action: () => navigate('/subscribe'),
-    },
-    {
-      id: 'go-services',
-      label: 'Go to Services',
-      group: 'Navigation',
-      action: () => navigate('/services'),
-    },
+    ...connectionCommands,
     ...SETTINGS_PAGES.map(({ tab, label }) => ({
       id: `settings-${tab}`,
       label: `Settings: ${label}`,
       group: 'Settings',
-      action: () => {
-        rememberSettingsReturn(window.location.pathname + window.location.search)
-        navigate(`/settings/${tab}`)
-      },
+      action: () => navigate(settingsPaths.tab(tab)),
     })),
     {
       id: 'toggle-density',
@@ -189,27 +152,14 @@ export default function CommandPalette() {
       action: () =>
         updateSettings({ display: { density: density === 'compact' ? 'comfortable' : 'compact' } }),
     },
-    {
-      id: 'disconnect',
-      label: 'Disconnect',
-      group: 'Connection',
-      action: () =>
-        leave(() => {
-          clearActiveConnection()
-          endSession(queryClient)
-          const filter = { queryKey: [CONNECTION_QUERY_PREFIX] }
-          void queryClient.cancelQueries(filter).then(() => {
-            queryClient.removeQueries(filter)
-          })
-          navigate('/', { replace: true })
-        }),
-    },
   ]
 
   const inGroup = (group: string) => commands.filter((c) => c.group === group)
+  // More are remembered than shown: a stream of another connection has no command here.
   const recentItems = recentCommands
-    .map((id) => commands.find((c) => c.id === id))
-    .filter(Boolean) as CommandItem[]
+    .map((id) => commands.find((c) => c.id === id) ?? resourceCommands.find((c) => c.id === id))
+    .filter((command) => command !== undefined)
+    .slice(0, SHOWN_RECENT_COMMANDS)
 
   if (!open) return null
 
@@ -242,7 +192,7 @@ export default function CommandPalette() {
 
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="px-4 py-8 text-sm text-content-tertiary text-center">
-              No results found.
+              {loadingResources ? 'Loading streams and buckets…' : 'No results found.'}
             </Command.Empty>
 
             <PaletteGroup heading="Recent" items={recentItems} onRun={runCommand} recent />

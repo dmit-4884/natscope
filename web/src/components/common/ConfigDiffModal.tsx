@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import * as Diff from 'diff'
+import { ConnectionTarget } from '@/components/connections/ConnectionTarget'
 import { Modal, Button, SubmitButton } from '@/components/ui'
 import { stableJson } from '@/utils/stableJson'
 
@@ -105,6 +106,10 @@ export default function ConfigDiffModal({
           {description && (
             <p className="text-sm text-content-secondary mb-4">{description}</p>
           )}
+
+          <div className="mb-4">
+            <ConnectionTarget />
+          </div>
 
           {notice && <div className="mb-4">{notice}</div>}
 

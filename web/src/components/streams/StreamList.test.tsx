@@ -33,7 +33,7 @@ function renderList(readOnly: boolean, streams: string[] = []) {
   policy.readOnly = readOnly
   names.value = streams
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/c/conn-1/streams']}>
       <StreamList connectionId="conn-1" />
     </MemoryRouter>,
   )
@@ -55,6 +55,6 @@ describe('StreamList without streams', () => {
 describe('StreamList with streams', () => {
   it('opens a stream straight on its messages, with no redirect in between', () => {
     renderList(false, ['ORDERS'])
-    expect(screen.getByRole('link', { name: 'ORDERS' })).toHaveAttribute('href', '/streams/ORDERS/messages')
+    expect(screen.getByRole('link', { name: 'ORDERS' })).toHaveAttribute('href', '/c/conn-1/streams/ORDERS/messages')
   })
 })

@@ -1,164 +1,103 @@
-import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, Outlet } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  clearActiveConnection,
-  getActiveConnectionId,
-  getStoredConnectionInfo,
-  setActiveConnectionId,
-  storeActiveConnectionInfo,
-  useConnectionValidation,
+  isConnectionGone,
+  rememberTabPage,
+  useActiveConnection,
+  useConnectionHealth,
 } from '@/contexts/connection'
 import type { SavedConnection } from '@/api/connections'
-import { getErrorMessage } from '@/api/errors'
+import { rereadSharedData } from '@/hooks/sharedData'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import { endSession, forgetConnectionData } from '@/stores/session'
-import { logger } from '@/utils/logger'
+import { isSettingsPath, settingsPaths } from '@/utils/paths'
 import { toast } from '@/utils/toast'
-import { safeGetItem } from '@/utils/safeStorage'
-import {
-  rememberSettingsReturn,
-  isSettingsTab,
-  SETTINGS_LAST_TAB_KEY,
-  type SettingsTab,
-} from '@/components/settings/page/settingsNav'
+import { Spinner } from '@/components/ui'
+import { ConnectionNotFoundPage } from '../connections/ConnectionNotFoundPage'
 import { SubscribeSessionProvider } from '../subscribe/SubscribeSessionProvider'
 import CompactHeader from './CompactHeader'
 import { MainContent } from './MainContent'
 import Sidebar from './Sidebar'
-import { useLeave } from './unsavedChanges'
-
-function getLastSettingsTab(): SettingsTab {
-  const v = safeGetItem(SETTINGS_LAST_TAB_KEY)
-  return isSettingsTab(v) ? v : 'connections'
-}
-
-export type ConnectionSummary = Pick<SavedConnection, 'id' | 'name' | 'urls'>
 
 export interface ConnectionOutletContext {
+  /** The connection in the address; on a settings page the one the tab goes back to, empty without one. */
   connectionId: string
-  currentConnection: ConnectionSummary | null
+  currentConnection: SavedConnection | null
   handleOpenMappings: (subjectPattern?: string) => void
-  handleSwitchConnection: (connection: SavedConnection) => void
 }
 
+/** Says when the client went over to another server of the connection, and reads everything again from there. */
+function useServerMoves(connection: SavedConnection | null, url: string | undefined) {
+  const queryClient = useQueryClient()
+  const last = useRef<{ connectionId: string; url: string } | null>(null)
+  const connectionId = connection?.id
+  const name = connection?.name
+
+  useEffect(() => {
+    if (!connectionId || !url) return
+    const previous = last.current
+    last.current = { connectionId, url }
+    if (previous?.connectionId !== connectionId || previous.url === url) return
+    toast.info(`${name} went over from ${previous.url} to ${url}`)
+    void queryClient.invalidateQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
+  }, [connectionId, name, url, queryClient])
+}
+
+/** The frame of the pages of a connection and of the settings: the header, the sidebar and the page itself. */
 export default function ConnectedLayout() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { pathname, search } = useLocation()
+  const inSettings = isSettingsPath(pathname)
+  const { connectionId, connection, isMissing, error } = useActiveConnection()
+  const { url, queryError } = useConnectionHealth(isMissing ? null : connectionId)
 
-  const location = useLocation()
-  const inSettings = location.pathname.startsWith('/settings')
-  const leave = useLeave()
+  useEffect(() => {
+    if (connection && !inSettings) rememberTabPage(pathname + search)
+  }, [connection, inSettings, pathname, search])
 
-  // Initialize currentConnection from localStorage for instant display
-  const [currentConnection, setCurrentConnection] = useState<ConnectionSummary | null>(() => {
-    const stored = getStoredConnectionInfo()
-    return stored ? { id: stored.id, name: stored.name, urls: stored.urls } : null
-  })
+  // Somebody deleted the connection past this browser, so the list here still has it.
+  const isGone = isConnectionGone(queryError)
+  useEffect(() => {
+    if (isGone) rereadSharedData(queryClient, ['connections'])
+  }, [isGone, queryClient])
 
-  // connectionId from localStorage (savedConnection.Id)
-  const [connectionId, setConnectionId] = useState<string | null>(() =>
-    getActiveConnectionId()
+  useServerMoves(connection, url)
+
+  const [seen, setSeen] = useState<SavedConnection | null>(null)
+  if (connection && connection !== seen) setSeen(connection)
+
+  const handleOpenMappings = useCallback(
+    (subjectPattern?: string) => navigate(settingsPaths.mappings(subjectPattern)),
+    [navigate],
   )
 
-  // Settings hold what every connection shares, so they open without one; the other pages need it.
-  useEffect(() => {
-    if (!connectionId && !inSettings) {
-      navigate('/', { replace: true })
-    }
-  }, [connectionId, inSettings, navigate])
+  const outletContext = useMemo<ConnectionOutletContext>(
+    () => ({ connectionId: connectionId ?? '', currentConnection: connection, handleOpenMappings }),
+    [connectionId, connection, handleOpenMappings],
+  )
 
-  const dropConnectionQueries = useCallback(async () => {
-    // Every connection-scoped query lives under [CONNECTION_QUERY_PREFIX, ...],
-    // so cancel+removeQueries on that prefix drops them all; global list stays.
-    const filter = { queryKey: [CONNECTION_QUERY_PREFIX] }
-    await queryClient.cancelQueries(filter)
-    queryClient.removeQueries(filter)
-  }, [queryClient])
-
-  // Handle invalid connection (lazy connect failed on backend, or it stayed unreachable).
-  const handleInvalidConnection = useCallback(async (error: unknown) => {
-    logger.warn('Connection is no longer valid, disconnecting...')
-    const name = currentConnection?.name
-    const detail = getErrorMessage(error)
-    const message = name ? `Disconnected from "${name}": ${detail}` : `Disconnected: ${detail}`
-    toast.error(message)
-    setCurrentConnection(null)
-    setConnectionId(null)
-    clearActiveConnection()
-    forgetConnectionData(queryClient)
-    await dropConnectionQueries()
-    if (!inSettings) navigate('/', { replace: true, state: { disconnectReason: message } })
-  }, [currentConnection?.name, dropConnectionQueries, inSettings, navigate, queryClient])
-
-  useConnectionValidation(connectionId, handleInvalidConnection)
-
-  const handleSwitchConnection = useCallback((connection: SavedConnection) => {
-    leave(async () => {
-      if (connectionId) {
-        // The page of the old connection goes first, so it asks the new one nothing.
-        await queryClient.cancelQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
-        await navigate('/streams', { flushSync: true })
-        endSession(queryClient)
-      }
-      setActiveConnectionId(connection.id)
-      storeActiveConnectionInfo(connection)
-      setConnectionId(connection.id)
-      setCurrentConnection(connection)
-      if (!connectionId) await navigate('/streams')
-    })
-  }, [connectionId, queryClient, navigate, leave])
-
-  // When CompactHeader resolves full connection data from lazy-loaded connections
-  const handleConnectionResolved = useCallback((connection: SavedConnection) => {
-    setCurrentConnection(connection)
-    storeActiveConnectionInfo(connection)
-  }, [])
-
-  // Remembers where to return via location, plus the last-visited settings
-  // tab (localStorage) so reopening drops the user back where they were.
-  const openSettings = useCallback((tab?: SettingsTab) => {
-    const target = tab ?? getLastSettingsTab()
-    rememberSettingsReturn(location.pathname + location.search)
-    navigate(`/settings/${target}`)
-  }, [location.pathname, location.search, navigate])
-
-  const handleOpenMappings = useCallback((subjectPattern?: string) => {
-    rememberSettingsReturn(location.pathname + location.search)
-    const query = subjectPattern ? `?subject=${encodeURIComponent(subjectPattern)}` : ''
-    navigate(`/settings/mappings${query}`)
-  }, [location.pathname, location.search, navigate])
-
-  const outletContext = useMemo<ConnectionOutletContext>(() => ({
-    connectionId: connectionId || '',
-    currentConnection,
-    handleOpenMappings,
-    handleSwitchConnection,
-  }), [connectionId, currentConnection, handleOpenMappings, handleSwitchConnection])
-
-  if (!connectionId && !inSettings) {
-    return null
+  const page = () => {
+    if (inSettings) return <Outlet context={outletContext} />
+    if (isMissing) return <ConnectionNotFoundPage name={seen?.id === connectionId ? seen?.name : undefined} />
+    // Without the list natscope cannot tell whether the connection exists; its pages still answer for themselves.
+    if (connection || error) return <Outlet context={outletContext} />
+    return (
+      <div className="flex-1 flex items-center justify-center reveal-after-delay">
+        <Spinner size="lg" />
+      </div>
+    )
   }
 
   return (
     <>
-      {/* Compact Header */}
-      <CompactHeader
-        connectionId={connectionId}
-        currentConnection={currentConnection}
-        onSwitchConnection={handleSwitchConnection}
-        onOpenConnections={() => openSettings()}
-        onConnectionResolved={handleConnectionResolved}
-        hasSidebar={!inSettings}
-      />
+      <CompactHeader hasSidebar={!inSettings} />
 
-      {/* Main Content Area */}
-      <SubscribeSessionProvider connectionId={connectionId ?? ''}>
+      {/* The key starts the pages of another connection afresh. */}
+      <SubscribeSessionProvider key={connectionId} connectionId={connectionId ?? ''}>
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          {connectionId && <Sidebar connectionId={connectionId} drawerOnly={inSettings} />}
-          <MainContent>
-            <Outlet context={outletContext} />
-          </MainContent>
+          {connectionId && (connection || error) && <Sidebar connectionId={connectionId} drawerOnly={inSettings} />}
+          <MainContent>{page()}</MainContent>
         </div>
       </SubscribeSessionProvider>
     </>

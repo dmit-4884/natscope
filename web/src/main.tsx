@@ -8,6 +8,7 @@ import { getErrorMessage } from './api/errors'
 import { toast } from './utils/toast'
 import { shouldToastMutationError } from './utils/mutationErrorPolicy'
 import { preloadRoutes, router } from './router'
+import { dropOldDrafts } from './stores/drafts/draftStore'
 import './index.css'
 
 // Global error handlers for uncaught errors
@@ -50,4 +51,7 @@ createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 )
 
-window.setTimeout(preloadRoutes, 500)
+window.setTimeout(() => {
+  preloadRoutes()
+  dropOldDrafts()
+}, 500)

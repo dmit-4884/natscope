@@ -3,6 +3,7 @@ import { useRowKeys } from '@/hooks/useRowKeys'
 import { CloseIcon, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
 import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
+import { SERVERS_HINT } from './ServerTests'
 import {
   AUTH_LABELS,
   emptyTls,
@@ -188,6 +189,7 @@ export function ConnectionForm({
 
         <fieldset className="border-0 p-0 m-0">
           <legend className="block text-sm font-medium text-gray-700 mb-1">Servers</legend>
+          <p className="mb-2 text-xs text-content-tertiary">{SERVERS_HINT}</p>
           {value.urls.map((url, i) => (
             <div key={urlKeys.keys[i]} className="flex gap-2 mb-2 items-start">
               <div className="flex-1 min-w-0">

@@ -1,17 +1,18 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useConnectionPolicy } from '@/contexts/connection'
+import { useConnectionPaths, useConnectionPolicy } from '@/contexts/connection'
 import { ChevronDownIcon, OverflowMenu, RelationsIcon, UsersIcon } from '@/components/ui'
 import { cn } from '@/utils/cn'
+import type { StreamTab } from '@/utils/paths'
 
-interface StreamTab {
-  path: string
+interface TabEntry {
+  path: StreamTab
   label: string
   icon: ReactNode
 }
 
-const ALL_TABS: StreamTab[] = [
+const ALL_TABS: TabEntry[] = [
   {
     path: 'messages',
     label: 'Messages',
@@ -57,7 +58,8 @@ const tabClass = (active: boolean) =>
       : 'text-content-secondary hover:text-content-primary hover:bg-surface-tertiary',
   )
 
-export default function StreamTabs({ baseUrl }: { baseUrl: string }) {
+export default function StreamTabs({ streamName }: { streamName: string }) {
+  const paths = useConnectionPaths()
   const { readOnly } = useConnectionPolicy()
   const tabs = readOnly ? READ_ONLY_TABS : ALL_TABS
   const rowRef = useRef<HTMLDivElement>(null)
@@ -102,7 +104,7 @@ export default function StreamTabs({ baseUrl }: { baseUrl: string }) {
         {tabs.slice(0, visibleCount).map((t) => (
           <NavLink
             key={t.path}
-            to={`${baseUrl}/${t.path}`}
+            to={paths.stream(streamName, t.path)}
             end={t.path === 'messages'}
             className={({ isActive }) => tabClass(isActive)}
           >
@@ -120,7 +122,7 @@ export default function StreamTabs({ baseUrl }: { baseUrl: string }) {
               label: t.label,
               icon: t.icon,
               selected: tabs.indexOf(t) === activeIndex,
-              onSelect: () => navigate(`${baseUrl}/${t.path}`),
+              onSelect: () => navigate(paths.stream(streamName, t.path)),
             }))}
           />
         )}

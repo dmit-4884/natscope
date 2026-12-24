@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { EMPTY_PUBLISH_OPTIONS, buildOptionHeaders, optionAvailability, type PublishOptions } from './publishOptions'
+import { EMPTY_PUBLISH_OPTIONS, type PublishOptions } from '@/stores/drafts/publishDraft'
+import { buildOptionHeaders, optionAvailability } from './publishOptions'
 
 function opts(over: Partial<PublishOptions> = {}, schedule: Partial<PublishOptions['schedule']> = {}): PublishOptions {
   return { ...EMPTY_PUBLISH_OPTIONS, ...over, schedule: { ...EMPTY_PUBLISH_OPTIONS.schedule, ...schedule } }

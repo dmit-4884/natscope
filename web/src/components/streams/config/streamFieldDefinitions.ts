@@ -420,6 +420,11 @@ const STREAM_UPDATE_LOCKED_EXTRA_KEYS: ReadonlyArray<string> = ['mirror', 'place
 
 const ENABLE_ONLY_REASON = 'Cannot be disabled once enabled.'
 
+/** The name of a config field in the form. */
+export function streamFieldLabel(key: string): string {
+  return STREAM_FIELDS.find((field) => field.key === key)?.label ?? key.replace(/_/g, ' ')
+}
+
 export function enableOnlyLockReason(
   def: StreamFieldDef,
   mode: 'create' | 'edit',

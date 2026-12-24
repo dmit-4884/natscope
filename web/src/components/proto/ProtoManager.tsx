@@ -4,6 +4,7 @@ import { useProtoSources, useSchemaStatus } from '@/contexts/proto'
 import { Spinner, Button, EmptyState, QueryErrorState } from '@/components/ui'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import type { ProtoSource } from '@/api/protoSources'
+import { settingsPaths } from '@/utils/paths'
 import ProtoSourceCard from './ProtoSourceCard'
 import SchemaBrowser from './SchemaBrowser'
 import SchemaConflicts from './SchemaConflicts'
@@ -44,11 +45,11 @@ export default function ProtoManager() {
   const navigate = useNavigate()
 
   const handleAddSource = () => {
-    navigate('/settings/proto/new')
+    navigate(settingsPaths.newProtoSource)
   }
 
   const handleEditSource = (source: ProtoSource) => {
-    navigate(`/settings/proto/${source.id}/edit`)
+    navigate(settingsPaths.protoSource(source.id))
   }
 
   const hasSchemas = sources.some((source) => source.activeSchema)

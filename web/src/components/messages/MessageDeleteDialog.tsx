@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Button, Modal, Alert } from '@/components/ui'
 import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
+import { ConnectionTarget } from '@/components/connections/ConnectionTarget'
 
 interface Props {
   isOpen: boolean
@@ -39,6 +40,7 @@ export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, isPending
             This will permanently delete message <strong>#{sequence}</strong> from the stream. This
             action cannot be undone.
           </Alert>
+          <ConnectionTarget />
 
           <fieldset className="space-y-2" data-testid="delete-mode">
             <legend className="text-sm font-medium text-gray-700 mb-1">Delete mode</legend>

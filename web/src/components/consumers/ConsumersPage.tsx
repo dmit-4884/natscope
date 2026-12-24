@@ -24,6 +24,7 @@ import {
 import { downloadBlob } from '@/utils/download'
 import { formatDateTime, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
+import { useConnectionPaths } from '@/contexts/connection'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { ConsumerStatus } from '../streams/consumers/ConsumerStatus'
@@ -194,8 +195,9 @@ export default function ConsumersPage() {
     void refetch().finally(() => setManualRefresh(false))
   }
 
+  const paths = useConnectionPaths()
   const hrefOf = (row: ConsumerRow) =>
-    `/streams/${encodeURIComponent(row.consumer.stream_name ?? '')}/consumers?consumer=${encodeURIComponent(row.consumer.name)}`
+    paths.stream(row.consumer.stream_name ?? '', 'consumers', { consumer: row.consumer.name })
   const open = (row: ConsumerRow) => navigate(hrefOf(row))
 
   const summary = () => {

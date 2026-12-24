@@ -1,0 +1,48 @@
+import { MutationObserver, QueryClient } from '@tanstack/react-query'
+import { describe, expect, it } from 'vitest'
+import { act, renderHook } from '@/test/utils'
+import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
+import { useMessagesView } from '@/stores/drafts/messagesView'
+import { getPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
+import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
+import { connectionMoved } from './connectionData'
+
+async function usedConnection(client: QueryClient, connectionId: string) {
+  const scope = { connectionId, streamName: 'ORDERS' }
+  const mutationKey = ['request', connectionId]
+  await new MutationObserver(client, { mutationKey, mutationFn: async () => 'reply', gcTime: Infinity }).mutate()
+  client.setQueryData([CONNECTION_QUERY_PREFIX, connectionId, 'messages', 'ORDERS'], ['read'])
+  loadPublishDraft(scope, 'orders.*', { messageJson: '{"typed":1}' })
+  patchRequestDraft(connectionId, { subject: 'svc.echo' })
+  const { result } = renderHook(() => ({ view: useMessagesView(scope), edit: useStreamEditDraft(scope) }))
+  act(() => {
+    result.current.view[1]({ limit: 25 })
+    result.current.edit.patch({ isEditing: true })
+  })
+  return () => ({
+    requests: client.getMutationCache().findAll({ mutationKey }).length,
+    data: client.getQueryData([CONNECTION_QUERY_PREFIX, connectionId, 'messages', 'ORDERS']),
+    limit: result.current.view[0].limit,
+    isEditing: result.current.edit.value.isEditing,
+    message: getPublishDraft(scope).messageJson,
+    request: getRequestDraft(connectionId).subject,
+  })
+}
+
+describe('a connection that leads elsewhere now', () => {
+  it('forgets what came through it and keeps what the user wrote, for that connection only', async () => {
+    const client = new QueryClient()
+    const moved = await usedConnection(client, 'c1')
+    const other = await usedConnection(client, 'c2')
+    const before = other()
+
+    act(() => connectionMoved(client, 'c1'))
+
+    expect(moved()).toEqual({
+      requests: 0, data: undefined, limit: undefined, isEditing: false, message: '{"typed":1}', request: 'svc.echo',
+    })
+    expect(before).toEqual({ requests: 1, data: ['read'], limit: 25, isEditing: true, message: '{"typed":1}', request: 'svc.echo' })
+    expect(other()).toEqual(before)
+  })
+})

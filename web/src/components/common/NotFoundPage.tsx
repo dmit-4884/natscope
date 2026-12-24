@@ -1,11 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { MainContent } from './MainContent'
+import { HOME_PATH } from '@/utils/paths'
 
 export default function NotFoundPage() {
   const navigate = useNavigate()
+  // The router counts its entries: at the first one, Back would leave the application.
+  const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
 
   return (
-    <MainContent className="bg-surface-primary overflow-y-auto p-4">
+    <div className="flex flex-1 min-h-0 bg-surface-primary overflow-y-auto p-4">
       <div className="m-auto text-center">
         <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-surface-tertiary flex items-center justify-center">
           <svg className="w-8 h-8 text-content-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -20,20 +22,22 @@ export default function NotFoundPage() {
         </p>
 
         <div className="flex items-center justify-center gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            className="px-4 py-2 text-sm font-medium text-gray-700 bg-surface-primary border border-border-strong rounded-md hover:bg-surface-secondary transition-colors"
-          >
-            Go Back
-          </button>
+          {canGoBack && (
+            <button
+              onClick={() => navigate(-1)}
+              className="px-4 py-2 text-sm font-medium text-gray-700 bg-surface-primary border border-border-strong rounded-md hover:bg-surface-secondary transition-colors"
+            >
+              Go Back
+            </button>
+          )}
           <Link
-            to="/"
+            to={HOME_PATH}
             className="px-4 py-2 text-sm font-medium text-content-inverse bg-accent rounded-md hover:bg-accent-hover transition-colors"
           >
             Go Home
           </Link>
         </div>
       </div>
-    </MainContent>
+    </div>
   )
 }

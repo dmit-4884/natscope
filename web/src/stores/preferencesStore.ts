@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { z } from 'zod'
+import { persistStorage } from '@/utils/safeStorage'
 
 const persistedShape = z.object({
   panelSizes: z.record(z.string(), z.number()),
@@ -25,7 +26,7 @@ interface PreferencesState {
   getRecentCommands: () => string[]
 }
 
-const MAX_RECENT_COMMANDS = 5
+const MAX_RECENT_COMMANDS = 20
 
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
@@ -68,6 +69,7 @@ export const usePreferencesStore = create<PreferencesState>()(
     }),
     {
       name: 'natscope-preferences',
+      storage: createJSONStorage(() => persistStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return
         const snapshot = {

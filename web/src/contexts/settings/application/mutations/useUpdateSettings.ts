@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { settingsClient } from '@/api/grpc/clients'
+import { tellTabs } from '@/hooks/sharedData'
 import { DomainError } from '@/shared'
 import { UserSettings, type UserSettingsUpdate } from '../../domain/entities/UserSettings'
 import { toDomainSettings } from '../../adapters/toDomainSettings'
@@ -40,6 +41,7 @@ export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMu
     },
     onSuccess: (data) => {
       queryClient.setQueryData(settingsKeys.detail('current'), data)
+      tellTabs({ changed: ['settings'] })
     },
     meta: { silent: options.silent },
   })

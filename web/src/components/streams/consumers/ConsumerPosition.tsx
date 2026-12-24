@@ -9,6 +9,7 @@ import { isPlainClick } from '@/utils/clicks'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/formatters'
 import { historyId, sequenceLabel } from '@/shared/domain/sequence'
+import { useConnectionPaths } from '@/contexts/connection'
 import { getFilterSubjectsArray, seesWholeStream } from './consumerUtils'
 
 interface Props {
@@ -33,6 +34,7 @@ interface SpotProps {
 }
 
 function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, subjects, onOpenMessage }: SpotProps) {
+  const paths = useConnectionPaths()
   const { data: message, error, isLoading } = useNextMessage(connectionId, streamName, startSeq, subjects)
 
   const value = () => {
@@ -57,7 +59,7 @@ function Spot({ label, hint, idle, startSeq, lastSeq, connectionId, streamName, 
         </span>
         <span className="text-content-tertiary whitespace-nowrap">{formatDateTime(message.timestamp)}</span>
         <Link
-          to={`/streams/${encodeURIComponent(streamName)}/messages?msg=${historyId(message)}`}
+          to={paths.stream(streamName, 'messages', { msg: historyId(message) })}
           className={cn(buttonClassName('ghost', 'sm'), 'ml-auto shrink-0')}
           aria-label={`Open message #${sequenceLabel(message)}`}
           onClick={(event) => {

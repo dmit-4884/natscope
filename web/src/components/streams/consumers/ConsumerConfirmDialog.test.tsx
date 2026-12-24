@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { render as renderWithClient, screen, fireEvent } from '@/test/utils'
 import type { ConsumerInfo } from '@/types/nats'
 import { ConsumerConfirmDialog, type ConsumerConfirmAction } from './ConsumerConfirmDialog'
+
+const render = (ui: ReactElement) => renderWithClient(<MemoryRouter>{ui}</MemoryRouter>)
 
 const consumer = { name: 'orders-worker' } as ConsumerInfo
 

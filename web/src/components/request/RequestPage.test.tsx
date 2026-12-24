@@ -5,7 +5,8 @@ import { create, toBinary } from '@bufbuild/protobuf'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { render, screen, fireEvent, waitFor, within } from '@/test/utils'
 import { requestMessage, type RequestReply } from '@/api/publish'
-import { clearAllRequestDrafts, patchRequestDraft } from '@/stores/requestDraftStore'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
+import { patchRequestDraft } from '@/stores/drafts/requestDraft'
 import { encodeBytesToBase64 } from '@/utils/base64'
 import RequestPage from './RequestPage'
 
@@ -80,7 +81,7 @@ async function renderPage() {
 
 describe('RequestPage', () => {
   beforeEach(() => {
-    clearAllRequestDrafts()
+    dropConnectionDrafts('conn-1')
     mockedRequest.mockReset()
   })
 

@@ -1,43 +1,41 @@
-import { useState, useRef, useEffect } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '@/utils/toast'
 import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import { useRowKeys } from '@/hooks/useRowKeys'
-import type { AuthMethod, SavedConnection } from '@/api/connections'
+import type { AuthMethod, ServerTestResult } from '@/api/connections'
 import {
-  storeActiveConnectionInfo,
   AuthConfig,
-  clearActiveConnection,
-  getActiveConnectionId,
+  forgetLastConnection,
+  lastConnectionId,
   parseServerUrls,
-  setActiveConnectionId,
   toApiAuthConfig,
   useConnections,
   useCreateConnection,
   useTestConnection,
 } from '@/contexts/connection'
-import { Alert, CloseIcon, EyeIcon, EyeOffIcon, Input, LogoIcon, PlusIcon, QueryErrorState, Spinner, SubmitButton } from '@/components/ui'
+import { CloseIcon, EyeIcon, EyeOffIcon, Input, LogoIcon, PlusIcon, SubmitButton } from '@/components/ui'
 import { MainContent } from '@/components/common/MainContent'
-import { ConnectionBadges } from './ConnectionBadges'
+import { connectionPaths, settingsPaths } from '@/utils/paths'
+import { SavedConnectionList } from './SavedConnectionList'
 import { AUTH_LABELS } from './manager/connectionFormData'
+import { SERVERS_HINT, ServerTests } from './manager/ServerTests'
 
 export default function ConnectionSelector() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const {
-    data: savedConnections = [],
-    isLoading: loadingConnections,
-    error: connectionsError,
-    refetch: refetchConnections,
-  } = useConnections()
+  /** The user disconnected to pick another connection, so the last one does not open by itself. */
+  const choosing = (useLocation().state as { choosing?: boolean } | null)?.choosing === true
+  useEffect(() => {
+    if (choosing) forgetLastConnection()
+  }, [choosing])
+  const lastId = lastConnectionId()
+  const { data: savedConnections, isPending: loadingConnections } = useConnections()
   const createConnectionMutation = useCreateConnection()
   const testConnectionMutation = useTestConnection()
 
   const [showNewForm, setShowNewForm] = useState(false)
-  const [connectingId, setConnectingId] = useState<string | null>(null)
-  const [error, setError] = useState<{ id: string; message: string } | null>(null)
-  const disconnectReason = (location.state as { disconnectReason?: string } | null)?.disconnectReason
-  const [dismissedDisconnectReason, setDismissedDisconnectReason] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [testedServers, setTestedServers] = useState<ServerTestResult[]>([])
 
   // New connection form state
   const [newName, setNewName] = useState('')
@@ -53,53 +51,6 @@ export default function ConnectionSelector() {
   const [showPassword, setShowPassword] = useState(false)
   const [showToken, setShowToken] = useState(false)
   const [newCredentials, setNewCredentials] = useState('')
-
-  // Auto-reconnect
-  const hasCheckedRef = useRef(false)
-  useEffect(() => {
-    if (hasCheckedRef.current || loadingConnections || connectionsError) return
-    hasCheckedRef.current = true
-
-    const activeConnId = getActiveConnectionId()
-    if (!activeConnId) return
-
-    const savedConn = savedConnections.find(c => c.id === activeConnId)
-    if (!savedConn) {
-      clearActiveConnection()
-      return
-    }
-
-    // Replaced, so Back leaves the app instead of landing here and being sent on again.
-    navigate('/streams', { replace: true })
-  }, [loadingConnections, connectionsError, savedConnections, navigate])
-
-  // Probe the server before entering the app: a dead server used to be
-  // discovered only after navigating, which bounced the user back silently.
-  const handleConnectToSaved = async (connection: SavedConnection) => {
-    setConnectingId(connection.id)
-    setError(null)
-    try {
-      const result = await testConnectionMutation.mutateAsync({
-        urls: connection.urls,
-        connectionId: connection.id,
-      })
-      if (!result.success) {
-        const message = result.error ? stripErrorCodePrefix(result.error) : 'Connection failed'
-        setError({ id: connection.id, message })
-        toast.error(`${connection.name}: ${message}`)
-        return
-      }
-
-      setActiveConnectionId(connection.id)
-      storeActiveConnectionInfo(connection)
-      navigate('/streams')
-    } catch (err) {
-      // The global MutationCache.onError already toasts; keep the row inline.
-      setError({ id: connection.id, message: getErrorMessage(err) })
-    } finally {
-      setConnectingId(null)
-    }
-  }
 
   const buildAuthConfig = (): AuthConfig | undefined => {
     switch (authMethod) {
@@ -135,15 +86,16 @@ export default function ConnectionSelector() {
         urls,
         auth: toApiAuthConfig(buildAuthConfig()),
       })
+      setTestedServers(result.servers)
       if (result.success) {
         toast.success(`Connected to ${result.serverName || result.connectedUrl} (v${result.serverVersion}, RTT: ${result.rttMs}ms${result.jetstreamEnabled ? ', JetStream' : ''})`)
       } else {
         const msg = result.error ? stripErrorCodePrefix(result.error) : 'Connection failed'
         toast.error(msg)
-        setError({ id: '__test__', message: msg })
+        setError(msg)
       }
     } catch (err) {
-      setError({ id: '__test__', message: getErrorMessage(err) || 'Test failed' })
+      setError(getErrorMessage(err) || 'Test failed')
     }
   }
 
@@ -165,11 +117,9 @@ export default function ConnectionSelector() {
         auth: toApiAuthConfig(buildAuthConfig()),
       })
 
-      setActiveConnectionId(savedConnection.id)
-      storeActiveConnectionInfo(savedConnection)
-      navigate('/streams')
+      navigate(connectionPaths(savedConnection.id).streams)
     } catch (err) {
-      setError({ id: '__new__', message: getErrorMessage(err) || 'Connection failed' })
+      setError(getErrorMessage(err) || 'Connection failed')
     }
   }
 
@@ -201,26 +151,16 @@ export default function ConnectionSelector() {
     input.click()
   }
 
-  const resumingId = getActiveConnectionId()
-  const resuming = resumingId !== null && !connectionsError &&
-    (loadingConnections || savedConnections.some((c) => c.id === resumingId))
-  if (resuming) return null
+  if (!choosing && lastId !== null) {
+    if (loadingConnections) return null
+    // Replaced, so Back leaves the application instead of landing here and being sent on again.
+    if (savedConnections?.some((c) => c.id === lastId)) return <Navigate to={connectionPaths(lastId).streams} replace />
+  }
 
   return (
     <MainContent className="overflow-y-auto bg-surface-secondary">
       {/* Auto margins center the column and, unlike centered alignment, keep its top in reach once it is taller than the window. */}
       <div className="m-auto max-w-lg w-full p-4">
-        {disconnectReason && !dismissedDisconnectReason && (
-          <Alert
-            variant="warning"
-            dismissible
-            onDismiss={() => setDismissedDisconnectReason(true)}
-            className="mb-4"
-          >
-            {disconnectReason}
-          </Alert>
-        )}
-
         {/* Header */}
         <div className="text-center mb-8">
           <LogoIcon className="mx-auto w-16 h-16 text-accent mb-4" />
@@ -230,94 +170,7 @@ export default function ConnectionSelector() {
 
         {!showNewForm ? (
           <>
-            {/* Saved Connections */}
-            {loadingConnections ? (
-              <div className="bg-surface-primary rounded-lg shadow-sm border border-border p-6 text-center text-content-tertiary">
-                <svg className="animate-spin h-6 w-6 mx-auto text-blue-500 mb-2" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                </svg>
-                Loading connections...
-              </div>
-            ) : connectionsError ? (
-              <QueryErrorState
-                error={connectionsError}
-                onRetry={() => void refetchConnections()}
-                className="bg-surface-primary rounded-lg shadow-sm border border-border mb-4"
-              />
-            ) : savedConnections.length > 0 ? (
-              <div className="bg-surface-primary rounded-lg shadow-sm border border-border overflow-hidden mb-4">
-                <div className="px-4 py-3 bg-surface-secondary border-b border-border">
-                  <h2 className="text-sm font-semibold text-gray-700">Saved Connections</h2>
-                </div>
-                <div className="divide-y divide-gray-100">
-                  {savedConnections.map((conn) => (
-                    <button
-                      key={conn.id}
-                      onClick={() => void handleConnectToSaved(conn)}
-                      disabled={connectingId !== null}
-                      aria-busy={connectingId === conn.id}
-                      className={`w-full px-4 py-3 text-left hover:bg-surface-secondary flex items-center gap-3 transition-colors disabled:opacity-50 ${
-                        error?.id === conn.id ? 'bg-status-error-bg' : ''
-                      }`}
-                    >
-                      <div
-                        role="img"
-                        aria-label={
-                          connectingId === conn.id
-                            ? 'Connecting'
-                            : error?.id === conn.id
-                              ? 'Connection error'
-                              : 'Saved connection'
-                        }
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          connectingId === conn.id
-                            ? 'bg-amber-500 animate-pulse'
-                            : error?.id === conn.id
-                              ? 'bg-red-500'
-                              : 'bg-gray-300'
-                        }`}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium text-content-primary truncate">{conn.name}</span>
-                          <ConnectionBadges policy={{ readOnly: conn.readOnly, label: conn.label ?? null }} />
-                        </div>
-                        <div className="text-xs text-content-tertiary font-mono truncate">{conn.urls.join(', ')}</div>
-                        {error?.id === conn.id && (
-                          <div className="text-xs text-status-error-text mt-0.5">{error.message}</div>
-                        )}
-                      </div>
-                      {conn.auth && conn.auth.method !== 'none' && (
-                        <span className="text-xs text-content-tertiary px-2 py-1 bg-surface-tertiary rounded">
-                          {conn.auth.method === 'userpass' ? conn.auth.username : conn.auth.method}
-                        </span>
-                      )}
-                      {conn.urls.length > 1 && (
-                        <span className="text-xs text-blue-500 px-1.5 py-0.5 bg-accent-light rounded">
-                          {conn.urls.length} servers
-                        </span>
-                      )}
-                      {connectingId === conn.id ? (
-                        <Spinner size="sm" className="shrink-0" />
-                      ) : (
-                        <svg className="w-4 h-4 text-content-muted shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="bg-surface-primary rounded-lg shadow-sm border border-border p-6 text-center text-content-tertiary mb-4">
-                <svg className="mx-auto h-12 w-12 text-content-muted mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
-                </svg>
-                <p className="text-sm">No saved connections</p>
-                <p className="text-xs text-content-muted mt-1">Create a new connection to get started</p>
-              </div>
-            )}
+            <SavedConnectionList pageOf={(id) => connectionPaths(id).streams} />
 
             <button
               onClick={() => setShowNewForm(true)}
@@ -327,7 +180,7 @@ export default function ConnectionSelector() {
               New Connection
             </button>
             <p className="mt-4 text-center text-sm text-content-tertiary">
-              <Link to="/settings" className="text-accent hover:text-accent-text">
+              <Link to={settingsPaths.root} className="text-accent hover:text-accent-text">
                 Open settings
               </Link>{' '}
               to import a workspace or set up proto files.
@@ -347,9 +200,9 @@ export default function ConnectionSelector() {
               </button>
             </div>
             <div className="p-4 space-y-4">
-              {(error?.id === '__new__' || error?.id === '__test__') && (
+              {error && (
                 <div className="px-3 py-2 bg-status-error-bg border border-red-200 rounded-lg text-status-error-text text-sm">
-                  {error.message}
+                  {error}
                 </div>
               )}
 
@@ -370,6 +223,7 @@ export default function ConnectionSelector() {
               {/* Servers */}
               <div>
                 <span className="block text-sm font-medium text-gray-700 mb-1">Servers</span>
+                <p className="mb-2 text-xs text-content-tertiary">{SERVERS_HINT}</p>
                 {newUrls.map((url, i) => (
                   <div key={urlKeys.keys[i]} className="flex gap-2 mb-2 items-start">
                     <div className="flex-1 min-w-0">
@@ -481,6 +335,8 @@ export default function ConnectionSelector() {
                   </div>
                 )}
               </div>
+
+              {testedServers.length > 1 && <ServerTests servers={testedServers} />}
 
               {/* Actions */}
               <div className="flex gap-2">

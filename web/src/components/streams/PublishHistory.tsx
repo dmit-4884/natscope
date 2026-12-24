@@ -7,7 +7,7 @@ import { formatBytes, formatMonthDay, formatTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { parseJson, stringifyJson } from '@/utils/json'
-import { setLastPattern, setPatternDraft } from '@/stores/streamTabState/publishDraftStore'
+import { loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { EXPECTED_STREAM_HEADER } from './publish/expectedStream'
 import { extractWildcardValues, countWildcards } from './publish/subjectPatternUtils'
 
@@ -24,7 +24,6 @@ const ENCODING_LABELS: Record<string, string> = {
 interface PublishHistoryProps {
   streamName: string | null
   connectionId: string | null
-  connectionUrl: string | null
   /** Current stream's subject patterns — used to attribute failed publishes. */
   subjects?: string[]
   /** Runs once an entry is in the publish form. */
@@ -121,7 +120,7 @@ function EntryDetails({
   )
 }
 
-export default function PublishHistory({ streamName, connectionId, connectionUrl, subjects = [], onLoaded }: PublishHistoryProps) {
+export default function PublishHistory({ streamName, connectionId, subjects = [], onLoaded }: PublishHistoryProps) {
   const [selectedEntry, setSelectedEntry] = useState<PublishHistoryEntry | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [showAllStreams, setShowAllStreams] = useState(!streamName)
@@ -137,7 +136,7 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
     isLoading: isLoadingAll,
     error: allError,
     refetch: refetchAll,
-  } = usePublishHistory(connectionId, connectionUrl || undefined, {
+  } = usePublishHistory(connectionId, {
     pageSize: HISTORY_PAGE_SIZE,
   })
   const {
@@ -145,7 +144,7 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
     isLoading: isLoadingStream,
     error: streamError,
     refetch: refetchStream,
-  } = usePublishHistory(connectionId, connectionUrl || undefined, {
+  } = usePublishHistory(connectionId, {
     pageSize: HISTORY_PAGE_SIZE,
     stream: !showAllStreams && streamName ? streamName : undefined,
   })
@@ -176,12 +175,9 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
     )
   }, [streamHistory, searchTerm])
 
-  // Writes into the publish draft store; only patterns from the open stream
-  // persist — others get dropped by StreamView's stale-pattern cleanup.
   const loadIntoForm = useCallback(
     (entry: PublishHistoryEntry) => {
-      if (!entry.subject_pattern || !streamName || !connectionUrl) return
-      const scope = { connectionUrl, streamName }
+      if (!entry.subject_pattern || !streamName || !connectionId) return
       let body = entry.payload_json
       try {
         body = stringifyJson(parseJson(entry.payload_json), 2)
@@ -191,16 +187,15 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
       const wildcards = countWildcards(entry.subject_pattern)
         ? extractWildcardValues(entry.subject_pattern, entry.subject)
         : []
-      setLastPattern(scope, entry.subject_pattern)
       // The form adds the header with the open stream itself.
       const headers = Object.entries(entry.headers)
         .filter(([key, value]) => key !== EXPECTED_STREAM_HEADER || value !== streamName)
         .map(([key, value]) => ({ key, value }))
-      setPatternDraft(scope, entry.subject_pattern, { messageJson: body, wildcards, headers })
+      loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, { messageJson: body, wildcards, headers })
       toast.success('Loaded into publish form')
       onLoaded?.()
     },
-    [streamName, connectionUrl, onLoaded],
+    [streamName, connectionId, onLoaded],
   )
 
   // Mirror the list's attribution rule (failed publishes match by subject
@@ -209,10 +204,9 @@ export default function PublishHistory({ streamName, connectionId, connectionUrl
     (entry: PublishHistoryEntry) =>
       !!entry.subject_pattern &&
       !!streamName &&
-      !!connectionUrl &&
       (entry.stream === streamName ||
         (!entry.success && !entry.stream && subjects.includes(entry.subject_pattern))),
-    [streamName, connectionUrl, subjects],
+    [streamName, subjects],
   )
 
   return (

@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useConnectionPolicy, useSidebarLayoutPending } from '@/contexts/connection'
+import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { useObjectBuckets } from '@/contexts/objects'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
-import { bucketPath } from '@/utils/bucketPath'
 
 const OBJECTS_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -18,8 +17,6 @@ interface ObjectListProps {
   connectionId: string
 }
 
-const bucketHref = (name: string) => bucketPath('objects', name)
-
 const SEALED_ICON = (
   <svg className="w-3 h-3 text-orange-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
@@ -27,6 +24,7 @@ const SEALED_ICON = (
 )
 
 export default function ObjectList({ connectionId }: ObjectListProps) {
+  const paths = useConnectionPaths()
   const { readOnly } = useConnectionPolicy()
   const layoutPending = useSidebarLayoutPending(connectionId)
   const { bucketName: selectedBucket } = useParams()
@@ -66,7 +64,7 @@ export default function ObjectList({ connectionId }: ObjectListProps) {
             </button>
             {!readOnly && (
               <Link
-                to={`/objects/new`}
+                to={paths.newObjectBucket}
                 className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text"
               >
                 <PlusIcon className="w-4 h-4" />
@@ -83,7 +81,7 @@ export default function ObjectList({ connectionId }: ObjectListProps) {
     <div>
       {!readOnly && (
         <Link
-          to={`/objects/new`}
+          to={paths.newObjectBucket}
           className="px-3 py-2.5 flex items-center gap-2 border-b border-border bg-surface-secondary hover:bg-surface-tertiary transition-colors"
         >
           <span className="text-content-muted">
@@ -100,7 +98,7 @@ export default function ObjectList({ connectionId }: ObjectListProps) {
         section="objects"
         names={bucketNames}
         selectedName={selectedBucket}
-        hrefFor={bucketHref}
+        hrefFor={paths.objectBucket}
         noun="object bucket"
         isRefreshing={isFetching}
         onRefresh={() => refetch()}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { DestructiveConfirm, Input, Select } from '@/components/ui'
+import { Input, Select } from '@/components/ui'
+import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import type { StreamPurgeRequest } from '@/types/management'
 import {
   EMPTY_PURGE_FORM,
@@ -23,17 +24,17 @@ interface Props {
 const MESSAGES: Record<StreamConfirmType, (name: string) => React.ReactNode> = {
   delete: (name) => (
     <span>
-      This will permanently delete the stream <strong>{name}</strong> and all its messages. This action cannot be undone.
+      This will permanently delete the stream <strong className="break-all">{name}</strong> and all its messages. This action cannot be undone.
     </span>
   ),
   purge: (name) => (
     <span>
-      This will delete messages from the stream <strong>{name}</strong>. The stream configuration will be preserved.
+      This will delete messages from the stream <strong className="break-all">{name}</strong>. The stream configuration will be preserved.
     </span>
   ),
   seal: (name) => (
     <span>
-      This will seal the stream <strong>{name}</strong>, making it read-only. This action cannot be undone.
+      This will seal the stream <strong className="break-all">{name}</strong>, making it read-only. This action cannot be undone.
     </span>
   ),
 }
@@ -45,7 +46,7 @@ export function StreamConfirmDialog({ type, streamName, onCancel, onConfirm }: P
   const filterError = type === 'purge' ? getPurgeFilterError(purgeForm) : undefined
 
   return (
-    <DestructiveConfirm
+    <ConnectionConfirm
       isOpen
       title={`${verb} Stream`}
       description={MESSAGES[type](streamName)}

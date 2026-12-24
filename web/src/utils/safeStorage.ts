@@ -1,32 +1,44 @@
 /**
- * Safe localStorage wrappers. Direct access throws SecurityError in Safari
- * Private Mode / cross-origin iframes; a throw in a useState lazy initializer
- * escapes error boundaries and crashes before paint. Use for any read/write
- * before an ErrorBoundary mounts. Failures are silent on purpose.
+ * The storages of the browser without their exceptions. A browser that blocks site data throws on the mere mention of
+ * `localStorage`, and a full storage throws on a write; neither may take the page down.
  */
+export interface SafeStorage {
+  get: (key: string) => string | null
+  /** False when the browser did not keep the value. */
+  set: (key: string, value: string) => boolean
+  remove: (key: string) => void
+  keys: () => string[]
+}
 
-export function safeGetItem(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
+function safe(storage: () => Storage): SafeStorage {
+  const attempt = <T>(fallback: T, action: (storage: Storage) => T): T => {
+    try {
+      return action(storage())
+    } catch {
+      return fallback
+    }
+  }
+  return {
+    get: (key) => attempt(null, (s) => s.getItem(key)),
+    set: (key, value) =>
+      attempt(false, (s) => {
+        s.setItem(key, value)
+        return true
+      }),
+    remove: (key) => attempt(undefined, (s) => s.removeItem(key)),
+    keys: () => attempt([], (s) => Array.from({ length: s.length }, (_, i) => s.key(i)).filter((key) => key !== null)),
   }
 }
 
-export function safeSetItem(key: string, value: string): boolean {
-  try {
-    localStorage.setItem(key, value)
-    return true
-  } catch {
-    return false
-  }
-}
+/** Shared by the tabs and kept after the browser closes. */
+export const localStore = safe(() => window.localStorage)
 
-export function safeRemoveItem(key: string): boolean {
-  try {
-    localStorage.removeItem(key)
-    return true
-  } catch {
-    return false
-  }
+/** Belongs to one tab and survives its reload. */
+export const tabStore = safe(() => window.sessionStorage)
+
+/** localStorage in the shape zustand's `persist` takes. */
+export const persistStorage = {
+  getItem: localStore.get,
+  setItem: (key: string, value: string) => void localStore.set(key, value),
+  removeItem: localStore.remove,
 }

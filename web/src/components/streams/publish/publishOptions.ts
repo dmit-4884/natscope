@@ -1,27 +1,7 @@
 import type { CapabilityKey } from '@/contexts/connection'
+import type { PublishOptions } from '@/stores/drafts/publishDraft'
 
-export type ScheduleKind = 'at' | 'every' | 'cron'
-
-export interface PublishOptions {
-  ttl: string
-  increment: string
-  schedule: {
-    enabled: boolean
-    kind: ScheduleKind
-    at: string
-    every: string
-    cron: string
-    timeZone: string
-    target: string
-    ttl: string
-  }
-}
-
-export const EMPTY_PUBLISH_OPTIONS: PublishOptions = {
-  ttl: '',
-  increment: '',
-  schedule: { enabled: false, kind: 'at', at: '', every: '', cron: '', timeZone: '', target: '', ttl: '' },
-}
+export type ScheduleKind = PublishOptions['schedule']['kind']
 
 export const INCREMENT_HEADER = 'Nats-Incr'
 

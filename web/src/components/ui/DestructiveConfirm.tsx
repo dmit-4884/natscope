@@ -80,7 +80,7 @@ export function DestructiveConfirm({
           {requireTypedName && (
             <div>
               <label htmlFor="destructive-confirm-typed" className="block text-sm font-medium text-gray-700 mb-1">
-                Type <span className="font-mono">{requireTypedName}</span> to confirm
+                Type <span className="font-mono break-all">{requireTypedName}</span> to confirm
               </label>
               <Input
                 id="destructive-confirm-typed"

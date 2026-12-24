@@ -25,6 +25,17 @@ export function matchSubject(subject: string, pattern: string): boolean {
   return si === subjectParts.length && pi === patternParts.length
 }
 
+/** Whether some subject matches both patterns. */
+export function subjectsOverlap(a: string, b: string): boolean {
+  const left = a.split('.')
+  const right = b.split('.')
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] === '>' || right[i] === '>') return true
+    if (left[i] !== '*' && right[i] !== '*' && left[i] !== right[i]) return false
+  }
+  return left.length === right.length
+}
+
 export function coversSubject(filter: string, pattern: string): boolean {
   const filterParts = filter.split('.')
   const patternParts = pattern.split('.')

@@ -33,13 +33,13 @@ function Location() {
 
 function renderFate(sequence = 15, subject = 'orders.created') {
   return render(
-    <MemoryRouter initialEntries={['/streams/ORDERS/messages']}>
+    <MemoryRouter initialEntries={['/c/conn-1/streams/ORDERS/messages']}>
       <Routes>
         <Route
-          path="/streams/:streamName/messages"
+          path="/c/:connectionId/streams/:streamName/messages"
           element={<MessageConsumers connectionId="conn-1" streamName="ORDERS" message={{ sequence, subject, timestamp: Date.now() }} />}
         />
-        <Route path="/streams/:streamName/consumers" element={<Location />} />
+        <Route path="/c/:connectionId/streams/:streamName/consumers" element={<Location />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -70,7 +70,7 @@ describe('MessageConsumers', () => {
     expect(screen.getByText(/not for 1 other consumer: the filter leaves orders\.created out/i)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: 'billing' }))
-    expect(screen.getByTestId('location')).toHaveTextContent('/streams/ORDERS/consumers?consumer=billing')
+    expect(screen.getByTestId('location')).toHaveTextContent('/c/conn-1/streams/ORDERS/consumers?consumer=billing')
   })
 
   it('says when no consumer reads the stream', async () => {

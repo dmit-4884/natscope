@@ -5,6 +5,7 @@ import { GlobeIcon, WarningIcon } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { formatBytes, formatNumber } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
+import { useConnectionPaths } from '@/contexts/connection'
 import { NODE_HEIGHT, NODE_WIDTH } from './graph'
 import { externalLabel } from './relationStyles'
 
@@ -46,6 +47,7 @@ interface RelationNodeCardProps {
 }
 
 export function RelationNodeCard({ node, x, y, isRoot }: RelationNodeCardProps) {
+  const paths = useConnectionPaths()
   const box = 'absolute flex flex-col gap-1.5 overflow-hidden rounded-lg border px-3 py-2.5 text-left'
   const style = { left: x, top: y, width: NODE_WIDTH, height: NODE_HEIGHT }
 
@@ -122,7 +124,7 @@ export function RelationNodeCard({ node, x, y, isRoot }: RelationNodeCardProps) 
 
   return (
     <Link
-      to={`/streams/${encodeURIComponent(node.name)}/relations`}
+      to={paths.stream(node.name, 'relations')}
       aria-label={`${node.name}: show its relations`}
       className={cn(box, 'border-border-strong bg-surface-primary shadow-sm transition-shadow hover:border-accent hover:shadow-md')}
       style={style}

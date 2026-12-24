@@ -7,7 +7,8 @@ import { plural } from '@/utils/plural'
 import { getErrorMessage } from '@/api/errors'
 import { Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
 import { SettingsSection } from '@/components/settings/SettingsSection'
-import { forgetConnectionData } from '@/stores/session'
+import { connectionMoved, useConnections } from '@/contexts/connection'
+import { sharedDataChanged } from '@/hooks/sharedData'
 import {
   listSections,
   exportWorkspace,
@@ -45,6 +46,7 @@ function toggle(set: Set<string>, key: string): Set<string> {
 
 export default function WorkspacePage() {
   const queryClient = useQueryClient()
+  const { data: connections = [] } = useConnections()
 
   // --- Sections (server state via React Query: handles StrictMode double-mount,
   // loading, and error without a hand-rolled useEffect) ---
@@ -96,13 +98,15 @@ export default function WorkspacePage() {
       toast.success(`Import applied: ${plural(total, 'change')}`)
       const warnings = results.flatMap((r) => r.warnings)
       warnings.forEach((w) => toast.warning(w))
-      if (results.some((r) => r.key === 'connections' && r.updated + r.deleted > 0)) forgetConnectionData(queryClient)
+      if (results.some((r) => r.key === 'connections' && r.updated + r.deleted > 0)) {
+        for (const { id } of connections) connectionMoved(queryClient, id)
+      }
       closeConfirm()
     },
     onError: (e) => toast.error(`Import failed: ${getErrorMessage(e)}`),
     // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
     // The report of the open file goes stale the same way.
-    onSettled: () => void queryClient.invalidateQueries(),
+    onSettled: () => sharedDataChanged(queryClient, 'everything'),
   })
   const { mutateAsync: runImport } = importMut
 

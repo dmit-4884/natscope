@@ -2,9 +2,11 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import RootLayout from './components/common/RootLayout'
 import ConnectedLayout from './components/common/ConnectedLayout'
 import NotFoundPage from './components/common/NotFoundPage'
+import { MainContent } from './components/common/MainContent'
 import { LazyRoute } from './components/common/LazyRoute'
 import { KeyedByParam } from './components/common/KeyedByParam'
 import { lazyPage } from './components/common/lazyPage'
+import type { PageHandle } from './components/common/useDocumentTitle'
 import StreamView from './components/streams/StreamView'
 import ConnectionSelector from './components/connections/ConnectionSelector'
 import { ReadOnlyGate } from './components/connections/ReadOnlyGate'
@@ -65,98 +67,121 @@ import PreferencesPage from './components/settings/page/PreferencesPage'
 import WorkspacePage from './components/settings/page/WorkspacePage'
 import TemplatesPage from './components/settings/page/TemplatesPage'
 
+const titled = (title: PageHandle['title']): { handle: PageHandle } => ({ handle: { title } })
+const streamTitle = (tab: string) => titled(({ streamName }) => `${streamName} · ${tab}`)
+const notFound = { path: '*', element: <NotFoundPage />, ...titled('Page not found') }
+
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
     children: [
-      // Root - connection selector
       { index: true, element: <ConnectionSelector /> },
 
-      // Connected state routes (pathless layout — guards via localStorage)
+      // The frame of the connection pages and of the settings, so what runs in it survives a look at the settings.
       {
         element: <ConnectedLayout />,
         children: [
-          // Streams
           {
-            path: 'streams',
+            path: 'c/:connectionId',
             children: [
-              { index: true, element: <StreamsIndexPage /> },
+              { index: true, element: <Navigate to="streams" replace /> },
+
+              { path: 'streams', element: <StreamsIndexPage />, ...titled('Streams') },
               // Create new stream - must be before :streamName
-              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateStreamPage /></LazyRoute></ReadOnlyGate> },
               {
-                path: ':streamName',
+                path: 'streams/new',
+                caseSensitive: true,
+                element: <ReadOnlyGate><LazyRoute><CreateStreamPage /></LazyRoute></ReadOnlyGate>,
+                ...titled('New stream'),
+              },
+              {
+                path: 'streams/:streamName',
                 element: <KeyedByParam param="streamName"><StreamView /></KeyedByParam>,
                 children: [
                   { index: true, element: <Navigate to="messages" replace /> },
-                  { path: 'messages', element: <MessagesTab /> },
-                  { path: 'config', element: <LazyRoute><StreamConfigTab /></LazyRoute> },
-                  { path: 'consumers', element: <LazyRoute><StreamConsumersTab /></LazyRoute> },
-                  { path: 'relations', element: <LazyRoute><StreamRelationsTab /></LazyRoute> },
-                  { path: 'publish', element: <ReadOnlyGate><PublishTab /></ReadOnlyGate> },
-                ]
-              }
-            ]
-          },
+                  { path: 'messages', element: <MessagesTab />, ...streamTitle('Messages') },
+                  { path: 'config', element: <LazyRoute><StreamConfigTab /></LazyRoute>, ...streamTitle('Config') },
+                  { path: 'consumers', element: <LazyRoute><StreamConsumersTab /></LazyRoute>, ...streamTitle('Consumers') },
+                  { path: 'relations', element: <LazyRoute><StreamRelationsTab /></LazyRoute>, ...streamTitle('Relations') },
+                  { path: 'publish', element: <ReadOnlyGate><PublishTab /></ReadOnlyGate>, ...streamTitle('Publish') },
+                ],
+              },
 
-          // KV Stores
-          {
-            path: 'kv',
-            children: [
-              { index: true, element: <LazyRoute><KVOverviewPage /></LazyRoute> },
+              { path: 'kv', element: <LazyRoute><KVOverviewPage /></LazyRoute>, ...titled('KV buckets') },
               // Create new KV store - must be before :bucketName
-              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateKVPage /></LazyRoute></ReadOnlyGate> },
-              // KV store view
-              { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
-              // Same page for a bucket named "new", see bucketPath
-              { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
-              { path: ':bucketName/edit', element: <ReadOnlyGate><KeyedByParam param="bucketName"><LazyRoute><EditKVPage /></LazyRoute></KeyedByParam></ReadOnlyGate> },
-            ]
-          },
+              {
+                path: 'kv/new',
+                caseSensitive: true,
+                element: <ReadOnlyGate><LazyRoute><CreateKVPage /></LazyRoute></ReadOnlyGate>,
+                ...titled('New KV bucket'),
+              },
+              {
+                path: 'kv/:bucketName',
+                ...titled(({ bucketName }) => `${bucketName} · KV`),
+                children: [
+                  { index: true, element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
+                  // Same page for a bucket named "new", see connectionPaths
+                  { path: 'view', element: <KeyedByParam param="bucketName"><LazyRoute><KVStorePage /></LazyRoute></KeyedByParam> },
+                  { path: 'edit', element: <ReadOnlyGate><KeyedByParam param="bucketName"><LazyRoute><EditKVPage /></LazyRoute></KeyedByParam></ReadOnlyGate> },
+                ],
+              },
 
-          // Object Store
-          {
-            path: 'objects',
-            children: [
-              { index: true, element: <LazyRoute><ObjectsOverviewPage /></LazyRoute> },
+              { path: 'objects', element: <LazyRoute><ObjectsOverviewPage /></LazyRoute>, ...titled('Object buckets') },
               // Create new bucket - must be before :bucketName
-              { path: 'new', caseSensitive: true, element: <ReadOnlyGate><LazyRoute><CreateObjectBucketPage /></LazyRoute></ReadOnlyGate> },
-              // Object store view
-              { path: ':bucketName', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
-              { path: ':bucketName/view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
-            ]
+              {
+                path: 'objects/new',
+                caseSensitive: true,
+                element: <ReadOnlyGate><LazyRoute><CreateObjectBucketPage /></LazyRoute></ReadOnlyGate>,
+                ...titled('New object bucket'),
+              },
+              {
+                path: 'objects/:bucketName',
+                ...titled(({ bucketName }) => `${bucketName} · Objects`),
+                children: [
+                  { index: true, element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
+                  { path: 'view', element: <KeyedByParam param="bucketName"><LazyRoute><ObjectsTab /></LazyRoute></KeyedByParam> },
+                ],
+              },
+
+              { path: 'consumers', element: <LazyRoute><ConsumersPage /></LazyRoute>, ...titled('Consumers') },
+              {
+                path: 'request',
+                element: <ReadOnlyGate><LazyRoute><RequestPage /></LazyRoute></ReadOnlyGate>,
+                ...titled('Request / Reply'),
+              },
+              { path: 'subscribe', element: <LazyRoute><SubscribePage /></LazyRoute>, ...titled('Subscribe') },
+              {
+                path: 'services/:name?',
+                element: <LazyRoute><ServicesPage /></LazyRoute>,
+                ...titled(({ name }) => (name ? `${name} · Services` : 'Services')),
+              },
+              notFound,
+            ],
           },
 
-          { path: 'consumers', element: <LazyRoute><ConsumersPage /></LazyRoute> },
-
-          // Request / Reply
-          { path: 'request', element: <ReadOnlyGate><LazyRoute><RequestPage /></LazyRoute></ReadOnlyGate> },
-          { path: 'subscribe', element: <LazyRoute><SubscribePage /></LazyRoute> },
-          { path: 'services/:name?', element: <LazyRoute><ServicesPage /></LazyRoute> },
-
-          // Settings
           {
             path: 'settings',
             element: <LazyRoute><SettingsLayout /></LazyRoute>,
             children: [
               { index: true, element: <Navigate to="connections" replace /> },
-              { path: 'connections', element: <LazyRoute><ConnectionsPage /></LazyRoute> },
-              { path: 'connections/new', element: <LazyRoute><ConnectionEditPage mode="create" /></LazyRoute> },
-              { path: 'connections/:id/edit', element: <LazyRoute><ConnectionEditPage mode="edit" /></LazyRoute> },
-              { path: 'proto', element: <LazyRoute><ProtoPage /></LazyRoute> },
-              { path: 'proto/new', element: <LazyRoute><ProtoSourceEditPage mode="create" /></LazyRoute> },
-              { path: 'proto/:id/edit', element: <LazyRoute><ProtoSourceEditPage mode="edit" /></LazyRoute> },
-              { path: 'mappings', element: <LazyRoute><MappingsPage /></LazyRoute> },
-              { path: 'templates', element: <LazyRoute><TemplatesPage /></LazyRoute> },
-              { path: 'preferences', element: <LazyRoute><PreferencesPage /></LazyRoute> },
-              { path: 'workspace', element: <LazyRoute><WorkspacePage /></LazyRoute> },
+              { path: 'connections', element: <LazyRoute><ConnectionsPage /></LazyRoute>, ...titled('Connections · Settings') },
+              { path: 'connections/new', element: <LazyRoute><ConnectionEditPage mode="create" /></LazyRoute>, ...titled('New connection · Settings') },
+              { path: 'connections/:id/edit', element: <LazyRoute><ConnectionEditPage mode="edit" /></LazyRoute>, ...titled('Edit connection · Settings') },
+              { path: 'proto', element: <LazyRoute><ProtoPage /></LazyRoute>, ...titled('Proto files · Settings') },
+              { path: 'proto/new', element: <LazyRoute><ProtoSourceEditPage mode="create" /></LazyRoute>, ...titled('New proto source · Settings') },
+              { path: 'proto/:id/edit', element: <LazyRoute><ProtoSourceEditPage mode="edit" /></LazyRoute>, ...titled('Edit proto source · Settings') },
+              { path: 'mappings', element: <LazyRoute><MappingsPage /></LazyRoute>, ...titled('Mappings · Settings') },
+              { path: 'templates', element: <LazyRoute><TemplatesPage /></LazyRoute>, ...titled('Templates · Settings') },
+              { path: 'preferences', element: <LazyRoute><PreferencesPage /></LazyRoute>, ...titled('Preferences · Settings') },
+              { path: 'workspace', element: <LazyRoute><WorkspacePage /></LazyRoute>, ...titled('Workspace · Settings') },
+              notFound,
             ],
           },
-        ]
+        ],
       },
 
-      // 404 for unknown routes at root level
-      { path: '*', element: <NotFoundPage /> },
-    ]
-  }
+      { ...notFound, element: <MainContent><NotFoundPage /></MainContent> },
+    ],
+  },
 ])

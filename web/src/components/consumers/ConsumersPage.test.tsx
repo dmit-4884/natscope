@@ -66,10 +66,10 @@ function Location() {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/consumers']}>
+    <MemoryRouter initialEntries={['/c/conn-1/consumers']}>
       <Routes>
-        <Route path="/consumers" element={<ConsumersPage />} />
-        <Route path="/streams/:streamName/consumers" element={<Location />} />
+        <Route path="/c/:connectionId/consumers" element={<ConsumersPage />} />
+        <Route path="/c/:connectionId/streams/:streamName/consumers" element={<Location />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -117,7 +117,7 @@ describe('ConsumersPage', () => {
     renderPage()
 
     fireEvent.click(await screen.findByText('billing'))
-    expect(screen.getByTestId('location')).toHaveTextContent('/streams/ORDERS/consumers?consumer=billing')
+    expect(screen.getByTestId('location')).toHaveTextContent('/c/conn-1/streams/ORDERS/consumers?consumer=billing')
   })
 
   it('links each consumer so it can open in a new tab', async () => {
@@ -126,12 +126,12 @@ describe('ConsumersPage', () => {
     renderPage()
 
     const link = await screen.findByRole('link', { name: 'billing on ORDERS: Ack limit reached' })
-    expect(link).toHaveAttribute('href', '/streams/ORDERS/consumers?consumer=billing')
+    expect(link).toHaveAttribute('href', '/c/conn-1/streams/ORDERS/consumers?consumer=billing')
     expect(fireEvent.click(link, { metaKey: true })).toBe(true)
     expect(screen.queryByTestId('location')).not.toBeInTheDocument()
 
     fireEvent(within(link.closest('tr')!).getByText('Ack limit reached'), new MouseEvent('auxclick', { bubbles: true, button: 1 }))
-    expect(open).toHaveBeenCalledWith('/streams/ORDERS/consumers?consumer=billing', '_blank', 'noopener')
+    expect(open).toHaveBeenCalledWith('/c/conn-1/streams/ORDERS/consumers?consumer=billing', '_blank', 'noopener')
     expect(screen.queryByTestId('location')).not.toBeInTheDocument()
     open.mockRestore()
   })

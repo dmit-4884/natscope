@@ -4,7 +4,6 @@ import { historyClient } from './grpc/clients'
 export interface PublishHistoryEntry {
   id: string
   connection_id?: string
-  connection_url: string
   stream: string
   subject: string
   subject_pattern?: string
@@ -23,8 +22,7 @@ export interface PublishHistoryEntry {
 }
 
 export async function getPublishHistory(
-  connectionId?: string,
-  connectionUrl?: string,
+  connectionId: string,
   stream?: string,
   signal?: AbortSignal,
   pageSize?: number,
@@ -32,7 +30,6 @@ export async function getPublishHistory(
   const response = await historyClient.listPublishHistory(
     {
       connectionId,
-      connectionUrl: connectionId ? undefined : connectionUrl,
       stream,
       pageSize,
     },
@@ -41,7 +38,6 @@ export async function getPublishHistory(
   return (response.entries || []).map(item => ({
     id: item.id,
     connection_id: item.connectionId,
-    connection_url: item.connectionUrl,
     stream: item.stream,
     subject: item.subject,
     subject_pattern: item.subjectPattern,

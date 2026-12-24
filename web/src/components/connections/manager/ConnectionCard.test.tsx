@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
 import { render, screen } from '@/test/utils'
 import { ConnectionCard } from './ConnectionCard'
@@ -8,7 +9,9 @@ const tls = { caCert: 'CA', clientCert: 'CERT', hasClientKey: true, skipVerify: 
 function renderCard(settings: SavedConnection['tls']) {
   const connection: SavedConnection = { id: 'c1', name: 'prod', urls: ['tls://prod:4222'], tls: settings, readOnly: false, createdAt: 0, updatedAt: 0 }
   render(
-    <ConnectionCard connection={connection} isActive={false} onConnect={vi.fn()} onPing={vi.fn()} onDuplicate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />,
+    <MemoryRouter>
+      <ConnectionCard connection={connection} isActive={false} connectTo="/c/c1/streams" onPing={vi.fn()} onDuplicate={vi.fn()} onEdit={vi.fn()} onDelete={vi.fn()} />
+    </MemoryRouter>,
   )
 }
 

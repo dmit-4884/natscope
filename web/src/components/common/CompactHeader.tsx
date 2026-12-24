@@ -1,8 +1,16 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import type { SavedConnection } from '@/api/connections'
+import { getErrorMessage } from '@/api/errors'
 import { getServerInfo } from '@/api/stats'
-import { useConnections, useConnectionHealth, useConnectionPolicy, type ConnectionStatus } from '@/contexts/connection'
+import {
+  tabPage,
+  useActiveConnection,
+  useConnectionHealth,
+  useConnectionPolicy,
+  useConnections,
+  type ConnectionStatus,
+} from '@/contexts/connection'
 import { ConnectionBadges } from '@/components/connections/ConnectionBadges'
 import { LABEL_STRIPE_CLASSES } from '@/components/connections/labelStyles'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
@@ -10,8 +18,11 @@ import { useDelayedTrue } from '@/hooks/useDelayedTrue'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
-import { Badge, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/components/ui'
-import type { ConnectionSummary } from './ConnectedLayout'
+import { lastSettingsTab } from '@/components/settings/page/settingsNav'
+import { Badge, Button, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/components/ui'
+import ErrorAlert from '@/components/ui/ErrorAlert'
+import { isPlainClick } from '@/utils/clicks'
+import { connectionPaths, HOME_PATH, isSettingsPath, settingsPaths } from '@/utils/paths'
 import { SIDEBAR_PANEL_ID } from './Sidebar'
 import Tooltip from './Tooltip'
 
@@ -34,29 +45,19 @@ const STATUS_DOT_CLASSES: Record<ConnectionStatus, string> = {
 const CONNECTING_DELAY_MS = 300
 
 interface CompactHeaderProps {
-  connectionId: string | null
-  currentConnection: ConnectionSummary | null
-  onSwitchConnection: (connection: SavedConnection) => void
-  onOpenConnections: () => void
-  onConnectionResolved?: (connection: SavedConnection) => void
   /** False where the page has no docked sidebar; the compact drawer stays available. */
   hasSidebar?: boolean
 }
 
-export default function CompactHeader({
-  connectionId,
-  currentConnection,
-  onSwitchConnection,
-  onOpenConnections,
-  onConnectionResolved,
-  hasSidebar = true,
-}: CompactHeaderProps) {
+export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps) {
   const [showConnectionDropdown, setShowConnectionDropdown] = useState(false)
-  const [hasOpenedDropdown, setHasOpenedDropdown] = useState(false)
   const [showServerInfo, setShowServerInfo] = useState(false)
 
-  // Connection health
-  const { status: healthStatus, serverVersion, refetch: refetchHealth } = useConnectionHealth(connectionId)
+  const { connectionId: tabConnectionId, connection, isMissing, error } = useActiveConnection()
+  const connectionId = isMissing ? null : tabConnectionId
+  const { status: healthStatus, url: connectedUrl, serverVersion, refetch: refetchHealth } = useConnectionHealth(connectionId)
+  // Until it is connected, any of the saved servers may be the one.
+  const address = connectedUrl ?? connection?.urls.join(', ')
   const status: ConnectionStatus = connectionId ? healthStatus : 'disconnected'
   const slowConnect = useDelayedTrue(status === 'connecting', CONNECTING_DELAY_MS)
   const quietConnect = status === 'connecting' && !slowConnect
@@ -79,17 +80,13 @@ export default function CompactHeader({
     }
   }
 
-  // Lazy-loaded on first dropdown open.
-  const { data: savedConnections = [], refetch: refetchConnections, isLoading: isLoadingConnections } = useConnections({ enabled: hasOpenedDropdown })
-
-  // Resolve full currentConnection once connections load.
-  useEffect(() => {
-    if (!connectionId || savedConnections.length === 0 || !onConnectionResolved) return
-    const found = savedConnections.find(c => c.id === connectionId)
-    if (found) {
-      onConnectionResolved(found)
-    }
-  }, [connectionId, savedConnections, onConnectionResolved])
+  const {
+    data: savedConnections,
+    error: connectionsError,
+    refetch: refetchConnections,
+    isPending: isLoadingConnections,
+    isFetching: isFetchingConnections,
+  } = useConnections()
 
   const dropdownRef = useRef<HTMLDivElement>(null)
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null)
@@ -124,11 +121,10 @@ export default function CompactHeader({
     })
   }
 
-  const handleConnectToSaved = (connection: SavedConnection) => {
-    onSwitchConnection(connection)
-    setShowConnectionDropdown(false)
-  }
-
+  const { pathname } = useLocation()
+  /** Where a connection of the menu leads: the one the settings were opened from is still on its page. */
+  const pageOf = (id: string) =>
+    id === connectionId && isSettingsPath(pathname) ? (tabPage() ?? HOME_PATH) : connectionPaths(id).streams
 
   const policy = useConnectionPolicy()
 
@@ -142,7 +138,7 @@ export default function CompactHeader({
 
   return (
     <header className="relative bg-surface-primary border-b border-border h-12 shrink-0 flex items-center justify-between gap-2 px-2 sm:px-4 text-sm">
-      {currentConnection && policy.label && (
+      {connection && policy.label && (
         <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${LABEL_STRIPE_CLASSES[policy.label.color]}`} />
       )}
       {/* Left side - Logo and connection */}
@@ -185,13 +181,8 @@ export default function CompactHeader({
             aria-haspopup="true"
             aria-expanded={showConnectionDropdown}
             onClick={() => {
-              const willOpen = !showConnectionDropdown
-              setShowConnectionDropdown(willOpen)
-              // Fetch connections when opening dropdown
-              if (willOpen) {
-                setHasOpenedDropdown(true)
-                refetchConnections()
-              }
+              setShowConnectionDropdown(!showConnectionDropdown)
+              if (!showConnectionDropdown) void refetchConnections()
             }}
             className="flex items-center gap-2 px-2 py-1.5 hover:bg-surface-tertiary rounded-md transition-colors max-w-full border border-transparent hover:border-border"
           >
@@ -202,16 +193,24 @@ export default function CompactHeader({
               className={`w-2 h-2 rounded-full shrink-0 ${quietConnect ? 'bg-gray-300' : STATUS_DOT_CLASSES[status]}`}
             />
 
-            {currentConnection ? (
+            {connection ? (
               <>
-                <span className="font-medium text-content-primary truncate">{currentConnection.name}</span>
-                <span className="hidden text-content-tertiary font-mono text-xs truncate sm:inline">
-                  {currentConnection.urls[0]}
+                <span className="font-medium text-content-primary truncate" title={connection.name}>
+                  {connection.name}
+                </span>
+                <span
+                  className="hidden text-content-tertiary font-mono text-xs truncate sm:inline"
+                  title={address}
+                  data-testid="connected-url"
+                >
+                  {address}
                 </span>
                 <ConnectionBadges policy={policy} />
               </>
             ) : (
-              <span className="text-content-tertiary">Click to connect...</span>
+              <span className="text-content-tertiary">
+                {!connectionId ? 'Choose a connection' : error ? 'Unknown connection' : '\u00a0'}
+              </span>
             )}
 
             {connectionId && status !== 'connected' && !quietConnect && (
@@ -248,34 +247,60 @@ export default function CompactHeader({
                         </svg>
                         Loading connections...
                       </div>
-                    ) : savedConnections.length > 0 ? (
-                      savedConnections.map((conn) => (
-                        <button
-                          key={conn.id}
-                          onClick={() => handleConnectToSaved(conn)}
-                          className={`w-full px-3 py-2.5 text-left hover:bg-surface-secondary flex items-center gap-3 border-b border-gray-100 last:border-0 ${
-                            currentConnection?.id === conn.id ? 'bg-accent-light' : ''
-                          }`}
+                    ) : !savedConnections ? (
+                      <div className="p-3">
+                        <ErrorAlert message={`Failed to load the connections: ${getErrorMessage(connectionsError)}`} />
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="mt-2"
+                          loading={isFetchingConnections}
+                          onClick={() => void refetchConnections()}
                         >
-                          <div
-                            role="img"
-                            aria-label={currentConnection?.id === conn.id ? 'Active connection' : 'Inactive connection'}
-                            className={`w-2 h-2 rounded-full shrink-0 ${currentConnection?.id === conn.id ? 'bg-green-500' : 'bg-gray-300'}`}
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-content-primary truncate">{conn.name}</span>
-                              <ConnectionBadges policy={{ readOnly: conn.readOnly, label: conn.label ?? null }} />
+                          Retry
+                        </Button>
+                      </div>
+                    ) : savedConnections.length > 0 ? (
+                      savedConnections.map((conn) => {
+                        const isCurrent = conn.id === connectionId
+                        return (
+                          <Link
+                            key={conn.id}
+                            to={pageOf(conn.id)}
+                            onClick={(event) => {
+                              // The connection already on screen: nothing to open.
+                              if (isCurrent && !isSettingsPath(pathname) && isPlainClick(event)) event.preventDefault()
+                              setShowConnectionDropdown(false)
+                            }}
+                            aria-current={isCurrent ? 'true' : undefined}
+                            className={`w-full px-3 py-2.5 text-left hover:bg-surface-secondary flex items-center gap-3 border-b border-gray-100 last:border-0 ${
+                              isCurrent ? 'bg-accent-light' : ''
+                            }`}
+                          >
+                            <div
+                              role="img"
+                              aria-label={isCurrent ? 'Active connection' : 'Inactive connection'}
+                              className={`w-2 h-2 rounded-full shrink-0 ${isCurrent ? 'bg-green-500' : 'bg-gray-300'}`}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-content-primary truncate" title={conn.name}>
+                                  {conn.name}
+                                </span>
+                                <ConnectionBadges policy={{ readOnly: conn.readOnly, label: conn.label ?? null }} />
+                              </div>
+                              <div className="text-xs text-content-tertiary font-mono truncate" title={conn.urls.join(', ')}>
+                                {conn.urls.join(', ')}
+                              </div>
                             </div>
-                            <div className="text-xs text-content-tertiary font-mono truncate">{conn.urls[0]}</div>
-                          </div>
-                          {conn.auth?.username && (
-                            <span className="text-xs text-content-tertiary px-1.5 py-0.5 bg-surface-tertiary rounded">
-                              {conn.auth.username}
-                            </span>
-                          )}
-                        </button>
-                      ))
+                            {conn.auth?.username && (
+                              <span className="text-xs text-content-tertiary px-1.5 py-0.5 bg-surface-tertiary rounded">
+                                {conn.auth.username}
+                              </span>
+                            )}
+                          </Link>
+                        )
+                      })
                     ) : (
                       <div className="px-3 py-4 text-center text-content-tertiary text-sm">
                         No saved connections
@@ -285,22 +310,20 @@ export default function CompactHeader({
 
                   {/* New connection / Manage connections */}
                   <div className="p-2 border-t border-border bg-surface-secondary">
-                    <button
-                      onClick={() => {
-                        setShowConnectionDropdown(false)
-                        onOpenConnections()
-                      }}
+                    <Link
+                      to={settingsPaths.connections}
+                      onClick={() => setShowConnectionDropdown(false)}
                       className="w-full px-3 py-2 text-sm text-accent hover:bg-accent-light rounded-md flex items-center justify-center gap-2 font-medium"
                     >
                       <PlusIcon className="w-4 h-4" />
                       Manage Connections
-                    </button>
+                    </Link>
                   </div>
             </div>
           )}
         </div>
 
-        {currentConnection && (
+        {connection && (
           <div className="flex shrink-0 items-center gap-0.5">
             {/* Server info */}
             <Tooltip content="Server information">
@@ -334,8 +357,8 @@ export default function CompactHeader({
       {/* Right side - Settings */}
       <div className="flex shrink-0 items-center gap-2">
         <Tooltip content="Open settings">
-          <button
-            onClick={onOpenConnections}
+          <Link
+            to={settingsPaths.tab(lastSettingsTab())}
             aria-label="Settings"
             className="px-2 sm:px-3 py-1.5 text-sm font-medium text-gray-700 bg-surface-primary border border-border hover:border-blue-300 hover:bg-accent-light hover:text-accent-text rounded-md transition-colors flex items-center gap-2 shadow-sm"
           >
@@ -344,7 +367,7 @@ export default function CompactHeader({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             <span className="hidden sm:inline">Settings</span>
-          </button>
+          </Link>
         </Tooltip>
       </div>
       {/* Server Info Modal */}

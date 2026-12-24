@@ -5,6 +5,7 @@ import { render, screen, fireEvent, act, waitFor } from '@/test/utils'
 import { streamKeys } from '@/contexts/streams'
 import { encodeBytesToBase64 } from '@/utils/base64'
 import type { Message } from '@/types/nats'
+import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import PublishContent from './PublishContent'
 import type { HeaderEntry } from './publish/HeadersEditor'
 import type { OptionAvailability } from './publish/publishOptions'
@@ -88,9 +89,9 @@ function Harness({
   jetStreamOptions?: OptionAvailability
 }) {
   const [subjectPattern, setSubjectPattern] = useState(initialPattern)
-  const [wildcardValues, setWildcardValues] = useState<string[]>([])
-  const [messageJson, setMessageJson] = useState(initialJson)
-  const [headers, setHeaders] = useState<HeaderEntry[]>(initialHeaders)
+  const [draft, setDraft] = useState<MessageDraft>({
+    wildcards: [], messageJson: initialJson, headers: initialHeaders, encoding: 'auto', options: EMPTY_PUBLISH_OPTIONS,
+  })
 
   return (
     <PublishContent
@@ -99,12 +100,8 @@ function Harness({
       streamName="ORDERS"
       subjectPattern={subjectPattern}
       onSubjectPatternChange={setSubjectPattern}
-      wildcardValues={wildcardValues}
-      onWildcardValuesChange={setWildcardValues}
-      messageJson={messageJson}
-      onMessageJsonChange={setMessageJson}
-      headers={headers}
-      onHeadersChange={setHeaders}
+      draft={draft}
+      onDraftChange={(change) => setDraft((previous) => ({ ...previous, ...change }))}
       jetStreamOptions={jetStreamOptions}
     />
   )

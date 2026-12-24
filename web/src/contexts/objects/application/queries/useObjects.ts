@@ -6,6 +6,7 @@ export function useObjectBuckets(connectionId: string | undefined) {
     key: ['objects', 'buckets'],
     connectionId: connectionId ?? null,
     fetcher: (signal) => api.listObjectBuckets(connectionId!, signal),
+    refetchOnWindowFocus: 'always',
   })
 }
 

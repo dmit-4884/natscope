@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getProtoSources,
   getProtoSource,
@@ -19,8 +19,7 @@ import {
   type ProtoSourceType,
   type UpdateProtoSourceRequest,
 } from '@/api/protoSources'
-import { invalidateDecodedValues } from '@/hooks/invalidateDecodedValues'
-import { protoKeys } from './useProto'
+import { sharedDataChanged } from '@/hooks/sharedData'
 
 const protoSourcesKeys = {
   all: ['protoSources'] as const,
@@ -28,13 +27,6 @@ const protoSourcesKeys = {
   source: (id: string) => [...protoSourcesKeys.all, 'source', id] as const,
   refs: (sourceId: string) => [...protoSourcesKeys.all, 'refs', sourceId] as const,
   revisions: (sourceId: string) => [...protoSourcesKeys.all, 'revisions', sourceId] as const,
-}
-
-function invalidateSchemas(queryClient: QueryClient) {
-  queryClient.invalidateQueries({ queryKey: protoSourcesKeys.all })
-  queryClient.invalidateQueries({ queryKey: protoKeys.all })
-  queryClient.invalidateQueries({ queryKey: ['mappings'] })
-  invalidateDecodedValues(queryClient)
 }
 
 export function useProtoSources() {
@@ -59,9 +51,7 @@ export function useCreateProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (data: CreateProtoSourceRequest) => createProtoSource(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: protoSourcesKeys.sources() })
-    },
+    onSuccess: () => sharedDataChanged(queryClient, 'sources'),
   })
 }
 
@@ -70,7 +60,7 @@ export function useUpdateProtoSource() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UpdateProtoSourceRequest }) =>
       updateProtoSource(id, data),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }
 
@@ -78,7 +68,7 @@ export function useDeleteProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ id }: { id: string }) => deleteProtoSource(id),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }
 
@@ -87,7 +77,7 @@ export function useSetSourceEnabled() {
   return useMutation({
     mutationFn: ({ sourceId, enabled }: { sourceId: string; enabled: boolean }) =>
       setSourceEnabled(sourceId, enabled),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }
 
@@ -96,9 +86,7 @@ export function useSetWatcher() {
   return useMutation({
     mutationFn: ({ sourceId, enabled }: { sourceId: string; enabled: boolean }) =>
       setWatcher(sourceId, enabled),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: protoSourcesKeys.sources() })
-    },
+    onSuccess: () => sharedDataChanged(queryClient, 'sources'),
   })
 }
 
@@ -106,7 +94,7 @@ export function useRefreshSource() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ sourceId }: { sourceId: string }) => refreshSource(sourceId),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }
 
@@ -135,7 +123,7 @@ export function useSelectSourceRef() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ sourceId, ref }: { sourceId: string; ref: string }) => selectSourceRef(sourceId, ref),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }
 
@@ -151,6 +139,6 @@ export function useUploadSchema() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ sourceId, content }: { sourceId: string; content: SchemaUploadContent }) => uploadSchema(sourceId, content),
-    onSuccess: () => invalidateSchemas(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
 }

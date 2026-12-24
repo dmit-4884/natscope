@@ -1,8 +1,8 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMessages } from '@/contexts/messages'
-import { type StreamScope, isScopeReady } from '@/stores/streamTabState'
-import { setNavQuery, useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import type { StreamScope } from '@/stores/drafts/draftStore'
+import { setNavQuery, useMessagesView } from '@/stores/drafts/messagesView'
 import { useStreamDetail, streamKeys } from '@/contexts/streams'
 import type { Message } from '@/types/nats'
 import { historyId, sequenceLabel } from '@/shared/domain/sequence'
@@ -86,7 +86,7 @@ export default function UnifiedMessageList({
   const liveSettings = useLivePolicy()
   const updateSettingsMutation = useUpdateSettings()
 
-  const [view, setView] = useMessagesViewEntry(scope)
+  const [view, setView] = useMessagesView(scope)
   const mode: ViewMode = view.mode ?? (display.defaultViewMode === 'realtime' ? 'realtime' : 'history')
   const limit = view.limit ?? (msgSettings.defaultPageSize || 50)
   const filters = view.filters ?? EMPTY_FILTERS
@@ -122,7 +122,6 @@ export default function UnifiedMessageList({
   // Publish the effective query context for arrow navigation (StreamView) —
   // it must fetch with exactly the filters/direction the list shows.
   useEffect(() => {
-    if (!isScopeReady(scope)) return
     setNavQuery(scope, {
       subjectFilter: filters.subject || undefined,
       sequences: searchQuery ? searchSequences : undefined,

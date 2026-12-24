@@ -6,7 +6,7 @@ import Tooltip from '@/components/common/Tooltip'
 import { useMicroServices } from '@/contexts/discovery'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { describePermission, isDenied } from '@/shared/domain/access'
-import { getRequestDraft, patchRequestDraft } from '@/stores/requestDraftStore'
+import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
 import {
   Button,
   ChevronLeftIcon,
@@ -23,6 +23,8 @@ import {
 } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
+import { settingsPaths } from '@/utils/paths'
+import { useConnectionPaths } from '@/contexts/connection'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { ServiceDetail } from './ServiceDetail'
@@ -48,6 +50,7 @@ function Notice({ children, testId }: { children: React.ReactNode; testId: strin
 }
 
 export default function ServicesPage() {
+  const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const { name } = useParams<{ name?: string }>()
   const navigate = useNavigate()
@@ -85,8 +88,8 @@ export default function ServicesPage() {
   }, [all, filter, narrowed, unhealthy])
 
   useEffect(() => {
-    if (!compact && !name && all.length > 0) navigate(`/services/${encodeURIComponent(all[0].name)}`, { replace: true })
-  }, [compact, name, all, navigate])
+    if (!compact && !name && all.length > 0) navigate(paths.service(all[0].name), { replace: true })
+  }, [compact, name, all, paths, navigate])
 
   const refresh = () => {
     setManualRefresh(true)
@@ -95,7 +98,7 @@ export default function ServicesPage() {
 
   const call = (endpoint: MicroEndpoint) => {
     patchRequestDraft(connectionId, callDraftPatch(endpoint, getRequestDraft(connectionId)))
-    navigate('/request')
+    navigate(paths.request)
   }
 
   const body = () => {
@@ -115,7 +118,7 @@ export default function ServicesPage() {
             inbox ? (
               <>
                 If your account receives replies on a private inbox, set its prefix in the{' '}
-                <Link to={`/settings/connections/${connectionId}/edit`} className="text-accent hover:text-accent-text">
+                <Link to={settingsPaths.connection(connectionId)} className="text-accent hover:text-accent-text">
                   connection settings
                 </Link>
                 . Otherwise ask the operator of this NATS account to grant it.
@@ -207,7 +210,7 @@ export default function ServicesPage() {
             <div className="flex-1 min-w-0 overflow-auto">
               {compact && (
                 <Link
-                  to="/services"
+                  to={paths.services}
                   className="sticky top-0 z-10 flex items-center gap-1 border-b border-border bg-surface-primary px-3 py-2 text-sm font-medium text-accent hover:text-accent-text"
                 >
                   <ChevronLeftIcon className="w-4 h-4" />

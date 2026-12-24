@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Code } from '@connectrpc/connect'
-import { useConnectionPolicy, useSidebarLayoutPending } from '@/contexts/connection'
+import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
@@ -18,9 +18,8 @@ interface StreamListProps {
   connectionId: string
 }
 
-const streamHref = (name: string) => `/streams/${encodeURIComponent(name)}/messages`
-
 export default function StreamList({ connectionId }: StreamListProps) {
+  const paths = useConnectionPaths()
   const { streamName: selectedStream } = useParams()
   const { data: allNames, isLoading, error, refetch, isFetching } = useStreamNames(connectionId)
   const { readOnly } = useConnectionPolicy()
@@ -61,7 +60,7 @@ export default function StreamList({ connectionId }: StreamListProps) {
             </button>
             {!readOnly && (
               <Link
-                to={`/streams/new`}
+                to={paths.newStream}
                 className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text"
               >
                 <PlusIcon className="w-4 h-4" />
@@ -80,7 +79,7 @@ export default function StreamList({ connectionId }: StreamListProps) {
       section="streams"
       names={streams}
       selectedName={selectedStream}
-      hrefFor={streamHref}
+      hrefFor={(name) => paths.stream(name)}
       noun="stream"
       isRefreshing={isFetching}
       onRefresh={() => refetch()}

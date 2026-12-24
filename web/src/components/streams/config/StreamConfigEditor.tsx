@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, JsonEditor } from '@/components/ui'
 import { StreamFormFields } from '@/components/common/forms'
 import { streamConfigSchema } from '@/components/common/forms/configSchemas'
@@ -13,6 +13,8 @@ interface Props {
   originalValue: StreamCreateRequest | null
   isSaving: boolean
   hasChanges: boolean
+  /** Shown above the form. */
+  notice?: ReactNode
   onCancel: () => void
   onSave: () => void
 }
@@ -27,6 +29,7 @@ export function StreamConfigEditor({
   originalValue,
   isSaving,
   hasChanges,
+  notice,
   onCancel,
   onSave,
 }: Props) {
@@ -74,6 +77,7 @@ export function StreamConfigEditor({
           </Button>
         </div>
       </div>
+      <div className="px-4 pt-4 empty:hidden">{notice}</div>
       {editorMode === 'form' ? (
         <div className="p-4">
           <StreamFormFields

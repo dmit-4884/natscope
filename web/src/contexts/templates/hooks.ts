@@ -10,6 +10,7 @@ import {
   type MessageTemplate,
   type TemplateInput,
 } from '@/api/templates'
+import { sharedDataChanged } from '@/hooks/sharedData'
 
 const TEMPLATES_QUERY_KEY = ['templates'] as const
 
@@ -65,7 +66,7 @@ export function useCreateTemplate() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: createTemplate,
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    onSuccess: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -74,7 +75,7 @@ export function useUpdateTemplate() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Partial<TemplateInput> }) => updateTemplate(id, patch),
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    onSuccess: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -83,7 +84,7 @@ export function useDeleteTemplate() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: deleteTemplate,
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    onSuccess: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -92,7 +93,7 @@ export function useBulkCreateTemplates() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: bulkCreateTemplates,
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    onSuccess: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }
@@ -101,7 +102,7 @@ export function useDeleteAllTemplates() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: deleteAllTemplates,
-    onSuccess: () => qc.invalidateQueries({ queryKey: TEMPLATES_QUERY_KEY }),
+    onSuccess: () => sharedDataChanged(qc, 'templates'),
     meta: { silent: true },
   })
 }

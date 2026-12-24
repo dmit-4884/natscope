@@ -92,10 +92,10 @@ vi.mock('./useKVProtoTarget', () => ({
 
 function renderPage() {
   render(
-    <MemoryRouter initialEntries={['/kv/CONFIG']}>
+    <MemoryRouter initialEntries={['/c/conn-1/kv/CONFIG']}>
       <Routes>
-        <Route path="/kv/:bucketName" element={<KVStorePage />} />
-        <Route path="/kv/:bucketName/edit" element={<p>edit page</p>} />
+        <Route path="/c/:connectionId/kv/:bucketName" element={<KVStorePage />} />
+        <Route path="/c/:connectionId/kv/:bucketName/edit" element={<p>edit page</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -125,7 +125,7 @@ describe('KVStorePage', () => {
 
     renderPage()
 
-    expect(screen.getByRole('link', { name: 'CONFIG_US' })).toHaveAttribute('href', '/kv/CONFIG_US')
+    expect(screen.getByRole('link', { name: 'CONFIG_US' })).toHaveAttribute('href', '/c/conn-1/kv/CONFIG_US')
     expect(screen.queryByPlaceholderText(/search keys/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /bucket actions/i }))
     expect(screen.queryByText('Edit bucket…')).not.toBeInTheDocument()
@@ -190,9 +190,9 @@ describe('KVStorePage', () => {
   it('keeps the revision an edit started from, and says when the server moved on', async () => {
     mutation.mutateAsync.mockResolvedValue({ revision: 9 })
     const view = render(
-      <MemoryRouter initialEntries={['/kv/CONFIG']}>
+      <MemoryRouter initialEntries={['/c/conn-1/kv/CONFIG']}>
         <Routes>
-          <Route path="/kv/:bucketName" element={<KVStorePage />} />
+          <Route path="/c/:connectionId/kv/:bucketName" element={<KVStorePage />} />
         </Routes>
       </MemoryRouter>,
     )
@@ -201,9 +201,9 @@ describe('KVStorePage', () => {
 
     keys.revisions.alpha = 5
     view.rerender(
-      <MemoryRouter initialEntries={['/kv/CONFIG']}>
+      <MemoryRouter initialEntries={['/c/conn-1/kv/CONFIG']}>
         <Routes>
-          <Route path="/kv/:bucketName" element={<KVStorePage />} />
+          <Route path="/c/:connectionId/kv/:bucketName" element={<KVStorePage />} />
         </Routes>
       </MemoryRouter>,
     )

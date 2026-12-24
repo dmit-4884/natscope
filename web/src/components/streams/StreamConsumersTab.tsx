@@ -13,14 +13,16 @@ import {
   useStreamDetail,
 } from '@/contexts/streams'
 import { Button, PlusIcon, SkeletonRows, UsersIcon } from '@/components/ui'
-import { useConnectionPolicy, useServerCapabilities } from '@/contexts/connection'
+import { useConnectionPaths, useConnectionPolicy, useServerCapabilities } from '@/contexts/connection'
 import { useConfirmation } from '@/contexts/settings'
-import { useConsumerEditorEntry } from '@/stores/streamTabState/consumerEditorStore'
-import { useMessagesViewEntry } from '@/stores/streamTabState/messagesViewStore'
+import { useRebasedEdit } from '@/hooks/useRebasedEdit'
+import { useConsumerEditDraft } from '@/stores/drafts/editorDrafts'
+import { useMessagesView } from '@/stores/drafts/messagesView'
 import { stableJson } from '@/utils/stableJson'
 import { toSelectedHistoryMessage } from '../messages/unified/selectedMessage'
 import { BackToList } from '../common/BackToList'
 import ConfigDiffModal from '../common/ConfigDiffModal'
+import { EditNotice } from '../common/EditNotice'
 import { useLeave } from '../common/unsavedChanges'
 import type { StreamViewOutletContext } from './StreamView'
 import { ConsumerList } from './consumers/ConsumerList'
@@ -42,8 +44,9 @@ const NO_CONSUMERS: ConsumerInfo[] = []
 export default function StreamConsumersTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
 
-  // Per-stream UI state — persisted across navigations via consumerEditorStore.
-  const [editorState, setEditorState] = useConsumerEditorEntry(scope)
+  const paths = useConnectionPaths()
+
+  const { value: editorState, editedAt, patch: setEditorState } = useConsumerEditDraft(scope)
   const { selectedName, searchQuery, isCreating, isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local — they should never survive a route change.
@@ -98,14 +101,21 @@ export default function StreamConsumersTab() {
   const requestedConsumer = searchParams.get('consumer')
   const answeredAt = Math.max(dataUpdatedAt, errorUpdatedAt)
   const [linkedAt, setLinkedAt] = useState<number | null>(null)
+  // The draft renders ahead of the state of this component, so what reacts to the draft looks here.
+  const awaitedAt = useRef<number | null>(null)
+  const awaitFreshList = () => {
+    awaitedAt.current = answeredAt
+    setLinkedAt(answeredAt)
+  }
   const awaitingLink = linkedAt !== null && answeredAt <= linkedAt
   const handledLink = useRef<string | null>(null)
   const openLink = (name: string) => {
     if (name === selectedName && isEditing) return
     leaveDraft(() => {
+      const listed = consumers.some((c) => c.name === name)
+      if (!listed) awaitFreshList()
       showConsumer(name)
-      if (consumers.some((c) => c.name === name)) return
-      setLinkedAt(answeredAt)
+      if (listed) return
       if (!isLoading) void refetch()
     })
   }
@@ -130,10 +140,10 @@ export default function StreamConsumersTab() {
     )
   }, [requestedConsumer, setSearchParams])
 
-  const [, setMessagesView] = useMessagesViewEntry(scope)
+  const [, setMessagesView] = useMessagesView(scope)
   const openMessage = (message: Message) => {
     setMessagesView({ selectedMessage: toSelectedHistoryMessage(message) })
-    navigate(`/streams/${encodeURIComponent(streamName)}/messages`)
+    navigate(paths.stream(streamName))
   }
 
   const { readOnly } = useConnectionPolicy()
@@ -177,27 +187,24 @@ export default function StreamConsumersTab() {
 
   // Drop a stale selection if the consumer no longer exists upstream.
   useEffect(() => {
-    if (selectedName && !isLoading && !awaitingLink && consumers.length > 0 && !selectedConsumer) {
+    const awaiting = awaitedAt.current !== null && answeredAt <= awaitedAt.current
+    if (selectedName && !isLoading && !awaiting && consumers.length > 0 && !selectedConsumer) {
       setEditorState({ selectedName: null, isEditing: false, formDraft: null, formBase: null })
     }
-  }, [selectedName, isLoading, awaitingLink, consumers.length, selectedConsumer, setEditorState])
+  }, [selectedName, isLoading, answeredAt, consumers.length, selectedConsumer, setEditorState])
 
-  // Seed formDraft on entering create/edit if empty; preserve existing drafts
-  // (e.g. returned mid-edit).
   useEffect(() => {
-    if (isCreating && !formDraft) {
-      setEditorState({ formDraft: defaultConsumerConfig })
-    } else if (selectedConsumer && isEditing && (!formDraft || !formBase)) {
-      const config = consumerToConfig(selectedConsumer)
-      setEditorState({ formDraft: config, formBase: config })
-    }
-  }, [isCreating, isEditing, selectedConsumer, formDraft, formBase, setEditorState])
+    if (isCreating && !formDraft) setEditorState({ formDraft: defaultConsumerConfig })
+  }, [isCreating, formDraft, setEditorState])
+
+  const currentConfig = useMemo(() => (selectedConsumer ? consumerToConfig(selectedConsumer) : null), [selectedConsumer])
+  const edit = useRebasedEdit({ isEditing, formDraft, formBase, current: currentConfig, editedAt, onChange: setEditorState })
 
   const handleCreate = async () => {
     try {
       const created = await createConsumer.mutateAsync(formValue)
       // The list on screen does not hold the new consumer until its next answer.
-      setLinkedAt(answeredAt)
+      awaitFreshList()
       setEditorState({ isCreating: false, formDraft: null, selectedName: created.name })
     } catch {
       /* toasted by the mutation hook; keep the editor open */
@@ -312,6 +319,7 @@ export default function StreamConsumersTab() {
               isEditMode={true}
               hasChanges={hasChanges}
               isSaving={updateConsumer.isPending}
+              notice={<EditNotice edit={edit} noun="consumer" hasChanges={hasChanges} />}
               onCancel={() => {
                 setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
               }}

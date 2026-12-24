@@ -3,11 +3,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { AuthMethod } from '@/gen/types/nats/nats_connection_pb'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import * as connectionsApi from '@/api/connections'
-import { setActiveConnectionId } from '@/contexts/connection'
 import ConnectionEditPage from './ConnectionEditPage'
 
-const session = vi.hoisted(() => ({ forgetConnectionData: vi.fn(), endSession: vi.fn() }))
-vi.mock('@/stores/session', () => session)
+const connectionMoved = vi.hoisted(() => vi.fn())
+vi.mock('@/contexts/connection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/contexts/connection')>()),
+  connectionMoved,
+}))
 
 vi.mock('@/api/connections', async (importOriginal) => ({
   ...(await importOriginal<typeof connectionsApi>()),
@@ -54,7 +56,7 @@ describe('ConnectionEditPage — Test of a saved connection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     api.getConnections.mockResolvedValue([saved])
-    api.testConnection.mockResolvedValue({ success: true, checks: [] } as unknown as Awaited<ReturnType<typeof api.testConnection>>)
+    api.testConnection.mockResolvedValue({ success: true, checks: [], servers: [] } as unknown as Awaited<ReturnType<typeof api.testConnection>>)
   })
 
   function renderEdit() {
@@ -152,20 +154,15 @@ describe('ConnectionEditPage: Save of a connection with stored secrets', () => {
     expect(sent).toEqual({ description: '' })
   })
 
-  it('forgets what was read through the active connection when it may reach another account', async () => {
-    setActiveConnectionId('conn-1')
+  it('forgets what was read through a connection that may reach another account', async () => {
     await saveAfter(() => fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'other-account' } }))
-    await waitFor(() => expect(session.forgetConnectionData).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(connectionMoved).toHaveBeenCalledWith(expect.anything(), 'conn-1'))
   })
 
-  it.each([
-    ['only its name changed', 'conn-1', 'Name'],
-    ['another connection is active', 'conn-2', 'Username'],
-  ])('keeps it when %s', async (_why, active, field) => {
-    setActiveConnectionId(active)
-    await saveAfter(() => fireEvent.change(screen.getByLabelText(field), { target: { value: 'x' } }))
+  it('keeps it when only the name changed', async () => {
+    await saveAfter(() => fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } }))
     await screen.findByText('saved')
-    expect(session.forgetConnectionData).not.toHaveBeenCalled()
+    expect(connectionMoved).not.toHaveBeenCalled()
   })
 
   it('sends method none when the authentication is removed', async () => {

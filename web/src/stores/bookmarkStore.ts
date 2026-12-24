@@ -1,6 +1,7 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { z } from 'zod'
+import { persistStorage } from '@/utils/safeStorage'
 import { toast } from '@/utils/toast'
 
 const bookmarkSchema = z.object({
@@ -102,6 +103,7 @@ export const useBookmarkStore = create<BookmarkState>()(
     }),
     {
       name: 'natscope-bookmarks',
+      storage: createJSONStorage(() => persistStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return
         const parsed = bookmarksArraySchema.safeParse(state.bookmarks)

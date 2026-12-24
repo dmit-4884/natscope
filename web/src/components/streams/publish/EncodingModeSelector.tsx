@@ -1,7 +1,6 @@
 import Tooltip from '@/components/common/Tooltip'
 import type { MappingLookup } from '@/contexts/mappings'
-
-export type EncodingMode = 'auto' | 'json' | 'proto'
+import type { EncodingMode } from '@/stores/drafts/messageParts'
 
 interface Props {
   encodingMode: EncodingMode

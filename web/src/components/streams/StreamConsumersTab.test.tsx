@@ -11,7 +11,7 @@ const list = vi.hoisted(() => ({ isLoading: false, data: [] as ConsumerInfo[], u
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
-  useOutletContext: () => ({ scope: 'conn-1:ORDERS', connectionId: 'conn-1', streamName: 'ORDERS' }),
+  useOutletContext: () => ({ scope: { connectionId: 'conn-1', streamName: 'ORDERS' }, connectionId: 'conn-1', streamName: 'ORDERS' }),
 }))
 
 vi.mock('@/contexts/connection', async (importOriginal) => ({
@@ -42,18 +42,6 @@ vi.mock('@/contexts/streams', async (importOriginal) => ({
   useResetConsumer: () => mutation,
   useUnpinConsumer: () => mutation,
 }))
-
-vi.mock('@/stores/streamTabState/consumerEditorStore', async () => {
-  const { useCallback, useState } = await import('react')
-  const defaults = { selectedName: null, searchQuery: '', isCreating: false, isEditing: false, editorMode: 'form', formDraft: null }
-  return {
-    useConsumerEditorEntry: () => {
-      const [state, setState] = useState<Record<string, unknown>>(defaults)
-      const update = useCallback((partial: Record<string, unknown>) => setState((prev) => ({ ...prev, ...partial })), [])
-      return [state, update]
-    },
-  }
-})
 
 vi.mock('./consumers/ConsumerView', () => ({
   ConsumerView: ({ consumer, onEdit }: { consumer: ConsumerInfo; onEdit: () => void }) => (

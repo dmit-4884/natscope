@@ -1,12 +1,14 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { useOutletContext, useNavigate } from 'react-router-dom'
-import { useConnectionPolicy } from '@/contexts/connection'
+import { useConnectionPaths, useConnectionPolicy } from '@/contexts/connection'
 import { getErrorMessage } from '@/api/errors'
 import { Alert, Spinner } from '@/components/ui'
 import { useStreamDetail, useUpdateStream, useDeleteStream, usePurgeStream, useSealStream } from '@/contexts/streams'
-import { useConfigEditorEntry } from '@/stores/streamTabState/configEditorStore'
+import { useRebasedEdit } from '@/hooks/useRebasedEdit'
+import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import type { StreamPurgeRequest } from '@/types/management'
 import ConfigDiffModal from '../common/ConfigDiffModal'
+import { EditNotice } from '../common/EditNotice'
 import type { StreamViewOutletContext } from './StreamView'
 import StreamNotFoundState from './StreamNotFoundState'
 import { isStreamNotFound } from './streamErrors'
@@ -14,14 +16,15 @@ import { StreamConfigEditor } from './config/StreamConfigEditor'
 import { StreamConfigView } from './config/StreamConfigView'
 import { StreamConfirmDialog, type StreamConfirmType } from './config/StreamConfirmDialog'
 import { streamToConfig } from './config/streamConfigUtils'
-import { applyStreamUpdate, buildStreamUpdatePayload, getIgnoredUpdateKeys, toStreamUpdateRequest } from './config/streamFieldDefinitions'
+import { applyStreamUpdate, buildStreamUpdatePayload, getIgnoredUpdateKeys, streamFieldLabel, toStreamUpdateRequest } from './config/streamFieldDefinitions'
 
 export default function StreamConfigTab() {
   const { scope, connectionId, streamName } = useOutletContext<StreamViewOutletContext>()
   const navigate = useNavigate()
 
-  // Long-lived per-stream UI state (survives navigation).
-  const [editorState, setEditorState] = useConfigEditorEntry(scope)
+  const paths = useConnectionPaths()
+
+  const { value: editorState, editedAt, patch: setEditorState, clear: endEdit } = useStreamEditDraft(scope)
   const { isEditing, editorMode, formDraft, formBase } = editorState
 
   // Ephemeral modals stay local.
@@ -37,17 +40,13 @@ export default function StreamConfigTab() {
   const sealStream = useSealStream(connectionId)
 
   // Seed the form draft on entering edit mode if no draft exists yet.
-  useEffect(() => {
-    if (isEditing && streamDetail && (!formDraft || !formBase)) {
-      const config = streamToConfig(streamDetail)
-      setEditorState({ formDraft: config, formBase: config })
-    }
-  }, [isEditing, streamDetail, formDraft, formBase, setEditorState])
+  const current = useMemo(() => (streamDetail ? streamToConfig(streamDetail) : null), [streamDetail])
+  const edit = useRebasedEdit({ isEditing, formDraft, formBase, current, editedAt, onChange: setEditorState })
 
   const formValue = formDraft
 
   const handleCancelEdit = () => {
-    setEditorState({ isEditing: false, editorMode: 'form', formDraft: null, formBase: null })
+    endEdit()
     setShowDiffModal(false)
   }
 
@@ -85,7 +84,7 @@ export default function StreamConfigTab() {
     try {
       if (confirmAction === 'delete') {
         await deleteStream.mutateAsync(streamName)
-        navigate(`/streams`)
+        navigate(paths.streams)
       } else if (confirmAction === 'purge') {
         await purgeStream.mutateAsync({ name: streamName, options: purgeOptions })
       } else if (confirmAction === 'seal') {
@@ -140,6 +139,7 @@ export default function StreamConfigTab() {
             originalValue={formBase}
             isSaving={updateStream.isPending}
             hasChanges={hasChanges}
+            notice={<EditNotice edit={edit} noun="stream" hasChanges={hasChanges} labelOf={streamFieldLabel} />}
             onCancel={handleCancelEdit}
             onSave={() => setShowDiffModal(true)}
           />

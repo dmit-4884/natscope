@@ -30,6 +30,7 @@ import { useConnectionImportExport } from '@/components/connections/manager/useC
 import { ConnectionCard } from '@/components/connections/manager/ConnectionCard'
 import { CliContextImportDialog } from '@/components/connections/manager/CliContextImportDialog'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
+import { connectionPaths, settingsPaths } from '@/utils/paths'
 import { SettingsPage } from './SettingsPage'
 
 const PING_CONCURRENCY = 5
@@ -89,14 +90,6 @@ export default function ConnectionsPage() {
     } catch (err) {
       const msg = getErrorMessage(err) || 'Duplicate failed'
       toast.error(`${connection.name}: ${msg}`)
-    }
-  }
-
-  const handleConnect = (connection: SavedConnection) => {
-    if (ctx?.handleSwitchConnection) {
-      ctx.handleSwitchConnection(connection)
-    } else {
-      toast.error('Switching not available outside Connected layout')
     }
   }
 
@@ -196,7 +189,7 @@ export default function ConnectionsPage() {
           <Button variant="secondary" onClick={handleExport} icon={<DownloadIcon />}>
             Export
           </Button>
-          <Button onClick={() => navigate('/settings/connections/new')} icon={<PlusIcon />}>
+          <Button onClick={() => navigate(settingsPaths.newConnection)} icon={<PlusIcon />}>
             New connection
           </Button>
         </>
@@ -212,7 +205,7 @@ export default function ConnectionsPage() {
           title="No saved connections yet"
           description="Add a NATS server connection to start browsing streams."
           action={
-            <Button onClick={() => navigate('/settings/connections/new')} icon={<PlusIcon />}>
+            <Button onClick={() => navigate(settingsPaths.newConnection)} icon={<PlusIcon />}>
               New connection
             </Button>
           }
@@ -225,10 +218,10 @@ export default function ConnectionsPage() {
               connection={conn}
               isActive={conn.id === activeConnectionId}
               isPinging={pingingIds.has(conn.id)}
-              onConnect={() => handleConnect(conn)}
+              connectTo={connectionPaths(conn.id).streams}
               onPing={pingingAll ? undefined : () => handlePingOne(conn)}
               onDuplicate={pingingAll ? undefined : () => handleDuplicate(conn)}
-              onEdit={pingingAll ? undefined : () => navigate(`/settings/connections/${conn.id}/edit`)}
+              onEdit={pingingAll ? undefined : () => navigate(settingsPaths.connection(conn.id))}
               onDelete={pingingAll ? undefined : () => handleDelete(conn.id)}
             />
           ))}

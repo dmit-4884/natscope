@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useParams, useNavigate, useOutletContext } from 'react-router-dom'
-import { useConnectionPolicy } from '@/contexts/connection'
+import { useConnectionPolicy, useConnectionPaths } from '@/contexts/connection'
 import type { ObjectBucketInfo, ObjectInfo } from '@/types/management'
 import {
   useObjectBuckets,
@@ -18,7 +18,8 @@ import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
 import { useConfirmation } from '@/contexts/settings'
-import { Button, DestructiveConfirm, Input, Badge, QueryErrorState, Spinner, CloseIcon, OverflowMenu, buttonClassName, type DestructiveConfirmProps } from '@/components/ui'
+import { Button, Input, Badge, QueryErrorState, Spinner, CloseIcon, OverflowMenu, buttonClassName, type DestructiveConfirmProps } from '@/components/ui'
+import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import { BackToList } from '@/components/common/BackToList'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import Tooltip from '@/components/common/Tooltip'
@@ -71,6 +72,7 @@ function confirmCopy(action: ObjectConfirmAction): ConfirmCopy {
 }
 
 function ObjectsTab() {
+  const paths = useConnectionPaths()
   const { bucketName } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
   const { connectionId, currentConnection } = useOutletContext<ConnectionOutletContext>()
@@ -176,7 +178,7 @@ function ObjectsTab() {
     try {
       if (action.type === 'delete-bucket') {
         await deleteBucket.mutateAsync(action.name)
-        navigate(`/objects`)
+        navigate(paths.objectBuckets)
         refetchBuckets()
       } else if (action.type === 'seal-bucket') {
         await sealBucket.mutateAsync(action.name)
@@ -452,7 +454,7 @@ function ObjectsTab() {
       </div>
 
       {confirmAction && (
-        <DestructiveConfirm
+        <ConnectionConfirm
           isOpen
           {...confirmCopy(confirmAction)}
           onCancel={() => setConfirmAction(null)}

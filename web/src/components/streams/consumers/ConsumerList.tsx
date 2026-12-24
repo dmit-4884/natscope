@@ -4,6 +4,7 @@ import Tooltip from '@/components/common/Tooltip'
 import { isPlainClick } from '@/utils/clicks'
 import { plural } from '@/utils/plural'
 import type { ConsumerInfo } from '@/types/nats'
+import { useConnectionPaths } from '@/contexts/connection'
 import { ConsumerStatus } from './ConsumerStatus'
 import type { ConsumerIssue } from './consumerHealth'
 
@@ -41,6 +42,7 @@ export function ConsumerList({
   issues,
   detailOpen = false,
 }: Props) {
+  const paths = useConnectionPaths()
   const filtered = consumers.filter((c) => c.name.toLowerCase().includes(searchQuery.toLowerCase()))
 
   return (
@@ -85,7 +87,7 @@ export function ConsumerList({
           filtered.map((consumer) => (
             <Link
               key={consumer.name}
-              to={`/streams/${encodeURIComponent(streamName)}/consumers?consumer=${encodeURIComponent(consumer.name)}`}
+              to={paths.stream(streamName, 'consumers', { consumer: consumer.name })}
               aria-current={selectedName === consumer.name ? 'true' : undefined}
               className={`block w-full text-left p-3 border-b cursor-pointer hover:bg-surface-secondary ${
                 selectedName === consumer.name ? 'bg-accent-light' : ''
@@ -97,7 +99,7 @@ export function ConsumerList({
               }}
             >
               <div className="flex items-center justify-between mb-1">
-                <span className="font-medium text-sm truncate">{consumer.name}</span>
+                <span className="font-medium text-sm truncate" title={consumer.name}>{consumer.name}</span>
                 <div className="flex gap-1 shrink-0">
                   {consumer.config?.durable_name ? (
                     <Badge variant="default" size="sm">

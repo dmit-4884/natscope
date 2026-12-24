@@ -25,6 +25,8 @@ export function useConnectionHealth(connectionId: string | null) {
 
   return {
     status,
+    /** The server the connection is on now; undefined while there is none. */
+    url: health?.url || undefined,
     rtt: health?.rtt,
     error: health?.error,
     queryError: error,

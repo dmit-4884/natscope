@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen, waitFor } from '@/test/utils'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@/test/utils'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
+import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import StreamConfigTab from './StreamConfigTab'
 
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }
@@ -25,7 +26,7 @@ const detail = {
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
-  useOutletContext: () => ({ scope: { connectionUrl: 'nats://a', streamName: 'ORDERS' }, connectionId: 'c1', streamName: 'ORDERS' }),
+  useOutletContext: () => ({ scope: { connectionId: 'c1', streamName: 'ORDERS' }, connectionId: 'c1', streamName: 'ORDERS' }),
 }))
 vi.mock('@/contexts/connection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/connection')>()),
@@ -41,13 +42,6 @@ vi.mock('@/contexts/streams', async (importOriginal) => ({
   usePurgeStream: () => mutation,
   useSealStream: () => mutation,
 }))
-vi.mock('@/stores/streamTabState/configEditorStore', () => ({
-  useConfigEditorEntry: () => {
-    const [entry, setEntry] = useState<object>({ isEditing: true, editorMode: 'form', formDraft: null })
-    return [entry, (patch: object) => setEntry((prev) => ({ ...prev, ...patch }))]
-  },
-}))
-
 async function save() {
   fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm Changes' }))
@@ -58,6 +52,9 @@ async function save() {
 describe('StreamConfigTab', () => {
   beforeEach(() => {
     mutation.mutateAsync.mockReset().mockResolvedValue(undefined)
+    dropConnectionDrafts('c1')
+    const { result } = renderHook(() => useStreamEditDraft({ connectionId: 'c1', streamName: 'ORDERS' }))
+    act(() => result.current.patch({ isEditing: true }))
     render(<MemoryRouter><StreamConfigTab /></MemoryRouter>)
   })
 

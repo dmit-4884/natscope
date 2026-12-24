@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button, JsonEditor, ClipboardIcon, SubmitButton, Tabs, tabPanelProps } from '@/components/ui'
 import { PageFrame } from '@/components/common/PageFrame'
 import { ConsumerFormFields } from '@/components/common/forms'
 import { consumerConfigSchema } from '@/components/common/forms/configSchemas'
-import type { EditorMode } from '@/stores/streamTabState/consumerEditorStore'
+import type { EditorMode } from '@/stores/drafts/editorDrafts'
 import type { ConsumerCreateRequest } from '@/types/management'
 import { CONSUMER_IMMUTABLE_FIELDS } from '@/types/management'
 import { consumerNameError } from './consumerUtils'
@@ -21,6 +21,8 @@ interface Props {
   isEditMode: boolean
   hasChanges?: boolean
   isSaving: boolean
+  /** Shown above the form. */
+  notice?: ReactNode
   onCancel: () => void
   onShowDiff?: () => void
   onCreate?: () => Promise<void>
@@ -39,6 +41,7 @@ export function ConsumerEditor({
   isEditMode,
   hasChanges,
   isSaving,
+  notice,
   onCancel,
   onShowDiff,
   onCreate,
@@ -114,6 +117,7 @@ export function ConsumerEditor({
         )
       }
     >
+      <div className="mb-4 empty:hidden">{notice}</div>
       {mode === 'form' ? (
         <ConsumerFormFields
           value={value}

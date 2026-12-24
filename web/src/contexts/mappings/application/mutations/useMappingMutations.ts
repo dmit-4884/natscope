@@ -1,13 +1,7 @@
-import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createMapping, importMappings, deleteMapping, updateMapping, type MappingPatch } from '@/api/mappings'
 import type { Framing } from '@/api/framing'
-import { invalidateDecodedValues } from '@/hooks/invalidateDecodedValues'
-import { mappingKeys } from '../queries/mappingKeys'
-
-function invalidateMappings(queryClient: QueryClient) {
-  queryClient.invalidateQueries({ queryKey: mappingKeys.all })
-  invalidateDecodedValues(queryClient)
-}
+import { sharedDataChanged } from '@/hooks/sharedData'
 
 export function useCreateMapping() {
   const queryClient = useQueryClient()
@@ -26,7 +20,7 @@ export function useCreateMapping() {
       framing?: Framing
       pinnedFingerprint?: string
     }) => createMapping(pattern, messageType, sourceId, framing, pinnedFingerprint),
-    onSuccess: () => invalidateMappings(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'mappings'),
   })
 }
 
@@ -35,7 +29,7 @@ export function useImportMappings() {
 
   return useMutation({
     mutationFn: importMappings,
-    onSuccess: () => invalidateMappings(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'mappings'),
   })
 }
 
@@ -44,7 +38,7 @@ export function useDeleteMapping() {
 
   return useMutation({
     mutationFn: deleteMapping,
-    onSuccess: () => invalidateMappings(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'mappings'),
   })
 }
 
@@ -53,6 +47,6 @@ export function useUpdateMapping() {
 
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: MappingPatch }) => updateMapping(id, patch),
-    onSuccess: () => invalidateMappings(queryClient),
+    onSuccess: () => sharedDataChanged(queryClient, 'mappings'),
   })
 }

@@ -28,7 +28,7 @@ export function useStreamNames(connectionId: string | null) {
     key: ['streams', 'names'],
     connectionId,
     fetcher: (signal) => getStreamNames(connectionId!, signal),
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: 'always',
   })
 }
 

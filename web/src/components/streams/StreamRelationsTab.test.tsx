@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { render, screen, fireEvent, within } from '@/test/utils'
 import { getStreamRelations } from '@/api/streams'
-import { safeGetItem, safeRemoveItem, safeSetItem } from '@/utils/safeStorage'
+import { localStore } from '@/utils/safeStorage'
 import type { StreamInfo, StreamRelations } from '@/types/nats'
 import StreamRelationsTab from './StreamRelationsTab'
 
@@ -16,9 +16,8 @@ vi.mock('@/api/streams', () => ({
 }))
 
 vi.mock('@/utils/safeStorage', () => ({
-  safeGetItem: vi.fn(),
-  safeSetItem: vi.fn(),
-  safeRemoveItem: vi.fn(),
+  localStore: { get: vi.fn(), set: vi.fn(), remove: vi.fn(), keys: () => [] },
+  tabStore: { get: () => null, set: () => true, remove: () => undefined, keys: () => [] },
 }))
 
 const mockedGet = vi.mocked(getStreamRelations)
@@ -59,7 +58,7 @@ const relations: StreamRelations = {
 
 function renderTab() {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/c/conn-1/streams/AGG/relations']}>
       <StreamRelationsTab />
     </MemoryRouter>,
   )
@@ -68,9 +67,9 @@ function renderTab() {
 describe('StreamRelationsTab', () => {
   beforeEach(() => {
     mockedGet.mockReset()
-    vi.mocked(safeGetItem).mockReturnValue(null)
-    vi.mocked(safeSetItem).mockReset()
-    vi.mocked(safeRemoveItem).mockReset()
+    vi.mocked(localStore.get).mockReturnValue(null)
+    vi.mocked(localStore.set).mockReset()
+    vi.mocked(localStore.remove).mockReset()
   })
 
   it('draws the stream with its upstreams, downstreams and placeholders', async () => {
@@ -79,7 +78,7 @@ describe('StreamRelationsTab', () => {
 
     expect(await screen.findByText('5 nodes · 4 links')).toBeInTheDocument()
     expect(screen.getAllByTestId('relation-node')).toHaveLength(5)
-    expect(screen.getByRole('link', { name: 'EU: show its relations' })).toHaveAttribute('href', '/streams/EU/relations')
+    expect(screen.getByRole('link', { name: 'EU: show its relations' })).toHaveAttribute('href', '/c/conn-1/streams/EU/relations')
     expect(screen.getByText('Not found on this connection')).toBeInTheDocument()
     expect(screen.getByText('Domain hub')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Source from EU to AGG. Show details' })).toHaveTextContent('Source· lag 12')
@@ -117,7 +116,7 @@ describe('StreamRelationsTab', () => {
   })
 
   it('keeps a moved details panel in place across links until docked back', async () => {
-    vi.mocked(safeGetItem).mockImplementation((key) => (key === 'nats_relations_details_position' ? '{"x":40,"y":60}' : null))
+    vi.mocked(localStore.get).mockImplementation((key) => (key === 'nats_relations_details_position' ? '{"x":40,"y":60}' : null))
     mockedGet.mockResolvedValue(relations)
     renderTab()
 
@@ -129,7 +128,7 @@ describe('StreamRelationsTab', () => {
 
     fireEvent.doubleClick(screen.getByTestId('relation-details-handle'))
     expect(screen.getByTestId('relation-details').style.left).toBe('')
-    expect(safeRemoveItem).toHaveBeenCalledWith('nats_relations_details_position')
+    expect(localStore.remove).toHaveBeenCalledWith('nats_relations_details_position')
   })
 
   it('limits the graph by depth and remembers it', async () => {
@@ -147,7 +146,7 @@ describe('StreamRelationsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decrease depth' }))
     fireEvent.click(screen.getByRole('button', { name: 'Decrease depth' }))
     expect(screen.getByText('2 nodes · 1 link')).toBeInTheDocument()
-    expect(safeSetItem).toHaveBeenLastCalledWith('nats_relations_depth', '1')
+    expect(localStore.set).toHaveBeenLastCalledWith('nats_relations_depth', '1')
   })
 
   it('hides a link type from the legend', async () => {

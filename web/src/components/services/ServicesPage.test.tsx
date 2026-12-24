@@ -2,7 +2,8 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { act, render, screen, fireEvent, waitFor, within } from '@/test/utils'
 import { listServices, type MicroDiscovery, type MicroEndpoint, type MicroService } from '@/api/discovery'
-import { clearAllRequestDrafts, getRequestDraft } from '@/stores/requestDraftStore'
+import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
+import { getRequestDraft } from '@/stores/drafts/requestDraft'
 import { clearServiceSamples } from './serviceRates'
 import ServicesPage from './ServicesPage'
 
@@ -54,12 +55,12 @@ function discovery(over: Partial<MicroDiscovery> = {}): MicroDiscovery {
   return { info_access: allowed, stats_access: { ...allowed, subject: '$SRV.STATS' }, services: [], ...over }
 }
 
-function renderAt(path = '/services') {
+function renderAt(path = '/c/conn-1/services') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/services/:name?" element={<ServicesPage />} />
-        <Route path="/request" element={<p>Request page</p>} />
+        <Route path="/c/:connectionId/services/:name?" element={<ServicesPage />} />
+        <Route path="/c/:connectionId/request" element={<p>Request page</p>} />
         <Route path="/settings/connections/:id/edit" element={<p>Connection settings</p>} />
       </Routes>
     </MemoryRouter>,
@@ -71,7 +72,7 @@ const servicesNav = () => screen.getByRole('navigation', { name: 'Services' })
 describe('ServicesPage', () => {
   beforeEach(() => {
     mockedList.mockReset()
-    clearAllRequestDrafts()
+    dropConnectionDrafts('conn-1')
     clearServiceSamples()
   })
 
@@ -120,7 +121,7 @@ describe('ServicesPage', () => {
 
   it('opens the service named in the address', async () => {
     mockedList.mockResolvedValue(discovery({ services: [service(), service({ name: 'users', endpoints: [endpoint({ name: 'get', subject: 'users.get' })] })] }))
-    renderAt('/services/users')
+    renderAt('/c/conn-1/services/users')
 
     expect(within(await screen.findByTestId('service-detail')).getByRole('heading', { name: 'users' })).toBeInTheDocument()
   })

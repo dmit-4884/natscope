@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
+import { useActiveConnection } from '@/contexts/connection'
 import { useSubjectMapping } from '@/contexts/mappings'
 import { useCorePublish } from '@/contexts/messages'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
@@ -38,6 +39,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
   const [payload, setPayload] = useState(initial.payload)
   const [headers, setHeaders] = useState<HeaderEntry[]>(initial.headers)
   const publish = useCorePublish()
+  const { connection } = useActiveConnection()
   const denial = getAccessDenial(publish.error)
   const isReply = mode === 'reply'
 
@@ -68,7 +70,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
         schema_fingerprint: messageType ? pinnedFingerprint : undefined,
         framing: messageType ? framing : undefined,
       })
-      toast.success(isReply ? 'Reply sent' : `Published to ${trimmed}`)
+      toast.success(`${isReply ? 'Reply sent' : `Published to ${trimmed}`}${connection ? ` on ${connection.name}` : ''}`)
       onClose()
     } catch {
       /* shown in the dialog */

@@ -27,13 +27,13 @@ function notFound() {
   return new ConnectError('stream not found', Code.NotFound)
 }
 
-function renderView(client = new QueryClient(), path = '/streams/ORDERS/messages') {
+function renderView(client = new QueryClient(), path = '/c/conn-1/streams/ORDERS/messages') {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/streams/:streamName/*" element={<StreamView />} />
-          <Route path="/streams" element={<p>streams list</p>} />
+          <Route path="/c/:connectionId/streams/:streamName/*" element={<StreamView />} />
+          <Route path="/c/:connectionId/streams" element={<p>streams list</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -63,7 +63,7 @@ describe('StreamView', () => {
   it('opens a stream whose name contains a percent sign', () => {
     detail.data = { name: 'PCT%RATE', subjects: ['pct.>'] }
 
-    renderView(undefined, '/streams/PCT%25RATE/messages')
+    renderView(undefined, '/c/conn-1/streams/PCT%25RATE/messages')
 
     expect(screen.getByRole('heading', { name: 'Stream: PCT%RATE' })).toBeInTheDocument()
   })

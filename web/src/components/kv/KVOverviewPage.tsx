@@ -1,9 +1,8 @@
-import { Link, useNavigate, useOutletContext } from 'react-router-dom'
-import { useConnectionPolicy } from '@/contexts/connection'
+import { Link, useOutletContext } from 'react-router-dom'
+import { useConnectionPolicy, useConnectionPaths } from '@/contexts/connection'
 import { useKVBuckets } from '@/contexts/kv'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { bucketPath } from '@/utils/bucketPath'
 import { Badge, EmptyState, PlusIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 
@@ -14,9 +13,9 @@ const KV_ICON = (
 )
 
 export default function KVOverviewPage() {
+  const paths = useConnectionPaths()
   const { readOnly } = useConnectionPolicy()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
-  const navigate = useNavigate()
   const { data: buckets = [], isLoading, error, refetch } = useKVBuckets(connectionId)
 
   return (
@@ -30,7 +29,7 @@ export default function KVOverviewPage() {
         </div>
         {!readOnly && (
           <Link
-            to="/kv/new"
+            to={paths.newKVBucket}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-content-inverse bg-accent hover:bg-accent-hover rounded-lg transition-colors"
           >
             <PlusIcon className="w-4 h-4" />
@@ -51,7 +50,7 @@ export default function KVOverviewPage() {
             description="Create a bucket to store key-value data on this server."
             action={
               !readOnly && (
-                <Link to="/kv/new" className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text">
+                <Link to={paths.newKVBucket} className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text">
                   <PlusIcon className="w-4 h-4" />
                   Create KV bucket
                 </Link>
@@ -62,13 +61,12 @@ export default function KVOverviewPage() {
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {buckets.map((b) => (
               <li key={b.bucket}>
-                <button
-                  type="button"
-                  onClick={() => navigate(bucketPath('kv', b.bucket))}
-                  className="w-full text-left border border-border rounded-lg p-4 hover:border-border-strong hover:shadow-card transition-all"
+                <Link
+                  to={paths.kvBucket(b.bucket)}
+                  className="block border border-border rounded-lg p-4 hover:border-border-strong hover:shadow-card transition-all"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-sm text-content-primary truncate font-mono">{b.bucket}</span>
+                    <span className="font-medium text-sm text-content-primary truncate font-mono" title={b.bucket}>{b.bucket}</span>
                     <Badge variant="default" size="sm">{b.storage}</Badge>
                   </div>
                   <p className="text-xs text-content-tertiary mt-2">
@@ -77,7 +75,7 @@ export default function KVOverviewPage() {
                   {b.description && (
                     <p className="text-xs text-content-muted mt-1 truncate">{b.description}</p>
                   )}
-                </button>
+                </Link>
               </li>
             ))}
           </ul>

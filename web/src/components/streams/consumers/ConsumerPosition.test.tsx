@@ -14,7 +14,7 @@ vi.mock('@/api/messages', async (importOriginal) => ({
 const mockedNext = vi.mocked(getNextMessage)
 
 function render(ui: ReactElement) {
-  return renderWithClient(<MemoryRouter>{ui}</MemoryRouter>)
+  return renderWithClient(<MemoryRouter initialEntries={['/c/conn-1/streams']}>{ui}</MemoryRouter>)
 }
 
 function message(sequence: number, subject = 'orders.created'): Message {
@@ -51,7 +51,7 @@ describe('ConsumerPosition', () => {
     expect(screen.getByTestId('consumer-floor')).toHaveTextContent('Delivered up to #20 · done up to #12')
 
     const open = screen.getByRole('link', { name: 'Open message #22' })
-    expect(open).toHaveAttribute('href', '/streams/ORDERS/messages?msg=history-22')
+    expect(open).toHaveAttribute('href', '/c/conn-1/streams/ORDERS/messages?msg=history-22')
     fireEvent.click(open)
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ sequence: 22 }))
   })

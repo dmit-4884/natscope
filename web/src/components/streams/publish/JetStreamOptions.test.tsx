@@ -1,8 +1,8 @@
 import { useState, type ComponentProps, type ReactElement } from 'react'
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { EMPTY_PUBLISH_OPTIONS, type PublishOptions } from '@/stores/drafts/publishDraft'
 import { JetStreamOptions } from './JetStreamOptions'
-import { EMPTY_PUBLISH_OPTIONS, type PublishOptions } from './publishOptions'
 
 type Reasons = Omit<ComponentProps<typeof JetStreamOptions>, 'value' | 'onChange'>
 

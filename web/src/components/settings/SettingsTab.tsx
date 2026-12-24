@@ -1,18 +1,16 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { toast } from '@/utils/toast'
 import { getErrorMessage } from '@/api/errors'
 import {
   useSettings,
   useUpdateSettings,
   useResetSettings,
-  type MessageFetchPolicyInput,
-  type LiveSubscriptionPolicyInput,
-  type DisplayPreferencesInput,
-  type PublishPolicyInput,
-  type BehaviorPolicyInput,
+  type UserSettings,
+  type UserSettingsUpdate,
 } from '@/contexts/settings'
 import { DestructiveConfirm, QueryErrorState, Spinner } from '@/components/ui'
 import { useUnsavedChanges } from '@/components/common/unsavedChanges'
+import { changedFields } from '@/utils/changedFields'
 import { HelpModal } from './HelpModal'
 import { MessageFetchPolicySection } from './sections/MessageFetchPolicySection'
 import { LiveSubscriptionSection } from './sections/LiveSubscriptionSection'
@@ -21,18 +19,29 @@ import { PublishPolicySection } from './sections/PublishPolicySection'
 import { BehaviorSettingsSection } from './sections/BehaviorSettingsSection'
 import { SettingsSaveBar } from './SettingsSaveBar'
 
-type SectionId = 'messages' | 'live' | 'display' | 'publish' | 'behavior'
+const SECTIONS = ['messages', 'live', 'display', 'publish', 'behavior'] as const
+
+type SectionId = (typeof SECTIONS)[number]
+
+/** The edits that differ from the saved settings; a value put back is no change. */
+function changedSettings(settings: UserSettings, edits: UserSettingsUpdate): UserSettingsUpdate {
+  const changed = SECTIONS.map((section) => [section, changedFields<object>(settings[section].toObject(), edits[section] ?? {})] as const)
+  return Object.fromEntries(changed.filter(([, fields]) => Object.keys(fields).length > 0))
+}
 
 export default function SettingsTab() {
   const { data: settings, isLoading, error, refetch } = useSettings()
   const updateSettings = useUpdateSettings({ silent: true })
   const resetSettings = useResetSettings({ silent: true })
 
-  const [messages, setMessages] = useState<MessageFetchPolicyInput>({})
-  const [live, setLive] = useState<LiveSubscriptionPolicyInput>({})
-  const [display, setDisplay] = useState<DisplayPreferencesInput>({})
-  const [publish, setPublish] = useState<PublishPolicyInput>({})
-  const [behavior, setBehavior] = useState<BehaviorPolicyInput>({})
+  /** The fields the user changed here. Only they are saved, so a change made in another tab stays. */
+  const [edits, setEdits] = useState<UserSettingsUpdate>({})
+  const edit = useCallback(
+    <S extends SectionId>(section: S) =>
+      (patch: UserSettingsUpdate[S]) =>
+        setEdits((previous) => ({ ...previous, [section]: { ...previous[section], ...patch } })),
+    [],
+  )
 
   const [openSections, setOpenSections] = useState<Record<SectionId, boolean>>({
     messages: true,
@@ -42,54 +51,21 @@ export default function SettingsTab() {
     behavior: true,
   })
 
-  const [hasChanges, setHasChanges] = useState(false)
   const [activeHelp, setActiveHelp] = useState<string | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
+  const changes = useMemo(() => (settings ? changedSettings(settings, edits) : {}), [settings, edits])
+  const hasChanges = Object.keys(changes).length > 0
   useUnsavedChanges(hasChanges)
-
-  useEffect(() => {
-    if (!settings || hasChanges) return
-    setMessages(settings.messages.toObject())
-    setLive(settings.live.toObject())
-    setDisplay(settings.display.toObject())
-    setPublish(settings.publish.toObject())
-    setBehavior(settings.behavior.toObject())
-  }, [settings, hasChanges])
 
   const toggleSection = useCallback((section: SectionId) => {
     setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }))
   }, [])
 
-  const updateMsg = useCallback((patch: Partial<MessageFetchPolicyInput>) => {
-    setMessages((prev) => ({ ...prev, ...patch }))
-    setHasChanges(true)
-  }, [])
-
-  const updateLv = useCallback((patch: Partial<LiveSubscriptionPolicyInput>) => {
-    setLive((prev) => ({ ...prev, ...patch }))
-    setHasChanges(true)
-  }, [])
-
-  const updateDisp = useCallback((patch: Partial<DisplayPreferencesInput>) => {
-    setDisplay((prev) => ({ ...prev, ...patch }))
-    setHasChanges(true)
-  }, [])
-
-  const updatePub = useCallback((patch: Partial<PublishPolicyInput>) => {
-    setPublish((prev) => ({ ...prev, ...patch }))
-    setHasChanges(true)
-  }, [])
-
-  const updateBehavior = useCallback((patch: Partial<BehaviorPolicyInput>) => {
-    setBehavior((prev) => ({ ...prev, ...patch }))
-    setHasChanges(true)
-  }, [])
-
   const handleSave = async () => {
     try {
-      await updateSettings.mutateAsync({ messages, live, display, publish, behavior })
+      await updateSettings.mutateAsync(changes)
       toast.success('Settings saved')
-      setHasChanges(false)
+      setEdits({})
     } catch (err) {
       toast.error(`Failed to save settings: ${getErrorMessage(err)}`)
     }
@@ -99,7 +75,7 @@ export default function SettingsTab() {
     try {
       await resetSettings.mutateAsync()
       toast.success('Settings reset to defaults')
-      setHasChanges(false)
+      setEdits({})
     } catch (err) {
       toast.error(`Failed to reset settings: ${getErrorMessage(err)}`)
     } finally {
@@ -116,7 +92,7 @@ export default function SettingsTab() {
     )
   }
 
-  if (error) {
+  if (!settings) {
     return <QueryErrorState error={error} onRetry={() => void refetch()} />
   }
 
@@ -126,36 +102,36 @@ export default function SettingsTab() {
 
       <div className="flex-1 space-y-6 overflow-y-auto short:overflow-visible">
         <MessageFetchPolicySection
-          value={messages}
-          onChange={updateMsg}
+          value={{ ...settings.messages.toObject(), ...edits.messages }}
+          onChange={edit('messages')}
           isOpen={openSections.messages}
           onToggle={() => toggleSection('messages')}
           onHelp={setActiveHelp}
         />
         <LiveSubscriptionSection
-          value={live}
-          onChange={updateLv}
+          value={{ ...settings.live.toObject(), ...edits.live }}
+          onChange={edit('live')}
           isOpen={openSections.live}
           onToggle={() => toggleSection('live')}
           onHelp={setActiveHelp}
         />
         <DisplayPreferencesSection
-          value={display}
-          onChange={updateDisp}
+          value={{ ...settings.display.toObject(), ...edits.display }}
+          onChange={edit('display')}
           isOpen={openSections.display}
           onToggle={() => toggleSection('display')}
           onHelp={setActiveHelp}
         />
         <PublishPolicySection
-          value={publish}
-          onChange={updatePub}
+          value={{ ...settings.publish.toObject(), ...edits.publish }}
+          onChange={edit('publish')}
           isOpen={openSections.publish}
           onToggle={() => toggleSection('publish')}
           onHelp={setActiveHelp}
         />
         <BehaviorSettingsSection
-          value={behavior}
-          onChange={updateBehavior}
+          value={{ ...settings.behavior.toObject(), ...edits.behavior }}
+          onChange={edit('behavior')}
           isOpen={openSections.behavior}
           onToggle={() => toggleSection('behavior')}
         />

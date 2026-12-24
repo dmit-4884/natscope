@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import type { KVBucketConfig } from '@/types/management'
-import { useServerCapabilities } from '@/contexts/connection'
+import { useServerCapabilities, useConnectionPaths } from '@/contexts/connection'
 import { useCreateKVBucket } from '@/contexts/kv'
 import { kvBucketSchema } from '@/components/common/forms/configSchemas'
 import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
 import { kvHistoryError } from '@/components/management/kv/kvHistory'
 import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
-import { bucketPath } from '@/utils/bucketPath'
 import { isMirrorConfigured, namedSources } from '../streams/config/streamConfigUtils'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { CreateResourcePage } from '../common/CreateResourcePage'
@@ -26,6 +25,7 @@ function createBlockedReason({ bucket, history, limit_marker_ttl }: KVBucketConf
 }
 
 export default function CreateKVPage() {
+  const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
   const [formValue, setFormValue] = useState<KVBucketConfig>(defaultBucketConfig)
@@ -39,7 +39,7 @@ export default function CreateKVPage() {
         mirror: isMirrorConfigured(formValue) ? formValue.mirror : undefined,
         sources: namedSources(formValue.sources),
       })
-      return () => navigate(bucketPath('kv', formValue.bucket))
+      return () => navigate(paths.kvBucket(formValue.bucket))
     } catch {
       return undefined // toasted by useCreateKVBucket; stay on the form
     }
@@ -56,7 +56,7 @@ export default function CreateKVPage() {
       blockedReason={createBlockedReason(formValue)}
       submitLabel="Create KV Store"
       onCreate={handleCreate}
-      onCancel={() => navigate('/kv')}
+      onCancel={() => navigate(paths.kvBuckets)}
     >
       <KVBucketFormFields
         value={formValue}

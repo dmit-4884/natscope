@@ -1,5 +1,5 @@
 import type { MappingLookup } from '@/contexts/mappings'
-import type { EncodingMode } from './EncodingModeSelector'
+import type { EncodingMode } from '@/stores/drafts/messageParts'
 
 /** Why the payload cannot be sent yet without guessing how to encode it, or null. JSON mode sends it as typed, so it never waits. */
 export function encodingBlocker(mode: EncodingMode, lookup: MappingLookup, mappedType: string | null): string | null {
