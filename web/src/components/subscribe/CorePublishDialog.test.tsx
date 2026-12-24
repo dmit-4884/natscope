@@ -18,6 +18,18 @@ vi.mock('@/contexts/mappings', () => ({
   useSubjectMapping: () => ({ messageType: null, sourceId: null, lookup: hoisted.lookup, lookupError: null, retryLookup: vi.fn() }),
 }))
 
+const stream = vi.hoisted(() => ({ of: (_: string): { name: string } | null | undefined => null }))
+vi.mock('@/contexts/streams', () => ({ useSubjectStream: () => stream.of }))
+
+vi.mock('@/contexts/proto', () => ({
+  useMessageTypes: () => ({
+    messages: [
+      { id: 'src:billing.GetInvoiceRequest', fullName: 'billing.GetInvoiceRequest', sourceId: 'src' },
+      { id: 'src:billing.GetInvoiceResponse', fullName: 'billing.GetInvoiceResponse', sourceId: 'src' },
+    ],
+  }),
+}))
+
 vi.mock('@/components/common/TemplateJsonEditor', () => ({
   default: ({ value, onChange, title, onSubmit }: { value: string; onChange: (v: string) => void; title?: string; onSubmit?: () => void }) => (
     <textarea
@@ -131,5 +143,44 @@ describe('CorePublishDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     hoisted.lookup = 'ready'
+  })
+
+  it('says which stream stores the message it sends', () => {
+    stream.of = (subject) => (subject === 'texts.a' ? { name: 'TEXTS' } : null)
+    render(<CorePublishDialog connectionId="conn-1" mode="resend" initial={{ subject: 'core.tick', payload: '{}', headers: [] }} onClose={vi.fn()} />)
+    expect(screen.getByText(/no stream stores it/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'texts.a' } })
+    expect(screen.getByText(/the stream TEXTS stores it/)).toBeInTheDocument()
+
+    stream.of = () => undefined
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'texts.b' } })
+    expect(screen.getByText(/A stream that takes this subject stores it too/)).toBeInTheDocument()
+  })
+
+  it('answers a protobuf request with the reply type that belongs to it', async () => {
+    publishCoreMessage.mockResolvedValue(undefined)
+    render(
+      <CorePublishDialog
+        connectionId="conn-1"
+        mode="reply"
+        initial={{ subject: '_INBOX.1', payload: '{"id":"77"}', headers: [], requestType: 'billing.GetInvoiceRequest', requestSourceId: 'src' }}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/Encoded as Protobuf/)).toHaveTextContent('Encoded as Protobuf billing.GetInvoiceResponse.')
+    fireEvent.click(screen.getByRole('button', { name: 'Send reply' }))
+
+    await waitFor(() => expect(publishCoreMessage).toHaveBeenCalled())
+    expect(publishCoreMessage.mock.calls[0][0]).toMatchObject({ message_type: 'billing.GetInvoiceResponse', source_id: 'src', subject: '_INBOX.1' })
+  })
+
+  it('sends a reply to any other request as typed', async () => {
+    publishCoreMessage.mockResolvedValue(undefined)
+    render(<CorePublishDialog connectionId="conn-1" mode="reply" initial={{ subject: '_INBOX.1', payload: 'pong', headers: [] }} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Send reply' }))
+
+    await waitFor(() => expect(publishCoreMessage).toHaveBeenCalled())
+    expect(publishCoreMessage.mock.calls[0][0].message_type).toBeUndefined()
   })
 })

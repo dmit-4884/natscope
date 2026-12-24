@@ -55,6 +55,8 @@ export interface StreamConfig {
   mirror_direct?: boolean
   metadata?: Record<string, string>
   allow_msg_ttl?: boolean
+  /** The stream does not confirm what it stores. */
+  no_ack?: boolean
   consumer_limits?: StreamConsumerLimits
   allow_atomic?: boolean
   allow_msg_counter?: boolean

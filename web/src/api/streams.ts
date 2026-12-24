@@ -165,6 +165,7 @@ function toStreamConfig(c: ProtoStreamConfig | undefined): StreamConfig {
     mirror_direct: c.mirrorDirect || undefined,
     metadata: Object.keys(c.metadata).length > 0 ? c.metadata : undefined,
     allow_msg_ttl: c.allowMsgTtl || undefined,
+    no_ack: c.noAck || undefined,
     allow_atomic: c.allowAtomicPublish || undefined,
     allow_msg_counter: c.allowMsgCounter || undefined,
     allow_msg_schedules: c.allowMsgSchedules || undefined,

@@ -39,6 +39,8 @@ import { buildResendDraft, type ResendDraft } from './resend'
 import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import type { MessageNavigation } from './unified/useMessageNavigation'
 
+const NO_NUMBER = 'This message has no number to step from: a consumer finished it before natscope could read it from the stream'
+
 type DetectedType = Pick<TypeCandidate, 'messageType' | 'sourceId' | 'framing'>
 
 interface UnifiedMessageViewerProps {
@@ -56,6 +58,8 @@ interface UnifiedMessageViewerProps {
    */
   onResend?: (draft: ResendDraft) => void
   onReply?: (message: SelectedMessage) => void
+  /** Why nobody waits for a reply to the message, although it names a reply subject; null when somebody may. */
+  noReplyReason?: string | null
   onClose?: () => void
   /** Prev/next stepping controls; buttons render only when provided. */
   navigation?: MessageNavigation
@@ -78,6 +82,7 @@ function UnifiedMessageViewer({
   onDeleted,
   onResend,
   onReply,
+  noReplyReason = null,
   onClose,
   navigation,
 }: UnifiedMessageViewerProps) {
@@ -276,8 +281,8 @@ function UnifiedMessageViewer({
       return
     }
     onResend(draft)
-    if (loss) toast.warning(`Loaded into publish form without a part of the payload: ${loss.what}`)
-    else toast.success('Loaded into publish form')
+    if (loss) toast.warning(`Loaded without a part of the payload: ${loss.what}`)
+    else if (streamName) toast.success('Loaded into publish form')
   }, [
     message,
     decodedData,
@@ -468,7 +473,7 @@ function UnifiedMessageViewer({
               >
                 <Tooltip content={navigation.canNavigate
                   ? 'Previous message (↑)'
-                  : 'No stream sequence — switch the live subscription mode to JetStream in Settings'}>
+                  : NO_NUMBER}>
                   <button
                     type="button"
                     onClick={navigation.goPrev}
@@ -487,7 +492,7 @@ function UnifiedMessageViewer({
                 </Tooltip>
                 <Tooltip content={navigation.canNavigate
                   ? 'Next message (↓)'
-                  : 'No stream sequence — switch the live subscription mode to JetStream in Settings'}>
+                  : NO_NUMBER}>
                   <button
                     type="button"
                     onClick={navigation.goNext}
@@ -541,13 +546,13 @@ function UnifiedMessageViewer({
                 content={
                   isJetStreamControlReply(displayMessage.reply)
                     ? 'This message came from a JetStream consumer: a reply would acknowledge it, so Reply is off'
-                    : `Reply to the waiting request on ${displayMessage.reply}`
+                    : (noReplyReason ?? `Reply to the waiting request on ${displayMessage.reply}`)
                 }
               >
                 <button
                   type="button"
                   onClick={() => onReply(displayMessage)}
-                  disabled={isJetStreamControlReply(displayMessage.reply)}
+                  disabled={isJetStreamControlReply(displayMessage.reply) || noReplyReason !== null}
                   aria-label="Reply to message"
                   data-testid="reply-message"
                   className="p-1.5 rounded-md text-content-muted hover:text-accent hover:bg-accent-light transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-muted"
