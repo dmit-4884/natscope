@@ -58,7 +58,7 @@ describe('StreamView', () => {
     renderView(client)
 
     expect(screen.getByText('This stream was deleted')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Back to streams' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to streams' })).toBeInTheDocument()
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['conn', 'c1', 'streams'] }))
   })
 
@@ -67,7 +67,7 @@ describe('StreamView', () => {
     loadPublishDraft({ connectionId: 'c1', streamName: 'ORDERS' }, 'orders.new', { messageJson: '{"typed":1}' })
 
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: 'Open your unsent message' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Open your unsent message' }))
 
     expect(screen.getByTestId('stream-tabs')).toBeInTheDocument()
     expect(screen.queryByText('Stream "ORDERS" not found')).not.toBeInTheDocument()

@@ -1,20 +1,25 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { isBucketNotFound } from '@/api/errors'
 import type { KVBucketConfig, KVBucketInfo, KVBucketUpdate } from '@/types/management'
-import { useKVBuckets, useUpdateKVBucket } from '@/contexts/kv'
-import { useServerCapabilities, useConnectionPaths } from '@/contexts/connection'
-import { Button, EmptyState, FieldErrors, fixFieldsFirst, QueryErrorState, SkeletonRows } from '@/components/ui'
-import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
-import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
+import { useKVBucket, useUpdateKVBucket } from '@/contexts/kv'
+import { useConnectionPaths } from '@/contexts/connection'
+import { Button, FieldErrors, fixFieldsFirst, QueryErrorState, SkeletonRows } from '@/components/ui'
 import { changedSettings } from '@/api/configChanged'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
-import { changedFields } from '@/utils/changedFields'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import { EditNotice } from '../common/EditNotice'
+import { bucketNameError } from '../common/forms/bucketFields'
+import { ConfigForm } from '../common/forms/ConfigForm'
+import { fieldLabel, settingChanges } from '../common/forms/fields'
+import { useRefusal } from '../common/forms/useRefusal'
 import { PageFrame } from '../common/PageFrame'
+import { ResourceNotFound } from '../common/ResourceNotFound'
 import { useUnsavedChanges } from '../common/unsavedChanges'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
+import { KV_FIELDS, KV_SECTIONS, kvBucketIssues } from './bucketFields'
 
+/** What the info of a bucket tells about its settings, and so what can be edited. */
 function toForm(info: KVBucketInfo): KVBucketConfig {
   return {
     bucket: info.bucket,
@@ -31,56 +36,30 @@ function toForm(info: KVBucketInfo): KVBucketConfig {
   }
 }
 
-function toSettings(form: KVBucketConfig): KVBucketUpdate {
-  return {
-    description: form.description ?? '',
-    history: form.history ?? 1,
-    ttl: form.ttl ?? 0,
-    max_value_size: form.max_value_size ?? -1,
-    max_bytes: form.max_bytes ?? -1,
-    num_replicas: form.num_replicas ?? 1,
-    compression: form.compression ?? false,
-    limit_marker_ttl: form.limit_marker_ttl ?? 0,
-    metadata: form.metadata ?? {},
-  }
-}
-
-const FIELD_LABELS: Record<string, string> = {
-  description: 'Description',
-  history: 'History',
-  ttl: 'TTL',
-  max_value_size: 'Max Value Size',
-  max_bytes: 'Max Bytes',
-  num_replicas: 'Replicas',
-  compression: 'Compression',
-  limit_marker_ttl: 'Key TTL marker',
-  metadata: 'Metadata',
-}
+const { basic, limits, storage, metadata } = KV_SECTIONS
+const EDITED_SECTIONS = { basic, limits, storage, metadata }
 
 const NO_EDIT = { formBase: null, formDraft: null }
 
 /** What the user confirms: exactly this goes to the server, along with the settings it was compared to. */
 interface Review {
-  before: KVBucketUpdate
-  after: KVBucketUpdate
-  changes: Partial<KVBucketUpdate>
+  before: KVBucketConfig
+  changes: KVBucketUpdate
   expectedInfo: string
 }
 
 export default function EditKVPage() {
   const paths = useConnectionPaths()
-  const { bucketName } = useParams<{ bucketName: string }>()
+  const { bucketName = '' } = useParams<{ bucketName: string }>()
   const navigate = useNavigate()
   const { connectionId, currentConnection } = useOutletContext<ConnectionOutletContext>()
-  const { data: buckets, isLoading, error, refetch } = useKVBuckets(connectionId)
+  const { data: info, isLoading, error, refetch } = useKVBucket(connectionId, bucketNameError(bucketName) ? undefined : bucketName)
   const updateBucket = useUpdateKVBucket(connectionId)
-  const { unsupportedReason } = useServerCapabilities(connectionId)
   /** The edited settings and the ones the edit started from; their difference is what the user changed. */
   const [{ formBase, formDraft }, setEdit] = useState<{ formBase: KVBucketConfig | null; formDraft: KVBucketConfig | null }>(NO_EDIT)
   const [wrongFields, setWrongFields] = useState<string[]>([])
   const [review, setReview] = useState<Review | null>(null)
 
-  const info = buckets?.find((b) => b.bucket === bucketName)
   const original = useMemo(() => info && toForm(info), [info])
   const onRebase = useCallback((next: { formBase: KVBucketConfig; formDraft: KVBucketConfig }) => setEdit(next), [])
   const edit = useRebasedEdit({
@@ -92,31 +71,21 @@ export default function EditKVPage() {
     onChange: onRebase,
     isTextBroken: wrongFields.length > 0,
   })
-  const changes = formBase && formDraft ? changedFields(toSettings(formBase), toSettings(formDraft)) : {}
+  const refusal = useRefusal(KV_FIELDS, formDraft)
+  const changes = formBase && formDraft ? (settingChanges(KV_FIELDS, formBase, formDraft) as KVBucketUpdate) : {}
   const changed = Object.keys(changes).length > 0
   const release = useUnsavedChanges(changed || wrongFields.length > 0)
 
-  if (isLoading) return <SkeletonRows count={6} rowClassName="h-12" className="p-6" />
-  if (error && !buckets) return <QueryErrorState error={error} onRetry={() => refetch()} />
-  if (!info || !original || !bucketName) {
-    return (
-      <EmptyState
-        title="Bucket not found"
-        description={`There is no KV bucket "${bucketName ?? ''}" on this connection.`}
-        action={<Link to={paths.kvBuckets} className="text-sm text-accent hover:text-accent-text">All KV buckets</Link>}
-      />
-    )
+  if (bucketNameError(bucketName) || isBucketNotFound(error)) {
+    return <ResourceNotFound noun="KV bucket" name={bucketName} deleted={!!info} back={{ to: paths.kvBuckets, label: 'Back to KV buckets' }} />
   }
+  if (isLoading) return <SkeletonRows count={6} rowClassName="h-12" className="p-6" />
+  if (!info || !original) return <QueryErrorState error={error} onRetry={() => refetch()} />
 
   const value = formDraft ?? original
-  const keyTtlLocked = !!info.limit_marker_ttl
+  const issues = kvBucketIssues(value, original)
   const blocked = fixFieldsFirst(wrongFields)
   const back = () => navigate(paths.kvBucket(bucketName))
-
-  const startReview = () => {
-    const before = toSettings(original)
-    setReview({ before, after: { ...before, ...changes }, changes, expectedInfo: info.raw_json })
-  }
 
   const save = async ({ changes, expectedInfo }: Review) => {
     try {
@@ -125,8 +94,8 @@ export default function EditKVPage() {
       release()
       back()
     } catch (error) {
-      // The toast says so; the form shows the new values next to the edit.
-      if (changedSettings(error)) setReview(null)
+      // The toast says so; the form shows the new values, or the refusal, next to the edit.
+      if (changedSettings(error) || refusal.report(error)) setReview(null)
     }
   }
 
@@ -148,21 +117,27 @@ export default function EditKVPage() {
           <Button variant="secondary" onClick={back}>
             Cancel
           </Button>
-          <Button onClick={startReview} disabled={!!blocked || !!kvMarkerTtlError(value.limit_marker_ttl, keyTtlLocked) || !changed || updateBucket.isPending}>
+          <Button
+            onClick={() => setReview({ before: original, changes, expectedInfo: info.raw_json })}
+            disabled={!!blocked || issues.length > 0 || !changed || updateBucket.isPending}
+          >
             Save changes
           </Button>
         </div>
       }
     >
       <div className="max-w-4xl space-y-4">
-        <EditNotice edit={edit} noun="bucket" hasChanges={changed} labelOf={(field) => FIELD_LABELS[field] ?? field} />
+        <EditNotice edit={edit} noun="bucket" hasChanges={changed} labelOf={(field) => fieldLabel(KV_FIELDS, field)} />
         <FieldErrors onChange={setWrongFields}>
-          <KVBucketFormFields
+          <ConfigForm
+            fields={KV_FIELDS}
+            sections={EDITED_SECTIONS}
             value={value}
             onChange={(draft) => setEdit({ formBase: formBase ?? original, formDraft: draft })}
-            isEditMode
-            keyTtlLocked={keyTtlLocked}
-            keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
+            stored={original}
+            issues={[...issues, ...refusal.atField]}
+            open={['basic', 'limits', 'storage']}
+            refused={refusal.field}
           />
         </FieldErrors>
       </div>
@@ -175,7 +150,7 @@ export default function EditKVPage() {
           title="Confirm KV Store Changes"
           description={`Review the changes to the KV store "${bucketName}" before applying them.`}
           originalConfig={review.before}
-          newConfig={review.after}
+          newConfig={{ ...review.before, ...review.changes }}
           isLoading={updateBucket.isPending}
         />
       )}

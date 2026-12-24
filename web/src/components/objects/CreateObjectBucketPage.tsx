@@ -1,32 +1,34 @@
 import { useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { useCreateObjectBucket } from '@/contexts/objects'
-import { objectBucketSchema } from '@/components/common/forms/configSchemas'
-import { ObjectBucketFormFields } from '@/components/management/objects/ObjectBucketFormFields'
-import type { ObjectBucketConfig } from '@/types/management'
 import { useConnectionPaths } from '@/contexts/connection'
+import { useCreateObjectBucket } from '@/contexts/objects'
+import type { ObjectBucketConfig } from '@/types/management'
+import { ConfigForm } from '../common/forms/ConfigForm'
+import { fieldLabel, onlySet } from '../common/forms/fields'
+import { useRefusal } from '../common/forms/useRefusal'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { CreateResourcePage } from '../common/CreateResourcePage'
+import { OBJECT_FIELDS, OBJECT_SECTIONS, objectBucketIssues, objectBucketSchema } from './bucketFields'
 
-const defaultBucketConfig: ObjectBucketConfig = {
-  bucket: '',
-  storage: 'file',
-  num_replicas: 1,
-}
+const NEW_BUCKET: ObjectBucketConfig = { bucket: '', storage: 'file', num_replicas: 1 }
 
 export default function CreateObjectBucketPage() {
   const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
-  const [formValue, setFormValue] = useState<ObjectBucketConfig>(defaultBucketConfig)
+  const [config, setConfig] = useState(NEW_BUCKET)
   const createBucket = useCreateObjectBucket(connectionId)
+  const refusal = useRefusal(OBJECT_FIELDS, config)
+  const issues = objectBucketIssues(config)
+  const [issue] = issues
 
-  const handleCreate = async () => {
+  const create = async () => {
     try {
-      const result = await createBucket.mutateAsync(formValue)
-      return () => navigate(paths.objectBucket(result.bucket))
-    } catch {
-      return undefined // toasted by useCreateObjectBucket; stay on the form
+      const created = await createBucket.mutateAsync(onlySet(OBJECT_FIELDS, { ...config, bucket: config.bucket.trim() }))
+      return () => navigate(paths.objectBucket(created.bucket))
+    } catch (error) {
+      refusal.report(error) // toasted by the mutation hook too
+      return undefined
     }
   }
 
@@ -34,16 +36,25 @@ export default function CreateObjectBucketPage() {
     <CreateResourcePage
       title="Create New Object Store"
       idPrefix="object-editor"
-      initialValue={defaultBucketConfig}
-      value={formValue}
-      onChange={setFormValue}
+      initialValue={NEW_BUCKET}
+      value={config}
+      onChange={setConfig}
       schema={objectBucketSchema}
-      blockedReason={formValue.bucket ? undefined : 'Enter a bucket name.'}
+      blockedReason={issue && (issue.missing ? issue.message : `${fieldLabel(OBJECT_FIELDS, issue.field)}: ${issue.message}`)}
       submitLabel="Create Object Store"
-      onCreate={handleCreate}
+      onCreate={create}
       onCancel={() => navigate(paths.objectBuckets)}
     >
-      <ObjectBucketFormFields value={formValue} onChange={setFormValue} isEditMode={false} />
+      <ConfigForm
+        fields={OBJECT_FIELDS}
+        sections={OBJECT_SECTIONS}
+        value={config}
+        onChange={setConfig}
+        stored={null}
+        issues={[...issues, ...refusal.atField]}
+        open={['basic']}
+        refused={refusal.field}
+      />
     </CreateResourcePage>
   )
 }

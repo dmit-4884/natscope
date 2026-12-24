@@ -40,7 +40,7 @@ export function PlacementEditor({ value, onChange }: Props) {
           onChange={(next) => update({ tags: next })}
           placeholder="ssd"
         />
-        <p className="text-xs text-content-tertiary mt-1">Server tags the stream must be placed on.</p>
+        <p className="text-xs text-content-tertiary mt-1">Server tags it must be placed on.</p>
       </div>
     </div>
   )

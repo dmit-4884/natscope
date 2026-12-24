@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/errors'
 import { useConnectionPaths } from '@/contexts/connection'
@@ -13,16 +13,16 @@ import { streamNameOf } from '@/utils/paths'
 import { toast } from '@/utils/toast'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
-import { Tabs } from '@/components/ui'
+import { buttonClassName, Tabs } from '@/components/ui'
 import type { DeletedMessage, SelectedMessage } from '@/types/messages'
 import { useMessageNavigation } from '../messages/unified/useMessageNavigation'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
 import type { ResendDraft } from '../messages/resend'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { DetailsPane } from '../common/DetailsPane'
+import { ResourceNotFound } from '../common/ResourceNotFound'
 import { ResizeHandle } from '../common/ResizeHandle'
 import PublishHistory from './PublishHistory'
-import StreamNotFoundState from './StreamNotFoundState'
 import StreamTabs from './StreamTabs'
 import { isStreamNotFound } from './streamErrors'
 import { streamWarnings } from './streamWarnings'
@@ -173,10 +173,13 @@ export default function StreamView() {
   const unsentMessage = streamMissing && hasPublishDraft(scope)
   if (streamMissing && !(isPublishTab && unsentMessage)) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-surface-primary">
-        <h1 className="sr-only">Stream: {streamName}</h1>
-        <StreamNotFoundState streamName={streamName} deleted={streamDeleted} unsentMessage={unsentMessage} />
-      </div>
+      <ResourceNotFound noun="stream" name={streamName} deleted={streamDeleted} back={{ to: paths.streams, label: 'Back to streams' }}>
+        {unsentMessage && (
+          <Link to={paths.stream(streamName, 'publish')} className={buttonClassName('secondary')}>
+            Open your unsent message
+          </Link>
+        )}
+      </ResourceNotFound>
     )
   }
 

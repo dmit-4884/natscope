@@ -95,6 +95,7 @@ export function KeyValueInput({
             value={k}
             onChange={(e) => setKey(i, e.target.value)}
             placeholder={keyPlaceholder}
+            aria-label={`Key ${i + 1}`}
             disabled={disabled}
             error={isDuplicate[i]}
             errorMessage={isDuplicate[i] ? 'Duplicate key — only the last value is kept' : undefined}
@@ -104,12 +105,13 @@ export function KeyValueInput({
             value={v}
             onChange={(e) => setVal(i, e.target.value)}
             placeholder={valuePlaceholder}
+            aria-label={`Value ${i + 1}`}
             disabled={disabled}
             className="flex-1"
           />
           {!disabled && (
             <Tooltip content="Remove">
-              <Button variant="ghost" size="sm" onClick={() => remove(i)} aria-label="Remove">
+              <Button variant="ghost" size="sm" onClick={() => remove(i)} aria-label={`Remove ${k || `entry ${i + 1}`}`}>
                 <CloseIcon className="w-4 h-4" />
               </Button>
             </Tooltip>

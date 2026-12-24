@@ -1,47 +1,42 @@
 import { useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import type { KVBucketConfig } from '@/types/management'
-import { useServerCapabilities, useConnectionPaths } from '@/contexts/connection'
+import { useConnectionPaths } from '@/contexts/connection'
 import { useCreateKVBucket } from '@/contexts/kv'
-import { kvBucketSchema } from '@/components/common/forms/configSchemas'
-import { KVBucketFormFields } from '@/components/management/kv/KVBucketFormFields'
-import { kvHistoryError } from '@/components/management/kv/kvHistory'
-import { kvMarkerTtlError } from '@/components/management/kv/kvMarkerTtl'
-import { isMirrorConfigured, namedSources } from '../streams/config/streamConfigUtils'
+import { ConfigForm } from '../common/forms/ConfigForm'
+import { fieldLabel, onlySet } from '../common/forms/fields'
+import { useRefusal } from '../common/forms/useRefusal'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { CreateResourcePage } from '../common/CreateResourcePage'
+import { isMirrorConfigured, namedSources } from '../streams/config/streamConfigUtils'
+import { KV_FIELDS, KV_SECTIONS, kvBucketIssues, kvBucketSchema } from './bucketFields'
 
-const defaultBucketConfig: KVBucketConfig = {
-  bucket: '',
-  history: 1,
-  storage: 'file',
-  num_replicas: 1,
-}
-
-function createBlockedReason({ bucket, history, limit_marker_ttl }: KVBucketConfig): string | undefined {
-  if (!bucket) return 'Enter a bucket name.'
-  const markerError = kvMarkerTtlError(limit_marker_ttl, false)
-  return kvHistoryError(history) ?? (markerError && `Key TTL marker: ${markerError}`)
-}
+const NEW_BUCKET: KVBucketConfig = { bucket: '', history: 1, storage: 'file', num_replicas: 1 }
 
 export default function CreateKVPage() {
   const paths = useConnectionPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
-  const [formValue, setFormValue] = useState<KVBucketConfig>(defaultBucketConfig)
-  const createBucket = useCreateKVBucket(connectionId || undefined)
-  const { unsupportedReason } = useServerCapabilities(connectionId)
+  const [config, setConfig] = useState(NEW_BUCKET)
+  const createBucket = useCreateKVBucket(connectionId)
+  const refusal = useRefusal(KV_FIELDS, config)
+  const issues = kvBucketIssues(config, null)
+  const [issue] = issues
 
-  const handleCreate = async () => {
+  const create = async () => {
     try {
-      await createBucket.mutateAsync({
-        ...formValue,
-        mirror: isMirrorConfigured(formValue) ? formValue.mirror : undefined,
-        sources: namedSources(formValue.sources),
-      })
-      return () => navigate(paths.kvBucket(formValue.bucket))
-    } catch {
-      return undefined // toasted by useCreateKVBucket; stay on the form
+      const created = await createBucket.mutateAsync(
+        onlySet(KV_FIELDS, {
+          ...config,
+          bucket: config.bucket.trim(),
+          mirror: isMirrorConfigured(config) ? config.mirror : undefined,
+          sources: namedSources(config.sources),
+        }),
+      )
+      return () => navigate(paths.kvBucket(created.bucket))
+    } catch (error) {
+      refusal.report(error) // toasted by the mutation hook too
+      return undefined
     }
   }
 
@@ -49,20 +44,24 @@ export default function CreateKVPage() {
     <CreateResourcePage
       title="Create New KV Store"
       idPrefix="kv-editor"
-      initialValue={defaultBucketConfig}
-      value={formValue}
-      onChange={setFormValue}
+      initialValue={NEW_BUCKET}
+      value={config}
+      onChange={setConfig}
       schema={kvBucketSchema}
-      blockedReason={createBlockedReason(formValue)}
+      blockedReason={issue && (issue.missing ? issue.message : `${fieldLabel(KV_FIELDS, issue.field)}: ${issue.message}`)}
       submitLabel="Create KV Store"
-      onCreate={handleCreate}
+      onCreate={create}
       onCancel={() => navigate(paths.kvBuckets)}
     >
-      <KVBucketFormFields
-        value={formValue}
-        onChange={setFormValue}
-        isEditMode={false}
-        keyTtlUnsupportedReason={unsupportedReason('messageTtl')}
+      <ConfigForm
+        fields={KV_FIELDS}
+        sections={KV_SECTIONS}
+        value={config}
+        onChange={setConfig}
+        stored={null}
+        issues={[...issues, ...refusal.atField]}
+        open={['basic']}
+        refused={refusal.field}
       />
     </CreateResourcePage>
   )

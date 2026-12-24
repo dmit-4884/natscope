@@ -87,7 +87,7 @@ test.describe('drafts', () => {
     await expect(editor(page)).toContainText('"kept"')
 
     await page.goto(env.at(`/streams/${DRAFTY}/messages`))
-    await page.getByRole('button', { name: 'Open your unsent message' }).click()
+    await page.getByRole('link', { name: 'Open your unsent message' }).click()
     await expect(editor(page)).toContainText('"kept"')
   })
 

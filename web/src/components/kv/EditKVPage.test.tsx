@@ -23,9 +23,11 @@ vi.mock('@/contexts/connection', async (importOriginal) => ({
 
 vi.mock('@/contexts/kv', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/kv')>()),
-  useKVBuckets: () => ({ data: state.bucket ? [state.bucket] : [], isLoading: false, error: null }),
+  useKVBucket: () => ({ data: state.bucket ?? undefined, isLoading: false, error: state.bucket ? null : notFound() }),
   useUpdateKVBucket: () => ({ mutateAsync: state.update, isPending: false }),
 }))
+
+const notFound = () => new ConnectError('gone', Code.NotFound, undefined, [{ desc: ErrorInfoSchema, value: { reason: 'NATS_BUCKET_NOT_FOUND' } }])
 
 const baseBucket: KVBucketInfo = {
   bucket: 'CONFIG',
@@ -61,7 +63,7 @@ describe('EditKVPage', () => {
 
     renderPage()
 
-    expect(screen.getByDisplayValue('CONFIG')).toBeDisabled()
+    expect(screen.getByLabelText('Bucket Name')).toHaveAttribute('readonly')
     expect(screen.getByLabelText(/history/i)).toHaveValue('3')
     expect(screen.getByLabelText(/description/i)).toHaveValue('flags')
   })
@@ -90,7 +92,7 @@ describe('EditKVPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
     fireEvent.click(await screen.findByRole('button', { name: /confirm changes/i }))
 
-    expect(await screen.findByTestId('edit-notice')).toHaveTextContent('changed outside this form: History, TTL')
+    expect(await screen.findByTestId('edit-notice')).toHaveTextContent('changed outside this form: History (revisions per key), TTL')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/history/i)).toHaveValue('9')
     expect(screen.getByLabelText(/description/i)).toHaveValue('mine')
@@ -115,6 +117,6 @@ describe('EditKVPage', () => {
 
     renderPage()
 
-    expect(screen.getByText(/not found/i)).toBeInTheDocument()
+    expect(screen.getByText('KV bucket "CONFIG" not found')).toBeInTheDocument()
   })
 })

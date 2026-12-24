@@ -29,7 +29,7 @@ test.describe('changes of others', () => {
 
     await page.getByRole('button', { name: 'Save changes' }).click()
     await confirm(page)
-    await expect(page.getByTestId('edit-notice')).toContainText('changed outside this form: History, TTL')
+    await expect(page.getByTestId('edit-notice')).toContainText('changed outside this form: History (revisions per key), TTL')
     await expect(page.getByText(/Nothing was saved: somebody changed the KV bucket/)).toBeVisible()
 
     await page.getByRole('button', { name: 'Save changes' }).click()

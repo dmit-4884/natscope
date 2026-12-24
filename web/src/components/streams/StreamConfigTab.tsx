@@ -13,8 +13,8 @@ import type { StreamPurgeRequest } from '@/types/management'
 import type { StreamConfig, StreamConfigPatch } from '@/types/nats'
 import { EditNotice } from '../common/EditNotice'
 import { fieldLabel } from '../common/forms/fields'
+import { ResourceNotFound } from '../common/ResourceNotFound'
 import type { StreamViewOutletContext } from './StreamView'
-import StreamNotFoundState from './StreamNotFoundState'
 import { isStreamNotFound } from './streamErrors'
 import { StreamConfigEditor } from './config/StreamConfigEditor'
 import { StreamConfigView } from './config/StreamConfigView'
@@ -110,11 +110,7 @@ export default function StreamConfigTab() {
   }
 
   if (isStreamNotFound(error)) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <StreamNotFoundState streamName={streamName} />
-      </div>
-    )
+    return <ResourceNotFound noun="stream" name={streamName} back={{ to: paths.streams, label: 'Back to streams' }} />
   }
   if (isLoading) {
     return (
