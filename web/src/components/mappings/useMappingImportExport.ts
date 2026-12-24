@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getErrorMessage } from '@/api/errors'
+import { describeFailure } from '@/api/errors'
 import type { Framing } from '@/api/framing'
 import { downloadBlob } from '@/utils/download'
 import { useMappingItems, useImportMappings } from '@/contexts/mappings'
@@ -111,7 +111,7 @@ export function useMappingImportExport(opts?: Options) {
       opts?.onImportSuccess?.()
       return true
     } catch (err) {
-      setImportError(`Failed to save mappings: ${getErrorMessage(err)}`)
+      setImportError(describeFailure('import the mappings', err))
       return false
     }
   }

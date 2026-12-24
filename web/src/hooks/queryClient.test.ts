@@ -104,10 +104,13 @@ describe('createQueryClient', () => {
     await vi.advanceTimersByTimeAsync(0)
     const lost = new ConnectError('lost', Code.Unavailable, undefined, undefined, new NoAnswerError('cut'))
 
-    await new MutationObserver(client, { mutationFn: () => Promise.reject(lost) }).mutate().catch(() => undefined)
+    const remove = { mutationFn: () => Promise.reject(lost), meta: { action: 'delete the template' } }
+    await new MutationObserver(client, remove).mutate().catch(() => undefined)
     await vi.advanceTimersByTimeAsync(0)
 
     expect(templates.queryFn).toHaveBeenCalledTimes(2)
-    expect(toasts.error).toHaveBeenCalledWith(expect.stringMatching(/^Natscope did not answer, so it is unknown/))
+    expect(toasts.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^Natscope did not answer, so it is unknown whether the request to delete the template went through/),
+    )
   })
 })

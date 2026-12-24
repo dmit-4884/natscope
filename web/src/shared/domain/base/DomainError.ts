@@ -6,26 +6,22 @@ export type DomainErrorKind =
   | 'not_found'
   | 'conflict'
   | 'unauthorized'
-  | 'unknown'
 
 export interface DomainErrorInit {
   kind: DomainErrorKind
   message: string
   field?: string
-  reason?: unknown
 }
 
 export class DomainError extends Error {
   readonly kind: DomainErrorKind
   readonly field?: string
-  readonly reason?: unknown
 
   constructor(init: DomainErrorInit) {
     super(init.message)
     this.name = 'DomainError'
     this.kind = init.kind
     this.field = init.field
-    this.reason = init.reason
     Object.setPrototypeOf(this, DomainError.prototype)
   }
 
@@ -47,14 +43,6 @@ export class DomainError extends Error {
 
   static unauthorized(message = 'Unauthorized'): DomainError {
     return new DomainError({ kind: 'unauthorized', message })
-  }
-
-  static wrap(err: unknown, kind: DomainErrorKind = 'unknown'): DomainError {
-    if (err instanceof DomainError) return err
-    if (err instanceof Error) {
-      return new DomainError({ kind, message: err.message, reason: err })
-    }
-    return new DomainError({ kind, message: String(err), reason: err })
   }
 
   toJSON(): DomainErrorInit {

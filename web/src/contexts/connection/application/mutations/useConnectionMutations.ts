@@ -44,6 +44,7 @@ export function useDeleteConnection() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    meta: { action: 'delete the connection' },
     mutationFn: ({ id }: { id: string }) => deleteConnection(id),
     onSuccess: () => sharedDataChanged(queryClient, 'connections'),
   })
@@ -66,6 +67,7 @@ export function useDuplicateConnection() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    meta: { action: 'copy the connection' },
     mutationFn: ({ id, name }: { id: string; name: string }) => duplicateConnection(id, name),
     onSuccess: () => sharedDataChanged(queryClient, 'connections'),
   })
@@ -75,6 +77,7 @@ export function useImportCliContexts() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    meta: { action: 'import the connections' },
     mutationFn: ({ names, files }: { names: string[]; files: CliContextFile[] }) => importCliContexts(names, files),
     onSettled: () => sharedDataChanged(queryClient, 'connections'),
   })

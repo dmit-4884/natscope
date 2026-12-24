@@ -64,7 +64,8 @@ export function createQueryClient(): QueryClient {
         // Whatever was asked for may be done by now: show what is there instead of what was there before.
         if (isOutcomeUnknown(error)) void client.invalidateQueries()
         if (!shouldToastMutationError(mutation)) return
-        toast.error(isOutcomeUnknown(error) ? describeFailure('make the change', error) : getErrorMessage(error))
+        const action = mutation.meta?.action
+        toast.error(action ? describeFailure(action, error) : getErrorMessage(error))
       },
     }),
     defaultOptions: {

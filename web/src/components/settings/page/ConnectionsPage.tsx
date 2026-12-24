@@ -3,7 +3,7 @@ import { useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from '@/utils/toast'
 import { mapWithLimit } from '@/utils/async'
 import { plural } from '@/utils/plural'
-import { describeFailure, getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
+import { getErrorMessage, stripErrorCodePrefix } from '@/api/errors'
 import {
   Button,
   DestructiveConfirm,
@@ -92,9 +92,7 @@ export default function ConnectionsPage() {
     try {
       const created = await duplicateConnectionMutation.mutateAsync({ id: connection.id, name })
       toast.success(`Duplicated as "${created.name}"`)
-    } catch (err) {
-      toast.error(describeFailure(`duplicate ${connection.name}`, err))
-    }
+    } catch { /* toasted by the global mutation handler */ }
   }
 
   const markPinging = (id: string, on: boolean) => {

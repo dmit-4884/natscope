@@ -50,6 +50,7 @@ export function useProtoSource(id: string | null) {
 export function useCreateProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'add the source' },
     mutationFn: (data: CreateProtoSourceRequest) => createProtoSource(data),
     onSuccess: () => sharedDataChanged(queryClient, 'sources'),
   })
@@ -58,6 +59,7 @@ export function useCreateProtoSource() {
 export function useUpdateProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'save the source' },
     mutationFn: ({ id, data }: { id: string; data: UpdateProtoSourceRequest }) =>
       updateProtoSource(id, data),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
@@ -67,6 +69,7 @@ export function useUpdateProtoSource() {
 export function useDeleteProtoSource() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'delete the source' },
     mutationFn: ({ id }: { id: string }) => deleteProtoSource(id),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
@@ -75,6 +78,7 @@ export function useDeleteProtoSource() {
 export function useSetSourceEnabled() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'switch the source' },
     mutationFn: ({ sourceId, enabled }: { sourceId: string; enabled: boolean }) =>
       setSourceEnabled(sourceId, enabled),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
@@ -84,6 +88,7 @@ export function useSetSourceEnabled() {
 export function useSetWatcher() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'switch the file watcher' },
     mutationFn: ({ sourceId, enabled }: { sourceId: string; enabled: boolean }) =>
       setWatcher(sourceId, enabled),
     onSuccess: () => sharedDataChanged(queryClient, 'sources'),
@@ -93,6 +98,7 @@ export function useSetWatcher() {
 export function useRefreshSource() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'refresh the source' },
     mutationFn: ({ sourceId }: { sourceId: string }) => refreshSource(sourceId),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
@@ -122,6 +128,7 @@ export function useSourceRefs(sourceId: string | null) {
 export function useSelectSourceRef() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'change the revision' },
     mutationFn: ({ sourceId, ref }: { sourceId: string; ref: string }) => selectSourceRef(sourceId, ref),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })
@@ -138,6 +145,7 @@ export function useSourceRevisions(sourceId: string | null) {
 export function useUploadSchema() {
   const queryClient = useQueryClient()
   return useMutation({
+    meta: { action: 'upload the schema' },
     mutationFn: ({ sourceId, content }: { sourceId: string; content: SchemaUploadContent }) => uploadSchema(sourceId, content),
     onSuccess: () => sharedDataChanged(queryClient, 'schemas'),
   })

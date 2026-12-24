@@ -14,7 +14,6 @@
 
 import { ConnectError, Code } from '@connectrpc/connect'
 
-import { DomainError } from '@/shared'
 import { AccessDeniedError, describePermission, type AccessCheck } from '@/shared/domain/access'
 import { ErrorInfoSchema } from '../gen/google/rpc/error_details_pb'
 import { BadRequestSchema } from '../gen/io/altessa/badrequest/v1/badrequest_pb'
@@ -233,10 +232,6 @@ export function describeViolation(violation: ValidationViolation): string {
 
 /** Human-readable message from any error (ConnectError, Error, unknown). */
 export function getErrorMessage(error: unknown): string {
-  if (error instanceof DomainError) {
-    return getErrorMessage(error.reason ?? new Error(error.message))
-  }
-
   if (error instanceof ConnectError) {
     const noAnswer = noAnswerOf(error)
     if (noAnswer) return noAnswer.message

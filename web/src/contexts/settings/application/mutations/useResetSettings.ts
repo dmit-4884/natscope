@@ -11,19 +11,15 @@ interface UseResetSettingsOptions {
 }
 
 /** Resets user settings to server-side defaults. */
-export function useResetSettings(options: UseResetSettingsOptions = {}): UseMutationResult<UserSettings, DomainError, void> {
+export function useResetSettings(options: UseResetSettingsOptions = {}): UseMutationResult<UserSettings, Error, void> {
   const queryClient = useQueryClient()
-  return useMutation<UserSettings, DomainError, void>({
+  return useMutation<UserSettings, Error, void>({
     mutationFn: async (): Promise<UserSettings> => {
-      try {
-        const response = await settingsClient.resetSettings({})
-        if (!response.settings) {
-          throw DomainError.invariant('Server returned empty settings after reset')
-        }
-        return toDomainSettings(response.settings)
-      } catch (err) {
-        throw DomainError.wrap(err)
+      const response = await settingsClient.resetSettings({})
+      if (!response.settings) {
+        throw DomainError.invariant('Server returned empty settings after reset')
       }
+      return toDomainSettings(response.settings)
     },
     onSuccess: (data) => {
       queryClient.setQueryData(settingsKeys.detail('current'), data)

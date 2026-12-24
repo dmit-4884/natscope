@@ -14,12 +14,12 @@ interface UseUpdateSettingsOptions {
 /** Applies a settings patch after validating via the aggregate. */
 export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMutationResult<
   UserSettings,
-  DomainError,
+  Error,
   UserSettingsUpdate
 > {
   const queryClient = useQueryClient()
 
-  return useMutation<UserSettings, DomainError, UserSettingsUpdate>({
+  return useMutation<UserSettings, Error, UserSettingsUpdate>({
     mutationFn: async (input): Promise<UserSettings> => {
       // Validate against the current aggregate before sending.
       const current = queryClient.getQueryData<UserSettings>(settingsKeys.detail('current'))
@@ -29,15 +29,11 @@ export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMu
           throw validated.error
         }
       }
-      try {
-        const response = await settingsClient.updateSettings(toUpdateRequest(input))
-        if (!response.settings) {
-          throw DomainError.invariant('Server returned empty settings after update')
-        }
-        return toDomainSettings(response.settings)
-      } catch (err) {
-        throw DomainError.wrap(err)
+      const response = await settingsClient.updateSettings(toUpdateRequest(input))
+      if (!response.settings) {
+        throw DomainError.invariant('Server returned empty settings after update')
       }
+      return toDomainSettings(response.settings)
     },
     onSuccess: (data) => {
       queryClient.setQueryData(settingsKeys.detail('current'), data)
