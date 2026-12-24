@@ -23,7 +23,7 @@ import type {
 import { CompileDiagnosticsList } from '@/components/proto/CompileDiagnosticsList'
 import { SchemaUploadPicker } from '@/components/proto/SchemaUploadPicker'
 import type { PreparedUpload } from '@/components/proto/schemaUpload'
-import { settingsPaths } from '@/utils/paths'
+import { useSettingsPaths } from '@/contexts/connection'
 
 // Splits a textarea value into a clean list of paths. Accepts both newlines
 // and commas as separators (often pasted from CLI args, JSON arrays, etc.).
@@ -66,6 +66,7 @@ const EMPTY_DRAFT = JSON.stringify({
 export default function ProtoSourceEditPage({ mode }: Props) {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const settingsPaths = useSettingsPaths()
 
   const isEdit = mode === 'edit'
   const sourceQuery = useProtoSource(isEdit && id ? id : null)

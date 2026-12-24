@@ -25,25 +25,29 @@ describe('the page of a tab', () => {
     ;(await openTab()).rememberTabPage('/c/prod/kv/config')
 
     const tab = await openTab(session)
-    expect(tab.tabPage()).toBe('/c/dev/streams/ORDERS/messages?msg=history-1')
+    expect(tab.tabPage('dev')).toBe('/c/dev/streams/ORDERS/messages?msg=history-1')
+    expect(tab.tabPage(null)).toBe('/c/dev/streams/ORDERS/messages?msg=history-1')
     expect(tab.lastConnectionId()).toBe('prod')
   })
 
-  it('starts from the last connection in a new tab and stays there', async () => {
-    ;(await openTab()).rememberTabPage('/c/dev/kv/config')
-    const session = memoryStorage()
-    const tab = await openTab(session)
-    expect(tab.tabPage()).toBe('/c/dev/streams')
-
+  it('is of the connection in the address, not of the one another tab used last', async () => {
     ;(await openTab()).rememberTabPage('/c/prod/kv/config')
-    expect((await openTab(session)).tabPage()).toBe('/c/dev/streams')
+
+    const tab = await openTab()
+    expect(tab.tabPage('dev')).toBe('/c/dev/streams')
+    expect(tab.tabPage(null)).toBeNull()
   })
 
-  it('is gone after a disconnect', async () => {
+  it('is gone after a disconnect, which leaves the last connection of another tab alone', async () => {
     const tab = await openTab()
     tab.rememberTabPage('/c/dev/kv/config')
-    tab.forgetLastConnection()
-    expect(tab.tabPage()).toBeNull()
+    tab.leaveConnection('dev')
+    expect(tab.tabPage(null)).toBeNull()
     expect(tab.lastConnectionId()).toBeNull()
+
+    tab.rememberTabPage('/c/dev/kv/config')
+    ;(await openTab()).rememberTabPage('/c/prod/kv/config')
+    tab.leaveConnection('dev')
+    expect(tab.lastConnectionId()).toBe('prod')
   })
 })

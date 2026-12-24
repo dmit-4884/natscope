@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { toast } from '@/utils/toast'
 import { describeFailure, getErrorMessage, isOutcomeUnknown, stripErrorCodePrefix } from '@/api/errors'
@@ -6,17 +6,17 @@ import { useRowKeys } from '@/hooks/useRowKeys'
 import type { AuthMethod, ServerTestResult } from '@/api/connections'
 import {
   AuthConfig,
-  forgetLastConnection,
   lastConnectionId,
   parseServerUrls,
   toApiAuthConfig,
   useConnections,
   useCreateConnection,
   useTestConnection,
+  useSettingsPaths,
 } from '@/contexts/connection'
 import { CloseIcon, EyeIcon, EyeOffIcon, Input, LogoIcon, PlusIcon, SubmitButton } from '@/components/ui'
 import { MainContent } from '@/components/common/MainContent'
-import { connectionPaths, settingsPaths } from '@/utils/paths'
+import { CHOOSE_CONNECTION, connectionPaths } from '@/utils/paths'
 import { pickTextFile } from '@/utils/textFile'
 import { SavedConnectionList } from './SavedConnectionList'
 import { AUTH_LABELS } from './manager/connectionFormData'
@@ -24,11 +24,9 @@ import { SERVERS_HINT, ServerTests } from './manager/ServerTests'
 
 export default function ConnectionSelector() {
   const navigate = useNavigate()
-  /** The user disconnected to pick another connection, so the last one does not open by itself. */
-  const choosing = (useLocation().state as { choosing?: boolean } | null)?.choosing === true
-  useEffect(() => {
-    if (choosing) forgetLastConnection()
-  }, [choosing])
+  const settingsPaths = useSettingsPaths()
+  /** The user wants to pick a connection, so the last one does not open by itself. */
+  const choosing = (useLocation().state as Partial<typeof CHOOSE_CONNECTION> | null)?.choosing === true
   const lastId = lastConnectionId()
   const { data: savedConnections, isPending: loadingConnections } = useConnections()
   const createConnectionMutation = useCreateConnection({ silent: true })

@@ -111,7 +111,7 @@ describe('CompactHeader', () => {
 
   it('goes back from the settings to the page they were opened from', async () => {
     rememberTabPage('/c/conn-1/kv/config')
-    await renderHeader('/settings/mappings')
+    await renderHeader('/c/conn-1/settings/mappings')
     openMenu()
     fireEvent.click(screen.getByRole('link', { name: /^Active connection local/ }))
     expect(location()).toBe('/c/conn-1/kv/config')
@@ -120,7 +120,7 @@ describe('CompactHeader', () => {
   it('opens the connections whichever settings tab was open last', async () => {
     await renderHeader()
     openMenu()
-    expect(screen.getByRole('link', { name: 'Manage Connections' })).toHaveAttribute('href', '/settings/connections')
+    expect(screen.getByRole('link', { name: 'Manage Connections' })).toHaveAttribute('href', '/c/conn-1/settings/connections')
   })
 
   it('says why the connections did not load and tries again', async () => {

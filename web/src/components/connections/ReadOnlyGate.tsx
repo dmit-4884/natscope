@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState, LockClosedIcon, QueryErrorState } from '@/components/ui'
-import { useActiveConnection, useConnectionPolicy } from '@/contexts/connection'
-import { settingsPaths } from '@/utils/paths'
+import { useActiveConnection, useConnectionPolicy, useSettingsPaths } from '@/contexts/connection'
 
 export function ReadOnlyGate({ children }: { children: ReactNode }) {
   const { readOnly, known } = useConnectionPolicy()
   const { connectionId, error, refetch } = useActiveConnection()
+  const settingsPaths = useSettingsPaths()
   if (!known) return error && <QueryErrorState error={error} title="Failed to load the connection" onRetry={refetch} className="m-auto" />
   if (!readOnly) return children
   return (

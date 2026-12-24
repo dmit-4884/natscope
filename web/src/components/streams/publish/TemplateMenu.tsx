@@ -11,7 +11,7 @@ import {
   useTemplates,
   type MessageTemplate,
 } from '@/contexts/templates'
-import { settingsPaths } from '@/utils/paths'
+import { useSettingsPaths } from '@/contexts/connection'
 import { TemplateEditModal, type TemplateValues } from '@/components/settings/templates/TemplateEditModal'
 
 interface Props {
@@ -39,11 +39,12 @@ interface Props {
 }
 
 /**
- * Quick save/load picker for publish payload templates (backend-stored); full
- * management at /settings/templates.
+ * Quick save/load picker for publish payload templates (backend-stored); the
+ * settings hold the full management.
  */
 export function TemplateMenu({ subjectPattern, messageType, messageJson, headers, wildcards, onLoad }: Props) {
   const navigate = useNavigate()
+  const settingsPaths = useSettingsPaths()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [showSaveModal, setShowSaveModal] = useState(false)

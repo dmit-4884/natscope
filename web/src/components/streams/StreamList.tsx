@@ -6,6 +6,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
+import { streamNameOf } from '@/utils/paths'
 
 const STREAMS_ICON = (
   <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -19,7 +20,7 @@ interface StreamListProps {
 
 export default function StreamList({ connectionId }: StreamListProps) {
   const paths = useConnectionPaths()
-  const { streamName: selectedStream } = useParams()
+  const selectedStream = streamNameOf(useParams())
   const { data: allNames, isLoading, error, refetch, isFetching } = useStreamNames(connectionId)
   const { readOnly } = useConnectionPolicy()
   const layoutPending = useSidebarLayoutPending(connectionId)

@@ -49,6 +49,17 @@ describe('CommandPalette', () => {
     vi.mocked(getStreamNames).mockReset().mockResolvedValue(['ORDERS', 'KV_config', 'OBJ_files'])
   })
 
+  it('says why the streams are not listed and tries again', async () => {
+    vi.mocked(getStreamNames).mockRejectedValue(new Error('no permission'))
+    renderPalette()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Streams and buckets are not listed: no permission')
+
+    vi.mocked(getStreamNames).mockResolvedValue(['ORDERS'])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await option('Stream: ORDERS')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('reads the streams and buckets itself and opens them on the connection of the tab', async () => {
     let answer: (names: string[]) => void = () => {}
     vi.mocked(getStreamNames).mockReturnValue(new Promise((resolve) => (answer = resolve)))

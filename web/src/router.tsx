@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 import RootLayout from './components/common/RootLayout'
 import ConnectedLayout from './components/common/ConnectedLayout'
 import NotFoundPage from './components/common/NotFoundPage'
@@ -13,6 +13,7 @@ import { LazyJsonCodeMirror } from './components/common/editor/LazyJsonCodeMirro
 import { LazyServerInfo } from './components/streams/LazyServerInfo'
 import ConnectionSelector from './components/connections/ConnectionSelector'
 import { ReadOnlyGate } from './components/connections/ReadOnlyGate'
+import { streamNameOf } from './utils/paths'
 
 // Stream tab components (eagerly loaded as they're commonly used)
 import MessagesTab from './components/streams/MessagesTab'
@@ -73,8 +74,28 @@ import WorkspacePage from './components/settings/page/WorkspacePage'
 import TemplatesPage from './components/settings/page/TemplatesPage'
 
 const titled = (title: PageHandle['title']): { handle: PageHandle } => ({ handle: { title } })
-const streamTitle = (tab: string) => titled(({ streamName }) => `${streamName} · ${tab}`)
+const streamTitle = (tab: string) => titled((params) => `${streamNameOf(params)} · ${tab}`)
 const notFound = { path: '*', element: <NotFoundPage />, ...titled('Page not found') }
+
+/** The settings open from a connection, whose address they keep, and from the start screen. */
+const settings: RouteObject = {
+  path: 'settings',
+  element: <LazyRoute><SettingsLayout /></LazyRoute>,
+  children: [
+    { index: true, element: <Navigate to="connections" replace /> },
+    { path: 'connections', element: <LazyRoute><ConnectionsPage /></LazyRoute>, ...titled('Connections · Settings') },
+    { path: 'connections/new', element: <LazyRoute><ConnectionEditPage mode="create" /></LazyRoute>, ...titled('New connection · Settings') },
+    { path: 'connections/:id/edit', element: <LazyRoute><ConnectionEditPage mode="edit" /></LazyRoute>, ...titled('Edit connection · Settings') },
+    { path: 'proto', element: <LazyRoute><ProtoPage /></LazyRoute>, ...titled('Proto files · Settings') },
+    { path: 'proto/new', element: <LazyRoute><ProtoSourceEditPage mode="create" /></LazyRoute>, ...titled('New proto source · Settings') },
+    { path: 'proto/:id/edit', element: <LazyRoute><ProtoSourceEditPage mode="edit" /></LazyRoute>, ...titled('Edit proto source · Settings') },
+    { path: 'mappings', element: <LazyRoute><MappingsPage /></LazyRoute>, ...titled('Mappings · Settings') },
+    { path: 'templates', element: <LazyRoute><TemplatesPage /></LazyRoute>, ...titled('Templates · Settings') },
+    { path: 'preferences', element: <LazyRoute><PreferencesPage /></LazyRoute>, ...titled('Preferences · Settings') },
+    { path: 'workspace', element: <LazyRoute><WorkspacePage /></LazyRoute>, ...titled('Workspace · Settings') },
+    notFound,
+  ],
+}
 
 export const router = createBrowserRouter([
   {
@@ -162,28 +183,12 @@ export const router = createBrowserRouter([
                 element: <LazyRoute><ServicesPage /></LazyRoute>,
                 ...titled(({ name }) => (name ? `${name} · Services` : 'Services')),
               },
+              settings,
               notFound,
             ],
           },
 
-          {
-            path: 'settings',
-            element: <LazyRoute><SettingsLayout /></LazyRoute>,
-            children: [
-              { index: true, element: <Navigate to="connections" replace /> },
-              { path: 'connections', element: <LazyRoute><ConnectionsPage /></LazyRoute>, ...titled('Connections · Settings') },
-              { path: 'connections/new', element: <LazyRoute><ConnectionEditPage mode="create" /></LazyRoute>, ...titled('New connection · Settings') },
-              { path: 'connections/:id/edit', element: <LazyRoute><ConnectionEditPage mode="edit" /></LazyRoute>, ...titled('Edit connection · Settings') },
-              { path: 'proto', element: <LazyRoute><ProtoPage /></LazyRoute>, ...titled('Proto files · Settings') },
-              { path: 'proto/new', element: <LazyRoute><ProtoSourceEditPage mode="create" /></LazyRoute>, ...titled('New proto source · Settings') },
-              { path: 'proto/:id/edit', element: <LazyRoute><ProtoSourceEditPage mode="edit" /></LazyRoute>, ...titled('Edit proto source · Settings') },
-              { path: 'mappings', element: <LazyRoute><MappingsPage /></LazyRoute>, ...titled('Mappings · Settings') },
-              { path: 'templates', element: <LazyRoute><TemplatesPage /></LazyRoute>, ...titled('Templates · Settings') },
-              { path: 'preferences', element: <LazyRoute><PreferencesPage /></LazyRoute>, ...titled('Preferences · Settings') },
-              { path: 'workspace', element: <LazyRoute><WorkspacePage /></LazyRoute>, ...titled('Workspace · Settings') },
-              notFound,
-            ],
-          },
+          settings,
         ],
       },
 

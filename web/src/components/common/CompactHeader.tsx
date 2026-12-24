@@ -9,6 +9,7 @@ import {
   useConnectionHealth,
   useConnectionPolicy,
   useConnections,
+  useSettingsPaths,
   type ConnectionStatus,
 } from '@/contexts/connection'
 import { ConnectionBadges } from '@/components/connections/ConnectionBadges'
@@ -23,7 +24,7 @@ import { lastSettingsTab } from '@/components/settings/page/settingsNav'
 import { Badge, ChevronDownIcon, LogoIcon, PlusIcon, RefreshIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { isPlainClick } from '@/utils/clicks'
-import { connectionPaths, HOME_PATH, isSettingsPath, settingsPaths } from '@/utils/paths'
+import { connectionPaths, isSettingsPath } from '@/utils/paths'
 import { LazyServerInfo } from '../streams/LazyServerInfo'
 import { SIDEBAR_PANEL_ID } from './Sidebar'
 import Tooltip from './Tooltip'
@@ -107,9 +108,10 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
   }
 
   const { pathname } = useLocation()
+  const settingsPaths = useSettingsPaths()
   /** Where a connection of the menu leads: the one the settings were opened from is still on its page. */
   const pageOf = (id: string) =>
-    id === connectionId && isSettingsPath(pathname) ? (tabPage() ?? HOME_PATH) : connectionPaths(id).streams
+    (id === connectionId && isSettingsPath(pathname) && tabPage(id)) || connectionPaths(id).streams
 
   const policy = useConnectionPolicy()
 
@@ -210,7 +212,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
             )}
 
             {serverVersion && (
-              <span className="text-2xs font-medium text-accent-text bg-accent-light border border-blue-200 rounded px-1.5 py-0.5 shrink-0 hidden md:inline">
+              <span className="text-2xs font-medium text-accent-text bg-accent-light border border-blue-200 rounded px-1.5 py-0.5 shrink-0 hidden xl:inline">
                 v{serverVersion}
               </span>
             )}

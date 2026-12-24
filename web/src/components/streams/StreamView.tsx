@@ -9,6 +9,7 @@ import type { StreamScope } from '@/stores/drafts/draftStore'
 import { useMessagesView } from '@/stores/drafts/messagesView'
 import type { HeaderDraft } from '@/stores/drafts/messageParts'
 import { hasPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
+import { streamNameOf } from '@/utils/paths'
 import { toast } from '@/utils/toast'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { useResizablePanel } from '@/hooks/useResizablePanel'
@@ -32,8 +33,8 @@ export interface StreamViewOutletContext {
   connectionId: string
   connectionName?: string
   streamName: string
-  /** The stream was deleted; only the Publish tab with a draft still opens. */
-  streamGone: boolean
+  /** The stream is not there; only the Publish tab with a draft still opens. `deleted` once this page has seen it. */
+  streamGone: 'deleted' | 'missing' | null
   selectedMessage: SelectedMessage | null
   setSelectedMessage: (msg: SelectedMessage | null) => void
   /** The message deleted last on this page. */
@@ -48,7 +49,7 @@ export interface StreamViewOutletContext {
 }
 
 export default function StreamView() {
-  const { streamName } = useParams<{ streamName: string }>()
+  const streamName = streamNameOf(useParams())
   const { connectionId, currentConnection, handleOpenMappings } = useOutletContext<ConnectionOutletContext>()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -198,7 +199,7 @@ export default function StreamView() {
             connectionId,
             connectionName: currentConnection?.name,
             streamName,
-            streamGone: streamMissing,
+            streamGone: streamMissing ? (streamDeleted ? 'deleted' : 'missing') : null,
             selectedMessage,
             setSelectedMessage: handleSelectMessage,
             deletedMessage,

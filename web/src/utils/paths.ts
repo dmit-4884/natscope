@@ -3,10 +3,12 @@
 export type StreamTab = 'messages' | 'config' | 'consumers' | 'relations' | 'publish'
 
 const CONNECTION_ROOT = '/c'
-const SETTINGS_ROOT = '/settings'
 
 /** The page to choose a connection on; it goes on to the last one used. */
 export const HOME_PATH = '/'
+
+/** The state of a link to `HOME_PATH` that wants the list of connections and not the last one. */
+export const CHOOSE_CONNECTION = { choosing: true }
 
 const segment = encodeURIComponent
 
@@ -43,24 +45,44 @@ export function connectionPaths(connectionId: string) {
 
 export type ConnectionPaths = ReturnType<typeof connectionPaths>
 
-/** The settings hold what all connections share, so their pages belong to none. */
-export const settingsPaths = {
-  root: SETTINGS_ROOT,
-  tab: (tab: string) => `${SETTINGS_ROOT}/${tab}`,
-  connections: `${SETTINGS_ROOT}/connections`,
-  newConnection: `${SETTINGS_ROOT}/connections/new`,
-  connection: (id: string) => `${SETTINGS_ROOT}/connections/${segment(id)}/edit`,
-  protoSources: `${SETTINGS_ROOT}/proto`,
-  newProtoSource: `${SETTINGS_ROOT}/proto/new`,
-  protoSource: (id: string) => `${SETTINGS_ROOT}/proto/${segment(id)}/edit`,
-  mappings: (subject?: string) => withQuery(`${SETTINGS_ROOT}/mappings`, { subject }),
-  templates: (editId?: string) => withQuery(`${SETTINGS_ROOT}/templates`, { edit: editId }),
+/**
+ * The settings hold what all connections share. Their address carries the connection they were opened from, so a link to
+ * them opens in a new tab on the same one; null is for the start screen, which has none.
+ */
+export function settingsPaths(connectionId: string | null) {
+  const root = `${connectionId === null ? '' : `${CONNECTION_ROOT}/${segment(connectionId)}`}/settings`
+  return {
+    root,
+    tab: (tab: string) => `${root}/${tab}`,
+    connections: `${root}/connections`,
+    newConnection: `${root}/connections/new`,
+    connection: (id: string) => `${root}/connections/${segment(id)}/edit`,
+    protoSources: `${root}/proto`,
+    newProtoSource: `${root}/proto/new`,
+    protoSource: (id: string) => `${root}/proto/${segment(id)}/edit`,
+    mappings: (subject?: string) => withQuery(`${root}/mappings`, { subject }),
+    templates: (editId?: string) => withQuery(`${root}/templates`, { edit: editId }),
+  }
 }
+
+export type SettingsPaths = ReturnType<typeof settingsPaths>
 
 const isUnder = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
 
+const SETTINGS_PATH = /^(?:\/c\/[^/]+)?\/settings(?:\/([^/]*)|$)/
+
 export function isSettingsPath(path: string): boolean {
-  return isUnder(path, SETTINGS_ROOT)
+  return SETTINGS_PATH.test(path)
+}
+
+/** The tab of the settings a path opens; empty for any other path. */
+export function settingsTabOf(path: string): string {
+  return SETTINGS_PATH.exec(path)?.[1] ?? ''
+}
+
+/** The stream a route names. No stream has a slash in its name, but the router turns a "%2F" in one into a slash. */
+export function streamNameOf(params: { streamName?: string }): string | undefined {
+  return params.streamName?.replace(/\//g, '%2F')
 }
 
 /** Whether the page at `path` belongs to the section at `sectionPath`, such as a stream to the streams. */

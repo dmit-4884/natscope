@@ -3,8 +3,8 @@ import { NavLink, Outlet, useLocation, useNavigate, useOutletContext } from 'rea
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
 import { CloseIcon, BoltIcon, DocumentIcon, CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { tabPage } from '@/contexts/connection'
-import { HOME_PATH, settingsPaths } from '@/utils/paths'
+import { tabPage, useConnectionId, useSettingsPaths } from '@/contexts/connection'
+import { CHOOSE_CONNECTION, HOME_PATH, settingsTabOf } from '@/utils/paths'
 import { rememberSettingsTab, SETTINGS_PAGES, type SettingsTab } from './settingsNav'
 
 function MappingsIcon({ className }: { className?: string }) {
@@ -45,6 +45,8 @@ const TAB_ICONS: Record<SettingsTab, ComponentType<{ className?: string }>> = {
 export default function SettingsLayout() {
   const location = useLocation()
   const navigate = useNavigate()
+  const connectionId = useConnectionId()
+  const settingsPaths = useSettingsPaths()
   // A nested outlet does not pass the context of its parent on.
   const parentCtx = useOutletContext<ConnectionOutletContext | undefined>()
 
@@ -55,9 +57,13 @@ export default function SettingsLayout() {
   }, [location.pathname])
 
   // The next visit starts on the same tab, whichever way it was opened.
-  useEffect(() => rememberSettingsTab(location.pathname.split('/')[2] ?? ''), [location.pathname])
+  useEffect(() => rememberSettingsTab(settingsTabOf(location.pathname)), [location.pathname])
 
-  const handleClose = () => navigate(tabPage() ?? HOME_PATH)
+  const handleClose = () => {
+    const page = tabPage(connectionId)
+    if (page) navigate(page)
+    else navigate(HOME_PATH, { state: CHOOSE_CONNECTION })
+  }
 
   return (
     <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-surface-secondary">

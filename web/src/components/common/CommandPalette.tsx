@@ -2,14 +2,16 @@ import { useState, useCallback, useMemo } from 'react'
 import { Command } from 'cmdk'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useNavigate } from 'react-router-dom'
-import { useConnectionId, useConnectionPaths } from '@/contexts/connection'
+import { leaveConnection, useConnectionId, useConnectionPaths, useSettingsPaths } from '@/contexts/connection'
+import { getErrorMessage } from '@/api/errors'
 import { useObjectBuckets } from '@/contexts/objects'
 import { useDisplayPreferences, useUpdateSettings } from '@/contexts/settings'
 import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
+import { Button } from '@/components/ui'
 import { SETTINGS_PAGES } from '@/components/settings/page/settingsNav'
 import { usePreferencesStore } from '@/stores/preferencesStore'
-import { HOME_PATH, settingsPaths } from '@/utils/paths'
+import { CHOOSE_CONNECTION, HOME_PATH } from '@/utils/paths'
 
 const SHOWN_RECENT_COMMANDS = 5
 
@@ -84,10 +86,12 @@ export default function CommandPalette() {
 
   const connectionId = useConnectionId()
   const paths = useConnectionPaths()
+  const settingsPaths = useSettingsPaths()
   const wanted = open ? connectionId : null
   const streams = useStreamNames(wanted)
   const objectBuckets = useObjectBuckets(wanted ?? undefined)
   const loadingResources = streams.isLoading || objectBuckets.isLoading
+  const unlisted = streams.isError ? { what: 'Streams and buckets', ...streams } : objectBuckets.isError ? { what: 'Object buckets', ...objectBuckets } : null
 
   const resourceCommands = useMemo<CommandItem[]>(() => {
     const resource = (kind: string, label: string, names: Iterable<string>, to: (name: string) => string): CommandItem[] =>
@@ -132,7 +136,10 @@ export default function CommandPalette() {
           id: 'disconnect',
           label: 'Disconnect',
           group: 'Connection',
-          action: () => navigate(HOME_PATH, { state: { choosing: true } }),
+          action: () => {
+            leaveConnection(connectionId)
+            navigate(HOME_PATH, { state: CHOOSE_CONNECTION })
+          },
         },
       ]
     : []
@@ -192,7 +199,7 @@ export default function CommandPalette() {
 
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="px-4 py-8 text-sm text-content-tertiary text-center">
-              {loadingResources ? 'Loading streams and buckets…' : 'No results found.'}
+              {loadingResources ? 'Loading streams and buckets…' : unlisted ? 'Nothing found among what is listed.' : 'No results found.'}
             </Command.Empty>
 
             <PaletteGroup heading="Recent" items={recentItems} onRun={runCommand} recent />
@@ -202,6 +209,17 @@ export default function CommandPalette() {
             <PaletteGroup heading="Preferences" items={inGroup('Preferences')} onRun={runCommand} />
             <PaletteGroup heading="Connection" items={inGroup('Connection')} onRun={runCommand} labelClassName="text-status-error-text" />
           </Command.List>
+
+          {unlisted && (
+            <div role="alert" className="border-t border-border px-4 py-2 flex items-center justify-between gap-3 text-xs text-status-error-text">
+              <span className="min-w-0 break-words">
+                {unlisted.what} are not listed: {getErrorMessage(unlisted.error)}
+              </span>
+              <Button size="sm" variant="secondary" loading={unlisted.isFetching} onClick={() => void unlisted.refetch()}>
+                Retry
+              </Button>
+            </div>
+          )}
 
           <div className="border-t border-border px-4 py-2 flex items-center justify-between text-xs text-content-muted">
             <div className="flex items-center gap-2">

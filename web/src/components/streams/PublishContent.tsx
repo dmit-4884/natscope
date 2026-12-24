@@ -60,8 +60,8 @@ interface PublishContentProps {
   /** Told in the outcome of a publish, which may come after a switch to another connection. */
   connectionName?: string
   streamName: string
-  /** The stream is no more: the message stays to be copied. */
-  streamGone?: boolean
+  /** The stream is not there: the message stays to be copied. */
+  streamGone?: 'deleted' | 'missing' | null
   subjectPattern: string
   onSubjectPatternChange: (pattern: string) => void
   draft: MessageDraft
@@ -95,7 +95,7 @@ export default function PublishContent({
   connectionId,
   connectionName,
   streamName,
-  streamGone = false,
+  streamGone = null,
   subjectPattern,
   onSubjectPatternChange,
   draft,
@@ -338,7 +338,7 @@ export default function PublishContent({
   const oversize = !incrementMode && !!maxMsgSize && maxMsgSize > 0 && messageBytes > maxMsgSize
 
   const publishDisabledReason = useMemo(() => {
-    if (streamGone) return 'The stream was deleted'
+    if (streamGone) return streamGone === 'deleted' ? 'The stream was deleted' : 'There is no such stream on this connection'
     if (!subjectPattern) return 'Select a subject pattern'
     if (!valuesFit || subjectError) return 'Fix the subject above'
     if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
@@ -458,8 +458,15 @@ export default function PublishContent({
   return (
     <div className="p-4 space-y-4" onKeyDown={onSubmitShortcut(publish)}>
       {streamGone && (
-        <Alert variant="error" title="This stream was deleted" data-testid="publish-stream-gone">
-          Nothing can be published to {streamName} any more. Your message stays here, so you can copy it.
+        <Alert
+          variant="error"
+          title={streamGone === 'deleted' ? 'This stream was deleted' : `Stream "${streamName}" not found`}
+          data-testid="publish-stream-gone"
+        >
+          {streamGone === 'deleted'
+            ? `Nothing can be published to ${streamName} any more.`
+            : 'It may have been deleted, or it lives on a different server than the one this connection leads to now.'}{' '}
+          Your message stays here, so you can copy it.
         </Alert>
       )}
       <DraftNotKept kept={draftKept} />

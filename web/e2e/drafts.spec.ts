@@ -11,6 +11,16 @@ async function pick(page: Page, subject: string) {
   await page.getByRole('option', { name: subject, exact: true }).click()
 }
 
+/** Far quicker than `fill` for megabytes of text. */
+async function paste(page: Page, text: string) {
+  await editor(page).press('ControlOrMeta+a')
+  await editor(page).evaluate((element, data) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', data)
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, text)
+}
+
 const updateStream = (connectionId: string, streamName: string, change: object) =>
   call('natscope.nats.management.v1.ManagementService', 'UpdateStream', { connectionId, streamName, ...change })
 
@@ -86,12 +96,7 @@ test.describe('drafts', () => {
     await page.goto(env.at(`/streams/${DRAFTY}/publish`))
     await pick(page, 'drafty.big')
     await expect(editor(page)).toBeVisible()
-    await editor(page).press('ControlOrMeta+a')
-    await editor(page).evaluate((element) => {
-      const clipboardData = new DataTransfer()
-      clipboardData.setData('text/plain', `"${'x'.repeat(11_000_000)}"`)
-      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
-    })
+    await paste(page, `"${'x'.repeat(11_000_000)}"`)
     await expect(page.getByTestId('draft-not-kept')).toBeVisible()
 
     await page.goto(env.at(`/streams/${STREAM}/publish`))
@@ -99,6 +104,41 @@ test.describe('drafts', () => {
     await editor(page).fill('{"short":"second"}')
     await page.reload()
     await expect(editor(page)).toContainText('"second"')
+  })
+
+  test('a message this tab had no room for comes back from the storage the tabs share', async ({ page, context, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.big'] })
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    await pick(page, PLAIN_SUBJECT)
+    await paste(page, `"${'x'.repeat(3_000_000)}"`)
+    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+    const other = await context.newPage()
+    await other.goto(env.at(`/streams/${STREAM}/publish`))
+    await editor(other).fill('"short"')
+
+    await page.goto(env.at(`/streams/${DRAFTY}/publish`))
+    await pick(page, 'drafty.big')
+    await paste(page, `"${'y'.repeat(3_000_000)}"`)
+    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+    await expect(page.getByTestId('draft-not-kept')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText('2.9 MB').first()).toBeVisible()
+  })
+
+  test('JSON that is not finished stays when somebody else changes the stream', async ({ page, env }) => {
+    await recreateStream(env.connectionId, DRAFTY, { subjects: ['drafty.>'], maxMsgs: '100' })
+    await page.goto(env.at(`/streams/${DRAFTY}/config`))
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByText('JSON View').click()
+    const text = page.getByLabel('Configuration as JSON')
+    const broken = (await text.inputValue()).replace('"description": ""', '"description": "mine"').replace(/"max_msgs": 100/, '"max_msgs": ')
+    await text.fill(broken)
+    await updateStream(env.connectionId, DRAFTY, { maxMsgs: '80' })
+
+    await expect(page.getByTestId('edit-notice')).toContainText('once the JSON is complete', { timeout: 15_000 })
+    await expect(text).toHaveValue(broken)
+    await text.fill(broken.replace('"max_msgs": ', '"max_msgs": 100'))
+    await expect(text).toHaveValue(/"description": "mine"[^]*"max_msgs": 80/)
   })
 
   test('an edit of a stream comes back marked, on top of what changed meanwhile', async ({ page, env }) => {

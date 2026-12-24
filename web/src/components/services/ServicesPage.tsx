@@ -23,8 +23,7 @@ import {
 } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { settingsPaths } from '@/utils/paths'
-import { useConnectionPaths } from '@/contexts/connection'
+import { useConnectionPaths, useSettingsPaths } from '@/contexts/connection'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { ServiceDetail } from './ServiceDetail'
@@ -51,6 +50,7 @@ function Notice({ children, testId }: { children: React.ReactNode; testId: strin
 
 export default function ServicesPage() {
   const paths = useConnectionPaths()
+  const settingsPaths = useSettingsPaths()
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const { name } = useParams<{ name?: string }>()
   const navigate = useNavigate()

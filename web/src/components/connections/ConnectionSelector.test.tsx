@@ -17,12 +17,11 @@ vi.mock('@/api/connections', async (importOriginal) => ({
   testConnection: vi.fn(),
 }))
 
-const last = vi.hoisted(() => ({ id: null as string | null, forget: vi.fn() }))
+const last = vi.hoisted(() => ({ id: null as string | null }))
 
 vi.mock('@/contexts/connection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/connection')>()),
   lastConnectionId: () => last.id,
-  forgetLastConnection: last.forget,
 }))
 
 const api = vi.mocked(connectionsApi)
@@ -77,7 +76,6 @@ describe('ConnectionSelector', () => {
 
     expect(await screen.findByRole('button', { name: /prod/ })).toBeInTheDocument()
     expect(screen.queryByText('streams page')).not.toBeInTheDocument()
-    expect(last.forget).toHaveBeenCalledTimes(state ? 1 : 0)
   })
 
   it('stays on the list when the chosen server does not answer', async () => {

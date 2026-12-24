@@ -25,13 +25,14 @@ import {
   useDeleteConnection,
   useDuplicateConnection,
   useTestConnection,
+  useSettingsPaths,
 } from '@/contexts/connection'
 import { useMappingItems, useImportMappings } from '@/contexts/mappings'
 import { useConnectionImportExport } from '@/components/connections/manager/useConnectionImportExport'
 import { ConnectionCard } from '@/components/connections/manager/ConnectionCard'
 import { CliContextImportDialog } from '@/components/connections/manager/CliContextImportDialog'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
-import { connectionPaths, settingsPaths } from '@/utils/paths'
+import { connectionPaths } from '@/utils/paths'
 import { SettingsPage } from './SettingsPage'
 
 const PING_CONCURRENCY = 5
@@ -39,6 +40,7 @@ const NO_CONNECTIONS: SavedConnection[] = []
 
 export default function ConnectionsPage() {
   const navigate = useNavigate()
+  const settingsPaths = useSettingsPaths()
   const ctx = useOutletContext<ConnectionOutletContext | undefined>()
   const activeConnectionId = ctx?.currentConnection?.id
 

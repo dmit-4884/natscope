@@ -1,10 +1,15 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { HOME_PATH } from '@/utils/paths'
+import { tabPage, useConnectionId } from '@/contexts/connection'
+import { CHOOSE_CONNECTION, connectionIdOf, connectionPaths, HOME_PATH } from '@/utils/paths'
 
 export default function NotFoundPage() {
   const navigate = useNavigate()
   // The router counts its entries: at the first one, Back would leave the application.
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
+
+  // The connection of this tab, even where the address has none. The last one used may be that of another tab.
+  const connectionId = connectionIdOf(tabPage(useConnectionId()) ?? '')
+  const home = connectionId ? { to: connectionPaths(connectionId).streams } : { to: HOME_PATH, state: CHOOSE_CONNECTION }
 
   return (
     <div className="flex flex-1 min-h-0 bg-surface-primary overflow-y-auto p-4">
@@ -31,7 +36,7 @@ export default function NotFoundPage() {
             </button>
           )}
           <Link
-            to={HOME_PATH}
+            {...home}
             className="px-4 py-2 text-sm font-medium text-content-inverse bg-accent rounded-md hover:bg-accent-hover transition-colors"
           >
             Go Home

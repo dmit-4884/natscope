@@ -61,7 +61,7 @@ function renderAt(path = '/c/conn-1/services') {
       <Routes>
         <Route path="/c/:connectionId/services/:name?" element={<ServicesPage />} />
         <Route path="/c/:connectionId/request" element={<p>Request page</p>} />
-        <Route path="/settings/connections/:id/edit" element={<p>Connection settings</p>} />
+        <Route path="/c/:connectionId/settings/connections/:id/edit" element={<p>Connection settings</p>} />
       </Routes>
     </MemoryRouter>,
   )

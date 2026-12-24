@@ -91,7 +91,7 @@ function Harness({
   initialHeaders?: HeaderEntry[]
   jetStreamOptions?: OptionAvailability
   connectionName?: string
-  streamGone?: boolean
+  streamGone?: 'deleted' | 'missing'
   subjects?: string[]
 }) {
   const [subjectPattern, setSubjectPattern] = useState(initialPattern)
@@ -534,10 +534,18 @@ describe('PublishContent prefill from the last message', () => {
 
 describe('PublishContent of a message that cannot go out', () => {
   it('keeps the message of a deleted stream on screen', async () => {
-    const editor = await renderPublish({ initialJson: '{"typed":1}', streamGone: true })
+    const editor = await renderPublish({ initialJson: '{"typed":1}', streamGone: 'deleted' })
 
     expect(screen.getByTestId('publish-stream-gone')).toHaveTextContent('Your message stays here')
     expect(editor).toHaveValue('{"typed":1}')
+    expect(publishButton()).toBeDisabled()
+  })
+
+  it('does not call a stream deleted that this server never had', async () => {
+    await renderPublish({ initialJson: '{"typed":1}', streamGone: 'missing' })
+
+    expect(screen.getByTestId('publish-stream-gone')).toHaveTextContent(/not found.*different server/)
+    expect(screen.getByTestId('publish-stream-gone')).not.toHaveTextContent('was deleted')
     expect(publishButton()).toBeDisabled()
   })
 

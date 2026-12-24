@@ -16,28 +16,23 @@ export function rememberTabPage(path: string): void {
 }
 
 /**
- * The connection page this tab was on. A tab that starts in the settings takes the last connection used, and holds on to
- * it when another tab moves to the next one.
+ * The page a tab goes back to from an address that shows none of a connection: the one it was on or, in a tab opened on
+ * that address, the streams of the connection in it. Null when the tab has no connection.
  */
-export function tabPage(): string | null {
+export function tabPage(connectionId: string | null): string | null {
   page ??= tabStore.get(TAB_PAGE_KEY)
-  if (!page) {
-    const last = lastConnectionId()
-    if (last) {
-      page = connectionPaths(last).streams
-      tabStore.set(TAB_PAGE_KEY, page)
-    }
-  }
-  return page
+  if (page && (connectionId === null || connectionIdOf(page) === connectionId)) return page
+  return connectionId && connectionPaths(connectionId).streams
 }
 
+/** The connection used last in any tab. */
 export function lastConnectionId(): string | null {
   return localStore.get(LAST_CONNECTION_KEY)
 }
 
-/** After this `/` offers the list of connections. */
-export function forgetLastConnection(): void {
+/** The tab leaves its connection, and `/` offers the list unless another tab moved on to another connection. */
+export function leaveConnection(connectionId: string): void {
   page = null
   tabStore.remove(TAB_PAGE_KEY)
-  localStore.remove(LAST_CONNECTION_KEY)
+  if (lastConnectionId() === connectionId) localStore.remove(LAST_CONNECTION_KEY)
 }

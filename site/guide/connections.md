@@ -95,7 +95,10 @@ of connections instead.
 
 A link from a colleague names a connection of their Natscope. Yours says that it does not have it; pick
 one of your connections and the same page opens there. The same happens after somebody deletes a connection
-you have open.
+you have open; messages you typed for it and did not send are listed there for you to copy.
+
+The settings opened from a connection keep it in their address too, `/c/<connection id>/settings/...`, so **Close
+settings** leads back to it from any tab.
 
 The header shows the server you are connected to at the moment. When Natscope goes over to another node, it
 says so and reads the page again.

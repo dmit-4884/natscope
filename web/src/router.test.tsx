@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router-dom'
-import { act, fireEvent, render, screen, waitFor } from '@/test/utils'
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/utils'
 import type { SavedConnection } from '@/api/connections'
 import * as connectionsApi from '@/api/connections'
 import { getHealth } from '@/api/stats'
+import { leaveConnection } from '@/contexts/connection'
+import { loadPublishDraft, unsentMessages } from '@/stores/drafts/publishDraft'
 import { connectionPaths } from '@/utils/paths'
 import { router } from './router'
 
@@ -45,19 +47,25 @@ describe('bucket routes', () => {
 })
 
 // The Request of Node takes no AbortSignal of jsdom, and the router passes one with every navigation.
+Element.prototype.scrollIntoView = () => undefined
+
 const NodeRequest = Request
-vi.stubGlobal(
-  'Request',
-  class extends NodeRequest {
-    constructor(input: RequestInfo | URL, init?: RequestInit) {
-      super(input, { ...init, signal: undefined })
-    }
-  },
-)
+class RequestWithoutSignal extends NodeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, { ...init, signal: undefined })
+  }
+}
+vi.stubGlobal('Request', RequestWithoutSignal)
 
 const saved = (id: string, over: Partial<SavedConnection> = {}): SavedConnection => ({
   id, name: id, urls: [`nats://${id}:4222`], readOnly: false, createdAt: 0, updatedAt: 0, ...over,
 })
+
+/** Another tab moved on to this connection. */
+function lastUsed(id: string) {
+  const items = new Map([['natscope:last-connection', id]])
+  vi.stubGlobal('localStorage', { getItem: (key: string) => items.get(key) ?? null, setItem: vi.fn(), removeItem: vi.fn(), length: 0 })
+}
 
 async function open(path: string) {
   const memory = createMemoryRouter(router.routes, { initialEntries: [path] })
@@ -73,7 +81,29 @@ describe('the frame of the pages', () => {
     vi.mocked(connectionsApi.getConnections).mockResolvedValue([saved('dev'), saved('eu', { label: { text: 'PROD', color: 'red' } })])
     vi.mocked(getHealth).mockResolvedValue({ url: 'nats://dev:4222', status: 'connected' })
   })
-  afterEach(() => void vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    leaveConnection('dev')
+    vi.unstubAllGlobals()
+    vi.stubGlobal('Request', RequestWithoutSignal)
+  })
+
+  it('keeps the connection of the address in the settings, whichever was used last', async () => {
+    lastUsed('eu')
+    const location = await open('/c/dev/settings/preferences')
+    expect(await screen.findByRole('button', { name: /dev/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    expect(location()).toBe('/c/dev/streams')
+  })
+
+  it('goes from the settings without a connection back to the list', async () => {
+    lastUsed('eu')
+    const location = await open('/settings/preferences')
+    fireEvent.click(await screen.findByRole('button', { name: 'Close settings' }))
+    expect(location()).toBe('/')
+    expect(await screen.findByRole('heading', { name: 'Saved Connections' })).toBeInTheDocument()
+  })
 
   it('names the page and the connection in the title of the browser tab', async () => {
     await open('/c/eu/streams')
@@ -81,22 +111,18 @@ describe('the frame of the pages', () => {
   })
 
   it.each([
-    ['/nope', 'Page not found · Natscope'],
-    ['/settings/zzz', 'Page not found · Natscope'],
-    ['/c/dev/streams/ORDERS/zzz', 'Page not found · dev · Natscope'],
-    ['/streams/ORDERS/messages', 'Page not found · Natscope'],
-  ])('says that %s is no page, with a way on', async (path, title) => {
+    ['/nope', 'Page not found · Natscope', '/'],
+    ['/settings/zzz', 'Page not found · Natscope', '/'],
+    ['/c/dev/settings/zzz', 'Page not found · Natscope', '/c/dev/streams'],
+    ['/c/dev/streams/ORDERS/zzz', 'Page not found · dev · Natscope', '/c/dev/streams'],
+    ['/streams/ORDERS/messages', 'Page not found · Natscope', '/'],
+  ])('says that %s is no page, with a way on', async (path, title, home) => {
     await open(path)
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Go Back' })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go Home' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Go Home' })).toHaveAttribute('href', home)
     expect(document.title).toBe(title)
     expect(screen.getAllByRole('main')).toHaveLength(1)
-  })
-
-  it('survives an address with a broken percent sign', async () => {
-    await open('/c/%E0%A4%A/streams/100%/messages')
-    expect(screen.getByRole('heading', { name: 'Connection not found' })).toBeInTheDocument()
   })
 
   it('opens the page of a link that names an unknown connection on the one the user picks', async () => {
@@ -119,6 +145,18 @@ describe('the frame of the pages', () => {
     vi.mocked(connectionsApi.getConnections).mockResolvedValue([saved('dev')])
     fireEvent.click(screen.getByRole('button', { name: /Unknown connection/ }))
     expect(await screen.findByRole('link', { name: /^Active connection dev/ })).toBeInTheDocument()
+  })
+
+  it('hands out the messages typed for a connection that was deleted', async () => {
+    loadPublishDraft({ connectionId: 'gone', streamName: 'ORDERS' }, 'orders.new', { messageJson: '{"typed":1}' })
+    await open('/c/gone/streams/ORDERS/publish')
+    const unsent = within(screen.getByRole('region', { name: 'Unsent messages' }))
+    expect(unsent.getByText('ORDERS · orders.new')).toBeInTheDocument()
+    expect(unsent.getByText('{"typed":1}')).toBeInTheDocument()
+
+    fireEvent.click(unsent.getByRole('button', { name: 'Discard' }))
+    expect(screen.queryByRole('region', { name: 'Unsent messages' })).not.toBeInTheDocument()
+    expect(unsentMessages('gone')).toEqual([])
   })
 
   it('keeps the page of a connection deleted in the meantime and says so', async () => {

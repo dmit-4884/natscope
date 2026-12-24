@@ -92,8 +92,11 @@ test.describe('the connection in the address', () => {
   })
 
   test('a connection deleted in another tab leaves its page with the reason and the way on', async ({ page, context, env }) => {
-    await page.goto(pageOf(otherId, `/streams/${STREAM}/messages`))
-    await expect(banner(page).getByText(OTHER)).toBeVisible()
+    await updateConnection(otherId, { readOnly: false })
+    await page.goto(pageOf(otherId, `/streams/${STREAM}/publish`))
+    await page.locator('#main-content button', { hasText: 'Select Subject Pattern' }).click()
+    await page.getByRole('option', { name: PLAIN_SUBJECT, exact: true }).click()
+    await page.locator('#main-content .cm-content').fill('{"typed":"here"}')
 
     const settings = await context.newPage()
     await settings.goto('/settings/connections')
@@ -102,8 +105,10 @@ test.describe('the connection in the address', () => {
 
     await expect(page.getByRole('heading', { name: `Connection "${OTHER}" was deleted` })).toBeVisible({ timeout: 2_000 })
     await expect(page.getByRole('main').getByRole('button', { name: new RegExp(OTHER) })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Unsent messages' })).toContainText('{"typed":"here"}')
+    expect(await page.evaluate((id) => Object.keys(localStorage).filter((key) => key.includes(id)), otherId)).toEqual([])
     await page.getByRole('main').getByRole('button', { name: /connection local\b/ }).click()
-    await expect(page).toHaveURL(env.at(`/streams/${STREAM}/messages`))
+    await expect(page).toHaveURL(env.at(`/streams/${STREAM}/publish`))
   })
 
   test('a destructive dialog names the connection', async ({ page, env }) => {
@@ -130,10 +135,29 @@ test.describe('the connection in the address', () => {
     await expect(page).toHaveURL(home)
   })
 
+  test('the settings and the way home stay on the connection of the tab, whatever another tab uses', async ({ page, context, env }) => {
+    await page.goto(env.at('/streams'))
+    await expect(banner(page).getByText('local', { exact: true })).toBeVisible()
+    const other = await context.newPage()
+    await other.goto(pageOf(otherId, '/streams'))
+    await expect(banner(other).getByText(OTHER)).toBeVisible()
+
+    const popup = context.waitForEvent('page')
+    await banner(page).getByRole('link', { name: 'Settings' }).click({ modifiers: ['ControlOrMeta'] })
+    const settings = await popup
+    await expect(banner(settings).getByText('local', { exact: true })).toBeVisible()
+    await settings.getByRole('button', { name: 'Close settings' }).click()
+    await expect(settings).toHaveURL(env.at('/streams'))
+
+    await page.goto(env.at(`/streams/${STREAM}/mesages`))
+    await page.getByRole('link', { name: 'Go Home' }).click()
+    await expect(page).toHaveURL(env.at('/streams'))
+  })
+
   test('the palette finds streams from the settings and disconnects to the list', async ({ page, env }) => {
     await page.goto(env.at('/streams'))
     await expect(banner(page).getByText('local', { exact: true })).toBeVisible()
-    await page.goto('/settings/preferences')
+    await page.goto(env.at('/settings/preferences'))
     await expect(page.getByRole('heading', { name: 'Preferences', level: 1 })).toBeVisible()
     await openPalette(page)
     await page.getByRole('combobox', { name: 'Command Palette' }).fill(STREAM)

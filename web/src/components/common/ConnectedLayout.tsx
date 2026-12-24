@@ -6,11 +6,12 @@ import {
   rememberTabPage,
   useActiveConnection,
   useConnectionHealth,
+  useSettingsPaths,
 } from '@/contexts/connection'
 import type { SavedConnection } from '@/api/connections'
 import { rereadSharedData } from '@/hooks/sharedData'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
-import { isSettingsPath, settingsPaths } from '@/utils/paths'
+import { isSettingsPath } from '@/utils/paths'
 import { toast } from '@/utils/toast'
 import { Spinner } from '@/components/ui'
 import { ConnectionProblem } from '../connections/ConnectionProblem'
@@ -21,7 +22,7 @@ import { MainContent } from './MainContent'
 import Sidebar from './Sidebar'
 
 export interface ConnectionOutletContext {
-  /** The connection in the address; on a settings page the one the tab goes back to, empty without one. */
+  /** The connection in the address; empty in settings opened from the start screen. */
   connectionId: string
   currentConnection: SavedConnection | null
   handleOpenMappings: (subjectPattern?: string) => void
@@ -68,9 +69,10 @@ export default function ConnectedLayout() {
   const [seen, setSeen] = useState<SavedConnection | null>(null)
   if (connection && connection !== seen) setSeen(connection)
 
+  const settingsPaths = useSettingsPaths()
   const handleOpenMappings = useCallback(
     (subjectPattern?: string) => navigate(settingsPaths.mappings(subjectPattern)),
-    [navigate],
+    [navigate, settingsPaths],
   )
 
   const outletContext = useMemo<ConnectionOutletContext>(

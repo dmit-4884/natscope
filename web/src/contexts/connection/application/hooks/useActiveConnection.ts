@@ -1,20 +1,24 @@
 import { useMemo } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
-import { connectionIdOf, connectionPaths, isSettingsPath, type ConnectionPaths } from '@/utils/paths'
+import { connectionIdOf, connectionPaths, settingsPaths, type ConnectionPaths, type SettingsPaths } from '@/utils/paths'
 import { useConnections } from '../queries/useConnectionList'
-import { tabPage } from '../tabPage'
 
-/** The connection of this tab: the one in the address or, on a settings page, the one the tab goes back to. */
+/** The connection of this tab: the one in the address. */
 export function useConnectionId(): string | null {
-  const { pathname } = useLocation()
-  return connectionIdOf(isSettingsPath(pathname) ? (tabPage() ?? '') : pathname)
+  return connectionIdOf(useLocation().pathname)
 }
 
 /** The addresses of the pages of this tab's connection. */
 export function useConnectionPaths(): ConnectionPaths {
   const connectionId = useConnectionId() ?? ''
   return useMemo(() => connectionPaths(connectionId), [connectionId])
+}
+
+/** The addresses of the settings, opened from this tab's connection or from the start screen. */
+export function useSettingsPaths(): SettingsPaths {
+  const connectionId = useConnectionId()
+  return useMemo(() => settingsPaths(connectionId), [connectionId])
 }
 
 export interface ActiveConnection {

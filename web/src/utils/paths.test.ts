@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { connectionIdOf, connectionPaths, isInSection, isSettingsPath, pathOnConnection, settingsPaths } from './paths'
+import {
+  connectionIdOf,
+  connectionPaths,
+  isInSection,
+  isSettingsPath,
+  pathOnConnection,
+  settingsPaths,
+  settingsTabOf,
+  streamNameOf,
+} from './paths'
 
 describe('connectionPaths', () => {
   const paths = connectionPaths('c1')
@@ -19,10 +28,16 @@ describe('connectionPaths', () => {
 })
 
 describe('settingsPaths', () => {
+  it('carry the connection they were opened from', () => {
+    expect(settingsPaths('c 1').connection('c2')).toBe('/c/c%201/settings/connections/c2/edit')
+    expect(settingsPaths(null).root).toBe('/settings')
+  })
+
   it('leaves an absent query out', () => {
-    expect(settingsPaths.mappings()).toBe('/settings/mappings')
-    expect(settingsPaths.mappings('orders.>')).toBe('/settings/mappings?subject=orders.%3E')
-    expect(settingsPaths.templates('t 1')).toBe('/settings/templates?edit=t%201')
+    const paths = settingsPaths(null)
+    expect(paths.mappings()).toBe('/settings/mappings')
+    expect(paths.mappings('orders.>')).toBe('/settings/mappings?subject=orders.%3E')
+    expect(paths.templates('t 1')).toBe('/settings/templates?edit=t%201')
   })
 })
 
@@ -33,7 +48,8 @@ describe('reading a path', () => {
     ['/c/%E0%A4%A/streams', '%E0%A4%A'],
     ['/c/', null],
     ['/consumers', null],
-    ['/settings/connections/c1/edit', null],
+    ['/settings/connections/c2/edit', null],
+    ['/c/c1/settings/connections/c2/edit', 'c1'],
   ])('finds the connection of %s', (path, id) => {
     expect(connectionIdOf(path)).toBe(id)
   })
@@ -43,8 +59,22 @@ describe('reading a path', () => {
     expect(isInSection('/c/c1/kv/config', kvBuckets)).toBe(true)
     expect(isInSection('/c/c1/streams/kvdata/messages', kvBuckets)).toBe(false)
     expect(isInSection('/c/c1/kvdata', kvBuckets)).toBe(false)
-    expect(isSettingsPath('/settings')).toBe(true)
-    expect(isSettingsPath('/settingsx')).toBe(false)
+  })
+
+  it.each([
+    ['/settings', true, ''],
+    ['/settings/proto/new', true, 'proto'],
+    ['/c/c1/settings/mappings', true, 'mappings'],
+    ['/settingsx', false, ''],
+    ['/c/c1/streams/settings/config', false, ''],
+  ])('knows whether %s is of the settings', (path, isSettings, tab) => {
+    expect(isSettingsPath(path)).toBe(isSettings)
+    expect(settingsTabOf(path)).toBe(tab)
+  })
+
+  it('keeps an encoded slash in the name of a stream', () => {
+    expect(streamNameOf({ streamName: 'a/b' })).toBe('a%2Fb')
+    expect(streamNameOf({})).toBeUndefined()
   })
 
   it('opens the page of a link on another connection', () => {

@@ -4,7 +4,7 @@ import { useProtoSources, useSchemaStatus } from '@/contexts/proto'
 import { Spinner, Button, EmptyState, QueryErrorState } from '@/components/ui'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import type { ProtoSource } from '@/api/protoSources'
-import { settingsPaths } from '@/utils/paths'
+import { useSettingsPaths } from '@/contexts/connection'
 import ProtoSourceCard from './ProtoSourceCard'
 import SchemaBrowser from './SchemaBrowser'
 import SchemaConflicts from './SchemaConflicts'
@@ -40,9 +40,8 @@ export default function ProtoManager() {
   const { data: status } = useSchemaStatus()
   const conflicts = status?.conflicts ?? []
 
-  // ProtoManager is only rendered inside the dedicated Settings page
-  // (/settings/proto), so create/edit always route to full-width pages.
   const navigate = useNavigate()
+  const settingsPaths = useSettingsPaths()
 
   const handleAddSource = () => {
     navigate(settingsPaths.newProtoSource)

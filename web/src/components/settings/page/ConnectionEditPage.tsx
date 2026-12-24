@@ -20,6 +20,7 @@ import {
   useCreateConnection,
   useUpdateConnection,
   useTestConnection,
+  useSettingsPaths,
 } from '@/contexts/connection'
 import { ConnectionForm } from '@/components/connections/manager/ConnectionForm'
 import { ConnectionChecks } from '@/components/connections/manager/ConnectionChecks'
@@ -27,7 +28,6 @@ import { ServerTests } from '@/components/connections/manager/ServerTests'
 import { emptyTls, noSecretsSet, type ConnectionFormData } from '@/components/connections/manager/connectionFormData'
 import { buildAuth, changesDestination, connectionPatch } from '@/components/connections/manager/connectionPatch'
 import { connectionChecks, type SavedConnection, type TestConnectionResponse } from '@/api/connections'
-import { settingsPaths } from '@/utils/paths'
 
 interface Props {
   mode: 'create' | 'edit'
@@ -99,6 +99,7 @@ function formFromConnection(c: SavedConnection): ConnectionFormData {
 /** Full-page editor for a saved NATS connection. */
 export default function ConnectionEditPage({ mode }: Props) {
   const navigate = useNavigate()
+  const settingsPaths = useSettingsPaths()
   const queryClient = useQueryClient()
   const { id } = useParams<{ id: string }>()
 
