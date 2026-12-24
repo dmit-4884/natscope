@@ -13,6 +13,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
@@ -56,13 +57,30 @@ func decodeItems[T any](raw json.RawMessage) (items []T, problem string) {
 	if p.Items == nil {
 		return nil, sectionDamaged
 	}
-	if err := json.Unmarshal(p.Items, &items); err != nil {
-		if named, ok := errors.AsType[*errs.InvalidRequestError](err); ok {
-			return nil, named.Reason
-		}
+	var texts []json.RawMessage
+	if json.Unmarshal(p.Items, &texts) != nil {
 		return nil, sectionDamaged
 	}
+	for _, text := range texts {
+		var item T
+		if err := json.Unmarshal(text, &item); err != nil {
+			return nil, damageOf(text, err)
+		}
+		items = append(items, item)
+	}
 	return items, ""
+}
+
+// damageOf says what is wrong with an item, as far as it is known.
+func damageOf(item json.RawMessage, err error) string {
+	known, ok := errors.AsType[*errs.InvalidRequestError](err)
+	var named struct {
+		Name string `json:"name"`
+	}
+	if !ok || json.Unmarshal(item, &named) != nil {
+		return sectionDamaged
+	}
+	return fmt.Sprintf("%s: %s", cmp.Or(named.Name, "(no name)"), known.Reason)
 }
 
 const (

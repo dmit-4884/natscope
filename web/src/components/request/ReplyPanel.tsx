@@ -7,6 +7,7 @@ import { useMessageTypes } from '@/contexts/proto'
 import { Alert, Badge, EmptyState, SearchableSelect, Spinner, SwitchHorizontalIcon } from '@/components/ui'
 import { decodeBase64ToBytes, decodeBase64ToUtf8 } from '@/utils/base64'
 import { ExactNumber, parseJson } from '@/utils/json'
+import { readableHeaders } from '@/utils/messageHeaders'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
 import { DecodeNotices } from '../messages/DecodeNotices'
 import PayloadViewer from '../messages/PayloadViewer'
@@ -225,7 +226,7 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
                 rawData={reply.data_base64}
                 decodedData={current?.data ?? undefined}
                 jsonData={jsonData ?? undefined}
-                headers={reply.headers}
+                headers={reply.headers && readableHeaders(reply.headers)}
                 isDecoding={isDecoding}
                 defaultMode={showDecoded ? 'decoded' : jsonData ? 'json' : 'raw'}
               />

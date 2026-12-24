@@ -745,6 +745,8 @@ func TestTemplateHeaders_ReadAsTheyAreWritten(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, text, string(written))
 
-	_, problem := decodeItems[templateItem](json.RawMessage(`{"version":1,"items":[{"name":"t","headers":{"X-N":1}}]}`))
-	assert.Equal(t, `the value of the header "X-N" is neither a text nor a list of texts`, problem)
+	for _, value := range []string{"1", "null", "[1]", `{"a":"b"}`} {
+		_, problem := decodeItems[templateItem](json.RawMessage(`{"version":1,"items":[{"name":"ok"},{"name":"order","headers":{"X-N":` + value + `}}]}`))
+		assert.Equal(t, `order: the value of the header "X-N" is neither a text nor a list of texts`, problem, value)
+	}
 }

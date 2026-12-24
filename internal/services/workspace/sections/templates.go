@@ -51,9 +51,9 @@ func (h *headerValues) UnmarshalJSON(data []byte) error {
 	for name, text := range raw {
 		var one string
 		values := []string{}
-		if json.Unmarshal(text, &one) == nil {
+		if string(text) != "null" && json.Unmarshal(text, &one) == nil {
 			values = []string{one}
-		} else if json.Unmarshal(text, &values) != nil {
+		} else if json.Unmarshal(text, &values) != nil || values == nil {
 			return errs.InvalidRequest("the value of the header %q is neither a text nor a list of texts", name)
 		}
 		(*h)[name] = values

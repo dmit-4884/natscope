@@ -58,21 +58,27 @@ test.describe('Publish editor', () => {
     await expect(editor).toHaveText('{"a":1}')
   })
 
-  test('a file in base64 opens at once and keeps its line', async ({ page, env }) => {
+  test('a file in base64 opens at once and keeps its line, and other long lines wrap', async ({ page, env }) => {
     await page.goto(env.at(`/streams/${STREAM}/publish`))
     await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()
     await page.getByRole('option', { name: `${subject}.>`, exact: true }).click()
     const editor = page.locator('#main-content .cm-content')
     await expect(editor).toHaveClass(/cm-lineWrapping/)
-    await editor.click()
-    await page.keyboard.press('ControlOrMeta+a')
-    await editor.evaluate((element, text) => {
-      const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
-      const clipboardData = new DataTransfer()
-      clipboardData.setData('text/plain', text)
-      Object.defineProperty(event, 'clipboardData', { value: clipboardData })
-      element.dispatchEvent(event)
-    }, `{\n  "file": "${'QUJD'.repeat(125_000)}"\n}`)
+    const paste = async (text: string) => {
+      await editor.click()
+      await page.keyboard.press('ControlOrMeta+a')
+      await editor.evaluate((element, data) => {
+        const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/plain', data)
+        Object.defineProperty(event, 'clipboardData', { value: clipboardData })
+        element.dispatchEvent(event)
+      }, text)
+    }
+    await paste(JSON.stringify(Array.from({ length: 2_000 }, (_, id) => ({ id, name: `user${id}` }))))
+    await expect(editor).toContainText('user1999')
+    await expect(editor).toHaveClass(/cm-lineWrapping/)
+    await paste(`{\n  "file": "${'QUJD'.repeat(125_000)}"\n}`)
     await expect(page.getByText('488.3 KB').first()).toBeVisible()
     await page.waitForTimeout(500)
 

@@ -94,8 +94,9 @@ const jsonHighlight = HighlightStyle.define([
   { tag: tags.invalid, color: '#fca5a5' },
 ])
 
-const LONG_WORD_CHARS = 5_000
-const LONG_WORD = new RegExp(`\\S{${LONG_WORD_CHARS}}`)
+const LONG_WORD_CHARS = 20_000
+/** Minified JSON has no spaces either, but its punctuation breaks it. */
+const LONG_WORD = new RegExp(`[^\\s",:{}[\\]]{${LONG_WORD_CHARS}}`)
 
 function hasLongWord(doc: Text): boolean {
   for (const line of doc.iterLines()) if (line.length >= LONG_WORD_CHARS && LONG_WORD.test(line)) return true
