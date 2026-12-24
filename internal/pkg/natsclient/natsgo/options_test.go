@@ -130,7 +130,10 @@ func TestDial_MutualTLSWithAnIntermediateUnderVerifyAndMap(t *testing.T) {
 
 	t.Run("the leaf alone fails verification", func(t *testing.T) {
 		t.Parallel()
-		require.ErrorContains(t, dial(client.leafPEM), "certificate")
+		// TLS 1.3 judges the client after the handshake: the refusal arrives as an alert, or a write finds the link closed first.
+		err := dial(client.leafPEM)
+		require.Error(t, err)
+		require.Regexp(t, "certificate|connection closed by remote after TLS handshake", err.Error())
 	})
 }
 
