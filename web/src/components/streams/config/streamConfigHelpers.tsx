@@ -20,12 +20,12 @@ export function StatCard({ label, value, hint }: { label: string; value: string;
 /** Two-column label/value row. */
 export function ConfigRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="flex items-center gap-2 py-2 border-b border-gray-100 last:border-b-0">
+    <div className="flex flex-wrap items-center gap-x-2 py-2 border-b border-gray-100 last:border-b-0">
       <span className="text-sm text-content-tertiary flex items-center gap-1 shrink-0">
         {label}
         {hint && <HelpIcon hint={hint} />}
       </span>
-      <span className="text-sm text-content-primary font-medium min-w-0 break-words [overflow-wrap:anywhere]" title={value}>
+      <span className="text-sm text-content-primary font-medium max-w-full break-words" title={value}>
         {value}
       </span>
     </div>

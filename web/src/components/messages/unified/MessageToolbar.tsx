@@ -151,6 +151,7 @@ export function MessageToolbar(props: Props) {
             <>
               <Dropdown
                 size="sm"
+                label="Messages at a time"
                 value={String(limit)}
                 onChange={(v) => onLimitChange(Number(v))}
                 options={[

@@ -47,7 +47,7 @@ interface Props {
 // Dark theme matching the app's gray-900 editor chrome.
 const darkTheme = EditorView.theme(
   {
-    '&': { backgroundColor: '#111827', color: '#d1d5db', fontSize: '13px' },
+    '&': { backgroundColor: '#111827', color: '#d1d5db', fontSize: '0.8125rem' },
     '.cm-content': {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       caretColor: '#e5e7eb',

@@ -47,10 +47,10 @@ export function StreamConfigView({
 
   return (
     <div className="p-4">
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr),minmax(0,550px)] gap-4 items-start">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,30rem),1fr))] gap-4 items-start">
         <div className="flex min-w-0 flex-col gap-4">
           {/* Stats cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-3">
             <StatCard label="Messages" value={formatCount(streamDetail.messages)} hint="Total number of messages stored in the stream" />
             <StatCard label="Size" value={formatBytes(streamDetail.bytes)} hint="Total size of all messages in the stream" />
             <StatCard label="Consumers" value={String(streamDetail.consumer_count)} hint="Number of consumers attached to this stream" />
@@ -99,7 +99,7 @@ export function StreamConfigView({
               {(mirror || sources.length > 0) && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Mirror & Sources</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {mirror && (
                       <ConfigRow
                         label="Mirror Of"
@@ -131,7 +131,7 @@ export function StreamConfigView({
               {/* General */}
               <div className="mb-4 pb-4 border-b">
                 <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">General</div>
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                   <ConfigRow label="Stream Name" value={streamDetail.name} />
                   <ConfigRow
                     label="Created"
@@ -149,25 +149,25 @@ export function StreamConfigView({
 
               <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Storage & Retention</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('retention')).map(row)}</div>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('retention')).map(row)}</div>
                 </div>
 
               <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Limits</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('limits')).map(row)}</div>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">{fieldKeys(STREAM_FIELDS).filter(isIn('limits')).map(row)}</div>
                 </div>
 
               {advanced.length > 0 && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Advanced</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">{advanced}</div>
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">{advanced}</div>
                 </div>
               )}
 
               {placement && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Placement</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {placement?.cluster && <ConfigRow label="Cluster" value={placement.cluster} hint="The stream stays on this cluster" />}
                     {placement?.tags && <ConfigRow label="Server Tags" value={placement.tags.join(', ')} hint="The stream stays on servers with these tags" />}
                   </div>
@@ -188,7 +188,7 @@ export function StreamConfigView({
               {(republish || subjectTransform) && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Republish & Transforms</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {republish && (
                       <ConfigRow
                         label="Republish"
@@ -213,7 +213,7 @@ export function StreamConfigView({
               {consumerLimits && (
                 <div className="mb-4 pb-4 border-b">
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Consumer Limits</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {consumerLimits.inactive_threshold != null && (
                       <ConfigRow
                         label="Default Inactive Threshold"
@@ -236,7 +236,7 @@ export function StreamConfigView({
               {streamDetail.state && (
                 <div className={streamDetail.cluster || config.metadata ? 'mb-4 pb-4 border-b' : ''}>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">State</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     <ConfigRow label="First Sequence" value={String(streamDetail.state.first_seq)} hint="Sequence number of the first message in the stream" />
                     <ConfigRow label="Last Sequence" value={String(streamDetail.state.last_seq)} hint="Sequence number of the last message in the stream" />
                     <ConfigRow
@@ -257,7 +257,7 @@ export function StreamConfigView({
               {streamDetail.cluster && (
                 <div className={config.metadata ? 'mb-4 pb-4 border-b' : ''}>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Cluster</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {streamDetail.cluster.name && <ConfigRow label="Cluster" value={streamDetail.cluster.name} hint="Name of the NATS cluster" />}
                     {streamDetail.cluster.leader && <ConfigRow label="Leader" value={streamDetail.cluster.leader} hint="Current leader node for this stream" />}
                   </div>
@@ -278,7 +278,7 @@ export function StreamConfigView({
               {config.metadata && (
                 <div>
                   <div className="text-xs font-medium text-content-tertiary uppercase tracking-wide mb-2">Metadata</div>
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-1">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-x-6 gap-y-1">
                     {Object.entries(config.metadata).map(([key, value]) => (
                       <ConfigRow key={key} label={key} value={value} />
                     ))}

@@ -1,6 +1,7 @@
 import { useImperativeHandle, type ReactNode, type Ref } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { scrollWithin } from '@/components/ui'
+import { useTextScale } from '@/hooks/useTextScale'
 
 /** Up to this many rows are all in the document, so the find of the browser sees them. */
 const WINDOW_FROM = 500
@@ -13,7 +14,7 @@ interface WindowedRowsProps {
   count: number
   /** The element that scrolls and holds the rows. Keep it in state: an effect in here runs before a ref out there is set. */
   scroller: HTMLElement | null
-  /** Height of a row in pixels; an estimate when `measured`. */
+  /** Height of a row in pixels at the usual font size; an estimate when `measured`. */
   rowHeight: number
   /** Set when a row may be taller than `rowHeight`, for example with wrapped text. */
   measured?: boolean
@@ -24,7 +25,8 @@ interface WindowedRowsProps {
 }
 
 /** Rows of a long list. Past `windowFrom` only the ones near the visible part are rendered. */
-export function WindowedRows({ count, scroller, rowHeight, measured = false, windowFrom = WINDOW_FROM, renderRow, handle }: WindowedRowsProps) {
+export function WindowedRows({ count, scroller, rowHeight: usualHeight, measured = false, windowFrom = WINDOW_FROM, renderRow, handle }: WindowedRowsProps) {
+  const rowHeight = usualHeight * useTextScale()
   const windowed = count > windowFrom
   const virtualizer = useVirtualizer({
     count,

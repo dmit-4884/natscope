@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 're
 import { CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
 import { minutesAgoLocal, parseLocalTime, repeatedTimeNote, skippedTimeError, toLocalInput } from '@/utils/localTime'
+import { SubjectAutocomplete } from '../common/SubjectAutocomplete'
 import { validateSubject } from '../streams/config/streamConfigUtils'
 import { EMPTY_FILTERS, filterErrors, readingDirection, tidyFilters } from './searchQuery'
 
@@ -9,6 +10,7 @@ const VIEWPORT_MARGIN_PX = 8
 const ANCHOR_GAP_PX = 4
 /** With less room than this under its button the panel takes the whole height, over the button. */
 const MIN_ANCHORED_HEIGHT_PX = 320
+const MAX_SUGGESTIONS = 100
 
 interface AdvancedFiltersProps {
   filters: FilterValues
@@ -41,9 +43,6 @@ export default function AdvancedFilters({
   const [wrongFields, setWrongFields] = useState<string[]>([])
   /** Counts the resets: each one starts the fields anew, mistakes included. */
   const [resets, setResets] = useState(0)
-  const [showSubjectSuggestions, setShowSubjectSuggestions] = useState(false)
-  const subjectInputRef = useRef<HTMLInputElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLFormElement>(null)
   const [place, setPlace] = useState<{ top: number; left: number; maxHeight: number }>()
 
@@ -72,6 +71,17 @@ export default function AdvancedFilters({
     }
   }, [])
 
+  // The focus is in the panel while it is open and goes back to the button that opened it, unless the user moved it on.
+  useEffect(() => {
+    const panel = panelRef.current
+    const opener = document.activeElement
+    panel?.focus({ preventScroll: true })
+    return () => {
+      const isLost = document.activeElement === document.body || panel?.contains(document.activeElement)
+      if (isLost && opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+    }
+  }, [])
+
   // Resync the local draft when the parent's filters actually change (e.g. a
   // chip is removed in the toolbar). Keying on the serialized value avoids
   // clobbering in-progress edits when the prop is a fresh object of equal value.
@@ -81,37 +91,14 @@ export default function AdvancedFilters({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtersKey])
 
-  // Filter suggestions based on input
-  const filteredSuggestions = localFilters.subject
-    ? availableSubjects.filter((s) =>
-        s.toLowerCase().includes(localFilters.subject.toLowerCase())
-      )
-    : availableSubjects
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node) &&
-        !subjectInputRef.current?.contains(event.target as Node)
-      ) {
-        setShowSubjectSuggestions(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      if (showSubjectSuggestions) setShowSubjectSuggestions(false)
-      else onClose()
+      // The list of subjects uses the first Escape itself.
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [showSubjectSuggestions, onClose])
+  }, [onClose])
 
   const subjectError = validateSubject(localFilters.subject)
 
@@ -136,6 +123,7 @@ export default function AdvancedFilters({
   return (
     <form
       ref={panelRef}
+      tabIndex={-1}
       role="dialog"
       aria-label="Filters"
       onSubmit={(e) => {
@@ -144,7 +132,7 @@ export default function AdvancedFilters({
       }}
       style={place}
       // Fixed, because the message list clips whatever is wider than itself.
-      className="fixed w-80 max-w-[calc(100vw-16px)] flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-dropdown"
+      className="fixed w-80 max-w-[calc(100vw-16px)] flex flex-col bg-surface-primary border border-border rounded-lg shadow-lg z-dropdown focus:outline-none"
     >
       {/* Header */}
       <div className="shrink-0 px-4 py-3 border-b bg-surface-secondary flex items-center justify-between">
@@ -172,58 +160,16 @@ export default function AdvancedFilters({
             </svg>
             Subject
           </label>
-          <div className="relative">
-            <input
-              ref={subjectInputRef}
-              id="filter-subject"
-              type="text"
-              value={localFilters.subject}
-              onChange={(e) => setLocalFilters({ ...localFilters, subject: e.target.value })}
-              onFocus={() => setShowSubjectSuggestions(true)}
-              placeholder="e.g., orders.* or analytics.>"
-              aria-invalid={!!subjectError}
-              aria-describedby={subjectError ? 'filter-subject-error' : undefined}
-              className="w-full px-3 py-2 text-sm border border-border-strong rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
-            />
-            {/* Suggestions dropdown */}
-            {showSubjectSuggestions && filteredSuggestions.length > 0 && (
-              <div
-                ref={dropdownRef}
-                className="absolute z-40 mt-1 w-full bg-surface-primary border border-border-strong rounded-md shadow-lg max-h-48 overflow-auto"
-              >
-                {filteredSuggestions.map((subject, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setLocalFilters({ ...localFilters, subject })
-                      setShowSubjectSuggestions(false)
-                    }}
-                    className="w-full px-3 py-2 text-left text-sm hover:bg-accent-light focus:bg-accent-light focus:outline-none truncate font-mono"
-                    title={subject}
-                  >
-                    {localFilters.subject ? (
-                      <span>
-                        {subject
-                          .split(new RegExp(`(${localFilters.subject.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
-                          .map((part, i) =>
-                            part.toLowerCase() === localFilters.subject.toLowerCase() ? (
-                              <mark key={i} className="bg-yellow-200">
-                                {part}
-                              </mark>
-                            ) : (
-                              part
-                            )
-                          )}
-                      </span>
-                    ) : (
-                      subject
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SubjectAutocomplete
+            inputId="filter-subject"
+            value={localFilters.subject}
+            onChange={(subject) => setLocalFilters((previous) => ({ ...previous, subject }))}
+            options={availableSubjects}
+            maxOptions={MAX_SUGGESTIONS}
+            placeholder="e.g., orders.* or analytics.>"
+            invalid={!!subjectError}
+            describedBy={subjectError ? 'filter-subject-error' : undefined}
+          />
           {subjectError && (
             <p id="filter-subject-error" className="mt-1 text-xs text-status-error-text">
               {subjectError}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/errors'
 import { useConnectionPaths } from '@/contexts/connection'
@@ -53,6 +53,11 @@ export interface StreamViewOutletContext {
   streamPublishFeatures?: StreamPublishFeatures
 }
 
+/** Router state of a message opened over the list on a narrow screen. */
+interface MessageStep {
+  coversList: true
+}
+
 export default function StreamView() {
   const streamName = streamNameOf(useParams())
   const { connectionId, currentConnection, handleOpenMappings } = useOutletContext<ConnectionOutletContext>()
@@ -72,8 +77,16 @@ export default function StreamView() {
   useStreamRelations(connectionId)
   useConsumers(connectionId ?? undefined, streamName)
 
+  const location = useLocation()
+  /** On a narrow screen an open message covers the list, so it is a step of its own that Back leaves. */
+  const coversList = compact && !searchParams.has('msg')
+  const isOwnStep = (location.state as MessageStep | null)?.coversList === true
   const setLink = useCallback(
-    (link: string | null) =>
+    (link: string | null) => {
+      if (!link && isOwnStep) {
+        navigate(-1)
+        return
+      }
       setSearchParams(
         (prev) => {
           const params = new URLSearchParams(prev)
@@ -81,10 +94,16 @@ export default function StreamView() {
           else params.delete('msg')
           return params
         },
-        { replace: true },
-      ),
-    [setSearchParams],
+        coversList ? { state: { coversList } satisfies MessageStep } : { replace: true, state: location.state as unknown },
+      )
+    },
+    [setSearchParams, navigate, coversList, isOwnStep, location.state],
   )
+  const action = useNavigationType()
+  const link = searchParams.get('msg')
+  useEffect(() => {
+    if (action === 'POP' && link === null) select(null)
+  }, [action, link, location.key, select])
 
   // The address names the open message, so that it can be shared and survives a reload.
   const handleSelectMessage = useCallback(
@@ -118,7 +137,7 @@ export default function StreamView() {
   useLinkedMessage({
     connectionId: connectionId || null,
     streamName: streamName ?? null,
-    param: searchParams.get('msg'),
+    param: link,
     selected: selectedMessage,
     maxPayloadBytes: useMessagesPolicy().maxPayloadBytesInList,
     // A link by number alone gets the time of the message it opened.
@@ -138,7 +157,6 @@ export default function StreamView() {
   )
 
   // Determine current tab from URL
-  const location = useLocation()
   const isPublishTab = location.pathname.endsWith('/publish')
   const isConfigTab = location.pathname.endsWith('/config')
   const isConsumersTab = location.pathname.endsWith('/consumers')

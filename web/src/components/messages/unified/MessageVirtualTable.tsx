@@ -4,6 +4,7 @@ import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
 import type { Message } from '@/types/nats'
 import { isGap, type FeedGap, type LiveMessage } from '@/contexts/live'
+import { useTextScale } from '@/hooks/useTextScale'
 import { useToday } from '@/hooks/useToday'
 import { formatBytes, formatDateTime, formatDayTimeWithMs, formatTimestamp } from '@/utils/formatters'
 import { scrollBehavior } from '@/utils/motion'
@@ -23,7 +24,7 @@ type AnyMessage = Message | LiveMessage
 type AnyRow = AnyMessage | FeedGap
 
 const STACKED_BELOW_PX = 560
-/** Row heights in pixels; a stacked row shows two lines. */
+/** Heights in pixels at the usual font size; a stacked row shows two lines. */
 const ROW_HEIGHT = { wide: { comfortable: 52, compact: 36 }, stacked: { comfortable: 56, compact: 42 } }
 const GAP_HEIGHT = 28
 /** Closer to the top than this the live feed counts as scrolled to its newest message. */
@@ -69,14 +70,14 @@ interface RowProps {
   onFocusIndex: (index: number) => void
 }
 
-function GapRow({ gap, translateY }: { gap: FeedGap; translateY: number }) {
+function GapRow({ gap, height, translateY }: { gap: FeedGap; height: number; translateY: number }) {
   const { text, hint } = gapText(gap)
   return (
     <div
       role="row"
       data-testid="feed-gap"
       className="absolute left-0 top-0 flex w-full items-center border-b border-status-warning-border bg-status-warning-bg px-3 text-xs text-status-warning-text"
-      style={{ height: `${GAP_HEIGHT}px`, transform: `translateY(${translateY}px)` }}
+      style={{ height: `${height}px`, transform: `translateY(${translateY}px)` }}
     >
       <span role="gridcell" className="min-w-0 truncate" title={hint ? `${text}. ${hint}` : text}>
         {text}
@@ -329,8 +330,10 @@ export function MessageVirtualTable({
   onStepPastEnd,
 }: Props) {
   const parentRef = useRef<HTMLDivElement>(null!)
-  const stacked = useNarrowElement(parentRef, STACKED_BELOW_PX)
-  const rowHeight = ROW_HEIGHT[stacked ? 'stacked' : 'wide'][compact ? 'compact' : 'comfortable']
+  const textScale = useTextScale()
+  const stacked = useNarrowElement(parentRef, STACKED_BELOW_PX * textScale)
+  const rowHeight = ROW_HEIGHT[stacked ? 'stacked' : 'wide'][compact ? 'compact' : 'comfortable'] * textScale
+  const gapHeight = GAP_HEIGHT * textScale
   const prevFirstIdRef = useRef<string | null>(null)
   const atTopRef = useRef(true)
   const [showScrollTop, setShowScrollTop] = useState(false)
@@ -350,7 +353,7 @@ export function MessageVirtualTable({
     (row: AnyRow) => (isGap(row) || !isHistory ? (row as LiveMessage | FeedGap).id : historyId(row)),
     [isHistory],
   )
-  const heightOf = useCallback((row: AnyRow) => (isGap(row) ? GAP_HEIGHT : rowHeight), [rowHeight])
+  const heightOf = useCallback((row: AnyRow) => (isGap(row) ? gapHeight : rowHeight), [rowHeight, gapHeight])
 
   useEffect(() => {
     const el = parentRef.current
@@ -484,8 +487,9 @@ export function MessageVirtualTable({
       while (list[clamped] && isGap(list[clamped])) clamped += step
       if (!list[clamped]) return
       setFocusedId(idOf(list[clamped]))
-      // Scroll into view; the row's own useEffect calls .focus() once
-      // virtualization mounts it.
+      // The scroll may take the focused row out of the document, and the focus with it. The list holds the focus until the
+      // new row is there and takes it.
+      if (clamped !== safeFocusedIndex) parentRef.current?.focus({ preventScroll: true })
       rowVirtualizer.scrollToIndex(clamped, { align: 'auto' })
       // The details follow the arrows once they are open.
       const row = list[clamped]
@@ -548,6 +552,7 @@ export function MessageVirtualTable({
 
       <div
         ref={parentRef}
+        tabIndex={-1}
         className="flex-1 min-h-0 overflow-auto relative focus:outline-none"
         role="rowgroup"
         data-testid="message-rows"
@@ -557,7 +562,7 @@ export function MessageVirtualTable({
             const msg = messages[virtualItem.index]
             if (!msg) return null
             const id = idOf(msg)
-            if (isGap(msg)) return <GapRow key={id} gap={msg} translateY={virtualItem.start} />
+            if (isGap(msg)) return <GapRow key={id} gap={msg} height={virtualItem.size} translateY={virtualItem.start} />
             const isSelected = selectedMessageId === id
             const isNew = !isHistory && newMessageIds.has((msg as LiveMessage).id)
             const isCompareHighlighted = compareMode && isHistory && isCompareSelected(msg as Message)

@@ -41,6 +41,39 @@ describe('AdvancedFilters', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('takes the focus and gives it back to the button that opened it', () => {
+    const panel = <AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />
+    const { rerender } = render(<button>Filters</button>)
+    screen.getByRole('button').focus()
+    rerender(<><button>Filters</button>{panel}</>)
+    screen.getByRole('button', { name: 'Filters' }).focus()
+    rerender(<><button>Filters</button></>)
+    rerender(<><button>Filters</button>{panel}</>)
+    expect(screen.getByRole('dialog', { name: 'Filters' })).toHaveFocus()
+    screen.getByLabelText('Payload Search').focus()
+    rerender(<><button>Filters</button></>)
+    expect(screen.getByRole('button', { name: 'Filters' })).toHaveFocus()
+  })
+
+  it('offers the subjects of the stream to the arrow keys', () => {
+    const onClose = vi.fn()
+    render(
+      <AdvancedFilters listDirection="backward" availableSubjects={['orders.new', 'orders.paid']} filters={baseFilters} onFiltersChange={vi.fn()} onClose={onClose} />,
+    )
+    const subject = screen.getByRole('combobox', { name: 'Subject' })
+    fireEvent.focus(subject)
+    fireEvent.keyDown(subject, { key: 'ArrowDown' })
+    fireEvent.keyDown(subject, { key: 'ArrowDown' })
+    fireEvent.keyDown(subject, { key: 'Enter' })
+    expect(subject).toHaveValue('orders.paid')
+
+    fireEvent.change(subject, { target: { value: 'orders' } })
+    fireEvent.keyDown(subject, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(subject, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalled()
+  })
+
   it('applies on Enter in a field', () => {
     const onFiltersChange = vi.fn()
     render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={onFiltersChange} onClose={vi.fn()} />)

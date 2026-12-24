@@ -150,6 +150,25 @@ const liveTable = (messages: FeedRow[], autoScroll: boolean) => (
   />
 )
 
+const HistoryTable = () => (
+  <MessageVirtualTable
+    messages={backwardMessages()}
+    mode="history"
+    selectedMessageId={null}
+    newMessageIds={new Set()}
+    compareMode={false}
+    isCompareSelected={() => false}
+    compact={false}
+    streamName="TEST"
+    connectionId={null}
+    timestampFormat="relative"
+    autoScroll={false}
+    onSelectHistory={() => {}}
+    onSelectLive={() => {}}
+    onCompareSelect={() => {}}
+  />
+)
+
 describe('MessageVirtualTable rows', () => {
   it('move to their new place at once instead of sliding over each other', () => {
     const { getAllByRole } = renderTable(null)
@@ -267,6 +286,27 @@ describe('MessageVirtualTable keyboard entry', () => {
     expect(tabStops()).toHaveLength(1)
     expect(tabStops()[0]).toHaveTextContent('TEST.subject.10')
     Object.assign(view, { from: 0, to: Infinity, scrollOffset: 0 })
+  })
+})
+
+describe('MessageVirtualTable focus', () => {
+  it('stays in the list while the row it moves to is not rendered yet', () => {
+    Object.assign(view, { from: 0, to: 5 })
+    const { rerender } = render(<HistoryTable />)
+    const rows = screen.getAllByRole('row').filter((row) => row.tabIndex >= -1 && row.textContent?.includes('TEST'))
+    act(() => rows[0].focus())
+    fireEvent.keyDown(rows[0], { key: 'End' })
+    expect(screen.getByTestId('message-rows')).toHaveFocus()
+
+    Object.assign(view, { from: 15, to: 20 })
+    rerender(<HistoryTable />)
+    expect(document.activeElement).toHaveTextContent('TEST.subject.1')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    expect(document.activeElement).toHaveTextContent('TEST.subject.2')
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    expect(document.activeElement).toHaveTextContent('TEST.subject.1')
+    Object.assign(view, { from: 0, to: Infinity })
   })
 })
 
