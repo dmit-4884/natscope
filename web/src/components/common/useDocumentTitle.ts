@@ -23,7 +23,7 @@ export function useDocumentTitle(): void {
   }
   if (!inSettings && isMissing) parts.push('Connection not found')
   if (!inSettings && connection) parts.push(connection.label ? `${connection.name} [${connection.label.text}]` : connection.name)
-  const title = parts.length > 0 ? `${parts.join(' · ')} — Natscope` : 'Natscope'
+  const title = [...parts, 'Natscope'].join(' · ')
 
   useEffect(() => {
     document.title = title

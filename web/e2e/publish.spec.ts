@@ -61,7 +61,7 @@ test.describe('publish tab', () => {
     await page.getByTestId('stream-tabs').getByRole('link', { name: 'Publish', exact: true }).click()
     await expect(page.getByPlaceholder('Key')).toHaveValue('X-E2E')
 
-    // Full reload — headers live in the draft.
+    // Full reload: headers live in the draft.
     await page.reload()
     await expect(page.getByPlaceholder('Key')).toHaveValue('X-E2E')
     await expect(page.locator('input[placeholder="Value"]')).toHaveValue('persisted')

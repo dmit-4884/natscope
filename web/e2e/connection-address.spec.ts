@@ -27,18 +27,18 @@ test.describe('the connection in the address', () => {
 
   test('each tab keeps its connection across a reload and in new tabs, and names it in its title', async ({ page, context, env }) => {
     await page.goto(env.at(`/streams/${STREAM}/publish`))
-    await expect(page).toHaveTitle(`${STREAM} · Publish · local — Natscope`)
+    await expect(page).toHaveTitle(`${STREAM} · Publish · local · Natscope`)
     const other = await context.newPage()
     await other.goto(pageOf(otherId, `/streams/${STREAM}/messages`))
-    await expect(other).toHaveTitle(`${STREAM} · Messages · ${OTHER} [PROD] — Natscope`)
+    await expect(other).toHaveTitle(`${STREAM} · Messages · ${OTHER} [PROD] · Natscope`)
 
     await page.reload()
-    await expect(page).toHaveTitle(/ · local — /)
+    await expect(page).toHaveTitle(/ · local · /)
     await expect(banner(page).getByText('PROD')).toHaveCount(0)
 
     const popup = context.waitForEvent('page')
     await page.getByRole('navigation', { name: 'Streams navigation' }).getByRole('link', { name: STREAM, exact: true }).click({ modifiers: ['ControlOrMeta'] })
-    await expect(await popup).toHaveTitle(/ · local — /)
+    await expect(await popup).toHaveTitle(/ · local · /)
   })
 
   test('the connection on screen can be chosen without losing the page', async ({ page, env }) => {

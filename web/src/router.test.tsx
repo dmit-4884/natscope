@@ -77,14 +77,14 @@ describe('the frame of the pages', () => {
 
   it('names the page and the connection in the title of the browser tab', async () => {
     await open('/c/eu/streams')
-    await waitFor(() => expect(document.title).toBe('Streams · eu [PROD] — Natscope'))
+    await waitFor(() => expect(document.title).toBe('Streams · eu [PROD] · Natscope'))
   })
 
   it.each([
-    ['/nope', 'Page not found — Natscope'],
-    ['/settings/zzz', 'Page not found — Natscope'],
-    ['/c/dev/streams/ORDERS/zzz', 'Page not found · dev — Natscope'],
-    ['/streams/ORDERS/messages', 'Page not found — Natscope'],
+    ['/nope', 'Page not found · Natscope'],
+    ['/settings/zzz', 'Page not found · Natscope'],
+    ['/c/dev/streams/ORDERS/zzz', 'Page not found · dev · Natscope'],
+    ['/streams/ORDERS/messages', 'Page not found · Natscope'],
   ])('says that %s is no page, with a way on', async (path, title) => {
     await open(path)
     expect(screen.getByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument()
@@ -101,7 +101,7 @@ describe('the frame of the pages', () => {
 
   it('opens the page of a link that names an unknown connection on the one the user picks', async () => {
     const location = await open('/c/gone/subscribe?x=1')
-    expect(document.title).toBe('Subscribe · Connection not found — Natscope')
+    expect(document.title).toBe('Subscribe · Connection not found · Natscope')
 
     fireEvent.click(screen.getByRole('button', { name: /dev/ }))
 
