@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { json } from '@codemirror/lang-json'
-import { ensureSyntaxTree } from '@codemirror/language'
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import type { SchemaField, TypeDescription } from '@/api/proto'
 import { protoCompletionSource } from './protoCompletion'
@@ -73,12 +72,16 @@ function complete(doc: string): string[] {
   const pos = doc.indexOf('|')
   const text = doc.replace('|', '')
   const state = EditorState.create({ doc: text, extensions: [json()] })
-  ensureSyntaxTree(state, text.length, 1e9)
   const result = source(new CompletionContext(state, pos, true)) as CompletionResult | null
   return result ? result.options.map((o) => o.label) : []
 }
 
 describe('protoCompletionSource', () => {
+  it('suggests the fields at the end of a text the editor has not parsed yet', () => {
+    const items = Array.from({ length: 1_000 }, (_, i) => `{"sku":"item-${i}"}`).join(',')
+    expect(complete(`{"items":[${items}],|}`)).toContain('status')
+  })
+
   it('suggests the root fields in an empty object', () => {
     expect(complete('{|}')).toEqual(['order_id', 'status', 'items', 'by_sku', 'created_at', 'paid', 'legacy'])
   })

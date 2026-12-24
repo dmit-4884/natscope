@@ -1,4 +1,4 @@
-import { syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree } from '@codemirror/language'
 import type { Completion, CompletionContext, CompletionResult, CompletionSource } from '@codemirror/autocomplete'
 import type { EditorState } from '@codemirror/state'
 import type { SchemaEnum, SchemaField, SchemaMessage, TypeDescription } from '@/api/proto'
@@ -6,7 +6,10 @@ import { fieldTypeLabel } from '@/contexts/proto'
 
 const WELL_KNOWN = 'google.protobuf.'
 
-type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolveInner']>
+/** How long a completion may wait for the text before it to be parsed. */
+const PARSE_MS = 200
+
+type SyntaxNode = ReturnType<NonNullable<ReturnType<typeof ensureSyntaxTree>>['resolveInner']>
 
 interface SchemaIndex {
   root: string
@@ -66,7 +69,9 @@ function keysAbove(state: EditorState, node: SyntaxNode | null): string[] {
 }
 
 function cursorAt(state: EditorState, pos: number, wordFrom: number): Cursor | null {
-  const tree = syntaxTree(state)
+  // The editor parses a long text in the background, and suggestions for a position it has not reached would be those of another object.
+  const tree = ensureSyntaxTree(state, pos, PARSE_MS)
+  if (!tree) return null
   const before = state.sliceDoc(0, wordFrom).replace(/\s+$/, '')
   const prev = before.slice(-1)
   const at = tree.resolveInner(before.length, -1)
