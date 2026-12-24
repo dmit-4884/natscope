@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Alert, Button, QueryErrorState, Spinner, SubmitButton, WarningIcon } from '@/components/ui'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Alert, Button, FieldErrors, fixFieldsFirst, QueryErrorState, Spinner, SubmitButton, WarningIcon } from '@/components/ui'
 import { PageFrame } from '@/components/common/PageFrame'
 import Tooltip from '@/components/common/Tooltip'
 import { useUnsavedChanges } from '@/components/common/unsavedChanges'
@@ -10,12 +10,6 @@ import { toast } from '@/utils/toast'
 import { describeFailure, getErrorMessage, isOutcomeUnknown, stripErrorCodePrefix } from '@/api/errors'
 import {
   connectionMoved,
-  inboxPrefixError,
-  jetStreamTargetErrors,
-  parseServerUrls,
-  toApiAuthConfig,
-  toApiConnectionConfig,
-  toApiTlsConfig,
   useConnections,
   useCreateConnection,
   useUpdateConnection,
@@ -25,76 +19,22 @@ import {
 import { ConnectionForm } from '@/components/connections/manager/ConnectionForm'
 import { ConnectionChecks } from '@/components/connections/manager/ConnectionChecks'
 import { ServerTests } from '@/components/connections/manager/ServerTests'
-import { emptyTls, noSecretsSet, type ConnectionFormData } from '@/components/connections/manager/connectionFormData'
-import { buildAuth, changesDestination, connectionPatch } from '@/components/connections/manager/connectionPatch'
-import { connectionChecks, type SavedConnection, type TestConnectionResponse } from '@/api/connections'
+import {
+  blankConnection,
+  connectionErrors,
+  formFromConnection,
+  type ConnectionErrors,
+  type ConnectionFormData,
+} from '@/components/connections/manager/connectionFormData'
+import { changesDestination, connectionPatch, connectionTest, newConnection } from '@/components/connections/manager/connectionPatch'
+import { connectionChecks, type TestConnectionResponse } from '@/api/connections'
+import { CHOOSE_CONNECTION, connectionPaths, HOME_PATH, type OPEN_WHEN_SAVED } from '@/utils/paths'
 
 interface Props {
   mode: 'create' | 'edit'
 }
 
 const FORM_ID = 'connection-form'
-
-const blankFormData: ConnectionFormData = {
-  name: '',
-  description: '',
-  urls: [''],
-  authMethod: 'none',
-  username: '',
-  password: '',
-  token: '',
-  nkeySeed: '',
-  credentials: '',
-  tls: { ...emptyTls },
-  inboxPrefix: '',
-  jetstreamDomain: '',
-  jetstreamApiPrefix: '',
-  readOnly: false,
-  labelText: '',
-  labelColor: 'gray',
-  secretsSet: { ...noSecretsSet },
-}
-
-/** The fields a test takes from the saved connection, whatever the form says. */
-function savedPartsOf(form: ConnectionFormData): string {
-  const { urls, authMethod, username, password, token, nkeySeed, credentials, tls } = form
-  return JSON.stringify({ urls: urls.filter(Boolean), authMethod, username, password, token, nkeySeed, credentials, tls })
-}
-
-/** Hydrate the form from a saved connection (edit mode pre-fill). */
-function formFromConnection(c: SavedConnection): ConnectionFormData {
-  return {
-    name: c.name,
-    description: c.description ?? '',
-    urls: c.urls.length > 0 ? [...c.urls] : [''],
-    authMethod: c.auth?.method ?? 'none',
-    username: c.auth?.username ?? '',
-    password: c.auth?.password ?? '',
-    token: c.auth?.token ?? '',
-    nkeySeed: c.auth?.nkeySeed ?? '',
-    credentials: c.auth?.credentials ?? '',
-    tls: {
-      caCert: c.tls?.caCert ?? '',
-      clientCert: c.tls?.clientCert ?? '',
-      clientKey: c.tls?.clientKey ?? '',
-      skipVerify: c.tls?.skipVerify ?? false,
-      tlsFirst: c.tls?.tlsFirst ?? false,
-    },
-    inboxPrefix: c.connection?.inboxPrefix ?? '',
-    jetstreamDomain: c.connection?.jetstreamDomain ?? '',
-    jetstreamApiPrefix: c.connection?.jetstreamApiPrefix ?? '',
-    readOnly: c.readOnly,
-    labelText: c.label?.text ?? '',
-    labelColor: c.label?.color ?? 'gray',
-    secretsSet: {
-      password: c.auth?.hasPassword ?? false,
-      token: c.auth?.hasToken ?? false,
-      nkeySeed: c.auth?.hasNkeySeed ?? false,
-      credentials: c.auth?.hasCredentials ?? false,
-      clientKey: c.tls?.hasClientKey ?? false,
-    },
-  }
-}
 
 /** Full-page editor for a saved NATS connection. */
 export default function ConnectionEditPage({ mode }: Props) {
@@ -104,6 +44,9 @@ export default function ConnectionEditPage({ mode }: Props) {
   const { id } = useParams<{ id: string }>()
 
   const isEdit = mode === 'edit'
+  /** Came from the start screen, where the user wants to get to the streams of the new connection. */
+  const cameToConnect = (useLocation().state as Partial<typeof OPEN_WHEN_SAVED> | null)?.opens === true
+  const opens = !isEdit && cameToConnect
   const { data: connections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useConnections()
   const existing = useMemo(
     () => (isEdit && id ? connections?.find((c) => c.id === id) : undefined),
@@ -114,16 +57,19 @@ export default function ConnectionEditPage({ mode }: Props) {
   const isHydrating = isEdit && !connections && !loadFailed
   const notFound = isEdit && !!connections && !existing
 
-  const [form, setForm] = useState<ConnectionFormData>(blankFormData)
+  const [form, setForm] = useState<ConnectionFormData>(blankConnection)
   const [error, setError] = useState<string | null>(null)
-  const [nameError, setNameError] = useState<string | undefined>(undefined)
-  const [urlErrors, setUrlErrors] = useState<(string | undefined)[]>([])
-  const [inboxError, setInboxError] = useState<string | undefined>(undefined)
-  const [jetStreamErrors, setJetStreamErrors] = useState<{ domain?: string; prefix?: string }>({})
-  const [testResult, setTestResult] = useState<{ ok: boolean; data: TestConnectionResponse } | null>(null)
-  // Snapshot right after pre-fill (or blank for create) — lets us tell a real
-  // edit from an incidental re-render, for the Discard prompt and stale-test flag.
-  const [snapshot, setSnapshot] = useState<ConnectionFormData>(blankFormData)
+  /** The new connection found no NATS behind its servers. */
+  const [isUnreachable, setIsUnreachable] = useState(false)
+  const [errors, setErrors] = useState<ConnectionErrors | null>(null)
+  const [wrongFields, setWrongFields] = useState<string[]>([])
+  /** Counts the tries that found something to correct in the form. */
+  const [refusals, setRefusals] = useState(0)
+  const page = useRef<HTMLDivElement>(null)
+  /** The outcome of the last test with the form it was of. */
+  const [test, setTest] = useState<{ form: string; result: TestConnectionResponse } | null>(null)
+  /** The form as it was loaded, to tell the edits of the user. */
+  const [snapshot, setSnapshot] = useState<ConnectionFormData>(blankConnection)
   const lastHydratedFor = useRef<string | null>(null)
 
   const createMutation = useCreateConnection({ silent: true })
@@ -145,74 +91,53 @@ export default function ConnectionEditPage({ mode }: Props) {
     lastHydratedFor.current = existing.id
   }, [isEdit, existing])
 
+  // The buttons stay in view at the bottom while what they complain about may be scrolled away.
+  useEffect(() => {
+    if (error === null && refusals === 0) return
+    const wrong = page.current?.querySelector<HTMLElement>('[data-page-error], [aria-invalid="true"], [role="alert"]')
+    wrong?.scrollIntoView({ block: 'center' })
+    if (wrong?.matches('input, textarea')) wrong.focus({ preventScroll: true })
+  }, [error, refusals])
+
   // Any divergence from the snapshot counts as "dirty". Cheap deep-equal via
   // JSON — the form tree is small (no Date / Map fields) and stable in shape.
   const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(snapshot), [form, snapshot])
   const release = useUnsavedChanges(isDirty)
 
-  // The sidebar probe reflects the form as it was at Test time; once the user
-  // edits again that snapshot is stale, so we flag it instead of hiding the mismatch.
-  const [testFormSnapshot, setTestFormSnapshot] = useState<string | null>(null)
-  const [testUsedSaved, setTestUsedSaved] = useState(false)
-  const isTestStale = !!testResult && testFormSnapshot !== null && testFormSnapshot !== JSON.stringify(form)
+  const isTestStale = test !== null && test.form !== JSON.stringify(form)
+
+  /** Whether the form can be sent; shows what has to be corrected. */
+  const check = (): boolean => {
+    setIsUnreachable(false)
+    const found = connectionErrors(form)
+    setErrors(found)
+    const blocked = fixFieldsFirst(wrongFields)
+    setError(blocked ?? null)
+    setRefusals((count) => (found || blocked ? count + 1 : count))
+    return !found && !blocked
+  }
+
+  const runTest = async (): Promise<TestConnectionResponse> => {
+    const result = await testMutation.mutateAsync(connectionTest(form, existing))
+    setTest({ form: JSON.stringify(form), result })
+    return result
+  }
 
   const handleTest = async () => {
-    setError(null)
-    const { urls, valid: urlsOk } = checkUrls()
-    const nextInboxError = inboxPrefixError(form.inboxPrefix)
-    setInboxError(nextInboxError)
-    const nextJetStreamErrors = jetStreamTargetErrors(form.jetstreamDomain, form.jetstreamApiPrefix)
-    setJetStreamErrors(nextJetStreamErrors)
-    if (!urlsOk || nextInboxError || nextJetStreamErrors.domain || nextJetStreamErrors.prefix) return
-    // Snapshot exactly what the user sent so we can detect later edits.
-    const snap = JSON.stringify(form)
+    if (!check()) return
     try {
-      const result = await testMutation.mutateAsync({
-        urls,
-        auth: toApiAuthConfig(buildAuth(form, { explicit: false })),
-        tls: toApiTlsConfig(form.tls, { explicit: false }),
-        connection: toApiConnectionConfig(existing?.connection, form),
-        connectionId: isEdit ? id : undefined,
-      })
-      setTestResult({ ok: !!result.success, data: result })
-      setTestFormSnapshot(snap)
-      setTestUsedSaved(isEdit && savedPartsOf(form) !== savedPartsOf(snapshot))
-      if (!result.success) {
-        setError(result.error ? stripErrorCodePrefix(result.error) : 'Connection failed')
-      }
+      await runTest()
     } catch (err) {
-      const msg = getErrorMessage(err) || 'Test failed'
-      setError(msg)
-      setTestResult(null)
-      setTestFormSnapshot(null)
+      setError(getErrorMessage(err) || 'Test failed')
+      setTest(null)
     }
   }
 
-  const handleCancel = () => navigate(settingsPaths.connections)
+  const leave = () => (opens ? navigate(HOME_PATH, { state: CHOOSE_CONNECTION }) : navigate(settingsPaths.connections))
 
-  const checkUrls = () => {
-    const servers = parseServerUrls(form.urls)
-    setUrlErrors(servers.errors)
-    return servers
-  }
-
-  const validate = (): string[] | null => {
-    const nextNameError = form.name.trim() ? undefined : 'Name is required'
-    setNameError(nextNameError)
-    const { urls, valid: urlsOk } = checkUrls()
-    const nextInboxError = inboxPrefixError(form.inboxPrefix)
-    setInboxError(nextInboxError)
-    const nextJetStreamErrors = jetStreamTargetErrors(form.jetstreamDomain, form.jetstreamApiPrefix)
-    setJetStreamErrors(nextJetStreamErrors)
-
-    const valid = !nextNameError && urlsOk && !nextInboxError && !nextJetStreamErrors.domain && !nextJetStreamErrors.prefix
-    return valid ? urls : null
-  }
-
-  const handleSave = async () => {
-    setError(null)
-    const urls = validate()
-    if (!urls) return
+  /** Like a saved connection, a new one opens once NATS answers; `anyway` saves it for a server that is down now. */
+  const handleSave = async (anyway: boolean) => {
+    if (!check()) return
     try {
       if (isEdit && id) {
         const patch = connectionPatch(form, snapshot, existing?.connection)
@@ -220,27 +145,29 @@ export default function ConnectionEditPage({ mode }: Props) {
         if (changesDestination(patch)) connectionMoved(queryClient, id)
         toast.success('Connection updated')
       } else {
-        const labelText = form.labelText.trim()
-        await createMutation.mutateAsync({
-          name: form.name.trim(),
-          description: form.description.trim() || undefined,
-          urls,
-          auth: toApiAuthConfig(buildAuth(form, { explicit: false })),
-          tls: toApiTlsConfig(form.tls, { explicit: false }),
-          connection: toApiConnectionConfig(undefined, form),
-          readOnly: form.readOnly,
-          label: labelText ? { text: labelText, color: form.labelColor } : undefined,
-        })
+        const tested = opens && !anyway ? await runTest() : null
+        if (tested && !tested.success) {
+          setError(tested.error ? stripErrorCodePrefix(tested.error) : 'Connection failed')
+          setIsUnreachable(true)
+          return
+        }
+        const created = await createMutation.mutateAsync(newConnection(form))
+        if (opens) {
+          release()
+          navigate(connectionPaths(created.id).streams)
+          return
+        }
         toast.success('Connection saved')
       }
       release()
-      navigate(settingsPaths.connections)
+      leave()
     } catch (err) {
       setError(isOutcomeUnknown(err) ? describeFailure('save the connection', err) : getErrorMessage(err))
     }
   }
 
   const isSaving = createMutation.isPending || updateMutation.isPending
+  const result = test?.result
 
   if (isHydrating) {
     return (
@@ -285,7 +212,7 @@ export default function ConnectionEditPage({ mode }: Props) {
         <div className="flex items-center gap-3 px-4 sm:px-6 lg:px-8 py-4 border-b border-border bg-surface-primary">
           <button
             type="button"
-            onClick={handleCancel}
+            onClick={leave}
             className="text-sm text-content-tertiary hover:text-gray-700 inline-flex items-center gap-1"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -307,22 +234,31 @@ export default function ConnectionEditPage({ mode }: Props) {
       bodyProps={{ className: 'bg-surface-secondary' }}
       footer={
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={handleCancel}>
+          <Button variant="secondary" onClick={leave}>
             Cancel
           </Button>
           <Tooltip content={isEdit && !isDirty ? 'No changes to save' : ''}>
-            <SubmitButton type="submit" form={FORM_ID} onSubmit={handleSave} loading={isSaving} disabled={isEdit && !isDirty}>
-              {isEdit ? 'Save changes' : 'Create connection'}
+            <SubmitButton type="submit" form={FORM_ID} onSubmit={() => handleSave(false)} loading={isSaving} disabled={isEdit && !isDirty}>
+              {isEdit ? 'Save changes' : opens ? 'Connect' : 'Create connection'}
             </SubmitButton>
           </Tooltip>
         </div>
       }
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
+      <div ref={page} className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
         <div>
           {error && (
-            <div className="mb-4">
-              <Alert variant="error">{error}</Alert>
+            <div className="mb-4" data-page-error>
+              <Alert variant="error">
+                {error}
+                {isUnreachable && (
+                  <div className="mt-2">
+                    <SubmitButton variant="secondary" size="sm" onSubmit={() => handleSave(true)}>
+                      Save and open it anyway
+                    </SubmitButton>
+                  </div>
+                )}
+              </Alert>
             </div>
           )}
           {existing?.secretsMissing && (
@@ -330,29 +266,29 @@ export default function ConnectionEditPage({ mode }: Props) {
               The credentials of this connection are not in the secret vault any more. Enter them again to connect.
             </Alert>
           )}
-          <ConnectionForm
-            formId={FORM_ID}
-            value={form}
-            onChange={setForm}
-            onCancel={handleCancel}
-            onTest={handleTest}
-            isTesting={testMutation.isPending}
-            mode={mode}
-            nameError={nameError}
-            urlErrors={urlErrors}
-            inboxPrefixError={inboxError}
-            jetStreamErrors={jetStreamErrors}
-          />
+          <FieldErrors onChange={setWrongFields}>
+            <ConnectionForm
+              formId={FORM_ID}
+              value={form}
+              onChange={setForm}
+              onCancel={leave}
+              onTest={handleTest}
+              isTesting={testMutation.isPending}
+              mode={mode}
+              errors={errors}
+            />
+          </FieldErrors>
         </div>
 
-        <aside className="space-y-4">
+        {/* Beside the form it stays in view, as Test is at the end of a form longer than the window. */}
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           <div className="bg-surface-primary border border-border rounded-lg p-4">
             <h3 className="text-sm font-semibold text-content-primary mb-2">Probe</h3>
             <p className="text-xs text-content-tertiary mb-3">
-              Click <span className="font-medium">Test</span> to attempt a connection without saving.
-              The result below comes straight from the broker.
+              <span className="font-medium">Test</span> connects with what the form holds and saves nothing. The result comes straight from
+              the server.
             </p>
-            {!testResult && (
+            {!result && (
               <p className="text-xs text-content-muted">No probe yet.</p>
             )}
             {isTestStale && (
@@ -361,76 +297,67 @@ export default function ConnectionEditPage({ mode }: Props) {
                 <span>Form changed since last test — re-run Test to verify.</span>
               </div>
             )}
-            {testResult && testUsedSaved && (
-              <div className="mb-2 flex items-start gap-2 px-2 py-1.5 bg-status-warning-bg border border-amber-200 rounded text-2xs text-amber-800">
-                <WarningIcon className="w-3.5 h-3.5 mt-px shrink-0" />
-                <span>
-                  This test used the saved servers, credentials and TLS settings, not your edits to them. Save to test those
-                  edits.
-                </span>
-              </div>
-            )}
-            {testResult && testResult.data.servers.length > 1 && (
+            {result && result.servers.length > 1 && (
               <div className="mb-3 pb-3 border-b border-gray-100">
-                <ServerTests servers={testResult.data.servers} />
+                <ServerTests servers={result.servers} />
               </div>
             )}
-            {testResult && connectionChecks(testResult.data).length > 0 && (
+            {result && connectionChecks(result).length > 0 && (
               <div className="mb-3 pb-3 border-b border-gray-100">
-                <ConnectionChecks checks={connectionChecks(testResult.data)} />
+                <ConnectionChecks checks={connectionChecks(result)} />
               </div>
             )}
-            {testResult && testResult.ok && (
+            {result?.success && (
               <ul className="text-xs space-y-1.5">
                 <li className="flex justify-between gap-2">
                   <span className="text-content-tertiary">Status</span>
                   <span className="font-medium text-emerald-700">Success</span>
                 </li>
-                {testResult.data.connectedUrl && (
+                {result.connectedUrl && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">Connected URL</span>
-                    <span className="font-mono truncate">{testResult.data.connectedUrl}</span>
+                    <span className="font-mono truncate">{result.connectedUrl}</span>
                   </li>
                 )}
-                {testResult.data.serverVersion && (
+                {result.serverVersion && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">Server version</span>
-                    <span className="font-mono">v{testResult.data.serverVersion}</span>
+                    <span className="font-mono">v{result.serverVersion}</span>
                   </li>
                 )}
-                {testResult.data.serverName && (
+                {result.serverName && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">Server name</span>
-                    <span className="font-mono truncate">{testResult.data.serverName}</span>
+                    <span className="font-mono truncate">{result.serverName}</span>
                   </li>
                 )}
-                {testResult.data.clusterName && (
+                {result.clusterName && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">Cluster</span>
-                    <span className="font-mono truncate">{testResult.data.clusterName}</span>
+                    <span className="font-mono truncate">{result.clusterName}</span>
                   </li>
                 )}
-                {testResult.data.rttMs !== undefined && (
+                {result.rttMs !== undefined && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">RTT</span>
-                    <span className="font-mono">{Number(testResult.data.rttMs)} ms</span>
+                    <span className="font-mono">{Number(result.rttMs)} ms</span>
                   </li>
                 )}
                 <li className="flex justify-between gap-2">
                   <span className="text-content-tertiary">JetStream</span>
-                  <span className="font-mono">{testResult.data.jetstreamEnabled ? 'enabled' : 'no'}</span>
+                  <span className="font-mono">{result.jetstreamEnabled ? 'enabled' : 'no'}</span>
                 </li>
-                {testResult.data.maxPayload !== undefined && Number(testResult.data.maxPayload) > 0 && (
+                {result.maxPayload !== undefined && Number(result.maxPayload) > 0 && (
                   <li className="flex justify-between gap-2">
                     <span className="text-content-tertiary">Max payload</span>
-                    <span className="font-mono">{formatBytes(Number(testResult.data.maxPayload))}</span>
+                    <span className="font-mono">{formatBytes(Number(result.maxPayload))}</span>
                   </li>
                 )}
-                {testResult.data.discoveredServers && testResult.data.discoveredServers.length > 0 && (
+                {result.discoveredServers && result.discoveredServers.length > 0 && (
                   <li className="pt-1 border-t border-gray-100 mt-1">
-                    <div className="text-content-tertiary mb-1">Discovered ({testResult.data.discoveredServers.length})</div>
+                    <div className="text-content-tertiary mb-1">Discovered ({result.discoveredServers.length})</div>
                     <ul className="space-y-0.5 font-mono text-2xs text-content-secondary">
-                      {testResult.data.discoveredServers.map((u) => (
+                      {result.discoveredServers.map((u) => (
                         <li key={u} className="truncate">{u}</li>
                       ))}
                     </ul>
@@ -438,9 +365,9 @@ export default function ConnectionEditPage({ mode }: Props) {
                 )}
               </ul>
             )}
-            {testResult && !testResult.ok && (
+            {result && !result.success && (
               <div className="text-xs text-rose-700 break-words">
-                <span className="font-medium">Failed:</span> {testResult.data.error ? stripErrorCodePrefix(testResult.data.error) : 'unknown error'}
+                <span className="font-medium">Failed:</span> {result.error ? stripErrorCodePrefix(result.error) : 'unknown error'}
               </div>
             )}
             {isEdit && existing?.meta && (

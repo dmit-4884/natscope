@@ -65,6 +65,9 @@ export function settingsPaths(connectionId: string | null) {
   }
 }
 
+/** Router state of the page of a new connection: opened from the start screen, it goes on to the connection. */
+export const OPEN_WHEN_SAVED = { opens: true }
+
 export type SettingsPaths = ReturnType<typeof settingsPaths>
 
 const isUnder = (path: string, root: string) => path === root || path.startsWith(`${root}/`)

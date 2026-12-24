@@ -2,27 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ConnectionForm } from './ConnectionForm'
-import { emptyTls, noSecretsSet, type ConnectionFormData } from './connectionFormData'
+import { blankConnection, type ConnectionFormData } from './connectionFormData'
 
-const blank: ConnectionFormData = {
-  name: 'prod',
-  description: '',
-  urls: ['nats://p:4222'],
-  authMethod: 'none',
-  username: '',
-  password: '',
-  token: '',
-  nkeySeed: '',
-  credentials: '',
-  tls: { ...emptyTls },
-  inboxPrefix: '',
-  jetstreamDomain: '',
-  jetstreamApiPrefix: '',
-  readOnly: false,
-  labelText: '',
-  labelColor: 'gray',
-  secretsSet: { ...noSecretsSet },
-}
+const blank: ConnectionFormData = { ...blankConnection, name: 'prod', urls: ['nats://p:4222'] }
 
 function Harness({ onChange }: { onChange: (v: ConnectionFormData) => void }) {
   const [value, setValue] = useState(blank)
@@ -91,7 +73,7 @@ describe('ConnectionForm JetStream target', () => {
         onCancel={vi.fn()}
         onTest={vi.fn()}
         isTesting={false}
-        jetStreamErrors={{ prefix: 'Set a JetStream domain or an API prefix, not both' }}
+        errors={{ jetstreamApiPrefix: 'Set a JetStream domain or an API prefix, not both' }}
       />,
     )
     expect(screen.getByText('Set a JetStream domain or an API prefix, not both')).toBeInTheDocument()

@@ -1,5 +1,5 @@
 import { call, deleteConnectionsByPrefix, findConnectionByName } from './api'
-import { test, expect } from './fixtures'
+import { test, expect, pageOf } from './fixtures'
 
 test.describe('Connections management (Settings > Connections)', () => {
   test('list shows the seeded "local" connection with ping/edit/delete controls', async ({ page, env }) => {
@@ -11,11 +11,10 @@ test.describe('Connections management (Settings > Connections)', () => {
     await expect(page.getByRole('button', { name: 'Edit local' })).toBeVisible()
   })
 
-  test('create: empty name and empty URL shows a client-side validation error', async ({ page, env }) => {
+  test('create: an empty form asks for a server', async ({ page, env }) => {
     void env
     await page.goto('/settings/connections/new')
     await page.getByRole('button', { name: 'Create connection' }).click()
-    await expect(page.getByText('Name is required')).toBeVisible()
     await expect(page.getByText('Add at least one server URL')).toBeVisible()
   })
 
@@ -43,6 +42,52 @@ test.describe('Connections management (Settings > Connections)', () => {
     await page.getByRole('button', { name: `Delete ${name}` }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(page.getByText(name, { exact: true })).toHaveCount(0)
+  })
+
+  test('create: a chosen login without its value is not saved as no login', async ({ page }) => {
+    await page.goto('/settings/connections/new')
+    await page.getByLabel('Server URL 1').fill('nats://127.0.0.1:4300')
+    await page.getByRole('button', { name: 'NKey' }).click()
+    await page.getByRole('button', { name: 'Create connection' }).click()
+    await expect(page.getByText('Paste the seed or upload the .nk file, or choose None')).toBeVisible()
+    await expect(page).toHaveURL(/\/settings\/connections\/new$/)
+  })
+
+  test('test: the form of a saved connection is tested as typed, and its password stays with its servers', async ({ page, env }) => {
+    const name = `e2e-typed-${Date.now()}`
+    const service = 'natscope.nats.connections.v1.ConnectionsService'
+    const { connection } = await call<{ connection: { id: string } }>(service, 'CreateConnection', {
+      name,
+      urls: ['nats://127.0.0.1:4'],
+      auth: { method: 'AUTH_METHOD_USER_PASSWORD', username: 'ann', password: 'stored' },
+    })
+    try {
+      await page.goto(`/settings/connections/${connection.id}/edit`)
+      await page.getByLabel('Server URL 1').fill(env.connectionUrl)
+      await page.getByRole('button', { name: 'Test' }).click()
+      await expect(page.getByRole('alert')).toContainText('stored credentials go to the saved servers only')
+
+      await page.getByRole('button', { name: 'None' }).click()
+      await page.getByRole('button', { name: 'Test' }).click()
+      await expect(page.getByText('Success')).toBeVisible()
+    } finally {
+      await deleteConnectionsByPrefix(name)
+    }
+  })
+
+  test('delete: the connection the settings were opened from is gone from the header at once', async ({ page, env }) => {
+    const name = `e2e-open-${Date.now()}`
+    const service = 'natscope.nats.connections.v1.ConnectionsService'
+    const { connection } = await call<{ connection: { id: string } }>(service, 'CreateConnection', { name, urls: [env.connectionUrl] })
+    await page.goto(pageOf(connection.id, '/settings/connections'))
+    await expect(page.getByRole('banner')).toContainText(name)
+    await page.getByRole('button', { name: `Delete ${name}` }).click()
+    await expect(page.getByRole('dialog')).toContainText('It is the one this tab works with')
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+
+    await expect(page).toHaveURL(/^[^/]*\/\/[^/]+\/settings\/connections$/)
+    await expect(page.getByRole('banner')).not.toContainText(name, { timeout: 1_000 })
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
   })
 
   test('edit: saves only what changed, an emptied description included', async ({ page, env }) => {

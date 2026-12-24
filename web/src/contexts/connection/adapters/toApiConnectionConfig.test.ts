@@ -10,13 +10,13 @@ describe('toApiConnectionConfig', () => {
   it('sets the inbox prefix and keeps the other saved settings', () => {
     const config = toApiConnectionConfig(
       { connectTimeout: 5000, connectionName: 'cli', noEcho: true, noRandomize: false, ignoreDiscoveredServers: true },
-      { inboxPrefix: ' _INBOX_alice ', jetstreamDomain: '', jetstreamApiPrefix: '' },
+      { inboxPrefix: ' _INBOX_alice ', jetstreamDomain: '', jetstreamApiPrefix: '', connectTimeout: 30_000 },
     )
     expect(config?.inboxPrefix).toBe('_INBOX_alice')
     expect(config?.connectionName).toBe('cli')
     expect(config?.noEcho).toBe(true)
     expect(config?.ignoreDiscoveredServers).toBe(true)
-    expect(durToMillis(config?.connectTimeout)).toBe(5000)
+    expect(durToMillis(config?.connectTimeout)).toBe(30_000)
   })
 
   it('clears a saved prefix with an empty value', () => {

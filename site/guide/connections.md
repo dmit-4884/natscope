@@ -8,14 +8,14 @@ description: Save NATS connections with any auth method, TLS material and cluste
 A connection is a saved NATS endpoint: one or more server URLs, an auth method, and optional TLS
 material. Natscope keeps as many as you want and switches between them from the header dropdown.
 
-The backend pools connections lazily. It opens a NATS connection on first use and reuses it. **Connect** on the
-start screen tests a new connection first; when the test fails, **Save and open it anyway** keeps it all the same.
+The backend pools connections lazily. It opens a NATS connection on first use and reuses it.
 
 ## Add a connection
 
-Go to **Settings → Connections** (or click **New Connection** on the start screen).
+Click **New Connection** on the start screen, or go to **Settings → Connections → New connection**. Both open the
+same form.
 
-1. **Name** the connection, add an optional **Description**.
+1. **Name** the connection and add an optional **Description**. Without a name it takes that of its first server.
    Under **Environment**, give it a **Label** such as `PROD` in one of five colors and switch on
    **Read-only** if Natscope must never change anything there (see below).
 2. Add URLs under **Servers**. Use **Add server** for each extra node of the same cluster: Natscope
@@ -37,7 +37,9 @@ Go to **Settings → Connections** (or click **New Connection** on the start scr
    such as the hub's streams from a leaf node (`--js-domain` in the NATS CLI), or a **JetStream API
    prefix** when another account exports its JetStream API to yours under a prefix such as
    `JS.orders.API` (`--js-api-prefix`). Set one or the other, not both.
-7. Click **Test**. Natscope checks the connection step by step and shows what each step found:
+7. Optional: raise the **Connect timeout** for a server behind a slow tunnel or VPN. It is 10 seconds unless you
+   change it, and a minute at most.
+8. Click **Test**. Natscope checks the connection step by step and shows what each step found:
    - **DNS**: the host name resolves
    - **TCP**: something listens on the port
    - **NATS protocol**: the server greets like a NATS server, not an HTTP, monitoring, route or leaf node
@@ -57,9 +59,10 @@ Go to **Settings → Connections** (or click **New Connection** on the start scr
    could not finish as skipped, not failed. A step that is only slow, such as a greeting that takes
    longer than three seconds through a tunnel, does not stop the test: when the connection itself goes
    through within the connect timeout, the slow step shows as a warning and the test passes.
-   Editing a saved connection, **Test** uses its saved servers, credentials and TLS settings until you
-   save, so they never go to a server you typed in; the other settings come from the form.
-8. Click **Connect**.
+   Editing a saved connection, **Test** uses what the form holds. A password, token or key you left blank is
+   the stored one, which goes to the saved servers only: enter it again to test another server.
+9. Click **Create connection**. On the way from the start screen the button is **Connect**: Natscope tests the
+   connection and opens it. When the test fails, **Save and open it anyway** keeps it all the same.
 
 ## Import from the nats CLI
 
@@ -112,6 +115,11 @@ Each connection row carries its own actions:
 - **Duplicate**: copy it as a starting point for a similar endpoint
 - **Edit**: a password, token or key you leave blank stays as it is
 - **Delete**
+
+**Import or export** leads to [Workspace](/guide/workspace), which moves connections between machines without their
+credentials.
+
+A connection without its password, token or key, as after an import, says so in its row.
 
 Rows show a **Connected** chip when active, a node count for multi-URL connections, and TLS badges
 (**TLS**, **mTLS**, **TLS skip-verify**).

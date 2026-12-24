@@ -79,7 +79,7 @@ test.describe('without an answer', () => {
 
   test('a new connection is checked before it opens, and the settings do not call a dead one connected', async ({ page }) => {
     await page.goto('/')
-    const start = page.getByRole('button', { name: 'New Connection' })
+    const start = page.getByRole('link', { name: 'New Connection' })
     if (!(await start.isVisible({ timeout: 2_000 }).catch(() => false))) {
       await page.evaluate(() => localStorage.clear())
       await page.goto('/')

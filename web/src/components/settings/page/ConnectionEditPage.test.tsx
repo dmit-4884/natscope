@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { AuthMethod } from '@/gen/types/nats/nats_connection_pb'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import * as connectionsApi from '@/api/connections'
@@ -16,9 +17,14 @@ vi.mock('@/api/connections', async (importOriginal) => ({
   getConnections: vi.fn(),
   testConnection: vi.fn(),
   updateConnection: vi.fn(),
+  createConnection: vi.fn(),
 }))
 
 const api = vi.mocked(connectionsApi)
+const scrolledTo = vi.fn()
+Element.prototype.scrollIntoView = function (this: Element) {
+  scrolledTo(this)
+}
 
 describe('ConnectionEditPage — Test', () => {
   beforeEach(() => {
@@ -69,25 +75,124 @@ describe('ConnectionEditPage — Test of a saved connection', () => {
     )
   }
 
-  it('says the test used the saved servers when they were edited', async () => {
+  it('tests what the form holds, with the stored password for a blank one', async () => {
+    api.getConnections.mockResolvedValue([
+      { ...saved, auth: { method: 'userpass', username: 'app', hasPassword: true, hasToken: false, hasNkeySeed: false, hasCredentials: false } },
+    ])
     renderEdit()
-    const url = await screen.findByDisplayValue('nats://saved:4222')
-
-    fireEvent.change(url, { target: { value: 'nats://edited:4222' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
-
-    expect(await screen.findByText(/used the saved servers, credentials and TLS settings/)).toBeInTheDocument()
-  })
-
-  it('says nothing of the kind when only other settings changed', async () => {
-    renderEdit()
-    await screen.findByDisplayValue('nats://saved:4222')
-
-    fireEvent.change(screen.getByLabelText('JetStream domain'), { target: { value: 'hub' } })
+    fireEvent.change(await screen.findByDisplayValue('app'), { target: { value: 'ops' } })
+    fireEvent.change(screen.getByLabelText('Connect timeout'), { target: { value: '30s' } })
     fireEvent.click(screen.getByRole('button', { name: 'Test' }))
 
     expect(await screen.findByText('Success')).toBeInTheDocument()
-    expect(screen.queryByText(/used the saved servers/)).not.toBeInTheDocument()
+    const sent = api.testConnection.mock.lastCall![0]
+    expect(sent).toMatchObject({ urls: ['nats://saved:4222'], connectionId: 'conn-1', auth: { username: 'ops' } })
+    expect(sent.auth?.password).toBeUndefined()
+    expect(sent.connection?.connectTimeout?.seconds).toBe(30n)
+  })
+
+  it('shows why the stored password does not go to another server', async () => {
+    api.testConnection.mockRejectedValue(new ConnectError('the stored credentials go to the saved servers only', Code.InvalidArgument))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('nats://saved:4222'), { target: { value: 'nats://edited:4222' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+
+    expect(await screen.findByText(/stored credentials go to the saved servers only/)).toBeInTheDocument()
+    expect(api.testConnection.mock.lastCall![0].urls).toEqual(['nats://edited:4222'])
+  })
+})
+
+describe('ConnectionEditPage: a new connection', () => {
+  const created: connectionsApi.SavedConnection = { id: 'new', name: 'nats://a:4222', urls: ['nats://a:4222'], readOnly: false, createdAt: 0, updatedAt: 0 }
+  const answer = (success: boolean, error?: string) =>
+    api.testConnection.mockResolvedValue({ success, error, checks: [], servers: [] } as unknown as connectionsApi.TestConnectionResponse)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.getConnections.mockResolvedValue([])
+    api.createConnection.mockResolvedValue(created)
+    answer(true)
+  })
+
+  function renderNew(state?: object) {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/settings/connections/new', state }]}>
+        <Routes>
+          <Route path="/" element={<p>start screen</p>} />
+          <Route path="/settings/connections" element={<p>list</p>} />
+          <Route path="/settings/connections/new" element={<ConnectionEditPage mode="create" />} />
+          <Route path="/c/new/streams" element={<p>streams</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: 'nats://a:4222' } })
+  }
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('takes the name of its server unless it gets one', async () => {
+    renderNew()
+    expect(screen.getByLabelText('Name')).toHaveAttribute('placeholder', 'nats://a:4222')
+    press('Create connection')
+
+    expect(await screen.findByText('list')).toBeInTheDocument()
+    expect(api.createConnection.mock.lastCall![0]).toMatchObject({ name: 'nats://a:4222', urls: ['nats://a:4222'] })
+    expect(api.testConnection).not.toHaveBeenCalled()
+  })
+
+  it('does not save a chosen login without its value', async () => {
+    renderNew()
+    press('NKey')
+    press('Create connection')
+
+    expect(await screen.findByText(/Paste the seed/)).toBeInTheDocument()
+    expect(api.createConnection).not.toHaveBeenCalled()
+  })
+
+  it('checks the connection and opens it when it comes from the start screen', async () => {
+    renderNew({ opens: true })
+    press('Connect')
+
+    expect(await screen.findByText('streams')).toBeInTheDocument()
+    expect(api.testConnection).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves a server that does not answer only when asked to', async () => {
+    answer(false, '[unavailable] Cannot connect to 127.0.0.1:4: connection refused')
+    renderNew({ opens: true })
+    press('Connect')
+
+    expect((await screen.findAllByText(/^Cannot connect to 127\.0\.0\.1:4/))[0]).toBeInTheDocument()
+    expect(api.createConnection).not.toHaveBeenCalled()
+
+    press('Save and open it anyway')
+    expect(await screen.findByText('streams')).toBeInTheDocument()
+  })
+
+  it('goes back to where it was opened from', async () => {
+    renderNew({ opens: true })
+    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: '' } })
+    press('Back')
+    expect(await screen.findByText('start screen')).toBeInTheDocument()
+  })
+
+  it('shows a malformed server at its field and sends nothing', async () => {
+    renderNew()
+    fireEvent.change(screen.getByLabelText('Server URL 1'), { target: { value: 'http://localhost' } })
+    press('Test')
+    expect(await screen.findByLabelText('Server URL 1')).toBeInvalid()
+    expect(screen.getByLabelText('Server URL 1')).toHaveFocus()
+    expect(scrolledTo).toHaveBeenLastCalledWith(screen.getByLabelText('Server URL 1'))
+    expect(api.testConnection).not.toHaveBeenCalled()
+  })
+
+  it('clears the refusal of the server once the form is sent again', async () => {
+    api.createConnection.mockRejectedValueOnce(new ConnectError('connection name already in use', Code.AlreadyExists))
+    renderNew()
+    press('Create connection')
+    expect(await screen.findByText('Connection name already in use')).toBeInTheDocument()
+
+    press('Create connection')
+    expect(await screen.findByText('list')).toBeInTheDocument()
   })
 })
 

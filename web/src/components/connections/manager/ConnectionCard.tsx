@@ -6,7 +6,7 @@ import { formatDate } from '@/utils/formatters'
 import type { ConnectionStatus } from '@/contexts/connection'
 import { ConnectionBadges } from '../ConnectionBadges'
 import { STATUS_VIEW } from '../statusView'
-import { AUTH_LABELS } from './connectionFormData'
+import { AUTH_LABELS, lacksCredentials } from './connectionFormData'
 
 interface Props {
   connection: SavedConnection
@@ -150,6 +150,11 @@ export function ConnectionCard({
           {connection.secretsMissing && (
             <p className="text-2xs text-status-error-text mt-1">
               The credentials of this connection are lost. Edit it to enter them again.
+            </p>
+          )}
+          {lacksCredentials(connection) && (
+            <p className="text-2xs text-status-warning-text mt-1">
+              No {connection.auth?.method === 'userpass' ? 'password' : 'credentials'} saved, as after an import. Edit it to enter them.
             </p>
           )}
           {failed && meta.lastError && (

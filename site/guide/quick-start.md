@@ -12,7 +12,7 @@ Three steps from a running binary to reading messages. This assumes Natscope is
 
 The first screen lists **Saved Connections**. Click **New Connection**, then:
 
-1. Give it a **Name**.
+1. Give it a **Name**, or leave it to take that of the server.
 2. Enter one or more URLs under **Servers**. Several URLs give you cluster failover. Schemes:
    `nats://`, `tls://`, `ws://`, `wss://`.
 3. Pick an auth method: **None**, **User/Pass**, **Token**, **NKey** or **Credentials**.

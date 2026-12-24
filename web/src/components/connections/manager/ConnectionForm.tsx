@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { pickTextFile } from '@/utils/textFile'
-import { CloseIcon, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
+import { CloseIcon, DurationField, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
 import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
 import { SERVERS_HINT } from './ServerTests'
 import {
   AUTH_LABELS,
+  DEFAULT_CONNECT_TIMEOUT,
+  MAX_CONNECTION_NAME,
   emptyTls,
+  serverName,
+  withServers,
+  type ConnectionErrors,
   type ConnectionFormData,
 } from './connectionFormData'
 
@@ -20,11 +25,10 @@ interface Props {
   onTest: () => void
   isTesting: boolean
   mode?: 'create' | 'edit'
-  nameError?: string
-  urlErrors?: (string | undefined)[]
-  inboxPrefixError?: string
-  jetStreamErrors?: { domain?: string; prefix?: string }
+  errors?: ConnectionErrors | null
 }
+
+const NS_PER_SECOND = 1_000_000_000
 
 const COLOR_NAMES: Record<LabelColor, string> = {
   gray: 'Gray',
@@ -53,10 +57,7 @@ export function ConnectionForm({
   onTest,
   isTesting,
   mode = 'create',
-  nameError,
-  urlErrors,
-  inboxPrefixError,
-  jetStreamErrors,
+  errors,
 }: Props) {
   const [showPassword, setShowPassword] = useState(false)
   const [showToken, setShowToken] = useState(false)
@@ -98,14 +99,16 @@ export function ConnectionForm({
       </div>
       <div className="p-4 space-y-4">
         <label className="block">
-          <span className="block text-sm font-medium text-gray-700 mb-1">Name</span>
+          <span className="block text-sm font-medium text-gray-700 mb-1">
+            Name <span className="text-content-muted font-normal">(the server unless given)</span>
+          </span>
           <Input
             type="text"
+            aria-label="Name"
+            maxLength={MAX_CONNECTION_NAME}
             value={value.name}
             onChange={(e) => update({ name: e.target.value })}
-            placeholder="My NATS Server"
-            error={!!nameError}
-            errorMessage={nameError}
+            placeholder={serverName(value.urls) || 'My NATS Server'}
           />
         </label>
 
@@ -195,12 +198,12 @@ export function ConnectionForm({
                   onChange={(e) => {
                     const u = [...value.urls]
                     u[i] = e.target.value
-                    update({ urls: u })
+                    onChange(withServers(value, u))
                   }}
                   placeholder="nats://localhost:4222"
                   mono
-                  error={!!urlErrors?.[i]}
-                  errorMessage={urlErrors?.[i]}
+                  error={!!errors?.urls?.[i]}
+                  errorMessage={errors?.urls?.[i]}
                 />
               </div>
               {value.urls.length > 1 && (
@@ -208,7 +211,7 @@ export function ConnectionForm({
                   type="button"
                   onClick={() => {
                     urlKeys.registerRemove(i)
-                    update({ urls: value.urls.filter((_, idx) => idx !== i) })
+                    onChange(withServers(value, value.urls.filter((_, idx) => idx !== i)))
                   }}
                   aria-label={`Remove server URL ${i + 1}`}
                   className="text-content-muted hover:text-red-500 px-2"
@@ -339,6 +342,11 @@ export function ConnectionForm({
                 Upload .creds file
               </button>
             </div>
+          )}
+          {errors?.auth && (
+            <p role="alert" className="mt-1 text-xs text-status-error-text">
+              {errors.auth}
+            </p>
           )}
         </div>
 
@@ -479,8 +487,8 @@ export function ConnectionForm({
             onChange={(e) => update({ inboxPrefix: e.target.value })}
             placeholder="_INBOX"
             className="font-mono"
-            error={!!inboxPrefixError}
-            errorMessage={inboxPrefixError}
+            error={!!errors?.inboxPrefix}
+            errorMessage={errors?.inboxPrefix}
           />
           <span className="block mt-1 text-2xs text-content-tertiary">
             Set it when your account may only receive replies on a private inbox, such as <code>_INBOX_alice</code>.
@@ -500,8 +508,8 @@ export function ConnectionForm({
               onChange={(e) => update({ jetstreamDomain: e.target.value })}
               placeholder="hub"
               className="font-mono"
-              error={!!jetStreamErrors?.domain}
-              errorMessage={jetStreamErrors?.domain}
+              error={!!errors?.jetstreamDomain}
+              errorMessage={errors?.jetstreamDomain}
             />
             <span className="block mt-1 text-2xs text-content-tertiary">
               Manage another JetStream domain than the server&apos;s own, such as the hub from a leaf node.
@@ -518,14 +526,29 @@ export function ConnectionForm({
               onChange={(e) => update({ jetstreamApiPrefix: e.target.value })}
               placeholder="JS.orders.API"
               className="font-mono"
-              error={!!jetStreamErrors?.prefix}
-              errorMessage={jetStreamErrors?.prefix}
+              error={!!errors?.jetstreamApiPrefix}
+              errorMessage={errors?.jetstreamApiPrefix}
             />
             <span className="block mt-1 text-2xs text-content-tertiary">
               For JetStream another account exports to yours under a prefix instead of <code>$JS.API</code>.
             </span>
           </label>
         </div>
+
+        <label className="block sm:w-1/2">
+          <span className="block text-sm font-medium text-gray-700 mb-1">Connect timeout</span>
+          <DurationField
+            aria-label="Connect timeout"
+            value={value.connectTimeout}
+            onChange={(connectTimeout) => update({ connectTimeout })}
+            min={NS_PER_SECOND / 10}
+            max={60 * NS_PER_SECOND}
+            fallback={DEFAULT_CONNECT_TIMEOUT}
+          />
+          <span className="block mt-1 text-2xs text-content-tertiary">
+            How long to wait for a server, 10s by default. Raise it for a slow tunnel or VPN.
+          </span>
+        </label>
 
         <div className="flex gap-2">
           <button

@@ -197,26 +197,4 @@ test.describe('Workspace export/import', () => {
     await expect(page.getByTestId('import-report-templates')).toContainText('update natscope to import it')
     await expect(page.getByTestId('workspace-import-btn')).toBeDisabled()
   })
-
-  test('the file of the connections says which mappings have no source here', async ({ page, env }) => {
-    const pattern = `${TEST_PREFIX}${Date.now()}`
-    await page.goto('/settings/connections')
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: 'natscope-config.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify({
-        version: 2,
-        connections: [],
-        mappings: [
-          { pattern, messageType: 'e2e.E2EMessage', sourceId: env.protoSourceId },
-          { pattern: `${pattern}.lost`, messageType: 'e2e.E2EMessage', sourceId: 'elsewhere', sourceName: 'billing' },
-        ],
-      })),
-    })
-    const toasts = page.locator('[data-sonner-toast]')
-    await expect(toasts.getByText('1 mapping added, 1 mapping left out')).toBeVisible()
-    await expect(toasts.getByText(`the proto source is not here: ${pattern}.lost (billing)`)).toBeVisible()
-    expect(await mappingExists(pattern)).toBe(true)
-    expect(await mappingExists(`${pattern}.lost`)).toBe(false)
-  })
 })

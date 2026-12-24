@@ -7,6 +7,8 @@ export interface ConnectionConfigEdits {
   inboxPrefix: string
   jetstreamDomain: string
   jetstreamApiPrefix: string
+  /** Milliseconds; undefined for the default. */
+  connectTimeout?: number
 }
 
 export function toApiConnectionConfig(
@@ -16,9 +18,9 @@ export function toApiConnectionConfig(
   const prefix = edits.inboxPrefix.trim()
   const domain = edits.jetstreamDomain.trim()
   const apiPrefix = edits.jetstreamApiPrefix.trim()
-  if (!saved && !prefix && !domain && !apiPrefix) return undefined
+  if (!saved && !prefix && !domain && !apiPrefix && !edits.connectTimeout) return undefined
   return create(ConnectionConfigSchema, {
-    connectTimeout: millisToDur(saved?.connectTimeout),
+    connectTimeout: millisToDur(edits.connectTimeout),
     connectionName: saved?.connectionName,
     inboxPrefix: prefix,
     noEcho: saved?.noEcho ?? false,

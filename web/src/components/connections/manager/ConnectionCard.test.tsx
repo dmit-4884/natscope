@@ -40,6 +40,21 @@ describe('ConnectionCard lost credentials', () => {
   })
 })
 
+describe('ConnectionCard after an import', () => {
+  it('says that the password did not come along', () => {
+    const connection: SavedConnection = {
+      id: 'c1', name: 'prod', urls: ['tls://prod:4222'], readOnly: false, createdAt: 0, updatedAt: 0,
+      auth: { method: 'userpass', username: 'ann', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: false },
+    }
+    render(
+      <MemoryRouter>
+        <ConnectionCard connection={connection} connectTo="/c/c1/streams" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText(/No password saved/)).toBeInTheDocument()
+  })
+})
+
 describe('ConnectionCard state', () => {
   it('says Connected only while the connection of the tab is up', () => {
     renderCard(undefined, false, 'connected')

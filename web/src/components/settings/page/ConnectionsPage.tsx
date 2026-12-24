@@ -13,27 +13,23 @@ import {
   PlusIcon,
   SkeletonRows,
   UploadIcon,
-  DownloadIcon,
   BoltIcon,
 } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import type { SavedConnection } from '@/api/connections'
-import { getProtoSources, listSourceRevisions } from '@/api/protoSources'
 import {
   useConnectionHealth,
   useConnections,
-  useCreateConnection,
   useDeleteConnection,
   useDuplicateConnection,
   useTestConnection,
   useSettingsPaths,
 } from '@/contexts/connection'
-import { useMappingItems, useImportMappings } from '@/contexts/mappings'
-import { useConnectionImportExport } from '@/components/connections/manager/useConnectionImportExport'
 import { ConnectionCard } from '@/components/connections/manager/ConnectionCard'
 import { CliContextImportDialog } from '@/components/connections/manager/CliContextImportDialog'
 import type { ConnectionOutletContext } from '@/components/common/ConnectedLayout'
-import { connectionPaths } from '@/utils/paths'
+import { copyName } from '@/components/connections/manager/connectionFormData'
+import { connectionPaths, settingsPaths as settingsPathsOf } from '@/utils/paths'
 import { SettingsPage } from './SettingsPage'
 
 const PING_CONCURRENCY = 5
@@ -49,12 +45,9 @@ export default function ConnectionsPage() {
 
   const { data: savedConnections, isLoading: connectionsLoading, error: connectionsError, refetch: refetchConnections } = useConnections()
   const connections = savedConnections ?? NO_CONNECTIONS
-  const createConnectionMutation = useCreateConnection()
   const deleteConnectionMutation = useDeleteConnection()
   const duplicateConnectionMutation = useDuplicateConnection()
   const testConnectionMutation = useTestConnection({ silent: true })
-  const { data: mappings = [] } = useMappingItems()
-  const importMappingsMutation = useImportMappings()
 
   // pingingIds drives per-card spinners; progress is null when idle or
   // {done, total} during a sweep so the header can show "Pinging X / N".
@@ -63,15 +56,6 @@ export default function ConnectionsPage() {
   const pingingAll = progress !== null
   const [pendingDelete, setPendingDelete] = useState<SavedConnection | null>(null)
   const [cliImportOpen, setCliImportOpen] = useState(false)
-
-  const { fileInputRef, triggerImport, handleExport, handleImport } = useConnectionImportExport({
-    connections,
-    mappings,
-    createConnection: (conn) => createConnectionMutation.mutateAsync(conn),
-    importMappings: (rows) => importMappingsMutation.mutateAsync(rows),
-    loadSources: async () => (await getProtoSources()).items,
-    loadFingerprints: async (sourceId) => (await listSourceRevisions(sourceId)).map((r) => r.fingerprint),
-  })
 
   const handleDelete = (id: string) => {
     const target = connections.find((c) => c.id === id) ?? null
@@ -82,18 +66,15 @@ export default function ConnectionsPage() {
     if (!pendingDelete) return
     try {
       await deleteConnectionMutation.mutateAsync({ id: pendingDelete.id })
+      // These settings were opened from the connection that is gone now.
+      if (pendingDelete.id === activeConnectionId) navigate(settingsPathsOf(null).connections, { replace: true })
     } catch { /* toasted by the global mutation handler */ } finally {
       setPendingDelete(null)
     }
   }
 
   const handleDuplicate = async (connection: SavedConnection) => {
-    // Connection names are unique on the backend; probe "(copy)", "(copy 2)", …
-    const taken = new Set(connections.map((c) => c.name))
-    let name = `${connection.name} (copy)`
-    for (let i = 2; taken.has(name); i++) {
-      name = `${connection.name} (copy ${i})`
-    }
+    const name = copyName(connection.name, connections.map((c) => c.name))
     try {
       const created = await duplicateConnectionMutation.mutateAsync({ id: connection.id, name })
       toast.success(`Duplicated as "${created.name}"`)
@@ -168,13 +149,6 @@ export default function ConnectionsPage() {
       meta={savedConnections ? plural(connections.length, 'saved connection') : null}
       actions={
         <>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            onChange={handleImport}
-            className="hidden"
-          />
           <Tooltip content="Test every saved connection in parallel and update their status">
             <Button
               variant="secondary"
@@ -190,12 +164,11 @@ export default function ConnectionsPage() {
               From nats CLI
             </Button>
           </Tooltip>
-          <Button variant="secondary" onClick={triggerImport} icon={<UploadIcon />}>
-            Import
-          </Button>
-          <Button variant="secondary" onClick={() => void handleExport()} icon={<DownloadIcon />}>
-            Export
-          </Button>
+          <Tooltip content="Workspace moves connections, schemas, mappings and templates in one file, without credentials">
+            <Button variant="secondary" onClick={() => navigate(settingsPaths.tab('workspace'))}>
+              Import or export
+            </Button>
+          </Tooltip>
           <Button onClick={() => navigate(settingsPaths.newConnection)} icon={<PlusIcon />}>
             New connection
           </Button>
@@ -242,6 +215,7 @@ export default function ConnectionsPage() {
             <span>
               Permanently remove connection <strong className="break-all">{pendingDelete.name}</strong>?
               Saved credentials will be lost.
+              {pendingDelete.id === activeConnectionId && ' It is the one this tab works with: you come back to the list of connections.'}
             </span>
           ) : null
         }
