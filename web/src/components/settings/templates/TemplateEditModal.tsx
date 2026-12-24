@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Modal, Button } from '@/components/ui'
+import { Modal, Button, SubmitButton } from '@/components/ui'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import { HeadersEditor, type HeaderEntry } from '@/components/streams/publish/HeadersEditor'
@@ -132,7 +132,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button disabled={!canSave} loading={isSubmitting} onClick={save}>{ctaByMode[mode]}</Button>
+          <SubmitButton disabled={!canSave} loading={isSubmitting} onSubmit={save}>{ctaByMode[mode]}</SubmitButton>
         </>
       }
     >

@@ -220,6 +220,7 @@ export function ConnectionForm({
           ))}
           <button
             type="button"
+            data-repeatable
             onClick={() => {
               urlKeys.registerAdd()
               update({ urls: [...value.urls, ''] })

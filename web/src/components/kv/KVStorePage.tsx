@@ -19,7 +19,7 @@ import { formatBytes, formatCount, formatDateTime, formatNsDuration, formatTime 
 import { decodeBase64ToBytes, decodeBase64ToText, decodeBase64ToUtf8 } from '@/utils/base64'
 import { plural } from '@/utils/plural'
 import { useConfirmation } from '@/contexts/settings'
-import type { KVChange, KVEntry } from '@/types/management'
+import type { KVBucketInfo, KVChange, KVEntry } from '@/types/management'
 import {
   Button,
   Modal,
@@ -114,13 +114,19 @@ interface KVConfirmAction {
   name: string
 }
 
-function confirmCopy({ type, name }: KVConfirmAction): Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'requireTypedName'> {
+function confirmCopy({ type, name }: KVConfirmAction, bucket: KVBucketInfo | undefined): Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'requireTypedName'> {
   const strong = <strong className="break-all">{name}</strong>
+  const held = bucket && (
+    <>
+      {' '}
+      It holds <strong>{plural(bucket.values, 'revision', undefined, formatCount)}</strong> ({formatBytes(bucket.bytes)}).
+    </>
+  )
   switch (type) {
     case 'delete-bucket':
       return {
         title: 'Delete KV Store',
-        description: <span>This will permanently delete the KV store {strong} and all its keys. This action cannot be undone.</span>,
+        description: <span>This will permanently delete the KV store {strong} and all its keys.{held} This action cannot be undone.</span>,
         confirmLabel: 'Delete KV Store',
         requireTypedName: name,
       }
@@ -130,8 +136,8 @@ function confirmCopy({ type, name }: KVConfirmAction): Pick<DestructiveConfirmPr
         description: (
           <span>
             This removes every key and every revision of the KV store {strong} at once and keeps the bucket. Apps watching
-            the bucket are not told: no delete markers are left, so the values they cached stay until they reload. This
-            action cannot be undone.
+            the bucket are not told: no delete markers are left, so the values they cached stay until they reload.
+            {held} This action cannot be undone.
           </span>
         ),
         confirmLabel: 'Clear KV Store',
@@ -613,8 +619,7 @@ export default function KVStorePage() {
                         <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
                           <Tooltip content="Purge all revisions">
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation()
+                              onClick={() => {
                                 requestAction({
                                   type: 'purge-key',
                                   name: key,
@@ -628,8 +633,7 @@ export default function KVStorePage() {
                           </Tooltip>
                           <Tooltip content="Delete key">
                             <button
-                              onClick={(e) => {
-                                e.stopPropagation()
+                              onClick={() => {
                                 requestAction({
                                   type: 'delete-key',
                                   name: key,
@@ -988,7 +992,7 @@ export default function KVStorePage() {
       {confirmAction && (
         <ConnectionConfirm
           isOpen
-          {...confirmCopy(confirmAction)}
+          {...confirmCopy(confirmAction, bucketInfo)}
           onCancel={() => setConfirmAction(null)}
           onConfirm={() => performAction(confirmAction)}
         />

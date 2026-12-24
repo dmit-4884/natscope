@@ -1,6 +1,7 @@
 import { forwardRef, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { cn } from '@/utils/cn'
 import { buttonClassName, type ButtonSize, type ButtonVariant } from './buttonStyles'
+import { useIsDialogLocked } from './dialogLock'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Button style variant */
@@ -60,19 +61,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
+    const isInert = useIsDialogLocked() || loading
     return (
       <button
         ref={ref}
         type={type}
         disabled={disabled}
-        aria-disabled={loading || undefined}
-        onClick={loading ? (event) => event.preventDefault() : onClick}
+        aria-disabled={isInert || undefined}
+        onClick={isInert ? (event) => event.preventDefault() : onClick}
         className={cn(
           buttonClassName(variant, size),
           // Full width
           fullWidth && 'w-full',
           // Loading state
           loading && 'relative text-transparent cursor-not-allowed',
+          isInert && !loading && 'opacity-50 cursor-not-allowed',
           className
         )}
         {...props}

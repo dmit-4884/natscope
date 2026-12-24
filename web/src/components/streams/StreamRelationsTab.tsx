@@ -90,6 +90,7 @@ export default function StreamRelationsTab() {
             <div className="flex items-center rounded border border-border">
               <button
                 type="button"
+                data-repeatable
                 onClick={() => changeDepth(-1)}
                 disabled={depth <= MIN_DEPTH}
                 aria-label="Decrease depth"
@@ -102,6 +103,7 @@ export default function StreamRelationsTab() {
               </output>
               <button
                 type="button"
+                data-repeatable
                 onClick={() => changeDepth(1)}
                 disabled={depth >= MAX_DEPTH}
                 aria-label="Increase depth"

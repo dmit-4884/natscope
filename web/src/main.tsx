@@ -6,6 +6,7 @@ import { RouterProvider } from 'react-router-dom'
 import { ErrorBoundary } from './components/common/ErrorBoundary'
 import { createQueryClient } from './hooks/queryClient'
 import { preloadRoutes, router } from './router'
+import { pressOncePerDoubleClick } from './utils/clicks'
 import { dropOldDrafts } from './stores/drafts/draftStore'
 import './index.css'
 
@@ -19,6 +20,8 @@ window.onerror = (message, source, lineno, colno, error) => {
 window.onunhandledrejection = (event) => {
   console.error('Unhandled promise rejection:', event.reason)
 }
+
+pressOncePerDoubleClick()
 
 const queryClient = createQueryClient()
 

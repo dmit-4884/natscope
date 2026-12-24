@@ -162,6 +162,7 @@ export default function StreamConfigTab() {
         <StreamConfirmDialog
           type={confirmAction}
           streamName={streamName}
+          state={streamDetail.state}
           onCancel={() => setConfirmAction(null)}
           onConfirm={handleConfirmAction}
         />

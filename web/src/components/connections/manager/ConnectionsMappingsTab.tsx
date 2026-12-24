@@ -248,7 +248,6 @@ export function ConnectionsMappingsTab({ connectionId, initialSubjectPattern }: 
             subject will no longer be decoded as <span className="font-mono">{pendingDelete?.messageType}</span>.
           </span>
         }
-        isPending={deleteMappingMutation.isPending}
         onCancel={() => setPendingDelete(null)}
         onConfirm={performDelete}
       />

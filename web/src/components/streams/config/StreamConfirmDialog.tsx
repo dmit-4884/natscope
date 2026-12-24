@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { Input, Int64Field, Select } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import type { StreamPurgeRequest } from '@/types/management'
+import type { StreamState } from '@/types/nats'
+import { formatBytes, formatCount } from '@/utils/formatters'
 import { UINT64_MAX } from '@/utils/numbers'
+import { plural } from '@/utils/plural'
 import {
   EMPTY_PURGE_FORM,
   PURGE_MODE_OPTIONS,
@@ -18,29 +21,31 @@ export type StreamConfirmType = 'delete' | 'purge' | 'seal'
 interface Props {
   type: StreamConfirmType
   streamName: string
+  /** What the stream holds; undefined while it is not known. */
+  state?: Pick<StreamState, 'messages' | 'bytes'>
   onCancel: () => void
   onConfirm: (purgeOptions?: StreamPurgeRequest) => Promise<void>
 }
 
-const MESSAGES: Record<StreamConfirmType, (name: string) => React.ReactNode> = {
-  delete: (name) => (
-    <span>
-      This will permanently delete the stream <strong className="break-all">{name}</strong> and all its messages. This action cannot be undone.
-    </span>
-  ),
-  purge: (name) => (
-    <span>
-      This will delete messages from the stream <strong className="break-all">{name}</strong>. The stream configuration will be preserved.
-    </span>
-  ),
-  seal: (name) => (
-    <span>
-      This will seal the stream <strong className="break-all">{name}</strong>, making it read-only. This action cannot be undone.
-    </span>
-  ),
+function description(type: StreamConfirmType, streamName: string, state: Props['state']) {
+  const name = <strong className="break-all">{streamName}</strong>
+  const held = state && (
+    <>
+      {' '}
+      It holds <strong>{plural(state.messages, 'message', undefined, formatCount)}</strong> ({formatBytes(state.bytes)}).
+    </>
+  )
+  switch (type) {
+    case 'delete':
+      return <span>This will permanently delete the stream {name} and all its messages.{held} This action cannot be undone.</span>
+    case 'purge':
+      return <span>This will delete messages from the stream {name}.{held} The stream configuration will be preserved.</span>
+    case 'seal':
+      return <span>This will seal the stream {name}, making it read-only. This action cannot be undone.</span>
+  }
 }
 
-export function StreamConfirmDialog({ type, streamName, onCancel, onConfirm }: Props) {
+export function StreamConfirmDialog({ type, streamName, state, onCancel, onConfirm }: Props) {
   const [purgeForm, setPurgeForm] = useState<PurgeFormState>(EMPTY_PURGE_FORM)
   const verb = type.charAt(0).toUpperCase() + type.slice(1)
   const purgeError = type === 'purge' ? getPurgeFormError(purgeForm) : undefined
@@ -50,7 +55,7 @@ export function StreamConfirmDialog({ type, streamName, onCancel, onConfirm }: P
     <ConnectionConfirm
       isOpen
       title={`${verb} Stream`}
-      description={MESSAGES[type](streamName)}
+      description={description(type, streamName, state)}
       confirmLabel={`${verb} stream`}
       requireTypedName={streamName}
       confirmDisabled={!!purgeError || !!filterError}

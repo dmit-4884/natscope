@@ -1,5 +1,4 @@
 import { Spinner } from '@/components/ui'
-import type { SubmitEvent } from '@/hooks/useSubmit'
 import { isMacPlatform } from '@/utils/platform'
 import { plural } from '@/utils/plural'
 
@@ -16,7 +15,7 @@ interface Props {
   disabledReason?: string | null
   isPublishing: boolean
   /** The `submit` of useSubmit, which the keyboard shortcut of the page shares. */
-  onPublish: (event: SubmitEvent) => void
+  onPublish: () => void
   submitLabel?: string
   pendingLabel?: string
   shortcutVerb?: string
@@ -101,7 +100,7 @@ export function PublishActionBar({
         <ValidationBadge state={validationState} violationCount={violationCount} />
         <button
           type="button"
-          onClick={onPublish}
+          onClick={() => onPublish()}
           disabled={!canPublish}
           aria-disabled={isPublishing}
           aria-describedby={showDisabledReason ? DISABLED_REASON_ID : undefined}

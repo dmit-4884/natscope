@@ -112,13 +112,15 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
     setPendingDelete(t)
   }
 
-  const performDelete = () => {
+  const performDelete = async () => {
     const t = pendingDelete
     if (!t) return
-    deleteMutation.mutate(t.id, {
-      onSuccess: () => toast.success(`Deleted template "${t.name}"`),
-      onError: (err) => toast.error(describeFailure('delete the template', err)),
-    })
+    try {
+      await deleteMutation.mutateAsync(t.id)
+      toast.success(`Deleted template "${t.name}"`)
+    } catch (err) {
+      toast.error(describeFailure('delete the template', err))
+    }
     setPendingDelete(null)
   }
 
@@ -235,7 +237,6 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
           ) : null
         }
         confirmLabel="Delete"
-        isPending={deleteMutation.isPending}
         onCancel={() => setPendingDelete(null)}
         onConfirm={performDelete}
       />

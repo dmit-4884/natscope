@@ -32,13 +32,13 @@ type ObjectConfirmAction =
 
 type ConfirmCopy = Pick<DestructiveConfirmProps, 'title' | 'description' | 'confirmLabel' | 'tone' | 'requireTypedName'>
 
-function confirmCopy(action: ObjectConfirmAction): ConfirmCopy {
+function confirmCopy(action: ObjectConfirmAction, bucket: ObjectBucketInfo | null): ConfirmCopy {
   const name = <strong className="break-all">{action.name}</strong>
   switch (action.type) {
     case 'delete-bucket':
       return {
         title: 'Delete Object Store',
-        description: <span>This will permanently delete the object store {name} and all its objects. This action cannot be undone.</span>,
+        description: <span>This will permanently delete the object store {name} and all its objects.{bucket && ` It holds ${bucket.objects != null ? `${plural(bucket.objects, 'object')}, ` : ''}${formatBytes(bucket.size)}.`} This action cannot be undone.</span>,
         confirmLabel: 'Delete Object Store',
         requireTypedName: action.name,
       }
@@ -457,7 +457,7 @@ function ObjectsTab() {
       {confirmAction && (
         <ConnectionConfirm
           isOpen
-          {...confirmCopy(confirmAction)}
+          {...confirmCopy(confirmAction, selectedBucket)}
           onCancel={() => setConfirmAction(null)}
           onConfirm={() => performAction(confirmAction)}
         />

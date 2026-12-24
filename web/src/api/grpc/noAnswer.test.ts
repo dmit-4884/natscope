@@ -9,7 +9,9 @@ const settings = createClient(SettingsService, transport)
 
 /** What a call ends with when `fetch` does this. */
 async function failureOf(answer: () => Promise<Response>, timeoutMs?: number): Promise<unknown> {
-  vi.stubGlobal('fetch', vi.fn(answer))
+  // The probe of the link speaks JSON; it finds natscope alive, so one case does not reach into the next.
+  const isProbe = (init?: RequestInit) => (init?.headers as Record<string, string> | undefined)?.['Content-Type'] === 'application/json'
+  vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => (isProbe(init) ? Promise.resolve(Response.json({})) : answer())))
   try {
     await settings.getSettings({}, { timeoutMs })
   } catch (error) {

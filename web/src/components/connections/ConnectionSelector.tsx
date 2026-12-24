@@ -257,6 +257,7 @@ export default function ConnectionSelector() {
                 ))}
                 <button
                   type="button"
+                  data-repeatable
                   onClick={handleAddUrl}
                   className="text-xs text-accent hover:text-accent-text flex items-center gap-1"
                 >

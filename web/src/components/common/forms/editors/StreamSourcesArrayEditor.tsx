@@ -37,7 +37,7 @@ export function StreamSourcesArrayEditor({ value, onChange }: Props) {
           onRemove={() => remove(i)}
         />
       ))}
-      <Button variant="ghost" size="sm" onClick={add}>
+      <Button variant="ghost" size="sm" data-repeatable onClick={add}>
         <PlusIcon className="w-4 h-4 mr-1" />
         Add source
       </Button>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Button, Modal, Alert } from '@/components/ui'
+import { Button, Modal, Alert, SubmitButton } from '@/components/ui'
 import { DontAskAgainCheckbox } from '@/components/common/DontAskAgainCheckbox'
 import { ConnectionTarget } from '@/components/connections/ConnectionTarget'
 
@@ -8,16 +8,15 @@ interface Props {
   sequence: number
   /** Pre-selected erase mode (from behavior.secureDeleteDefault). */
   defaultSecure: boolean
-  isPending: boolean
   onCancel: () => void
-  onConfirm: (opts: { secure: boolean; dontAskAgain: boolean }) => void
+  onConfirm: (opts: { secure: boolean; dontAskAgain: boolean }) => Promise<void>
 }
 
 /**
  * Confirm dialog for deleting a stream message: normal delete vs secure erase
  * (overwrites first, irreversible).
  */
-export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, isPending, onCancel, onConfirm }: Props) {
+export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, onCancel, onConfirm }: Props) {
   const [secure, setSecure] = useState(defaultSecure)
   const [dontAskAgain, setDontAskAgain] = useState(false)
 
@@ -83,17 +82,16 @@ export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, isPending
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={onCancel} disabled={isPending}>
+        <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button
+        <SubmitButton
           variant="danger"
-          onClick={() => onConfirm({ secure, dontAskAgain })}
-          disabled={isPending}
+          onSubmit={() => onConfirm({ secure, dontAskAgain })}
           data-testid="confirm-delete-message-btn"
         >
-          {isPending ? 'Deleting…' : secure ? 'Secure erase' : 'Delete'}
-        </Button>
+          {secure ? 'Secure erase' : 'Delete'}
+        </SubmitButton>
       </Modal.Footer>
     </Modal>
   )

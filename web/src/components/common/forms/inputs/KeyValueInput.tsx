@@ -117,7 +117,7 @@ export function KeyValueInput({
         </div>
       ))}
       {!disabled && (
-        <Button variant="ghost" size="sm" onClick={add}>
+        <Button variant="ghost" size="sm" data-repeatable onClick={add}>
           <PlusIcon className="w-4 h-4 mr-1" />
           Add entry
         </Button>

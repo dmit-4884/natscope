@@ -473,6 +473,7 @@ function UnifiedMessageViewer({
                     type="button"
                     onClick={navigation.goPrev}
                     disabled={navigation.prevDisabled}
+                    data-repeatable
                     aria-label="Previous message"
                     data-testid="msg-nav-prev"
                     className="px-2 py-1 text-content-muted hover:text-gray-700 hover:bg-surface-tertiary transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-content-muted"
@@ -491,6 +492,7 @@ function UnifiedMessageViewer({
                     type="button"
                     onClick={navigation.goNext}
                     disabled={navigation.nextDisabled}
+                    data-repeatable
                     aria-label="Next message"
                     data-testid="msg-nav-next"
                     className="px-2 py-1 border-l border-border text-content-muted hover:text-gray-700 hover:bg-surface-tertiary transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-content-muted"
@@ -763,11 +765,10 @@ function UnifiedMessageViewer({
           isOpen={deleteOpen}
           sequence={sequence}
           defaultSecure={behavior.secureDeleteDefault}
-          isPending={deleting}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={({ secure, dontAskAgain }) => {
             if (dontAskAgain) deleteConfirmation.disable()
-            void performDelete(secure)
+            return performDelete(secure)
           }}
         />
       )}

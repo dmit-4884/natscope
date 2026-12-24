@@ -26,14 +26,12 @@ export interface DestructiveConfirmProps {
   /** Require the user to type this exact string to unlock confirm; use for
    * irreversible deletes to prevent muscle-memory clicks. */
   requireTypedName?: string
-  /** Disables both buttons and shows the confirm button as loading. */
-  isPending?: boolean
   confirmDisabled?: boolean
   /** Extra content rendered between the description and the confirm row. */
   extra?: ReactNode
   /** Called when the dialog should close without confirming. */
   onCancel: () => void
-  /** Called when the user confirms; return the promise of the action so the button stays locked until it settles. */
+  /** Called when the user confirms; return the promise of the action, as the dialog stays open until it settles. */
   onConfirm: () => unknown
 }
 
@@ -55,7 +53,6 @@ export function DestructiveConfirm({
   cancelLabel = 'Cancel',
   tone = 'danger',
   requireTypedName,
-  isPending,
   confirmDisabled,
   extra,
   onCancel,
@@ -71,7 +68,7 @@ export function DestructiveConfirm({
   }, [isOpen])
 
   const typedMatches = !requireTypedName || typed === requireTypedName
-  const isConfirmDisabled = isPending || confirmDisabled || wrongFields.length > 0 || !typedMatches
+  const isConfirmDisabled = confirmDisabled || wrongFields.length > 0 || !typedMatches
 
   return (
     <Modal isOpen={isOpen} onClose={onCancel} title={title}>
@@ -97,14 +94,13 @@ export function DestructiveConfirm({
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={onCancel} disabled={isPending}>
+        <Button variant="secondary" onClick={onCancel}>
           {cancelLabel}
         </Button>
         <SubmitButton
           variant={tone === 'danger' ? 'danger' : 'primary'}
           onSubmit={onConfirm}
           disabled={isConfirmDisabled}
-          loading={isPending}
         >
           {confirmLabel}
         </SubmitButton>

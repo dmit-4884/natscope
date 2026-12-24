@@ -74,7 +74,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
     <div>
       <div className="flex items-center justify-between mb-1">
         <label className="block text-sm font-medium text-gray-700">Headers</label>
-        <Button variant="ghost" size="sm" onClick={handleAdd} data-testid="add-header">
+        <Button variant="ghost" size="sm" data-repeatable onClick={handleAdd} data-testid="add-header">
           <PlusIcon className="w-4 h-4 mr-1" />
           Add
         </Button>

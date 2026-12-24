@@ -208,7 +208,7 @@ function SubjectsInput({ value, readOnly, onChange }: SubjectsInputProps) {
         </div>
       ))}
       {!readOnly && (
-        <button type="button" onClick={add} className="text-sm text-accent hover:text-blue-800">
+        <button type="button" data-repeatable onClick={add} className="text-sm text-accent hover:text-blue-800">
           + Add Subject
         </button>
       )}

@@ -9,24 +9,23 @@ describe('useSubmit', () => {
     const { result } = renderHook(() => useSubmit(action))
 
     act(() => {
-      result.current.submit({ detail: 1 })
-      result.current.submit({ detail: 1 })
+      result.current.submit()
+      result.current.submit()
     })
     expect(action).toHaveBeenCalledTimes(1)
     expect(result.current.isSubmitting).toBe(true)
 
     await act(async () => settle[0]())
-    act(() => result.current.submit({ detail: 1 }))
+    act(() => result.current.submit())
     expect(action).toHaveBeenCalledTimes(2)
   })
 
-  it('takes the second click of a double click and the repeats of a held key as the same gesture', () => {
+  it('takes the repeats of a held key as the same gesture', () => {
     const action = vi.fn()
     const { result } = renderHook(() => useSubmit(action))
 
     act(() => {
-      result.current.submit({ detail: 1 })
-      result.current.submit({ detail: 2 })
+      result.current.submit()
       result.current.submit({ repeat: true })
     })
 

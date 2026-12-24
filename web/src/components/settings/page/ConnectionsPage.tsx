@@ -243,7 +243,6 @@ export default function ConnectionsPage() {
           ) : null
         }
         confirmLabel="Delete"
-        isPending={deleteConnectionMutation.isPending}
         onCancel={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
       />

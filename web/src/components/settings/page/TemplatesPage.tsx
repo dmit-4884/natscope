@@ -165,17 +165,17 @@ export default function TemplatesPage() {
     if (!pendingDelete) return
     if (pendingDelete.kind === 'one') {
       const { id, name } = pendingDelete
-      deleteMutation.mutate(id, {
-        onSuccess: () => {
-          setSelected((s) => {
-            const next = new Set(s)
-            next.delete(id)
-            return next
-          })
-          toast.success(`Deleted "${name}"`)
-        },
-        onError: (e) => toast.error(describeFailure('delete the template', e)),
-      })
+      try {
+        await deleteMutation.mutateAsync(id)
+        setSelected((s) => {
+          const next = new Set(s)
+          next.delete(id)
+          return next
+        })
+        toast.success(`Deleted "${name}"`)
+      } catch (e) {
+        toast.error(describeFailure('delete the template', e))
+      }
       setPendingDelete(null)
     } else if (pendingDelete.kind === 'bulk') {
       const { ids } = pendingDelete
@@ -195,13 +195,13 @@ export default function TemplatesPage() {
       }
       setPendingDelete(null)
     } else {
-      deleteAllMutation.mutate(undefined, {
-        onSuccess: (n) => {
-          setSelected(new Set())
-          toast.success(`Cleared ${n} templates`)
-        },
-        onError: (e) => toast.error(describeFailure('delete the templates', e)),
-      })
+      try {
+        const n = await deleteAllMutation.mutateAsync()
+        setSelected(new Set())
+        toast.success(`Cleared ${n} templates`)
+      } catch (e) {
+        toast.error(describeFailure('delete the templates', e))
+      }
       setPendingDelete(null)
     }
   }
@@ -437,7 +437,6 @@ export default function TemplatesPage() {
         title={pendingDelete?.kind === 'all' ? 'Delete all templates' : 'Delete template'}
         description={pendingDeleteDescription}
         confirmLabel={pendingDelete?.kind === 'all' ? 'Delete all' : 'Delete'}
-        isPending={deleteMutation.isPending || deleteAllMutation.isPending}
         onCancel={() => setPendingDelete(null)}
         onConfirm={performPendingDelete}
       />

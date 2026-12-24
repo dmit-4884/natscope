@@ -45,6 +45,7 @@ export function DurationListInput({ label, value = [], onChange }: Props) {
       <Button
         variant="ghost"
         size="sm"
+        data-repeatable
         onClick={() => {
           rowKeys.registerAdd()
           onChange([...value, value[value.length - 1] ?? NEW_ROW_NS])

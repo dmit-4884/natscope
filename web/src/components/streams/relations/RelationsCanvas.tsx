@@ -275,12 +275,12 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
 
       <div className="absolute bottom-3 left-3 flex flex-col overflow-hidden rounded-lg border border-border bg-surface-primary shadow-sm">
         <Tooltip content="Zoom in" position="right">
-          <button type="button" onClick={() => zoomBy(ZOOM_STEP)} aria-label="Zoom in" className="p-2 text-content-secondary hover:bg-surface-tertiary">
+          <button type="button" data-repeatable onClick={() => zoomBy(ZOOM_STEP)} aria-label="Zoom in" className="p-2 text-content-secondary hover:bg-surface-tertiary">
             <PlusIcon />
           </button>
         </Tooltip>
         <Tooltip content="Zoom out" position="right">
-          <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} aria-label="Zoom out" className="border-y border-border p-2 text-content-secondary hover:bg-surface-tertiary">
+          <button type="button" data-repeatable onClick={() => zoomBy(1 / ZOOM_STEP)} aria-label="Zoom out" className="border-y border-border p-2 text-content-secondary hover:bg-surface-tertiary">
             <MinusIcon />
           </button>
         </Tooltip>

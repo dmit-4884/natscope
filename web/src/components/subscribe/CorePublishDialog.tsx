@@ -5,7 +5,7 @@ import { useSubjectMapping } from '@/contexts/mappings'
 import { useCorePublish } from '@/contexts/messages'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
-import { Button, Input, Modal } from '@/components/ui'
+import { Button, Input, Modal, SubmitButton } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
@@ -89,9 +89,9 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!canSend && !publish.isPending} loading={publish.isPending} onClick={send}>
+          <SubmitButton disabled={!canSend && !publish.isPending} loading={publish.isPending} onSubmit={send}>
             {isReply ? 'Send reply' : 'Send'}
-          </Button>
+          </SubmitButton>
         </>
       }
     >
