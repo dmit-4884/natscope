@@ -74,9 +74,12 @@
     outline-offset: 1px;
   }
 
-  /* A group that clips its corners would clip the ring too, so there it goes inside. */
-  .overflow-hidden > *:focus-visible {
+  /* A group that clips its corners would clip the ring too, so there it goes inside. A tooltip wraps its button in a span. */
+  .overflow-hidden > *:focus-visible,
+  .overflow-hidden > span > *:focus-visible {
     outline-offset: -2px;
+    /* Sets the ring off from a blue button. */
+    box-shadow: inset 0 0 0 4px white;
   }
 
   /*
