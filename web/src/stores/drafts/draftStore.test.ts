@@ -118,6 +118,19 @@ describe('draft store', () => {
     expect(draft.result.current[0]).toMatchObject({ savedIn: 'nowhere', value: { text: 'x'.repeat(500) } })
   })
 
+  it('says after a reload that another tab took the place of the whole draft', async () => {
+    const session = memoryStorage(200)
+    const store = (await openTab(session)).store()
+    act(() => store.patch(texts, { text: 'x'.repeat(500) }))
+    ;(await openTab(memoryStorage())).store().patch(texts, { text: 'other' })
+
+    const reloaded = (await openTab(session)).store()
+    const draft = renderHook(() => reloaded.useDraft(texts))
+    expect(draft.result.current[0]).toMatchObject({ savedIn: 'cut', value: { text: 'cut' } })
+    act(() => reloaded.patch(texts, { text: 'new' }))
+    expect(draft.result.current[0].savedIn).toBe('tab')
+  })
+
   it('leaves the drafts of a deleted connection to the tab that has them', async () => {
     const session = memoryStorage()
     const tab = await openTab(session)

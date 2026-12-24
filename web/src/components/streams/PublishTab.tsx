@@ -19,7 +19,7 @@ export default function PublishTab() {
     handleOpenMappings,
   } = useOutletContext<StreamViewOutletContext>()
   const { unsupportedReason } = useServerCapabilities(connectionId)
-  const { pattern, message, kept, setPattern, setMessage } = usePublishDraft(scope)
+  const { pattern, message, savedIn, setPattern, setMessage } = usePublishDraft(scope)
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -34,7 +34,7 @@ export default function PublishTab() {
           onSubjectPatternChange={setPattern}
           draft={message}
           onDraftChange={setMessage}
-          draftKept={kept}
+          savedIn={savedIn}
           maxMsgSize={streamMaxMsgSize}
           withoutAck={streamWithoutAck}
           onOpenMappings={handleOpenMappings}

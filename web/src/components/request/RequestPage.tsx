@@ -56,7 +56,7 @@ const TIMEOUT_OPTIONS = REQUEST_TIMEOUT_OPTIONS_MS.map((ms) => ({ value: String(
 
 export default function RequestPage() {
   const { connectionId, handleOpenMappings } = useOutletContext<ConnectionOutletContext>()
-  const [draft, updateDraft, draftKept] = useRequestDraft(connectionId)
+  const [draft, updateDraft, savedIn] = useRequestDraft(connectionId)
   const encodingMode = draft.encoding
   const [exampleLoading, setExampleLoading] = useState(false)
   const queryClient = useQueryClient()
@@ -252,7 +252,7 @@ export default function RequestPage() {
         className="px-4 pt-4 space-y-4 xl:overflow-auto xl:border-r border-border"
         onKeyDown={onSubmitShortcut(send)}
       >
-        <DraftNotKept kept={draftKept} />
+        <DraftNotKept savedIn={savedIn} />
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <label htmlFor={SUBJECT_INPUT_ID} className="block text-sm font-medium text-gray-700">

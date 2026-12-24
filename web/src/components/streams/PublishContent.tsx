@@ -19,6 +19,7 @@ import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
 import { draftPayload } from '@/components/messages/resend'
 import { Alert } from '@/components/ui'
+import type { Draft } from '@/stores/drafts/draftStore'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import { decodeBase64ToText } from '@/utils/base64'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
@@ -69,8 +70,7 @@ interface PublishContentProps {
   onSubjectPatternChange: (pattern: string) => void
   draft: MessageDraft
   onDraftChange: (change: Partial<MessageDraft>) => void
-  /** False when a reload would lose the draft. */
-  draftKept?: boolean
+  savedIn?: Draft<MessageDraft>['savedIn']
   /** Stream max_msg_size in bytes (0/undefined = unlimited). */
   maxMsgSize?: number
   /** The stream has No Ack on: NATS never confirms a message. */
@@ -101,7 +101,7 @@ export default function PublishContent({
   onSubjectPatternChange,
   draft,
   onDraftChange,
-  draftKept = true,
+  savedIn = 'tab',
   maxMsgSize,
   withoutAck = false,
   onOpenMappings,
@@ -488,7 +488,7 @@ export default function PublishContent({
           Your message stays here, so you can copy it.
         </Alert>
       )}
-      <DraftNotKept kept={draftKept} />
+      <DraftNotKept savedIn={savedIn} />
       {subjectPattern && !incrementMode && <OriginalNotice draft={draft} onChange={onDraftChange} />}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">

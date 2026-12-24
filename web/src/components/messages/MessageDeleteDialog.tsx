@@ -6,6 +6,8 @@ import { ConnectionTarget } from '@/components/connections/ConnectionTarget'
 interface Props {
   isOpen: boolean
   sequence: number
+  /** The message is a schedule that publishes others. */
+  isSchedule?: boolean
   /** Pre-selected erase mode (from behavior.secureDeleteDefault). */
   defaultSecure: boolean
   onCancel: () => void
@@ -16,7 +18,7 @@ interface Props {
  * Confirm dialog for deleting a stream message: normal delete vs secure erase
  * (overwrites first, irreversible).
  */
-export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, onCancel, onConfirm }: Props) {
+export function MessageDeleteDialog({ isOpen, sequence, isSchedule = false, defaultSecure, onCancel, onConfirm }: Props) {
   const [secure, setSecure] = useState(defaultSecure)
   const [dontAskAgain, setDontAskAgain] = useState(false)
 
@@ -37,7 +39,7 @@ export function MessageDeleteDialog({ isOpen, sequence, defaultSecure, onCancel,
         <div className="space-y-4">
           <Alert variant="warning">
             This will permanently delete message <strong>#{sequence}</strong> from the stream. This
-            action cannot be undone.
+            action cannot be undone.{isSchedule && ' It holds a schedule, which stops with it.'}
           </Alert>
           <ConnectionTarget />
 

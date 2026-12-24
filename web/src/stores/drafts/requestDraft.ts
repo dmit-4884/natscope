@@ -37,7 +37,7 @@ const store = createDraftStore<RequestDraft>({
 
 export function useRequestDraft(connectionId: string) {
   const [{ value, savedIn }, patch] = store.useDraft({ connectionId })
-  return [value, patch, savedIn !== 'nowhere'] as const
+  return [value, patch, savedIn] as const
 }
 
 export function getRequestDraft(connectionId: string): RequestDraft {

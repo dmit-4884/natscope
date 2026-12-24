@@ -7,8 +7,11 @@ description: Send a core NATS request to a service subject and inspect the first
 
 **Request / Reply** in the sidebar sends a core NATS request: the message goes to a subject with a
 private reply inbox, and the first subscriber that answers wins. Use it to call a service, check that
-it is up, or look at what it returns. Nothing here goes through JetStream, and requests are not
-recorded in the [publish history](/guide/history).
+it is up, or look at what it returns. Requests are not recorded in the [publish history](/guide/history).
+
+A stream can collect the subject of a service. NATS then stores your request in the stream, and the stream answers with a
+receipt. Natscope warns you before you send, waits for the service past that receipt, and says so when only the
+stream answered.
 
 ## Send a request
 

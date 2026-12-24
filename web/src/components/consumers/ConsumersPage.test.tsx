@@ -17,7 +17,10 @@ vi.mock('@/api/stats', async (importOriginal) => ({
   getConsumersOverview: vi.fn(),
 }))
 
-vi.mock('@/utils/download', () => ({ downloadBlob: vi.fn() }))
+vi.mock('@/utils/download', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/download')>()),
+  downloadBlob: vi.fn(),
+}))
 
 const mockedOverview = vi.mocked(getConsumersOverview)
 

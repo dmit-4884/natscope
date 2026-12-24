@@ -117,5 +117,5 @@ export function usePublishDraft(scope: StreamScope) {
     [connectionId, streamName],
   )
   const message = useMemo(() => messageOf(messages, pattern), [messages, pattern])
-  return { pattern, message, kept: savedIn !== 'nowhere', setPattern, setMessage }
+  return { pattern, message, savedIn, setPattern, setMessage }
 }

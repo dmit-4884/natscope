@@ -16,7 +16,8 @@ and it lands in the template list.
 ## Use a template
 
 The **Publish** tab has a **Templates** dropdown showing how many you have. Pick one and it loads its
-subject, payload and headers into the form. A toast offers **Undo** if you picked the wrong one.
+subject, payload and headers into the form. A toast offers **Undo** if you picked the wrong one. When the subject
+is not mapped to the message type of the template, the form says how it sends the message instead and offers a mapping.
 
 The dropdown also links to **Manage all in Settings →**.
 
@@ -27,8 +28,10 @@ The dropdown also links to **Manage all in Settings →**.
 
 - **New template** creates one from scratch
 - Row actions: edit, duplicate, delete
-- **Import** and **Export** move templates between workspaces as JSON
-- **Copy** puts the selection on the clipboard
-- Select several rows for **Delete selected**, or wipe the list with **Clear all**
+- **Import** adds templates from JSON. When one of them is refused, the dialog names it and keeps your text
+- **Export** and **Copy** take the rows you marked, or all of them when none is marked
+- **Delete selected** names the marked rows on screen before it deletes them; **Clear all** wipes the list
+
+If somebody changed the same field while you edited a template, Natscope says so before it saves yours.
 
 Templates travel in a [workspace export](/guide/workspace) as their own section.

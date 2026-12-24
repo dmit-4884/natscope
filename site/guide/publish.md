@@ -52,9 +52,27 @@ Below the headers, **JetStream options** set the headers for newer server featur
   message goes out without a body, and the toast shows the new total.
 - **Schedule this message** publishes to a target subject later: once at a time (NATS 2.12+), every
   interval, or on a cron expression with a time zone (NATS 2.14+). The stream needs message schedules
-  on. Use one publish subject per schedule, such as `orders.schedule.42`.
+  on. Use one publish subject per schedule, such as `orders.schedule.42`. An interval or cron schedule runs for as
+  long as its message is in the stream: delete that message on the **Messages** tab to stop it.
 
 An option the stream or server cannot take is disabled with the reason next to it.
+
+## What goes out
+
+Natscope sends the text of the editor as typed, spaces and line breaks included. With a Protobuf type it encodes the
+message for the mapping of the subject, in the framing the form names next to the type. If somebody changes that mapping
+while your form is open, Natscope refuses the message, reads the new mapping and asks you to check the message again.
+
+Paste a whole subject into the wildcard field, and the form fills in the part the wildcard stands for.
+
+A stream with **No Ack** confirms no message. Natscope sends to it without waiting, and the history holds the message as
+sent.
+
+**Dynamic value helpers** such as `{{uuid}}` are filled in on every publish. In JSON a helper in quotes becomes part of the
+string; without quotes `{{unix}}`, `{{unix_ms}}` and `{{random_int}}` stand for a number and the others for a string.
+`{{date}}` and `{{time}}` follow the clock of your computer, `{{timestamp}}` is UTC.
+
+`Cmd+S` (`Ctrl+S`) formats the JSON, `Cmd+Z` takes that back, and `Tab` leaves the editor.
 
 ## Publish timeout
 

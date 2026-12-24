@@ -555,6 +555,7 @@ function UnifiedMessageViewer({
         <MessageDeleteDialog
           isOpen={deleteOpen}
           sequence={identity.sequence}
+          isSchedule={'Nats-Schedule' in headers}
           defaultSecure={behavior.secureDeleteDefault}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={({ secure, dontAskAgain }) => {

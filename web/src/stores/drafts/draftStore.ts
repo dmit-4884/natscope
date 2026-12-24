@@ -20,8 +20,11 @@ export interface Draft<T> {
   value: T
   /** When the user changed it last, null for an untouched one. */
   editedAt: number | null
-  /** Where a reload finds the whole draft; `nowhere` once the browser had no room for it. */
-  savedIn: 'tab' | 'shared' | 'nowhere'
+  /**
+   * Where a reload finds the whole draft; `nowhere` once the browser had no room for it. `cut` is what is left after such a
+   * reload.
+   */
+  savedIn: 'tab' | 'shared' | 'nowhere' | 'cut'
 }
 
 export interface DraftStoreOptions<T> {
@@ -48,11 +51,13 @@ function put(key: string, draft: Draft<unknown>) {
   listeners.forEach((listener) => listener())
 }
 
-const serialize = (value: unknown, editedAt: number | null) => `${editedAt ?? 0}:${stringifyJson(value)}`
+const PART = 'part'
 
-function editedAtOf(raw: string): number {
-  return Number(raw.slice(0, raw.indexOf(':')))
-}
+const serialize = (value: unknown, editedAt: number | null, isPart = false) => `${editedAt ?? 0}${isPart ? PART : ''}:${stringifyJson(value)}`
+
+const headOf = (raw: string) => raw.slice(0, raw.indexOf(':'))
+const editedAtOf = (raw: string): number => parseInt(headOf(raw), 10)
+const isPartOf = (raw: string): boolean => headOf(raw).endsWith(PART)
 
 /** Removes the drafts nobody touched for a month. */
 export function dropOldDrafts(): void {
@@ -113,13 +118,14 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
     if (known) return known
     const own = tabStore.get(key)
     const shared = tabOnly ? null : localStore.get(key)
-    // Of two copies of one edit the longer is the whole one: the tab may have had no room for all of it.
-    const cut = own !== null && shared !== null && editedAtOf(own) === editedAtOf(shared) && own.length < shared.length
-    let draft = cut ? null : parse(own, 'tab')
+    const isPart = own !== null && isPartOf(own)
+    // The tab had no room for all of it, and the copy for the other tabs is still of the same edit.
+    const cut = isPart && shared !== null && !isPartOf(shared) && editedAtOf(own) === editedAtOf(shared)
+    let draft = cut ? null : parse(own, isPart ? 'cut' : 'tab')
     if (!draft) {
-      draft = parse(shared, 'shared') ?? { value: empty, editedAt: null, savedIn: 'tab' }
+      draft = parse(shared, shared !== null && isPartOf(shared) ? 'cut' : 'shared') ?? { value: empty, editedAt: null, savedIn: 'tab' }
       // From here on the draft is this tab's, whatever the other tabs save.
-      if (!tabOnly && !cut && tabStore.set(key, serialize(draft.value, draft.editedAt))) draft.savedIn = 'tab'
+      if (!tabOnly && !cut && tabStore.set(key, serialize(draft.value, draft.editedAt)) && draft.savedIn === 'shared') draft.savedIn = 'tab'
     }
     drafts.set(key, draft)
     return draft
@@ -132,7 +138,7 @@ export function createDraftStore<T extends object>({ name, empty, schema, tabOnl
     const save = (storage: SafeStorage): boolean => {
       if (storage.set(key, raw)) return true
       storage.remove(key)
-      if (shrink) storage.set(key, serialize(shrink(value), editedAt))
+      if (shrink) storage.set(key, serialize(shrink(value), editedAt, true))
       return false
     }
     const inTab = save(tabStore)
