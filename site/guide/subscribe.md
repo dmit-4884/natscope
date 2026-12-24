@@ -70,9 +70,8 @@ subscription ends when you open another page or press **Stop**; the messages sta
 
 **Resend** in the viewer opens the message in a dialog where you can change the subject, payload and
 headers, and publishes it over core NATS. The dialog names the stream that stores the subject, if there is
-one. A JSON or text payload starts out byte for byte as it arrived;
-a Protobuf payload is shown as JSON and encoded again with its mapping. `Nats-*` headers, which the
-server manages, are left out. The feed keeps the first 64 KB of a message; a bigger one cannot be resent
+one. A payload you do not edit goes out byte for byte as it arrived; an edited Protobuf payload is encoded again with its
+mapping. The dialog names the `Nats-*` headers it leaves out. The feed keeps the first 64 KB of a message; a bigger one cannot be resent
 intact, so **Resend** is off for it.
 
 A message published as a request carries a reply subject. **Reply** answers it: the dialog fills in

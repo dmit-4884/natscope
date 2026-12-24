@@ -89,7 +89,7 @@ Natscope remembers the guess per subject, treating numeric and UUID tokens as wi
   },
   'live.maxDisplayRate': {
     title: 'Max Display Rate',
-    body: `How many messages per second the live views show, in Realtime and in Subscribe.
+    body: `How many messages per second a live view starts with, in Realtime and in Subscribe. A view that is open keeps its rate, and the toolbar changes it for that view alone.
 
 \`\`\`
 0      no limit (default)
@@ -126,7 +126,7 @@ The limit is for the screen only. In Realtime the skipped messages stay in the s
   },
   'display.jsonIndentSize': {
     title: 'JSON Indent Size',
-    body: `Indentation in the message payload viewer.
+    body: `Indentation of the JSON tree of a message and of the JSON you copy from it.
 
 **2 spaces** (default) — more compact, fits more on screen.
 **4 spaces** — easier to read for deeply nested structures.`,

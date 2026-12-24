@@ -56,6 +56,9 @@ unencrypted.
 Put any remote exposure behind a TLS-terminating reverse proxy: nginx, Caddy or Traefik. Terminate TLS
 there and forward to Natscope on loopback, with `WEB_AUTH__USERNAME` and `WEB_AUTH__PASSWORD` set.
 
+Over plain HTTP and a host name, browsers withhold the clipboard API. Natscope copies another way there, and if the browser
+refuses that too, a message says so. HTTPS brings the API back.
+
 ## A safer shape
 
 For one person on one machine, skip all of this and use an SSH tunnel:

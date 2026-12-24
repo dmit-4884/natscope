@@ -66,5 +66,15 @@ An option the stream or server cannot take is disabled with the reason next to i
   See [Templates](/guide/templates).
 - Every publish is logged. The **Publish History** panel sits on the right of this tab. See
   [Publish history](/guide/history).
-- **Edit & resend** in the [message browser](/guide/messages) loads an existing message back into this
-  form with its subject, payload and headers.
+
+## Send a stored message again
+
+**Edit & resend** in the [message browser](/guide/messages) loads a message into this form with its subject, payload and
+headers. As long as you leave the payload alone, Natscope sends the stored bytes, binary ones included. A notice above the
+form tells you what an edit would lose, such as fields your schema does not declare, and **Restore the stored payload** takes
+the edit back.
+
+A placeholder such as `{{uuid}}` that came with the message stays as it is. **Fill in the placeholders** turns that off.
+
+A header with several values keeps them all: add a row per value. The notice names the `Nats-*` headers it left out, because
+a copied `Nats-Msg-Id` would make NATS drop the message as a duplicate.

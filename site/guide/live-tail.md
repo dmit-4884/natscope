@@ -58,7 +58,8 @@ Realtime mode adds these controls to the toolbar:
 - **Pause** / **Resume**: hold the list still. The button counts the messages that wait.
 - **Clear**: empty the list and start the counts anew
 - **Display rate**: how many messages a second to show, up to **50 msg/s** or your own rate from
-  Preferences. The filter comes first, so a rare message you look for is not skipped among many others.
+  Preferences. The filter comes first, so a rare message you look for is not skipped among many others. Your
+  choice holds for this stream in this tab; Preferences and other tabs keep theirs.
 - the number of messages the list keeps, from 25 to 1,000; older ones leave the list
 
 **Settings → Preferences → Live** sets the display rate for new tails. Under **Display**, **Default view
