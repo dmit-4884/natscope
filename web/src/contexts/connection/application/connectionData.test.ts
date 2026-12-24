@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@/test/utils'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
-import { useMessagesView } from '@/stores/drafts/messagesView'
+import { useMessagesView, useOpenMessage } from '@/stores/drafts/messagesView'
 import { getPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
 import * as connectionsApi from '@/api/connections'
@@ -19,13 +19,10 @@ async function usedConnection(client: QueryClient, connectionId: string) {
   client.setQueryData([CONNECTION_QUERY_PREFIX, connectionId, 'messages', 'ORDERS'], ['read'])
   loadPublishDraft(scope, 'orders.*', { messageJson: '{"typed":1}' })
   patchRequestDraft(connectionId, { subject: 'svc.echo' })
-  const { result } = renderHook(() => ({ view: useMessagesView(scope), edit: useStreamEditDraft(scope) }))
+  const { result } = renderHook(() => ({ view: useMessagesView(scope), open: useOpenMessage(scope), edit: useStreamEditDraft(scope) }))
   act(() => {
-    result.current.view[1]({
-      limit: 25,
-      mode: 'realtime',
-      selectedMessage: { id: 'history-1', sequence: 1, subject: 's', timestamp: 0, data_base64: '', data_size: 0 },
-    })
+    result.current.view[1]({ limit: 25, mode: 'realtime' })
+    result.current.open.select({ id: 'history-1', sequence: 1, subject: 's', timestamp: 0, data_base64: '', data_size: 0 })
     result.current.edit.patch({ isEditing: true })
   })
   return () => ({
@@ -33,7 +30,7 @@ async function usedConnection(client: QueryClient, connectionId: string) {
     data: client.getQueryData([CONNECTION_QUERY_PREFIX, connectionId, 'messages', 'ORDERS']),
     limit: result.current.view[0].limit,
     mode: result.current.view[0].mode,
-    openMessage: result.current.view[0].selectedMessage?.id,
+    openMessage: result.current.open.selected?.id,
     isEditing: result.current.edit.value.isEditing,
     message: getPublishDraft(scope).messageJson,
     request: getRequestDraft(connectionId).subject,

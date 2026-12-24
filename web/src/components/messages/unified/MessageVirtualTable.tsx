@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { ViewMode } from '@/contexts/settings'
 import { useNarrowElement } from '@/hooks/useNarrowElement'
@@ -10,12 +10,14 @@ import { scrollBehavior } from '@/utils/motion'
 import { plural } from '@/utils/plural'
 import { getSubjectColor } from '@/utils/subjectColors'
 import { CheckIcon, ReplyIcon } from '@/components/ui'
-import { useBookmarkStore } from '@/stores/bookmarkStore'
+import { useStreamBookmarks, type Bookmark } from '@/contexts/bookmarks'
+import { useTick } from '@/hooks/useTick'
 import { historyId, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
-import { BookmarkButton } from '../Bookmarks'
+import { BookmarkButton } from '../../bookmarks/BookmarkButton'
+import { useBookmarkToggle, type MarkedMessage } from '../../bookmarks/useBookmarkToggle'
 import { decodeMark } from '../decodeLoss'
 import { gapText } from './gapText'
-import { getPayloadPreview, livePayloadPreview } from './messageListUtils'
+import { livePayloadPreview } from './messageListUtils'
 
 type AnyMessage = Message | LiveMessage
 type AnyRow = AnyMessage | FeedGap
@@ -29,6 +31,8 @@ const AT_TOP_PX = 50
 const RECEIVED_WIDTH = { relative: 'w-28', absolute: 'w-40', iso: 'w-60' }
 /** With the day of messages from before midnight in it. */
 const RECEIVED_DAY_WIDTH = 'w-44'
+/** The room the button that scrolls to the top takes. */
+const SCROLL_BUTTON_PX = 56
 
 interface RowProps {
   msg: AnyMessage
@@ -41,12 +45,13 @@ interface RowProps {
   rowHeight: number
   stacked: boolean
   compact: boolean
-  streamName: string
-  connectionId: string | null
-  timestampFormat: 'relative' | 'absolute' | 'iso'
+  /** The message can have a bookmark. */
+  canBookmark: boolean
+  bookmark: Bookmark | undefined
+  onToggleBookmark: (message: MarkedMessage, bookmark: Bookmark | undefined) => void
+  /** When the message came, as the list tells it. */
+  received: string
   receivedWidth: string
-  /** The start of today; a live row from before it shows its day too. */
-  today: number
   /** Whether somebody waits for a reply to this message. */
   isRequest: boolean
   showSequence: boolean
@@ -122,11 +127,11 @@ const MessageRow = memo(function MessageRow({
   rowHeight,
   stacked,
   compact,
-  streamName,
-  connectionId,
-  timestampFormat,
+  canBookmark,
+  bookmark,
+  onToggleBookmark,
+  received,
   receivedWidth,
-  today,
   isRequest,
   showSequence,
   showPayload,
@@ -141,13 +146,9 @@ const MessageRow = memo(function MessageRow({
   const cellPadding = compact ? 'px-3 py-1' : 'px-3 py-2'
   const isHistory = mode === 'history'
   const subjectColor = getSubjectColor(msg.subject)
-  const received = isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatDayTimeWithMs(msg.timestamp, today)
   const noSequence = isHistory || msg.sequence ? undefined : 'A consumer finished this message before natscope could read its number from the stream'
-  const showBookmark = Boolean(compareMode === false && isHistory && msg.sequence && isAddressable(msg.sequence) && connectionId)
-
-  // Only decode the preview when the bookmark button renders — skips
-  // base64+JSON for every other row.
-  const payloadPreview = showBookmark ? getPayloadPreview(msg.data_base64) : ''
+  const showBookmark = canBookmark && !compareMode
+  const toggleBookmark = () => onToggleBookmark({ sequence: msg.sequence!, timestamp: msg.timestamp }, bookmark)
 
   useEffect(() => {
     if (
@@ -166,16 +167,10 @@ const MessageRow = memo(function MessageRow({
       onActivateIndex(index)
       return
     }
-    if ((e.key === 'b' || e.key === 'B') && showBookmark) {
+    // The key by its place: in another layout it gives another letter.
+    if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey && !e.altKey && showBookmark) {
       e.preventDefault()
-      const seq = (msg as Message).sequence
-      const store = useBookmarkStore.getState()
-      const existing = store.getBookmark(connectionId!, streamName, seq)
-      if (existing) {
-        store.removeBookmark(existing.id)
-      } else {
-        store.addBookmark({ connectionId: connectionId!, streamName, sequence: seq, subject: msg.subject, dataPreview: payloadPreview })
-      }
+      if (!e.repeat) toggleBookmark()
     }
   }
 
@@ -224,14 +219,7 @@ const MessageRow = memo(function MessageRow({
               )}
             </div>
           ) : showBookmark ? (
-            <BookmarkButton
-              connectionId={connectionId!}
-              streamName={streamName}
-              sequence={(msg as Message).sequence}
-              subject={msg.subject}
-              dataPreview={payloadPreview}
-              tabIndex={-1}
-            />
+            <BookmarkButton isBookmarked={!!bookmark} onToggle={toggleBookmark} tabIndex={-1} />
           ) : null}
         </div>
       )}
@@ -269,7 +257,7 @@ const MessageRow = memo(function MessageRow({
           <div
             className={`${cellPadding} text-sm truncate ${showPayload ? 'flex-[2] min-w-0' : 'flex-1'} ${subjectColor?.text || 'text-content-primary'}`}
             role="gridcell"
-            title={showPayload ? msg.subject : undefined}
+            title={msg.subject}
           >
             <span className="font-mono">{msg.subject}</span>
           </div>
@@ -311,6 +299,10 @@ interface Props {
   onSelectHistory: (msg: Message) => void
   onSelectLive: (msg: LiveMessage) => void
   onCompareSelect: (msg: Message) => void
+  /** The selection the list has scrolled to. A list that outlives its table keeps it, so that no table scrolls there twice. */
+  scrolledFor?: MutableRefObject<string | null>
+  /** Reads more rows when the arrow keys go on past the last one. */
+  onStepPastEnd?: () => void
 }
 
 const NO_REQUEST = () => false
@@ -333,6 +325,8 @@ export function MessageVirtualTable({
   onSelectHistory,
   onSelectLive,
   onCompareSelect,
+  scrolledFor,
+  onStepPastEnd,
 }: Props) {
   const parentRef = useRef<HTMLDivElement>(null!)
   const stacked = useNarrowElement(parentRef, STACKED_BELOW_PX)
@@ -345,6 +339,9 @@ export function MessageVirtualTable({
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const isHistory = mode === 'history'
   const today = useToday()
+  useTick(1_000, isHistory && timestampFormat === 'relative')
+  const bookmarks = useStreamBookmarks(isHistory ? connectionId : null, streamName)
+  const { toggle: toggleBookmark, confirm: bookmarkConfirm } = useBookmarkToggle(connectionId ?? '', streamName)
   const receivedWidth = isHistory
     ? RECEIVED_WIDTH[timestampFormat]
     : messages.some((m) => !isGap(m) && m.timestamp < today) ? RECEIVED_DAY_WIDTH : RECEIVED_WIDTH.relative
@@ -368,14 +365,13 @@ export function MessageVirtualTable({
   }, [])
 
   useLayoutEffect(() => {
-    if (mode !== 'realtime') return
     const firstId = messages.length > 0 ? idOf(messages[0]) : null
     const prevFirstId = prevFirstIdRef.current
     prevFirstIdRef.current = firstId
     const el = parentRef.current
     if (firstId === null) setUnseen(0)
     if (firstId === null || firstId === prevFirstId || !el) return
-    if (autoScroll && atTopRef.current) {
+    if ((isHistory || autoScroll) && atTopRef.current) {
       el.scrollTop = 0
       return
     }
@@ -384,7 +380,7 @@ export function MessageVirtualTable({
     const above = messages.slice(0, inserted)
     el.scrollTop += above.reduce((sum, row) => sum + heightOf(row), 0)
     if (el.scrollTop > 0) setUnseen((count) => count + above.filter((row) => !isGap(row)).length)
-  }, [messages, mode, autoScroll, idOf, heightOf])
+  }, [messages, isHistory, autoScroll, idOf, heightOf])
 
   // A new function for new rows makes the virtualizer lay them out again: gaps are lower than messages.
   const keyOf = useCallback((index: number) => idOf(messages[index]), [messages, idOf])
@@ -394,20 +390,23 @@ export function MessageVirtualTable({
     estimateSize: (index) => heightOf(messages[index]),
     getItemKey: keyOf,
     overscan: 10,
+    // Lets the last row out from under the button.
+    paddingEnd: showScrollTop ? SCROLL_BUTTON_PX : 0,
   })
 
   useLayoutEffect(() => {
     rowVirtualizer.measure()
   }, [rowVirtualizer, rowHeight])
 
-  const scrolledForIdRef = useRef<string | null | undefined>(null)
+  const ownScrolledFor = useRef<string | null>(null)
+  const scrolledForIdRef = scrolledFor ?? ownScrolledFor
   useEffect(() => {
     if (!selectedMessageId || scrolledForIdRef.current === selectedMessageId) return
     const index = messages.findIndex((m) => idOf(m) === selectedMessageId)
     if (index < 0) return // selection is past the loaded page — nothing to scroll to
     scrolledForIdRef.current = selectedMessageId
     rowVirtualizer.scrollToIndex(index, { align: 'auto' })
-  }, [selectedMessageId, messages, idOf, rowVirtualizer])
+  }, [selectedMessageId, messages, idOf, rowVirtualizer, scrolledForIdRef])
 
   const scrollToTop = () => {
     if (isHistory) {
@@ -469,10 +468,17 @@ export function MessageVirtualTable({
   const firstInView = rows.find((row) => row.start >= (rowVirtualizer.scrollOffset ?? 0)) ?? rows[0]
   const tabStop = rows.some((row) => row.index === safeFocusedIndex) ? safeFocusedIndex : firstInView?.index
 
+  /** The row to step to once it is loaded. */
+  const awaited = useRef<number | null>(null)
   const moveFocus = useCallback(
     (next: number) => {
       const list = messagesRef.current
       if (list.length === 0) return
+      awaited.current = null
+      if (next >= list.length && onStepPastEnd) {
+        awaited.current = list.length
+        onStepPastEnd()
+      }
       let clamped = Math.max(0, Math.min(list.length - 1, next))
       const step = next < safeFocusedIndex ? -1 : 1
       while (list[clamped] && isGap(list[clamped])) clamped += step
@@ -481,9 +487,15 @@ export function MessageVirtualTable({
       // Scroll into view; the row's own useEffect calls .focus() once
       // virtualization mounts it.
       rowVirtualizer.scrollToIndex(clamped, { align: 'auto' })
+      // The details follow the arrows once they are open.
+      const row = list[clamped]
+      if (selectedMessageId && !compareMode && !isGap(row) && idOf(row) !== selectedMessageId) activate(row)
     },
-    [idOf, rowVirtualizer, safeFocusedIndex],
+    [idOf, rowVirtualizer, safeFocusedIndex, onStepPastEnd, selectedMessageId, compareMode, activate],
   )
+  useEffect(() => {
+    if (awaited.current !== null && messages.length > awaited.current) moveFocus(awaited.current)
+  }, [messages, moveFocus])
 
   const handleGridKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     switch (e.key) {
@@ -515,6 +527,7 @@ export function MessageVirtualTable({
   }
 
   return (
+    <>
     <div
       className="relative flex-1 min-h-0 flex flex-col"
       role="grid"
@@ -564,11 +577,11 @@ export function MessageVirtualTable({
                 rowHeight={virtualItem.size}
                 stacked={stacked}
                 compact={compact}
-                streamName={streamName}
-                connectionId={connectionId}
-                timestampFormat={timestampFormat}
+                canBookmark={isHistory && !!connectionId && !!msg.sequence && isAddressable(msg.sequence)}
+                bookmark={isHistory ? bookmarks.of(msg) : undefined}
+                onToggleBookmark={toggleBookmark}
+                received={isHistory ? formatTimestamp(msg.timestamp, timestampFormat) : formatDayTimeWithMs(msg.timestamp, today)}
                 receivedWidth={receivedWidth}
-                today={today}
                 isRequest={!isHistory && isRequest(msg as LiveMessage)}
                 showSequence={showSequence}
                 showPayload={showPayload}
@@ -584,7 +597,7 @@ export function MessageVirtualTable({
         </div>
       </div>
 
-      {mode === 'realtime' && unseen > 0 && (
+      {unseen > 0 && (
         <button
           type="button"
           onClick={scrollToTop}
@@ -607,5 +620,7 @@ export function MessageVirtualTable({
         </button>
       )}
     </div>
+    {bookmarkConfirm}
+    </>
   )
 }

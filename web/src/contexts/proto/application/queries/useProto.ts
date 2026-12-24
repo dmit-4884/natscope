@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { listSchemaTypes, describeSchemaType, getProtoMessageExample, getSchemaStatus } from '@/api/proto'
-import { decodeWire, detectMessageType } from '@/api/decode'
+import { decodeMessage, decodeWire, detectMessageType, type TypeCandidate } from '@/api/decode'
 
 export const protoKeys = {
   all: ['proto'] as const,
@@ -54,6 +54,15 @@ export function useWireDump(dataBase64: string) {
     queryFn: () => decodeWire(dataBase64),
     enabled: dataBase64 !== '',
     staleTime: Infinity,
+  })
+}
+
+/** The payload read as a type the user picked. */
+export function useDecodedAs(dataBase64: string, type: Pick<TypeCandidate, 'messageType' | 'sourceId' | 'framing'> | null) {
+  return useQuery({
+    queryKey: [...protoKeys.all, 'decodedAs', type?.sourceId, type?.messageType, type?.framing?.kind, dataBase64],
+    queryFn: () => decodeMessage({ data_base64: dataBase64, message_type: type!.messageType, source_id: type!.sourceId, framing: type!.framing }),
+    enabled: type !== null,
   })
 }
 

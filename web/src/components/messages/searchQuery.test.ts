@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { FilterValues } from '@/types/messages'
-import { EMPTY_FILTERS, isSearchFilter, toSearchQuery } from './searchQuery'
+import { EMPTY_FILTERS, filterErrors, isSearchFilter, tidyFilters, toExportQuery, toSearchQuery } from './searchQuery'
 
 const filters = (over: Partial<FilterValues>): FilterValues => ({ ...EMPTY_FILTERS, ...over })
 const at = (local: string) => new Date(local).getTime()
@@ -8,7 +8,9 @@ const at = (local: string) => new Date(local).getTime()
 describe('isSearchFilter', () => {
   it('turns on for text, a header or a stop point, not for the list filters', () => {
     expect(isSearchFilter(EMPTY_FILTERS)).toBe(false)
-    expect(isSearchFilter(filters({ subject: 'orders.>', startSequence: 10, startDate: '2026-10-05T10:00' }))).toBe(false)
+    expect(isSearchFilter(filters({ subject: 'orders.>', startSequence: 10 }))).toBe(false)
+    expect(isSearchFilter(filters({ startDate: '2026-10-05T10:00' }))).toBe(false)
+    expect(isSearchFilter(filters({ startSequence: 10, startDate: '2026-10-05T10:00' }))).toBe(true)
     expect(isSearchFilter(filters({ contentFilter: 'needle' }))).toBe(true)
     expect(isSearchFilter(filters({ contentFilter: '   ' }))).toBe(false)
     expect(isSearchFilter(filters({ header: 'X-Trace' }))).toBe(true)
@@ -70,5 +72,41 @@ describe('toSearchQuery', () => {
       direction: 'backward',
       from_time: at('2026-10-05T10:00'),
     })
+  })
+})
+
+describe('filterErrors', () => {
+  it('asks for the name of a header', () => {
+    expect(filterErrors(filters({ header: '=abc' }), 'backward').header).toMatch(/name of the header/)
+    expect(filterErrors(filters({ header: 'X=abc' }), 'backward')).toEqual({})
+  })
+
+  it('compares the ends of the range the way the list goes', () => {
+    const range = filters({ startSequence: 100, stopSequence: 500 })
+    expect(filterErrors(range, 'forward')).toEqual({})
+    expect(filterErrors(range, 'backward').stopSequence).toBe('The list goes from new to old, so it stops at 100 or below.')
+    expect(filterErrors({ ...range, startDate: '2026-10-05T10:00' }, 'backward')).toEqual({})
+    expect(filterErrors(filters({ startSequence: 500, stopSequence: 100 }), 'forward').stopSequence).toBe('The list goes from old to new, so it stops at 500 or above.')
+  })
+
+  it('takes a stop before the start time for a mistake in either order', () => {
+    const range = filters({ startDate: '2026-10-05T17:28', stopDate: '2026-10-05T17:00' })
+    expect(filterErrors(range, 'backward').stopDate).toBeDefined()
+    expect(filterErrors({ ...range, stopDate: '2026-10-05T17:28' }, 'backward')).toEqual({})
+  })
+})
+
+describe('tidyFilters', () => {
+  it('drops what would do nothing', () => {
+    expect(tidyFilters(filters({ subject: ' a.> ', contentFilter: '  ', contentRegex: true, header: ' ' }))).toEqual(filters({ subject: 'a.>' }))
+    expect(tidyFilters(filters({ contentFilter: ' a+ ', contentRegex: true })).contentFilter).toBe(' a+ ')
+  })
+})
+
+describe('toExportQuery', () => {
+  it('finds the range of a newest-first list, oldest first', () => {
+    expect(toExportQuery(filters({ startSequence: 900, contentFilter: 'login' }), 'backward')).toMatchObject({ direction: 'forward', to_seq: 900, text: 'login' })
+    expect(toExportQuery(filters({ startSequence: 900 }), 'backward')).toMatchObject({ to_seq: 900 })
+    expect(toExportQuery(filters({ subject: 'a.>' }), 'backward')).toBeNull()
   })
 })

@@ -1,12 +1,18 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { WireField } from '@/api/decode'
 import { useWireDump } from '@/contexts/proto'
 import { Alert, ChevronDownIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { cn } from '@/utils/cn'
+import { WindowedRows } from '../common/WindowedRows'
 
 const PREVIEW_BYTES = 32
+/** A field may hold a text of megabytes, which one line cannot show. */
+const PREVIEW_CHARS = 1_000
+const OPEN_DEPTH = 2
+const INDENT_PX = 20
+const ROW_HEIGHT_PX = 24
 const TWO_63 = 1n << 63n
 
 function zigzag(v: bigint): bigint {
@@ -20,6 +26,10 @@ function signed64(v: bigint): bigint {
 function hex(bytes: Uint8Array): string {
   const shown = Array.from(bytes.slice(0, PREVIEW_BYTES), (b) => b.toString(16).padStart(2, '0')).join(' ')
   return bytes.length > PREVIEW_BYTES ? `${shown} …` : shown
+}
+
+function preview(text: string): string {
+  return text.length > PREVIEW_CHARS ? `${JSON.stringify(text.slice(0, PREVIEW_CHARS))} …` : JSON.stringify(text)
 }
 
 function readings(f: WireField): string[] {
@@ -42,58 +52,69 @@ function readings(f: WireField): string[] {
   }
 }
 
-function FieldRow({ field, depth }: { field: WireField; depth: number }) {
-  const nested = field.message.length > 0
-  const [open, setOpen] = useState(depth < 2)
+interface WireRow {
+  field: WireField
+  depth: number
+  open: boolean
+}
+
+const isNested = (field: WireField) => field.message.length > 0
+
+/** The visible lines: every field down to `OPEN_DEPTH`, except the ones in `toggled`, which are the other way round. */
+function wireRows(fields: WireField[], toggled: ReadonlySet<WireField>): WireRow[] {
+  const rows: WireRow[] = []
+  const stack = fields.map((field) => ({ field, depth: 0 })).reverse()
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const { field, depth } = next
+    const open = isNested(field) && depth < OPEN_DEPTH !== toggled.has(field)
+    rows.push({ field, depth, open })
+    if (open) for (let i = field.message.length - 1; i >= 0; i--) stack.push({ field: field.message[i], depth: depth + 1 })
+  }
+  return rows
+}
+
+function FieldRow({ row: { field, depth, open }, onToggle }: { row: WireRow; onToggle: (field: WireField) => void }) {
+  const nested = isNested(field)
   const values = readings(field)
 
   return (
-    <li>
-      <div className="flex items-start gap-2 py-1 font-mono text-xs" data-testid="wire-field">
-        {nested ? (
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-label={`${open ? 'Collapse' : 'Expand'} field ${field.number}`}
-            className="text-content-muted hover:text-content-primary"
-          >
-            <ChevronDownIcon className={cn('w-3.5 h-3.5 transition-transform', !open && '-rotate-90')} />
-          </button>
-        ) : (
-          <span className="w-3.5 shrink-0" />
-        )}
-        <span className="text-accent-text shrink-0">#{field.number}</span>
-        <span className="text-content-tertiary shrink-0 w-14">{field.wireType}</span>
-        <span className="min-w-0 break-all text-content-primary">
-          {values.length > 0 && (
-            <>
-              {values[0]}
-              {values.slice(1).map((v) => (
-                <span key={v} className="text-content-tertiary"> · {v}</span>
-              ))}
-            </>
-          )}
-          {field.wireType === 'bytes' && !nested && (field.text ? JSON.stringify(field.text) : hex(field.bytes))}
-          {field.wireType === 'bytes' && (
-            <span className="text-content-tertiary">
-              {' '}
-              ({nested ? `message, ${plural(field.message.length, 'field')}, ` : ''}
-              {formatBytes(field.bytes.length)})
-            </span>
-          )}
-          {nested && field.text && <span className="text-content-tertiary"> · also text {JSON.stringify(field.text)}</span>}
-        </span>
-        <span className="ml-auto shrink-0 text-2xs text-content-muted tabular-nums">@{field.offset}</span>
-      </div>
-      {nested && open && (
-        <ul className="ml-5 border-l border-border pl-2">
-          {field.message.map((child) => (
-            <FieldRow key={`${child.offset}-${child.number}`} field={child} depth={depth + 1} />
-          ))}
-        </ul>
+    <div className="flex items-start gap-2 py-1 font-mono text-xs" style={{ paddingLeft: depth * INDENT_PX }} data-testid="wire-field" data-depth={depth}>
+      {nested ? (
+        <button
+          type="button"
+          onClick={() => onToggle(field)}
+          aria-expanded={open}
+          aria-label={`${open ? 'Collapse' : 'Expand'} field ${field.number}`}
+          className="text-content-muted hover:text-content-primary"
+        >
+          <ChevronDownIcon className={cn('w-3.5 h-3.5 transition-transform', !open && '-rotate-90')} />
+        </button>
+      ) : (
+        <span className="w-3.5 shrink-0" />
       )}
-    </li>
+      <span className="text-accent-text shrink-0">#{field.number}</span>
+      <span className="text-content-tertiary shrink-0 w-14">{field.wireType}</span>
+      <span className="min-w-0 break-all text-content-primary">
+        {values.length > 0 && (
+          <>
+            {values[0]}
+            {values.slice(1).map((v) => (
+              <span key={v} className="text-content-tertiary"> · {v}</span>
+            ))}
+          </>
+        )}
+        {field.wireType === 'bytes' && !nested && (field.text ? preview(field.text) : hex(field.bytes))}
+        {field.wireType === 'bytes' && (
+          <span className="text-content-tertiary">
+            {' '}
+            ({nested ? `message, ${plural(field.message.length, 'field')}, ` : ''}
+            {formatBytes(field.bytes.length)})
+          </span>
+        )}
+        {nested && field.text && <span className="text-content-tertiary"> · also text {preview(field.text)}</span>}
+      </span>
+      <span className="ml-auto shrink-0 text-2xs text-content-muted tabular-nums">@{field.offset}</span>
+    </div>
   )
 }
 
@@ -104,6 +125,16 @@ interface Props {
 
 export function WireView({ dataBase64, totalBytes }: Props) {
   const { data, isLoading, error, refetch } = useWireDump(dataBase64)
+  const [toggled, setToggled] = useState<ReadonlySet<WireField>>(new Set())
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const rows = useMemo(() => wireRows(data?.fields ?? [], toggled), [data, toggled])
+
+  const toggle = (field: WireField) =>
+    setToggled((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(field)) next.add(field)
+      return next
+    })
 
   if (isLoading) return <SkeletonRows count={4} />
   if (error) return <QueryErrorState error={error} onRetry={() => void refetch()} />
@@ -119,11 +150,21 @@ export function WireView({ dataBase64, totalBytes }: Props) {
           {data.error}
         </Alert>
       )}
-      <ul className="bg-surface-primary border border-border rounded p-2">
-        {data.fields.map((f) => (
-          <FieldRow key={`${f.offset}-${f.number}`} field={f} depth={0} />
-        ))}
-      </ul>
+      <div
+        ref={setScroller}
+        tabIndex={0}
+        role="region"
+        aria-label="Fields of the payload"
+        className="max-h-[60vh] overflow-auto rounded border border-border bg-surface-primary p-2"
+      >
+        <WindowedRows
+          count={rows.length}
+          scroller={scroller}
+          rowHeight={ROW_HEIGHT_PX}
+          measured
+          renderRow={(index) => <FieldRow row={rows[index]} onToggle={toggle} />}
+        />
+      </div>
     </div>
   )
 }

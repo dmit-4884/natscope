@@ -25,7 +25,7 @@ export interface MessageSearch {
   done: SearchDone | null
   error: unknown
   scanned: number
-  range: { first: number; last: number } | null
+  range: { first: bigint; last: bigint } | null
   canContinue: boolean
   more: () => void
   stop: () => void
@@ -41,9 +41,9 @@ interface SearchState {
   done: SearchDone | null
   error: unknown
   carried: number
-  range: { first: number; last: number } | null
-  runCursor?: number
-  resume?: number
+  range: { first: bigint; last: bigint } | null
+  runCursor?: bigint
+  resume?: bigint
   key: string | null
 }
 
@@ -67,11 +67,11 @@ function runScanned(state: SearchState): number {
   return state.done?.scanned ?? state.progress?.scanned ?? 0
 }
 
-function rangeOf(first: number, last: number): SearchState['range'] {
-  return first > 0 ? { first, last } : null
+function rangeOf(first: bigint, last: bigint): SearchState['range'] {
+  return first > 0n ? { first, last } : null
 }
 
-function resumeAfter(state: SearchState): number | undefined {
+function resumeAfter(state: SearchState): bigint | undefined {
   return state.progress ? state.progress.resume_seq : state.runCursor
 }
 
@@ -83,7 +83,7 @@ export function useMessageSearch(connectionId: string | null, streamName: string
   const state: SearchState = starting ? { ...IDLE, status: 'running', key: queryKey } : runState
 
   const run = useCallback(
-    (cursor: number | undefined, append: boolean) => {
+    (cursor: bigint | undefined, append: boolean) => {
       if (!connectionId || !streamName || !queryKey) return
       const current = JSON.parse(queryKey) as SearchQuery
       controllerRef.current?.abort()

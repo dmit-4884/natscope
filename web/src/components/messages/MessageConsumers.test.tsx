@@ -1,28 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { Code, ConnectError } from '@connectrpc/connect'
 import { render, screen, fireEvent, waitFor } from '@/test/utils'
 import { listConsumers } from '@/api/management'
-import { getMessage } from '@/api/messages'
 import { AccessDeniedError } from '@/shared/domain/access'
 import type { ConsumerInfo } from '@/types/nats'
 import { MessageConsumers } from './MessageConsumers'
+import type { StoredState } from './useViewedMessage'
 
 vi.mock('@/api/management', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/management')>()),
   listConsumers: vi.fn(),
 }))
 
-vi.mock('@/api/messages', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/api/messages')>()),
-  getMessage: vi.fn(),
-}))
-
 const mockedList = vi.mocked(listConsumers)
-const mockedGet = vi.mocked(getMessage)
 
 const AT = Date.UTC(2026, 11, 23)
-const stored = { sequence: 15, subject: 'orders.created', timestamp: AT, data_base64: '', data_size: 0, content_type: 'json' as const }
 
 function consumer(name: string, overrides: Partial<ConsumerInfo> = {}): ConsumerInfo {
   return {
@@ -42,13 +34,13 @@ function Location() {
   return <p data-testid="location">{location.pathname + location.search}</p>
 }
 
-function renderFate(sequence = 15, subject = 'orders.created') {
+function renderFate(is: StoredState['is'] = 'here', error: unknown = null) {
   return render(
     <MemoryRouter initialEntries={['/c/conn-1/streams/ORDERS/messages']}>
       <Routes>
         <Route
           path="/c/:connectionId/streams/:streamName/messages"
-          element={<MessageConsumers connectionId="conn-1" streamName="ORDERS" message={{ sequence, subject, timestamp: AT }} />}
+          element={<MessageConsumers connectionId="conn-1" streamName="ORDERS" message={{ sequence: 15, subject: 'orders.created', timestamp: AT }} stored={{ is, error, recheck: vi.fn() }} />}
         />
         <Route path="/c/:connectionId/streams/:streamName/consumers" element={<Location />} />
       </Routes>
@@ -59,8 +51,6 @@ function renderFate(sequence = 15, subject = 'orders.created') {
 describe('MessageConsumers', () => {
   beforeEach(() => {
     mockedList.mockReset()
-    mockedGet.mockReset()
-    mockedGet.mockResolvedValue(stored)
   })
 
   it('sums up what each consumer did with the message and lists them on demand', async () => {
@@ -86,13 +76,9 @@ describe('MessageConsumers', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/c/conn-1/streams/ORDERS/consumers?consumer=billing')
   })
 
-  it.each([
-    ['is gone', () => mockedGet.mockRejectedValue(new ConnectError('gone', Code.NotFound))],
-    ['gave its number to another one', () => mockedGet.mockResolvedValue({ ...stored, timestamp: AT + 1 })],
-  ])('concludes nothing about a message that %s', async (_, arrange) => {
-    arrange()
+  it('concludes nothing about a message that is gone', async () => {
     mockedList.mockResolvedValue([consumer('billing', { ack_floor: { consumer_seq: 8, stream_seq: 20 } })])
-    renderFate()
+    renderFate('gone')
 
     expect(await screen.findByText(/unknown, the message is no longer in the stream/)).toBeInTheDocument()
     expect(screen.queryByText(/1 done/)).not.toBeInTheDocument()
@@ -100,9 +86,8 @@ describe('MessageConsumers', () => {
   })
 
   it('says so when it cannot tell whether the message is still there', async () => {
-    mockedGet.mockRejectedValue(new Error('No answer'))
     mockedList.mockResolvedValue([consumer('billing')])
-    renderFate()
+    renderFate('unknown', new Error('No answer'))
 
     expect(await screen.findByText(/could not be checked \(No answer\)/)).toBeInTheDocument()
   })

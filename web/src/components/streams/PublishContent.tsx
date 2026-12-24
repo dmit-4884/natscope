@@ -16,20 +16,21 @@ import { streamKeys } from '@/contexts/streams'
 import { DraftNotKept } from '@/components/common/DraftNotKept'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
-import { decodeLoss } from '@/components/messages/decodeLoss'
-import { editablePayload } from '@/components/messages/resend'
+import { draftPayload } from '@/components/messages/resend'
 import { Alert } from '@/components/ui'
 import { EMPTY_PUBLISH_OPTIONS, type MessageDraft } from '@/stores/drafts/publishDraft'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
 import { minifyJson } from '@/utils/json'
+import { headersOfRows } from '@/utils/messageHeaders'
 import { plural } from '@/utils/plural'
-import type { Message } from '@/types/nats'
 import { SubjectDropdown } from './publish/SubjectDropdown'
 import { EditableSubject } from './publish/EditableSubject'
 import { HeadersEditor, type HeaderEntry } from './publish/HeadersEditor'
 import { isValidHeaderName } from './publish/headerValidation'
 import { checkPayload } from './publish/payloadCheck'
 import { PayloadNote } from './publish/PayloadNote'
+import { OriginalNotice } from './publish/OriginalNotice'
+import { base64Size, storedPayload } from './publish/originalPayload'
 import { EncodingModeSelector } from './publish/EncodingModeSelector'
 import { encodingBlocker } from './publish/encodingBlocker'
 import { ValidationResultDisplay } from './publish/ValidationResultDisplay'
@@ -75,17 +76,20 @@ interface PublishContentProps {
   jetStreamOptions?: OptionAvailability
 }
 
-/** Why the message cannot be loaded into the editor without losing a part of it, or null. */
-function prefillBlocker(message: Message): string | null {
-  const name = `Message #${message.sequence}`
-  if (message.decoded_auto) return `${name} has a detected Protobuf type; save it as a mapping first, so the form encodes your edit`
-  const loss = decodeLoss(message.decode_notes)
-  if (loss && !loss.onlyUnknown) return `${name} did not decode in full, so the form would lose a part of it: ${loss.what}`
-  if (editablePayload({ dataBase64: message.data_base64, decoded: message.decoded }).binary) {
-    return `${name} is binary and has no text form, so the form cannot hold it`
+/** A draft of the user's own, made from no stored message. */
+const NOT_STORED = { original: undefined, literal: undefined, leftOut: undefined }
+const NOTHING_WRONG = { error: null, note: null }
+
+/** JSON without its layout; any other text as it is. */
+function compact(text: string): string {
+  try {
+    return minifyJson(text)
+  } catch {
+    return text
   }
-  return null
 }
+
+const listsOf = (headers: Record<string, string>) => Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, [value]]))
 
 const AUTO_VALIDATE_DEBOUNCE_MS = 600
 const HELPER_JSON_DEBOUNCE_MS = 200
@@ -105,7 +109,9 @@ export default function PublishContent({
   onOpenMappings,
   jetStreamOptions,
 }: PublishContentProps) {
-  const { wildcards: wildcardValues, messageJson, headers, encoding: encodingMode, options: publishOptions } = draft
+  const { wildcards: wildcardValues, messageJson, headers, encoding: encodingMode, options: publishOptions, literal } = draft
+  /** The stored payload, when it goes out as it is. */
+  const asStored = storedPayload(draft)
   const [helperJsonCheck, setHelperJsonCheck] = useState<{ value: string; error: string | null } | null>(null)
   const [exampleLoading, setExampleLoading] = useState(false)
   const [prefillLoading, setPrefillLoading] = useState(false)
@@ -159,7 +165,10 @@ export default function PublishContent({
     [subjectPattern, unfilledWildcards, valuesFit, finalSubject, subjects],
   )
 
-  const payloadBytes = useMemo(() => new TextEncoder().encode(messageJson).length, [messageJson])
+  const payloadBytes = useMemo(
+    () => (asStored === undefined ? new TextEncoder().encode(messageJson).length : base64Size(asStored)),
+    [asStored, messageJson],
+  )
   const startDraftWork = useStillCurrent([connectionId, streamName, lookupSubject, messageJson])
 
   const handleWildcardChange = (index: number, value: string) => {
@@ -201,17 +210,17 @@ export default function PublishContent({
   useEffect(() => {
     if (!messageJson.includes('{{')) return
     const timer = setTimeout(
-      () => setHelperJsonCheck({ value: messageJson, error: jsonSyntaxError(messageJson) }),
+      () => setHelperJsonCheck({ value: messageJson, error: jsonSyntaxError(messageJson, literal) }),
       HELPER_JSON_DEBOUNCE_MS,
     )
     return () => clearTimeout(timer)
-  }, [messageJson])
+  }, [messageJson, literal])
 
   const jsonError = useMemo(() => {
     if (!messageJson.includes('{{')) return jsonSyntaxError(messageJson)
     return helperJsonCheck?.value === messageJson ? helperJsonCheck.error : null
   }, [messageJson, helperJsonCheck])
-  const payload = checkPayload(messageJson, jsonError, messageType ?? undefined)
+  const payload = asStored === undefined ? checkPayload(messageJson, jsonError, messageType ?? undefined) : NOTHING_WRONG
 
   const handleUseExample = async () => {
     if (!mappedMessageType || !mappedSourceId) return
@@ -254,18 +263,10 @@ export default function PublishContent({
         toast.info(`The draft changed, so message #${msg.sequence} was not loaded`)
         return
       }
-      const blocked = prefillBlocker(msg)
-      if (blocked) {
-        toast.error(blocked)
-        return
-      }
-      setMessageJson(editablePayload({ dataBase64: msg.data_base64, decoded: msg.decoded }).text)
-      const loss = decodeLoss(msg.decode_notes)
-      if (loss) {
-        toast.warning(`Loaded message #${msg.sequence} without a part of it: ${loss.what}`)
-      } else {
-        toast.success(`Loaded message #${msg.sequence} from ${msg.subject}`)
-      }
+      onDraftChange(
+        draftPayload({ dataBase64: msg.data_base64, decoded: msg.decoded, decodedAuto: msg.decoded_auto, decodeNotes: msg.decode_notes }),
+      )
+      toast.success(`Loaded message #${msg.sequence} from ${msg.subject}`)
     } catch (error) {
       toast.error(`Failed to load last message: ${getErrorMessage(error)}`)
     } finally {
@@ -289,7 +290,7 @@ export default function PublishContent({
       // doesn't flash on every keystroke.
       setValidating(true)
       try {
-        const data = minifyJson(processHelpers(messageJson))
+        const data = minifyJson(processHelpers(messageJson, undefined, literal))
         const result = await validateJSON({
           message_type: messageType,
           source_id: sourceId,
@@ -304,7 +305,7 @@ export default function PublishContent({
       }
     }, AUTO_VALIDATE_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [messageJson, messageType, sourceId, schemaFingerprint, jsonError])
+  }, [messageJson, literal, messageType, sourceId, schemaFingerprint, jsonError])
 
   const validationState: ValidationState = !messageType
     ? 'none'
@@ -330,14 +331,15 @@ export default function PublishContent({
     return out
   }, [headers])
 
-  const incrementMode = isIncrement(publishOptions) || INCREMENT_HEADER in headersAsMap
+  const headerValues = useMemo(() => headersOfRows(headers), [headers])
+  const incrementMode = isIncrement(publishOptions) || INCREMENT_HEADER in headerValues
 
   const optionHeaders = useMemo(
-    () => buildOptionHeaders(publishOptions, finalSubject, headersAsMap),
-    [publishOptions, finalSubject, headersAsMap],
+    () => buildOptionHeaders(publishOptions, finalSubject, headerValues),
+    [publishOptions, finalSubject, headerValues],
   )
   const messageBytes =
-    payloadBytes + headerBytes(withExpectedStream({ ...headersAsMap, ...optionHeaders.headers }, streamName))
+    payloadBytes + headerBytes(withExpectedStream({ ...headerValues, ...listsOf(optionHeaders.headers) }, streamName))
   const oversize = !incrementMode && !!maxMsgSize && maxMsgSize > 0 && messageBytes > maxMsgSize
 
   const publishDisabledReason = useMemo(() => {
@@ -345,7 +347,7 @@ export default function PublishContent({
     if (!subjectPattern) return 'Select a subject pattern'
     if (!valuesFit || subjectError) return 'Fix the subject above'
     if (unfilledWildcards > 0) return `Fill ${plural(unfilledWildcards, 'wildcard slot')}`
-    const encodingBlocked = incrementMode ? null : encodingBlocker(encodingMode, mappingLookup, mappedMessageType)
+    const encodingBlocked = incrementMode || asStored !== undefined ? null : encodingBlocker(encodingMode, mappingLookup, mappedMessageType)
     if (encodingBlocked) return encodingBlocked
     if (!incrementMode && payload.error) return 'Fix the payload below'
     if (hasInvalidHeaderName) return 'Fix the invalid header name below'
@@ -358,6 +360,7 @@ export default function PublishContent({
     valuesFit,
     subjectError,
     incrementMode,
+    asStored,
     encodingMode,
     mappingLookup,
     mappedMessageType,
@@ -372,15 +375,12 @@ export default function PublishContent({
     if (!canPublish) return
     try {
       const shared: Record<string, string> = {}
-      const processedSubject = processHelpers(finalSubject, shared)
-      const body = processHelpers(messageJson, shared)
-      const isJson = body.trim() !== '' && jsonSyntaxError(body) === null
-      const data = incrementMode ? null : isJson ? minifyJson(body) : body
+      const processedSubject = processHelpers(finalSubject, shared, literal)
+      const body = processHelpers(messageJson, shared, literal)
+      const data = incrementMode ? null : compact(body)
       // Headers share the SAME `shared` map as subject/body so {{uuid}}
       // expands per-publish (else JetStream dedups it away).
-      const userHeaders = Object.fromEntries(
-        headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), processHelpers(h.value, shared)]),
-      )
+      const userHeaders = headersOfRows(headers.map(({ key, value }) => ({ key, value: processHelpers(value, shared, literal) })))
       const options = buildOptionHeaders(publishOptions, processedSubject, userHeaders)
       if (options.error) {
         toast.error(options.error)
@@ -399,7 +399,8 @@ export default function PublishContent({
           schema_fingerprint: incrementMode ? undefined : schemaFingerprint,
           framing: incrementMode || !messageType ? undefined : mappedFraming,
           data,
-          headers: withExpectedStream({ ...userHeaders, ...options.headers }, streamName),
+          raw_base64: incrementMode ? undefined : asStored,
+          headers: withExpectedStream({ ...userHeaders, ...listsOf(options.headers) }, streamName),
         },
       })
     } catch {
@@ -439,6 +440,7 @@ export default function PublishContent({
       wildcards: Array.from({ length: countWildcards(subject) }, (_, i) => tplWildcards[i] ?? ''),
       encoding: 'auto',
       options: EMPTY_PUBLISH_OPTIONS,
+      ...NOT_STORED,
     })
 
     toast.success(`Loaded template "${name}"`, {
@@ -473,6 +475,7 @@ export default function PublishContent({
         </Alert>
       )}
       <DraftNotKept kept={draftKept} />
+      {subjectPattern && !incrementMode && <OriginalNotice draft={draft} onChange={onDraftChange} />}
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
           <span className="block text-sm font-medium text-gray-700">Subject Pattern</span>

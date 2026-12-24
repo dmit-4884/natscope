@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
+import { act, fireEvent, render, screen, waitFor, within } from '@/test/utils'
 import type { Message } from '@/types/nats'
 import type { FeedGap, FeedRow, LiveMessage } from '@/contexts/live'
 
@@ -21,7 +22,10 @@ vi.mock('@tanstack/react-virtual', () => ({
   }),
 }))
 
+import { createBookmark } from '@/api/bookmarks'
 import { MessageVirtualTable } from './MessageVirtualTable'
+
+vi.mock('@/api/bookmarks', () => ({ listBookmarks: vi.fn(() => Promise.resolve([])), createBookmark: vi.fn(() => new Promise(() => {})), deleteBookmark: vi.fn() }))
 
 function backwardMessages(): Message[] {
   return Array.from({ length: 20 }, (_, i) => {
@@ -297,5 +301,64 @@ describe('MessageVirtualTable sequences a number cannot hold', () => {
     expect(screen.queryByRole('button', { name: /bookmark/i })).toBeNull()
     fireEvent.click(screen.getByText('9007199254740992'))
     expect(select).toHaveBeenCalledWith(neighbours[0])
+  })
+})
+
+describe('MessageVirtualTable history rows', () => {
+  const table = (change: Partial<ComponentProps<typeof MessageVirtualTable>> = {}) => {
+    const { props } = liveTable([], false)
+    return <MessageVirtualTable {...props} messages={backwardMessages()} mode="history" connectionId="conn-1" {...change} />
+  }
+  const rowOf = (sequence: number) => screen.getByText(`TEST.subject.${sequence}`).closest<HTMLElement>('[role="row"]')!
+
+  it('bookmarks with the B key in any keyboard layout, once however long it is held', async () => {
+    render(table())
+    fireEvent.keyDown(rowOf(18), { key: 'и', code: 'KeyB' })
+    fireEvent.keyDown(rowOf(18), { key: 'и', code: 'KeyB', repeat: true })
+    fireEvent.keyDown(rowOf(17), { key: 'b', code: 'KeyB', ctrlKey: true })
+    await waitFor(() => expect(createBookmark).toHaveBeenCalledTimes(1))
+    expect(createBookmark).toHaveBeenCalledWith('conn-1', { streamName: 'TEST', sequence: 18, timestamp: 1_700_000_000_018 })
+  })
+
+  it('moves the open details with the arrow keys, and only the focus while none are open', () => {
+    const onSelectHistory = vi.fn()
+    const view = render(table({ onSelectHistory }))
+    fireEvent.keyDown(rowOf(20), { key: 'ArrowDown' })
+    expect(onSelectHistory).not.toHaveBeenCalled()
+
+    view.rerender(table({ onSelectHistory, selectedMessageId: 'history-19' }))
+    fireEvent.keyDown(rowOf(19), { key: 'ArrowDown' })
+    expect(onSelectHistory).toHaveBeenCalledWith(expect.objectContaining({ sequence: 18 }))
+  })
+
+  it('reads more rows when the arrows go past the last one, and goes on to the first of them', () => {
+    const onSelectHistory = vi.fn()
+    const onStepPastEnd = vi.fn()
+    const all = backwardMessages()
+    const props = { onSelectHistory, onStepPastEnd, selectedMessageId: 'history-11' }
+    const view = render(table({ ...props, messages: all.slice(0, 10) }))
+    fireEvent.keyDown(rowOf(11), { key: 'End' })
+    fireEvent.keyDown(rowOf(11), { key: 'ArrowDown' })
+    expect(onStepPastEnd).toHaveBeenCalledTimes(1)
+    view.rerender(table({ ...props, messages: all }))
+    expect(onSelectHistory).toHaveBeenLastCalledWith(expect.objectContaining({ sequence: 10 }))
+  })
+
+  it('lets the relative time go on', () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 + 1_000 })
+    try {
+      render(table({ messages: backwardMessages().slice(0, 1) }))
+      expect(screen.getByText('0s ago')).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(90_000))
+      expect(screen.getByText('1m ago')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not scroll to a selection its list has scrolled to before', () => {
+    scrollToIndex.mockClear()
+    render(table({ selectedMessageId: 'history-11', scrolledFor: { current: 'history-11' } }))
+    expect(scrollToIndex).not.toHaveBeenCalled()
   })
 })

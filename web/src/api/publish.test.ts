@@ -27,11 +27,11 @@ describe('publishMessage', () => {
       connection_id: 'conn-1',
       subject: 'hits.page',
       data: null,
-      headers: { 'Nats-Incr': '+1' },
+      headers: { 'Nats-Incr': ['+1'] },
     })
 
     expect(publishMessageCall.mock.calls[0][0].data).toBe('')
-    expect(publishMessageCall.mock.calls[0][0].headers).toEqual({ 'Nats-Incr': '+1' })
+    expect(publishMessageCall.mock.calls[0][0].headers).toEqual([{ name: 'Nats-Incr', values: ['+1'] }])
   })
 
   it('returns the counter total', async () => {
@@ -53,10 +53,10 @@ describe('publishCoreMessage', () => {
   it('sends the body as typed over core NATS', async () => {
     publishMessageCall.mockResolvedValue({ stream: '', sequence: 0n, duplicate: false })
 
-    await publishCoreMessage({ connection_id: 'conn-1', subject: '_INBOX.x', data: 'pong', headers: { 'X-Trace': 't' } })
+    await publishCoreMessage({ connection_id: 'conn-1', subject: '_INBOX.x', data: 'pong', headers: { 'X-Trace': ['t', 'u'] } })
 
     expect(publishMessageCall.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ connectionId: 'conn-1', subject: '_INBOX.x', data: 'pong', headers: { 'X-Trace': 't' }, core: true }),
+      expect.objectContaining({ connectionId: 'conn-1', subject: '_INBOX.x', data: 'pong', headers: [{ name: 'X-Trace', values: ['t', 'u'] }], core: true }),
     )
   })
 

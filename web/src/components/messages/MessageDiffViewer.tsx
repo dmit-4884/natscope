@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import { diffJson, type Change } from 'diff'
+import { diffJson } from 'diff'
 import { type Message } from '@/types/nats'
-import { useStreamMessage } from '@/contexts/messages'
+import { useStoredMessage } from '@/contexts/messages'
 import { QueryErrorState, Spinner } from '@/components/ui'
 import { readableHeaders } from '@/utils/messageHeaders'
 import { sequenceLabel } from '@/shared/domain/sequence'
@@ -11,7 +11,7 @@ import { formatDateTime } from '@/utils/formatters'
 import { bytesToHex } from '@/utils/hex'
 import { ExactNumber, parseJson, stringifyJson } from '@/utils/json'
 import { usePreferencesStore } from '@/stores/preferencesStore'
-import { WindowedRows } from '../common/WindowedRows'
+import { DiffBody, type DiffMode } from './DiffBody'
 import { lineDiff, type LineDiff } from './lineDiff'
 import { editablePayload } from './resend'
 
@@ -22,8 +22,6 @@ interface MessageDiffViewerProps {
   streamName?: string
   onClose: () => void
 }
-
-type DiffMode = 'unified' | 'side-by-side'
 
 const HEX_BYTES_PER_LINE = 16
 
@@ -53,155 +51,6 @@ function sortedJson(text: string): string {
   return stringifyJson(sort(parseJson(text)), 2)
 }
 
-interface DiffLine {
-  type: 'added' | 'removed' | 'unchanged'
-  content: string
-  oldLineNum?: number
-  newLineNum?: number
-}
-
-function computeDiffLines(changes: Change[]): DiffLine[] {
-  const lines: DiffLine[] = []
-  let oldLine = 1
-  let newLine = 1
-
-  for (const change of changes) {
-    const content = change.value.endsWith('\n')
-      ? change.value.slice(0, -1)
-      : change.value
-    const splitLines = content.split('\n')
-
-    for (const line of splitLines) {
-      if (change.removed) {
-        lines.push({ type: 'removed', content: line, oldLineNum: oldLine++ })
-      } else if (change.added) {
-        lines.push({ type: 'added', content: line, newLineNum: newLine++ })
-      } else {
-        lines.push({ type: 'unchanged', content: line, oldLineNum: oldLine++, newLineNum: newLine++ })
-      }
-    }
-  }
-
-  return lines
-}
-
-function computeSideBySideLines(changes: Change[]): { left: DiffLine[]; right: DiffLine[] } {
-  const left: DiffLine[] = []
-  const right: DiffLine[] = []
-  let oldLine = 1
-  let newLine = 1
-
-  for (const change of changes) {
-    const content = change.value.endsWith('\n')
-      ? change.value.slice(0, -1)
-      : change.value
-    const splitLines = content.split('\n')
-
-    if (change.removed) {
-      for (const line of splitLines) {
-        left.push({ type: 'removed', content: line, oldLineNum: oldLine++ })
-        right.push({ type: 'removed', content: '', newLineNum: undefined })
-      }
-    } else if (change.added) {
-      for (const line of splitLines) {
-        left.push({ type: 'added', content: '', oldLineNum: undefined })
-        right.push({ type: 'added', content: line, newLineNum: newLine++ })
-      }
-    } else {
-      for (const line of splitLines) {
-        left.push({ type: 'unchanged', content: line, oldLineNum: oldLine++ })
-        right.push({ type: 'unchanged', content: line, newLineNum: newLine++ })
-      }
-    }
-  }
-
-  return { left, right }
-}
-
-const DIFF_ROW_HEIGHT_PX = 20
-
-const LINE_BACKGROUND: Record<DiffLine['type'], string> = {
-  added: 'bg-status-success-light',
-  removed: 'bg-status-error-light',
-  unchanged: '',
-}
-
-function LineNumber({ value }: { value?: number }) {
-  return (
-    <div className="w-12 flex-shrink-0 px-2 py-0.5 text-right select-none text-content-tertiary bg-surface-secondary border-r border-border">
-      {value ?? ''}
-    </div>
-  )
-}
-
-/** One side of a line in the side-by-side view; `own` is the change this side shows. */
-function SideCell({ line, lineNumber, own, sign }: { line: DiffLine; lineNumber?: number; own: DiffLine['type']; sign: string }) {
-  const background = line.type === 'unchanged' ? '' : line.type === own ? LINE_BACKGROUND[own] : 'bg-surface-secondary'
-  return (
-    <div className={`flex min-w-0 text-xs font-mono ${background}`}>
-      <LineNumber value={lineNumber} />
-      <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">{line.type === own ? sign : ''}</div>
-      <div className="px-2 py-0.5 whitespace-pre flex-1 min-w-0 overflow-x-auto">{line.content}</div>
-    </div>
-  )
-}
-
-function DiffBody({ changes, mode, labelA, labelB, emptyText }: { changes: Change[]; mode: DiffMode; labelA: string; labelB: string; emptyText: string }) {
-  const unifiedLines = useMemo(() => computeDiffLines(changes), [changes])
-  const sideBySide = useMemo(() => computeSideBySideLines(changes), [changes])
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const hasChanges = changes.some((c) => c.added || c.removed)
-
-  if (!hasChanges) return <div className="text-center py-8 text-content-tertiary text-sm">{emptyText}</div>
-
-  return (
-    <div className="border rounded-lg overflow-hidden">
-      <div ref={setScroller} tabIndex={0} role="region" aria-label="Differences" className="max-h-[50vh] overflow-auto">
-        {mode === 'unified' ? (
-          <WindowedRows
-            count={unifiedLines.length}
-            scroller={scroller}
-            rowHeight={DIFF_ROW_HEIGHT_PX}
-            measured
-            renderRow={(index) => {
-              const line = unifiedLines[index]
-              return (
-                <div className={`flex text-xs font-mono ${LINE_BACKGROUND[line.type]}`}>
-                  <LineNumber value={line.oldLineNum} />
-                  <LineNumber value={line.newLineNum} />
-                  <div className="w-5 flex-shrink-0 text-center py-0.5 select-none text-content-tertiary">
-                    {line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '}
-                  </div>
-                  <div className="px-2 py-0.5 whitespace-pre flex-1 min-w-0 overflow-x-auto">{line.content}</div>
-                </div>
-              )
-            }}
-          />
-        ) : (
-          <>
-            <div className="sticky top-0 z-10 grid grid-cols-2 text-2xs font-medium text-content-tertiary bg-surface-secondary border-b border-border">
-              <div className="px-3 py-1 border-r border-border">{labelA}</div>
-              <div className="px-3 py-1">{labelB}</div>
-            </div>
-            <WindowedRows
-              count={sideBySide.left.length}
-              scroller={scroller}
-              rowHeight={DIFF_ROW_HEIGHT_PX}
-              measured
-              renderRow={(index) => (
-                <div className="grid grid-cols-2 divide-x divide-border">
-                  <SideCell line={sideBySide.left[index]} lineNumber={sideBySide.left[index].oldLineNum} own="removed" sign="-" />
-                  <SideCell line={sideBySide.right[index]} lineNumber={sideBySide.right[index].newLineNum} own="added" sign="+" />
-                </div>
-              )}
-            />
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export default function MessageDiffViewer({
   messageA: listA,
   messageB: listB,
@@ -211,8 +60,8 @@ export default function MessageDiffViewer({
 }: MessageDiffViewerProps) {
   const [mode, setMode] = useState<DiffMode>('unified')
   const canFetch = !!connectionId && !!streamName
-  const fullA = useStreamMessage(connectionId ?? null, streamName ?? null, listA?.truncated && canFetch ? listA.sequence : null)
-  const fullB = useStreamMessage(connectionId ?? null, streamName ?? null, listB?.truncated && canFetch ? listB.sequence : null)
+  const fullA = useStoredMessage(connectionId ?? null, streamName ?? null, listA?.truncated && canFetch ? listA : null)
+  const fullB = useStoredMessage(connectionId ?? null, streamName ?? null, listB?.truncated && canFetch ? listB : null)
   const wantsFull = (list: Message | null) => !!list?.truncated && canFetch
   const messageA = wantsFull(listA) ? (fullA.data ?? null) : listA
   const messageB = wantsFull(listB) ? (fullB.data ?? null) : listB

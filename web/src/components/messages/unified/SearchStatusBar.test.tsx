@@ -14,7 +14,7 @@ function search(over: Partial<MessageSearch>): MessageSearch {
     done: null,
     error: null,
     scanned: 0,
-    range: { first: 1, last: 1_000_000 },
+    range: { first: 1n, last: 1_000_000n },
     canContinue: false,
     more: vi.fn(),
     stop: vi.fn(),
@@ -29,7 +29,7 @@ describe('SearchStatusBar', () => {
     const s = search({
       scanned: 120_000,
       messages: found(3),
-      progress: { scanned: 120_000, matched: 3, current_seq: 870_000, range_first: 1, range_last: 1_000_000, resume_seq: 880_000 },
+      progress: { scanned: 120_000, matched: 3, current_seq: 870_000n, range_first: 1n, range_last: 1_000_000n, resume_seq: 880_000n },
     })
     render(<SearchStatusBar search={s} direction="backward" />)
 
@@ -46,7 +46,7 @@ describe('SearchStatusBar', () => {
           status: 'done',
           scanned: 1_000_000,
           messages: found(2),
-          done: { scanned: 1_000_000, matched: 2, reason: 'complete', range_first: 1, range_last: 1_000_000 },
+          done: { scanned: 1_000_000, matched: 2, reason: 'complete', range_first: 1n, range_last: 1_000_000n },
         })}
         direction="backward"
       />,
@@ -61,7 +61,7 @@ describe('SearchStatusBar', () => {
       scanned: 100_000,
       messages: found(1),
       canContinue: true,
-      done: { scanned: 100_000, matched: 1, reason: 'scan_limit', range_first: 1, range_last: 1_000_000, next_seq: 900_000 },
+      done: { scanned: 100_000, matched: 1, reason: 'scan_limit', range_first: 1n, range_last: 1_000_000n, next_seq: 900_000n },
     })
     render(<SearchStatusBar search={s} direction="backward" />)
 
@@ -75,7 +75,7 @@ describe('SearchStatusBar', () => {
   it('names the other budgets', () => {
     const { rerender } = render(
       <SearchStatusBar
-        search={search({ status: 'done', canContinue: true, done: { scanned: 5, matched: 0, reason: 'time_limit', range_first: 1, range_last: 9, next_seq: 6 } })}
+        search={search({ status: 'done', canContinue: true, done: { scanned: 5, matched: 0, reason: 'time_limit', range_first: 1n, range_last: 9n, next_seq: 6n } })}
         direction="forward"
       />,
     )
@@ -83,7 +83,7 @@ describe('SearchStatusBar', () => {
 
     rerender(
       <SearchStatusBar
-        search={search({ status: 'done', canContinue: true, done: { scanned: 5, matched: 500, reason: 'match_limit', range_first: 1, range_last: 9, next_seq: 6 } })}
+        search={search({ status: 'done', canContinue: true, done: { scanned: 5, matched: 500, reason: 'match_limit', range_first: 1n, range_last: 9n, next_seq: 6n } })}
         direction="forward"
       />,
     )
@@ -91,14 +91,14 @@ describe('SearchStatusBar', () => {
   })
 
   it('says when the range holds nothing to search', () => {
-    render(<SearchStatusBar search={search({ status: 'done', range: null, done: { scanned: 0, matched: 0, reason: 'complete', range_first: 0, range_last: 0 } })} direction="backward" />)
+    render(<SearchStatusBar search={search({ status: 'done', range: null, done: { scanned: 0, matched: 0, reason: 'complete', range_first: 0n, range_last: 0n } })} direction="backward" />)
     expect(screen.getByTestId('search-status')).toHaveTextContent('Nothing to search in this range')
   })
 
   it('announces the state, not every count', () => {
     const { rerender } = render(<SearchStatusBar search={search({ scanned: 10 })} direction="backward" />)
     expect(screen.getByRole('status')).toHaveTextContent(/^Searching$/)
-    rerender(<SearchStatusBar search={search({ status: 'done', scanned: 50, done: { scanned: 50, matched: 0, reason: 'complete', range_first: 1, range_last: 9 } })} direction="backward" />)
+    rerender(<SearchStatusBar search={search({ status: 'done', scanned: 50, done: { scanned: 50, matched: 0, reason: 'complete', range_first: 1n, range_last: 9n } })} direction="backward" />)
     expect(screen.getByRole('status')).toHaveTextContent(/^Search finished$/)
   })
 
@@ -113,5 +113,10 @@ describe('SearchStatusBar', () => {
     expect(screen.getByTestId('search-status')).toHaveTextContent('Search failed: invalid regular expression: missing )')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(failed.restart).toHaveBeenCalled()
+  })
+
+  it('names the ends of a range a number cannot hold with every digit', () => {
+    render(<SearchStatusBar search={search({ status: 'done', range: { first: 9007199254740993n, last: 9007199254740995n } })} direction="backward" />)
+    expect(screen.getByTestId('search-status')).toHaveTextContent('from #9,007,199,254,740,993 to #9,007,199,254,740,995')
   })
 })

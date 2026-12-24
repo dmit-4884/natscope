@@ -3,7 +3,7 @@ import { CopyIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { copyText } from '@/utils/clipboard'
-import { ExactNumber, stringifyJson } from '@/utils/json'
+import { ExactNumber, layOutJson, stringifyJson } from '@/utils/json'
 import { plural } from '@/utils/plural'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { WindowedRows, type WindowedRowsHandle } from '../common/WindowedRows'
@@ -17,6 +17,8 @@ interface JsonTreeViewerProps {
   searchable?: boolean
   initialHeight?: number
   jsonIndentSize?: number
+  /** The JSON text `data` was parsed from. It is what Copy takes, because parsing drops repeated keys and moves numeric ones. */
+  source?: string
   // Truncated-preview mode: payload is a fixed-size text snippet; body switches
   // to <pre>, tree controls go inert, amber Load-full CTA appears under header.
   truncated?: boolean
@@ -84,11 +86,13 @@ interface TreeLineProps {
   jsonIndentSize: number
 }
 
-const INDENT_PX = 16
+/** Width of a space of the indentation. */
+const SPACE_PX = 8
 const ROW_HEIGHT_PX = 24
 
 const TreeLine = memo(function TreeLine({ row, onToggle, searchTerm, current, showTypeLabels, jsonIndentSize }: TreeLineProps) {
   const { path, depth, key, value, children, isArray, isJsonString, expanded } = row
+  const indentPx = jsonIndentSize * SPACE_PX
   const isBranch = children !== null
   const text = isBranch ? '' : leafText(value)
   const holds = (part: string) => searchTerm !== '' && part.toLowerCase().includes(searchTerm.toLowerCase())
@@ -103,15 +107,15 @@ const TreeLine = memo(function TreeLine({ row, onToggle, searchTerm, current, sh
   return (
     <div
       className={`relative flex flex-nowrap min-h-6 ${isBranch ? 'items-center' : 'items-start'}`}
-      style={{ paddingLeft: depth * INDENT_PX }}
+      style={{ paddingLeft: depth * indentPx }}
     >
       {/* One guide line per level. */}
       <span
         aria-hidden="true"
         className="absolute inset-y-0 left-0"
         style={{
-          width: depth * INDENT_PX,
-          background: `repeating-linear-gradient(to right, transparent 0 8px, #1f2937 8px 9px, transparent 9px ${INDENT_PX}px)`,
+          width: depth * indentPx,
+          background: `repeating-linear-gradient(to right, transparent 0 8px, #1f2937 8px 9px, transparent 9px ${indentPx}px)`,
         }}
       />
       {isBranch ? (
@@ -164,7 +168,7 @@ const TreeLine = memo(function TreeLine({ row, onToggle, searchTerm, current, sh
         <button
           type="button"
           onClick={copyValue}
-          className={`cursor-pointer hover:bg-gray-700 px-1 rounded break-all text-left min-w-[8rem] ${valueColorClasses[getValueType(value)] ?? 'text-content-on-dark'} ${
+          className={`cursor-pointer hover:bg-gray-700 px-1 rounded break-all text-left min-w-[4rem] ${valueColorClasses[getValueType(value)] ?? 'text-content-on-dark'} ${
             text.length > LONG_LEAF_CHARS ? 'max-h-64 w-full overflow-auto scrollbar-dark whitespace-pre-wrap' : ''
           } ${holds(text) ? mark : ''}`}
           title={text.length > LONG_LEAF_CHARS ? `${formatCount(text.length)} chars — click to copy full value` : 'Click to copy value'}
@@ -184,6 +188,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
   searchable = true,
   initialHeight = 384,
   jsonIndentSize = 2,
+  source,
   truncated = false,
   truncatedFullSize,
   onLoadFull,
@@ -192,7 +197,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
 }: JsonTreeViewerProps) {
   // String data → truncated text preview; tree controls render disabled (not
   // hidden) since they need a parsed object.
-  const isStringPreview = typeof data === 'string'
+  const isStringPreview = truncated && typeof data === 'string'
   const [searchTerm, setSearchTerm] = useState('')
   const initialExpansion = (): Expansion => ({ depth: defaultExpanded ? maxInitialDepth : 0, toggled: new Set() })
   const [expansion, setExpansion] = useState(initialExpansion)
@@ -254,8 +259,9 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
 
   // Copy entire JSON
   const copyAll = useCallback(() => {
-    copyText(stringifyJson(data, jsonIndentSize), 'Copied entire JSON')
-  }, [data, jsonIndentSize])
+    const text = source === undefined ? stringifyJson(data, jsonIndentSize) : layOutJson(source, jsonIndentSize)
+    void copyText(text, `Copied the JSON, ${formatBytes(new Blob([text]).size)}`)
+  }, [data, source, jsonIndentSize])
 
   const debouncedSearch = useDebouncedValue(searchTerm, 250)
 
@@ -286,7 +292,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
           {title && <span className="truncate font-medium text-sm text-content-on-dark">{title}</span>}
         </div>
 
-        <div className="ml-auto flex min-w-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
           {searchable && (
             <div className="relative">
               <Tooltip content={isStringPreview ? 'Search disabled in preview — load full payload' : ''}>

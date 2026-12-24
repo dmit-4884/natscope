@@ -71,7 +71,7 @@ describe('searchMessages', () => {
       direction: 'backward',
       from_seq: 5,
       to_time: Date.UTC(2026, 9, 5),
-      cursor_seq: 200,
+      cursor_seq: 200n,
       text: 'needle',
       regex: true,
       header_name: 'X-Trace',
@@ -95,9 +95,9 @@ describe('searchMessages', () => {
     })
     expect(request.toTime.seconds).toBe(BigInt(Date.UTC(2026, 9, 5) / 1000))
     expect(seen).toEqual([
-      { kind: 'progress', progress: { scanned: 10, matched: 1, current_seq: 10, range_first: 1, range_last: 900 } },
+      { kind: 'progress', progress: { scanned: 10, matched: 1, current_seq: 10n, range_first: 1n, range_last: 900n } },
       { kind: 'matches', messages: [expect.objectContaining({ sequence: 7, subject: 'orders.paid' })] },
-      { kind: 'done', done: { scanned: 100, matched: 1, reason: 'scan_limit', range_first: 1, range_last: 900, next_seq: 101 } },
+      { kind: 'done', done: { scanned: 100, matched: 1, reason: 'scan_limit', range_first: 1n, range_last: 900n, next_seq: 101n } },
     ])
   })
 })

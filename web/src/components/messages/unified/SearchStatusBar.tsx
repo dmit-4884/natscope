@@ -1,6 +1,7 @@
 import { getErrorMessage } from '@/api/errors'
 import type { SearchStopReason } from '@/api/messages'
 import { Button, Spinner } from '@/components/ui'
+import { formatCount as count } from '@/utils/formatters'
 import type { MessageSearch } from './useMessageSearch'
 
 const BUDGET: Record<Exclude<SearchStopReason, 'complete'>, string> = {
@@ -8,8 +9,6 @@ const BUDGET: Record<Exclude<SearchStopReason, 'complete'>, string> = {
   time_limit: 'One search runs up to 20 seconds',
   match_limit: 'One search returns up to 500 matches',
 }
-
-const count = (n: number) => n.toLocaleString('en-US')
 
 const ANNOUNCEMENT: Record<MessageSearch['status'], string> = {
   idle: '',
@@ -26,7 +25,7 @@ function percentDone(search: MessageSearch, direction: 'forward' | 'backward'): 
   const resume = progress.resume_seq
   if (resume == null) return 100
   const read = direction === 'backward' ? range.last - resume : resume - range.first
-  return Math.min(100, Math.max(0, Math.round((read / (range.last - range.first)) * 100)))
+  return Math.min(100, Math.max(0, Math.round((Number(read) / Number(range.last - range.first)) * 100)))
 }
 
 interface Props {

@@ -35,13 +35,15 @@ function scripted(events: SearchEvent[], hold?: Promise<void>) {
   }
 }
 
+const seq = (n?: number) => (n === undefined ? undefined : BigInt(n))
+
 const progress = (current: number, scanned: number, resume?: number): SearchEvent => ({
   kind: 'progress',
-  progress: { scanned, matched: 0, current_seq: current, range_first: 1, range_last: 1000, resume_seq: resume },
+  progress: { scanned, matched: 0, current_seq: BigInt(current), range_first: 1n, range_last: 1000n, resume_seq: seq(resume) },
 })
 const done = (next?: number): SearchEvent => ({
   kind: 'done',
-  done: { scanned: 100, matched: 1, reason: next ? 'scan_limit' : 'complete', range_first: 1, range_last: 1000, next_seq: next },
+  done: { scanned: 100, matched: 1, reason: next ? 'scan_limit' : 'complete', range_first: 1n, range_last: 1000n, next_seq: seq(next) },
 })
 
 const query: SearchQuery = { direction: 'backward', text: 'needle' }
@@ -75,7 +77,7 @@ describe('useMessageSearch', () => {
 
     await waitFor(() => expect(result.current.status).toBe('done'))
     expect(result.current.messages.map((m) => m.sequence)).toEqual([950])
-    expect(result.current.done?.next_seq).toBe(899)
+    expect(result.current.done?.next_seq).toBe(899n)
     expect(result.current.canContinue).toBe(true)
     expect(mockedSearch).toHaveBeenCalledWith('ORDERS', expect.objectContaining({ connection_id: 'conn-1', text: 'needle', direction: 'backward' }), expect.any(AbortSignal))
   })
@@ -88,7 +90,7 @@ describe('useMessageSearch', () => {
 
     act(() => result.current.more())
     await waitFor(() => expect(result.current.messages.map((m) => m.sequence)).toEqual([950, 10]))
-    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 899 })
+    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 899n })
     expect(result.current.canContinue).toBe(false)
   })
 
@@ -96,7 +98,7 @@ describe('useMessageSearch', () => {
     let release = () => {}
     mockedSearch.mockImplementationOnce(scripted([progress(700, 300, 999)], new Promise<void>((r) => (release = r))))
     const { result } = renderHook(() => useMessageSearch('conn-1', 'ORDERS', query))
-    await waitFor(() => expect(result.current.progress?.current_seq).toBe(700))
+    await waitFor(() => expect(result.current.progress?.current_seq).toBe(700n))
 
     act(() => result.current.stop())
     expect(result.current.status).toBe('stopped')
@@ -107,7 +109,7 @@ describe('useMessageSearch', () => {
     mockedSearch.mockImplementationOnce(scripted([done()]))
     act(() => result.current.more())
     await waitFor(() => expect(result.current.status).toBe('done'))
-    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 999 })
+    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 999n })
   })
 
   it('keeps its place when stopped right after searching further', async () => {
@@ -124,7 +126,7 @@ describe('useMessageSearch', () => {
     mockedSearch.mockImplementationOnce(scripted([done()]))
     act(() => result.current.more())
     await waitFor(() => expect(mockedSearch).toHaveBeenCalledTimes(3))
-    expect(mockedSearch.mock.calls[2][1]).toMatchObject({ cursor_seq: 899 })
+    expect(mockedSearch.mock.calls[2][1]).toMatchObject({ cursor_seq: 899n })
   })
 
   it('shows a match once even when a run sends it again', async () => {
@@ -171,7 +173,7 @@ describe('useMessageSearch', () => {
     mockedSearch.mockImplementationOnce(scripted([{ kind: 'matches', messages: [msg(10)] }, done()]))
     act(() => result.current.more())
     await waitFor(() => expect(result.current.status).toBe('done'))
-    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 799 })
+    expect(mockedSearch.mock.calls[1][1]).toMatchObject({ cursor_seq: 799n })
     expect(result.current.messages.map((m) => m.sequence)).toEqual([950, 10])
   })
 })
@@ -187,12 +189,12 @@ describe('useMessageSearch totals', () => {
     const { result } = renderHook(() => useMessageSearch('conn-1', 'ORDERS', query))
     await waitFor(() => expect(result.current.status).toBe('done'))
     expect(result.current.scanned).toBe(100)
-    expect(result.current.range).toEqual({ first: 1, last: 1000 })
+    expect(result.current.range).toEqual({ first: 1n, last: 1000n })
 
     act(() => result.current.more())
     await waitFor(() => expect(result.current.done?.next_seq).toBeUndefined())
     expect(result.current.scanned).toBe(200)
-    expect(result.current.range).toEqual({ first: 1, last: 1000 })
+    expect(result.current.range).toEqual({ first: 1n, last: 1000n })
   })
 
   it('restarts from the beginning', async () => {

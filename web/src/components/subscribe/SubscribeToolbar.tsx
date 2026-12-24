@@ -30,6 +30,7 @@ interface Props {
   onClear: () => void
   onLiveLimitChange: (limit: FeedLimit) => void
   displayRate: number
+  preferredRate: number
   onDisplayRateChange: (rate: number) => void
 }
 
@@ -48,6 +49,7 @@ export function SubscribeToolbar({
   onClear,
   onLiveLimitChange,
   displayRate,
+  preferredRate,
   onDisplayRateChange,
 }: Props) {
   const { paused, waiting, speed, subjectCounts } = live
@@ -83,7 +85,7 @@ export function SubscribeToolbar({
           <FeedOptions
             liveLimit={live.limit}
             onLiveLimitChange={onLiveLimitChange}
-            displayRate={displayRate}
+            displayRate={displayRate} preferredRate={preferredRate}
             onDisplayRateChange={onDisplayRateChange}
           />
         </div>

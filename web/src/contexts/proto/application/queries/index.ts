@@ -4,6 +4,7 @@ export {
   useTypeDescription,
   useMessageExample,
   useWireDump,
+  useDecodedAs,
   useTypeCandidates,
   useSchemaStatus,
   protoKeys,

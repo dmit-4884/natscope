@@ -18,8 +18,14 @@ function formatFilterDate(dateStr: string): string {
   }
 }
 
-export default function FilterChips({ filters, onRemoveFilter, onClearAll }: FilterChipsProps) {
-  const activeFilters: Array<{ key: keyof FilterValues; label: string; value: string }> = []
+interface ActiveFilter {
+  key: keyof FilterValues
+  label: string
+  value: string
+}
+
+function activeFiltersOf(filters: FilterValues): ActiveFilter[] {
+  const activeFilters: ActiveFilter[] = []
 
   if (filters.subject) {
     activeFilters.push({
@@ -65,9 +71,25 @@ export default function FilterChips({ filters, onRemoveFilter, onClearAll }: Fil
     activeFilters.push({ key: 'stopDate', label: 'Stop at', value: formatFilterDate(filters.stopDate) })
   }
 
-  if (activeFilters.length === 0) {
-    return null
-  }
+  return activeFilters
+}
+
+/** The active filters to look at. */
+export function FilterChipList({ filters }: { filters: FilterValues }) {
+  return (
+    <ul className="flex flex-wrap gap-1">
+      {activeFiltersOf(filters).map(({ key, label, value }) => (
+        <li key={key} className="rounded bg-accent-light px-1.5 py-0.5 text-accent-text break-all">
+          {label}: <span className="font-mono">{value}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export default function FilterChips({ filters, onRemoveFilter, onClearAll }: FilterChipsProps) {
+  const activeFilters = activeFiltersOf(filters)
+  if (activeFilters.length === 0) return null
 
   return (
     <FilterChipsGroup onClearAll={activeFilters.length > 1 ? onClearAll : undefined}>

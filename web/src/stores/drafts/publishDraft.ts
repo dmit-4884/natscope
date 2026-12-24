@@ -27,6 +27,18 @@ export const EMPTY_PUBLISH_OPTIONS: PublishOptions = {
   schedule: { enabled: false, kind: 'at', at: '', every: '', cron: '', timeZone: '', target: '', ttl: '' },
 }
 
+/** The stored message a draft was made from. */
+const originalSchema = z.object({
+  /** The payload as it was stored. */
+  dataBase64: z.string(),
+  /** What the editor shows of it. As long as the text is this one, the stored payload goes out byte for byte. */
+  text: z.string(),
+  /** What a payload built from the text would lack, as the end of a sentence about the stored one. */
+  loss: z.string().optional(),
+})
+
+export type OriginalPayload = z.infer<typeof originalSchema>
+
 /** Everything that decides what a publish sends. */
 const messageDraftSchema = z.object({
   wildcards: z.array(z.string()),
@@ -34,6 +46,11 @@ const messageDraftSchema = z.object({
   headers: headersSchema,
   encoding: encodingSchema,
   options: publishOptionsSchema,
+  original: originalSchema.optional(),
+  /** The placeholders a stored message came with, such as {{uuid}}. They are a part of it, so nobody fills them in. */
+  literal: z.array(z.string()).optional(),
+  /** Headers of the stored message that the draft does not take over. */
+  leftOut: z.array(z.string()).optional(),
 })
 
 export type MessageDraft = z.infer<typeof messageDraftSchema>

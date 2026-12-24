@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen, waitFor } from '@/test/utils'
 import type { Message } from '@/types/nats'
 import ExportDialog from './ExportDialog'
+import { EMPTY_FILTERS } from './searchQuery'
 
 const createMessage = (overrides: Partial<Message> = {}): Message => ({
   sequence: 1,
@@ -23,6 +24,8 @@ describe('ExportDialog', () => {
         onClose={vi.fn()}
         messages={[msg]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     expect(screen.getByText('Export Messages')).toBeDefined()
@@ -35,6 +38,8 @@ describe('ExportDialog', () => {
         onClose={vi.fn()}
         messages={[]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     expect(screen.queryByText('Export Messages')).toBeNull()
@@ -47,6 +52,8 @@ describe('ExportDialog', () => {
         onClose={vi.fn()}
         messages={[createMessage()]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     expect(screen.getByText('JSON')).toBeDefined()
@@ -62,6 +69,8 @@ describe('ExportDialog', () => {
         onClose={vi.fn()}
         messages={[msg]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     expect(screen.getByText(/decoded protobuf/i)).toBeDefined()
@@ -74,6 +83,8 @@ describe('ExportDialog', () => {
         onClose={vi.fn()}
         messages={[createMessage(), createMessage({ sequence: 2 })]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     expect(screen.getByText('2')).toBeDefined()
@@ -88,6 +99,8 @@ describe('ExportDialog', () => {
         onClose={onClose}
         messages={[createMessage()]}
         streamName="test-stream"
+        filters={EMPTY_FILTERS}
+        listDirection="backward"
       />
     )
     await user.click(screen.getByText('Cancel'))
@@ -97,7 +110,7 @@ describe('ExportDialog', () => {
 
 describe('ExportDialog range export', () => {
   const download = vi.hoisted(() => ({ blobs: [] as Blob[], names: [] as string[] }))
-  const api = vi.hoisted(() => ({ getMessages: vi.fn(), getMessage: vi.fn() }))
+  const api = vi.hoisted(() => ({ getMessages: vi.fn(), getMessage: vi.fn(), searchMessages: vi.fn() }))
   const toasts = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 
   vi.mock('@/api/messages', () => api)
@@ -127,12 +140,12 @@ describe('ExportDialog range export', () => {
   })
 
   const renderRange = (props: Partial<React.ComponentProps<typeof ExportDialog>> = {}) =>
-    render(<ExportDialog isOpen onClose={vi.fn()} messages={[]} streamName="ORDERS" connectionId="c1" streamFirstSeq={1} totalCount={5000} {...props} />)
+    render(<ExportDialog isOpen onClose={vi.fn()} messages={[]} streamName="ORDERS" connectionId="c1" streamFirstSeq={1} totalCount={5000} filters={EMPTY_FILTERS} listDirection="backward" {...props} />)
 
   it('walks only the subject the toolbar filters on, and says so', async () => {
     api.getMessages.mockResolvedValue(page(1, 3, false))
     const user = userEvent.setup()
-    renderRange({ subjectFilter: 'orders.eu.>' })
+    renderRange({ filters: { ...EMPTY_FILTERS, subject: 'orders.eu.>' } })
 
     await user.click(screen.getByTestId('export-scope-range'))
     expect(screen.getByText(/orders\.eu\.>/)).toBeDefined()
@@ -140,6 +153,33 @@ describe('ExportDialog range export', () => {
 
     await waitFor(() => expect(api.getMessages).toHaveBeenCalled())
     expect(api.getMessages.mock.calls[0][1]).toMatchObject({ subject_filter: 'orders.eu.>', max_payload_bytes: 0 })
+  })
+
+  it('applies every filter of the list to an export from the server, and names them', async () => {
+    api.searchMessages
+      .mockImplementationOnce(async function* () {
+        yield { kind: 'matches', messages: [createMessage({ sequence: 1000 }), createMessage({ sequence: 1001 })] }
+        yield { kind: 'done', done: { reason: 'match_limit', next_seq: 1002n } }
+      })
+      .mockImplementationOnce(async function* () {
+        yield { kind: 'matches', messages: [createMessage({ sequence: 1002 })] }
+        yield { kind: 'done', done: { reason: 'complete' } }
+      })
+    renderRange({ filters: { ...EMPTY_FILTERS, contentFilter: 'login', header: 'X-Trace=t-500', startSequence: 1200, stopSequence: 1000 } })
+    fireEvent.click(screen.getByTestId('export-scope-range'))
+    for (const chip of ['Content: login', 'Header: X-Trace=t-500', 'From Seq: 1200', 'Stop at Seq: 1000']) {
+      expect(screen.getByText((_text, element) => element?.tagName === 'LI' && element.textContent === chip)).toBeInTheDocument()
+    }
+    fireEvent.click(screen.getByTestId('export-confirm'))
+
+    await waitFor(() => expect(download.blobs).toHaveLength(1))
+    expect((await download.blobs[0].text()).trim().split('\n')).toHaveLength(3)
+    expect(api.getMessages).not.toHaveBeenCalled()
+    const asked = { text: 'login', header_name: 'X-Trace', header_value: 't-500', from_seq: 1000, to_seq: 1200, direction: 'forward', max_payload_bytes: 0 }
+    expect(api.searchMessages.mock.calls.map(([, query]) => query)).toEqual([
+      expect.objectContaining({ ...asked, cursor_seq: undefined }),
+      expect.objectContaining({ ...asked, cursor_seq: 1002n }),
+    ])
   })
 
   it('exports exactly the typed limit however the options were touched before', async () => {
@@ -240,7 +280,7 @@ describe('ExportDialog range export', () => {
       decode_notes: { status: 'partial', validBytes: 3, issues: [], issueCount: 0 },
       decode_error: 'unexpected EOF',
     })
-    render(<ExportDialog isOpen onClose={vi.fn()} messages={[partial, createMessage()]} streamName="ORDERS" />)
+    render(<ExportDialog isOpen onClose={vi.fn()} messages={[partial, createMessage()]} streamName="ORDERS" filters={EMPTY_FILTERS} listDirection="backward" />)
     fireEvent.click(screen.getByTestId('export-confirm'))
     await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(expect.stringMatching(/^1 message did not decode in full/)))
   })

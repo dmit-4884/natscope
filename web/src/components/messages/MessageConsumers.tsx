@@ -3,21 +3,22 @@ import { Link } from 'react-router-dom'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import { Badge, ChevronDownIcon, ChevronUpIcon, RefreshIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { useMessageStored } from '@/contexts/messages'
 import { useConsumers, useStreamDetail } from '@/contexts/streams'
 import { describePermission } from '@/shared/domain/access'
 import { plural } from '@/utils/plural'
 import { useConnectionPaths } from '@/contexts/connection'
 import { messageFates, type FateState } from '../streams/consumers/messageFate'
+import type { StoredState } from './useViewedMessage'
 
 interface Props {
   connectionId: string
   streamName: string
   message: { sequence: number; subject: string; timestamp: number }
+  stored: StoredState
 }
 
 const GONE =
-  'The message is no longer in the stream, so the positions of the consumers say nothing about it: a consumer may have finished it, or it was deleted, purged or expired.'
+  'The positions of the consumers say nothing about it now: one of them may have finished it, or it was deleted, purged or expired.'
 
 const STATE_ORDER: FateState[] = [
   'done',
@@ -55,14 +56,13 @@ const BADGE: Record<FateState, 'success' | 'warning' | 'primary' | 'default'> = 
   not_delivered_or_skipped: 'default',
 }
 
-export function MessageConsumers({ connectionId, streamName, message }: Props) {
+export function MessageConsumers({ connectionId, streamName, message, stored }: Props) {
   const paths = useConnectionPaths()
   const [open, setOpen] = useState(false)
   const { data: consumers, error, isLoading, isFetching, refetch } = useConsumers(connectionId, streamName)
-  const stored = useMessageStored(connectionId, streamName, message)
   const { data: stream } = useStreamDetail(streamName, connectionId)
   // The state of the stream is read again and again, and a purge shows there first.
-  const gone = stored.data === false || message.sequence < (stream?.state?.first_seq ?? 0)
+  const gone = stored.is === 'gone' || message.sequence < (stream?.state?.first_seq ?? 0)
 
   const summary = () => {
     if (gone) return 'unknown, the message is no longer in the stream'
@@ -72,8 +72,8 @@ export function MessageConsumers({ connectionId, streamName, message }: Props) {
       return denial ? `hidden, no permission to ${describePermission(denial)}` : `could not be read (${getErrorMessage(error)})`
     }
     if (!consumers || consumers.length === 0) return 'no consumer reads this stream'
-    if (stored.isLoading) return 'checking…'
-    if (stored.error) return `could not be checked (${getErrorMessage(stored.error)})`
+    if (stored.is === 'checking') return 'checking…'
+    if (stored.is !== 'here') return `could not be checked (${getErrorMessage(stored.error)})`
     const { fates } = messageFates(consumers, message)
     if (fates.length === 0) return 'none takes this subject'
     return STATE_ORDER.flatMap((state) => {
@@ -82,13 +82,13 @@ export function MessageConsumers({ connectionId, streamName, message }: Props) {
     }).join(' · ')
   }
 
-  const result = stored.data && !gone && consumers && consumers.length > 0 ? messageFates(consumers, message) : null
+  const result = stored.is === 'here' && !gone && consumers && consumers.length > 0 ? messageFates(consumers, message) : null
   const expandable = !!result && (result.fates.length > 0 || result.unrelated > 0)
 
   const toggle = () => {
     if (!open) {
       void refetch()
-      void stored.refetch()
+      stored.recheck()
     }
     setOpen(!open)
   }
@@ -114,7 +114,7 @@ export function MessageConsumers({ connectionId, streamName, message }: Props) {
               type="button"
               onClick={() => {
                 void refetch()
-                void stored.refetch()
+                stored.recheck()
               }}
               aria-label="Refresh consumer positions"
               className="ml-auto p-1 rounded text-content-muted hover:text-content-primary hover:bg-surface-hover"

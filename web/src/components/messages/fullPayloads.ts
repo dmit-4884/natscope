@@ -1,5 +1,4 @@
-import { Code } from '@connectrpc/connect'
-import { isErrorCode } from '@/api/errors'
+import { isMessageGone, OtherMessageError, type MessageIdentity } from '@/contexts/messages'
 import type { Message } from '@/types/nats'
 import { mapWithLimit } from '@/utils/async'
 
@@ -11,7 +10,7 @@ const PARALLEL_LOADS = 6
  */
 export async function withFullPayloads(
   messages: Message[],
-  load: (sequence: number, signal: AbortSignal) => Promise<Message>,
+  load: (message: MessageIdentity, signal: AbortSignal) => Promise<Message>,
   signal: AbortSignal,
 ): Promise<{ messages: Message[]; missing: number }> {
   const full = [...messages]
@@ -19,15 +18,15 @@ export async function withFullPayloads(
   let missing = 0
   await mapWithLimit(clipped, PARALLEL_LOADS, async (index) => {
     if (signal.aborted) throw signal.reason
-    const { sequence } = messages[index]
+    const { sequence, timestamp } = messages[index]
     if (!sequence) {
       missing++
       return
     }
     try {
-      full[index] = await load(sequence, signal)
+      full[index] = await load({ sequence, timestamp }, signal)
     } catch (error) {
-      if (!isErrorCode(error, Code.NotFound)) throw error
+      if (!isMessageGone(error) && !(error instanceof OtherMessageError)) throw error
       missing++
     }
   })

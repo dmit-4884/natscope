@@ -1,11 +1,13 @@
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@/test/utils'
+import { MemoryRouter } from 'react-router-dom'
+import { fireEvent, render, screen } from '@/test/utils'
 import { EMPTY_FILTERS } from '../searchQuery'
 import { MessageToolbar } from './MessageToolbar'
 
 function renderToolbar(change: Partial<ComponentProps<typeof MessageToolbar>>) {
   render(
+    <MemoryRouter>
     <MessageToolbar
       mode="realtime"
       onModeChange={vi.fn()}
@@ -26,15 +28,20 @@ function renderToolbar(change: Partial<ComponentProps<typeof MessageToolbar>>) {
       isLive
       isPaused={false}
       waiting={0}
-      maxDisplayRate={0}
+      displayRate={0}
+      preferredRate={0}
       onTogglePause={vi.fn()}
       onClearLive={vi.fn()}
-      onMaxDisplayRateChange={vi.fn()}
+      onDisplayRateChange={vi.fn()}
       compareMode={false}
       onToggleCompareMode={vi.fn()}
       onOpenExport={vi.fn()}
+      bookmarkCount={0}
+      bookmarksHref="/bookmarks"
+      listDirection="backward"
       {...change}
-    />,
+    />
+    </MemoryRouter>,
   )
 }
 
@@ -49,8 +56,11 @@ describe('MessageToolbar in realtime', () => {
     expect(screen.getByRole('button', { name: 'Resume (+20,000)' })).toBeEnabled()
   })
 
-  it('names a display rate from Preferences that the list does not offer', () => {
-    renderToolbar({ maxDisplayRate: 7 })
-    expect(screen.getByRole('combobox', { name: 'Display rate' })).toHaveTextContent('7 msg/s')
+  it('keeps the rate from Preferences on offer after another choice', () => {
+    renderToolbar({ displayRate: 5, preferredRate: 7 })
+    const select = screen.getByRole('combobox', { name: 'Display rate' })
+    expect(select).toHaveTextContent('5 msg/s')
+    fireEvent.click(select)
+    expect(screen.getByRole('option', { name: '7 msg/s' })).toBeInTheDocument()
   })
 })

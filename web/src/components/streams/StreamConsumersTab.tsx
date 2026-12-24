@@ -19,7 +19,7 @@ import { useConnectionPaths, useConnectionPolicy, useServerCapabilities } from '
 import { useConfirmation } from '@/contexts/settings'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useConsumerEditDraft } from '@/stores/drafts/editorDrafts'
-import { useMessagesView } from '@/stores/drafts/messagesView'
+import { openMessage } from '@/stores/drafts/messagesView'
 import { stableJson } from '@/utils/stableJson'
 import { useRefusal } from '../common/forms/useRefusal'
 import { toSelectedHistoryMessage } from '../messages/unified/selectedMessage'
@@ -27,6 +27,7 @@ import { BackToList } from '../common/BackToList'
 import ConfigDiffModal from '../common/ConfigDiffModal'
 import { EditNotice } from '../common/EditNotice'
 import { useLeave } from '../common/unsavedChanges'
+import { messageLink } from './messageLink'
 import type { StreamViewOutletContext } from './StreamView'
 import { ConsumerList } from './consumers/ConsumerList'
 import { ConsumerEditor } from './consumers/ConsumerEditor'
@@ -143,10 +144,9 @@ export default function StreamConsumersTab() {
     )
   }, [requestedConsumer, setSearchParams])
 
-  const [, setMessagesView] = useMessagesView(scope)
-  const openMessage = (message: Message) => {
-    setMessagesView({ selectedMessage: toSelectedHistoryMessage(message) })
-    navigate(paths.stream(streamName))
+  const showMessage = (message: Message) => {
+    openMessage(scope, toSelectedHistoryMessage(message))
+    navigate(paths.stream(streamName, 'messages', { msg: messageLink(message) ?? undefined }))
   }
 
   const { readOnly } = useConnectionPolicy()
@@ -374,7 +374,7 @@ export default function StreamConsumersTab() {
                   streamName={streamName}
                   consumer={selectedConsumer}
                   stream={streamDetail}
-                  onOpenMessage={openMessage}
+                  onOpenMessage={showMessage}
                 />
               }
             />

@@ -39,6 +39,7 @@ export function connectionPaths(connectionId: string) {
     request: `${root}/request`,
     subscribe: `${root}/subscribe`,
     services: `${root}/services`,
+    bookmarks: (stream?: string) => withQuery(`${root}/bookmarks`, { stream }),
     service: (name: string) => `${root}/services/${segment(name)}`,
   }
 }

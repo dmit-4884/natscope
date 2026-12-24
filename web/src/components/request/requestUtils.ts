@@ -3,6 +3,7 @@ import { getErrorReason, isErrorCode } from '@/api/errors'
 import type { RequestMessageRequest } from '@/contexts/messages'
 import { matchSubject } from '@/shared/domain/subjectMatch'
 import { hasOwn } from '@/utils/hasOwn'
+import { rowsOfHeaders } from '@/utils/messageHeaders'
 import { shellQuote } from '@/utils/shell'
 
 export const REQUEST_TIMEOUT_OPTIONS_MS = [500, 1000, 2000, 5000, 10000, 30000, 60000]
@@ -57,7 +58,7 @@ export function firstWildcardRange(subject: string): [number, number] | null {
 /** The nats CLI command that sends the same request. */
 export function requestCliCommand(request: Pick<RequestMessageRequest, 'subject' | 'data' | 'headers' | 'timeout_ms'>): string {
   const parts = ['nats request', shellQuote(request.subject), shellQuote(request.data)]
-  for (const [key, value] of Object.entries(request.headers ?? {})) parts.push(`-H ${shellQuote(`${key}:${value}`)}`)
+  for (const { key, value } of rowsOfHeaders(request.headers)) parts.push(`-H ${shellQuote(`${key}:${value}`)}`)
   if (request.timeout_ms) parts.push(`--timeout=${request.timeout_ms}ms`)
   if (/\{\{/.test(request.subject + request.data)) parts.push('--no-templates')
   return parts.join(' ')

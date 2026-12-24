@@ -11,6 +11,8 @@ import { Button, Input, Modal, SearchableSelect, SubmitButton } from '@/componen
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { useSubmit } from '@/hooks/useSubmit'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
+import { headersOfRows } from '@/utils/messageHeaders'
+import type { MessageDraft } from '@/stores/drafts/publishDraft'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
 import { AccessDeniedNotice } from '../common/access/AccessDeniedNotice'
@@ -19,9 +21,11 @@ import { HeadersEditor, type HeaderEntry, type KnownHeaders } from '../streams/p
 import { isValidHeaderName } from '../streams/publish/headerValidation'
 import { checkPayload } from '../streams/publish/payloadCheck'
 import { PayloadNote } from '../streams/publish/PayloadNote'
+import { OriginalNotice } from '../streams/publish/OriginalNotice'
+import { base64Size, storedPayload } from '../streams/publish/originalPayload'
 import { publishSubjectError } from './subscribeUtils'
 
-export interface CorePublishDraft {
+export interface CorePublishDraft extends Pick<MessageDraft, 'original' | 'literal' | 'leftOut'> {
   subject: string
   payload: string
   headers: HeaderEntry[]
@@ -51,6 +55,10 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
   const [subject, setSubject] = useState(initial.subject)
   const [payload, setPayload] = useState(initial.payload)
   const [headers, setHeaders] = useState<HeaderEntry[]>(initial.headers)
+  const [stored, setStored] = useState<Pick<MessageDraft, 'original' | 'literal' | 'leftOut'>>(initial)
+  const { literal } = stored
+  const draft = { ...stored, messageJson: payload, headers }
+  const asStored = storedPayload(draft)
   const publish = useCorePublish()
   const { connection } = useActiveConnection()
   const denial = getAccessDenial(publish.error)
@@ -75,10 +83,11 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
   const messageType = isReply ? replyType?.fullName : mapping.messageType
   const sourceId = isReply ? replyType?.sourceId : mapping.sourceId
   const stream = useSubjectStream(connectionId)(trimmed)
-  const { error: payloadError, note: payloadNote } = checkPayload(payload, jsonSyntaxError(payload), messageType ?? undefined)
+  const { error: payloadError, note: payloadNote } = 
+    asStored === undefined ? checkPayload(payload, jsonSyntaxError(payload, literal), messageType ?? undefined) : { error: null, note: null }
   const hasInvalidHeaderName = headers.some((h) => h.key.trim().length > 0 && !isValidHeaderName(h.key.trim()))
-  const payloadBytes = useMemo(() => new TextEncoder().encode(payload).length, [payload])
-  const canSend = (asTyped || isReply || mapping.lookup === 'ready') && !subjectError && !payloadError && !hasInvalidHeaderName && !publish.isPending
+  const payloadBytes = useMemo(() => (asStored === undefined ? new TextEncoder().encode(payload).length : base64Size(asStored)), [asStored, payload])
+  const canSend = (asStored !== undefined || asTyped || isReply || mapping.lookup === 'ready') && !subjectError && !payloadError && !hasInvalidHeaderName && !publish.isPending
 
   const handleSend = async () => {
     if (!canSend) return
@@ -86,11 +95,10 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
     try {
       await publish.mutateAsync({
         connection_id: connectionId,
-        subject: processHelpers(trimmed, shared),
-        data: processHelpers(payload, shared),
-        headers: Object.fromEntries(
-          headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), processHelpers(h.value, shared)]),
-        ),
+        subject: processHelpers(trimmed, shared, literal),
+        data: processHelpers(payload, shared, literal),
+        raw_base64: asStored,
+        headers: headersOfRows(headers.map(({ key, value }) => ({ key, value: processHelpers(value, shared, literal) }))),
         message_type: messageType ?? undefined,
         source_id: messageType ? (sourceId ?? undefined) : undefined,
         schema_fingerprint: messageType && !isReply ? mapping.pinnedFingerprint : undefined,
@@ -145,6 +153,14 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
           </p>
         </div>
 
+        <OriginalNotice
+          draft={draft}
+          onChange={({ messageJson, ...change }) => {
+            if (messageJson !== undefined) setPayload(messageJson)
+            if ('literal' in change) setStored({ ...stored, ...change })
+          }}
+        />
+
         {isReply && types.length > 0 && (
           <div>
             <span className="mb-1 block text-sm font-medium text-gray-700" aria-hidden="true">
@@ -172,10 +188,10 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
             onSubmit={send}
           />
           <PayloadNote note={payloadNote} />
-          {!asTyped && !isReply && mapping.lookup === 'failed' && (
+          {asStored === undefined && !asTyped && !isReply && mapping.lookup === 'failed' && (
             <MappingLookupNotice error={mapping.lookupError} onRetry={() => void mapping.retryLookup()} onSendRaw={() => setAsTyped(true)} />
           )}
-          {messageType && (
+          {messageType && asStored === undefined && (
             <p className="mt-1 text-xs text-content-tertiary">
               Encoded as Protobuf <code>{messageType}</code>{!isReply && ' through the subject mapping'}.
             </p>

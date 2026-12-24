@@ -1,3 +1,5 @@
+import type { MessageHeaders } from '@/types/messages'
+import { toMessageHeaders } from '@/utils/messageHeaders'
 import { tsToMillis } from '@/utils/timestamp'
 import { historyClient } from './grpc/clients'
 
@@ -16,7 +18,7 @@ export interface PublishHistoryEntry {
   sequence?: number
   success: boolean
   duplicate: boolean
-  headers: Record<string, string>
+  headers?: MessageHeaders
   error?: string
   created_at: number
 }
@@ -49,7 +51,7 @@ export async function getPublishHistory(
     sequence: item.sequence != null ? Number(item.sequence) : undefined,
     success: item.success,
     duplicate: item.duplicate,
-    headers: item.headers,
+    headers: toMessageHeaders(item.headers),
     error: item.error,
     created_at: tsToMillis(item.createdAt),
   }))

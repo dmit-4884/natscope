@@ -13,7 +13,7 @@ describe('AdvancedFilters', () => {
   })
 
   it('gives the date and time inputs their own accessible names', () => {
-    render(<AdvancedFilters filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
+    render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.getByLabelText('Start date')).toHaveAttribute('type', 'date')
     expect(screen.getByLabelText('Start time')).toHaveAttribute('type', 'time')
@@ -26,7 +26,7 @@ describe('AdvancedFilters', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: 195, bottom: 227, left: 0 } as DOMRect)
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900)
 
-    render(<AdvancedFilters filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
+    render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
 
     expect(screen.getByRole('dialog', { name: 'Filters' }).style.maxHeight).toBe('661px')
     vi.restoreAllMocks()
@@ -34,7 +34,7 @@ describe('AdvancedFilters', () => {
 
   it('closes on Escape', () => {
     const onClose = vi.fn()
-    render(<AdvancedFilters filters={baseFilters} onFiltersChange={vi.fn()} onClose={onClose} />)
+    render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={vi.fn()} onClose={onClose} />)
 
     fireEvent.keyDown(screen.getByLabelText('Payload Search'), { key: 'Escape' })
 
@@ -43,7 +43,7 @@ describe('AdvancedFilters', () => {
 
   it('applies on Enter in a field', () => {
     const onFiltersChange = vi.fn()
-    render(<AdvancedFilters filters={baseFilters} onFiltersChange={onFiltersChange} onClose={vi.fn()} />)
+    render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={onFiltersChange} onClose={vi.fn()} />)
     const payload = screen.getByLabelText('Payload Search')
     fireEvent.change(payload, { target: { value: 'ord-' } })
 
@@ -57,10 +57,30 @@ describe('AdvancedFilters', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-06-12T23:30:00Z'))
 
-    render(<AdvancedFilters filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
+    render(<AdvancedFilters listDirection="backward" filters={baseFilters} onFiltersChange={vi.fn()} onClose={vi.fn()} />)
 
     fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '02:30' } })
 
     expect(screen.getByLabelText('Start date')).toHaveValue('2026-06-13')
+  })
+
+  it('says at the field what is wrong and does not apply it', () => {
+    const onFiltersChange = vi.fn()
+    render(<AdvancedFilters listDirection="backward" filters={EMPTY_FILTERS} onFiltersChange={onFiltersChange} onClose={vi.fn()} />)
+    const set = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const apply = screen.getByRole('button', { name: 'Apply' })
+
+    set('Header', '=abc')
+    expect(screen.getByText('Enter the name of the header before the "=".')).toBeInTheDocument()
+    expect(apply).toBeDisabled()
+    set('Header', 'X=abc')
+
+    set('Start Sequence', '100')
+    set('Stop at Sequence', '500')
+    expect(screen.getByText('The list goes from new to old, so it stops at 100 or below.')).toBeInTheDocument()
+    expect(apply).toBeDisabled()
+    set('Stop at Sequence', '50')
+    fireEvent.click(apply)
+    expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ header: 'X=abc', startSequence: 100, stopSequence: 50 }))
   })
 })

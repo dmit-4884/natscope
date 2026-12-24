@@ -1,45 +1,45 @@
-import { getMessages } from '@/api/messages'
-import type { GetMessagesParams } from '@/api/messages'
-import { useConnectionQuery } from '@/hooks/useConnectionQuery'
+import { useMemo } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { getMessages, type GetMessagesParams } from '@/api/messages'
+import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { historyId } from '@/shared/domain/sequence'
+import type { Message } from '@/types/nats'
 
-const LIMIT_INDEX = 4
+type PageQuery = Pick<GetMessagesParams, 'subject_filter' | 'start_seq' | 'start_time' | 'direction'> & { limit: number }
 
-export function useMessages(
-  streamName: string | null,
-  params: Omit<GetMessagesParams, 'connection_id'> & { connection_id: string | null },
-  options?: { enabled?: boolean }
-) {
-  const key = [
-    'messages',
-    streamName,
-    params.start_seq ?? null,
-    params.start_time ?? null,
-    params.limit ?? null,
-    params.subject_filter ?? null,
-    params.direction ?? null,
-    params.max_payload_bytes ?? null,
-  ]
-  return useConnectionQuery({
-    key,
-    keepPreviousWhen: (previous) =>
-      previous.length === key.length && key.every((part, i) => i === LIMIT_INDEX || previous[i] === part),
-    connectionId: params.connection_id,
-    enabled: !!streamName && (options?.enabled ?? true),
-    fetcher: (signal) =>
+/**
+ * The stored messages of a stream, page after page. Reading them again reads every loaded page, each from where the one
+ * before it ends, so the list is what the stream holds and has neither gaps nor repeats.
+ */
+export function useMessages(connectionId: string | null, streamName: string | null, { limit, ...query }: PageQuery, enabled = true) {
+  const pages = useInfiniteQuery({
+    queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'messages', streamName, 'pages', query, limit],
+    queryFn: ({ pageParam, signal }) =>
       getMessages(
         streamName!,
-        {
-          ...params,
-          connection_id: params.connection_id!,
-        },
+        // A time only finds the first page; the ones after it go on from a sequence.
+        { ...query, ...(pageParam === null ? {} : { start_seq: pageParam, start_time: undefined }), connection_id: connectionId!, limit },
         signal,
       ),
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    // Reopening a page shows the cached one, unless a purge, a deletion or a new mapping has invalidated it meanwhile.
-    refetchOnMount: (query) => query.state.isInvalidated,
-    staleTime: 5 * 60_000,
-    gcTime: 30 * 60_000,
-    retry: false,
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => (page.has_more ? page.next_seq : undefined),
+    enabled: enabled && !!connectionId && !!streamName,
+    // Another page size shows the same messages, so they stay until the new pages come.
+    placeholderData: (previous, last) =>
+      last?.queryKey[1] === connectionId && last.queryKey[3] === streamName && JSON.stringify(last.queryKey[5]) === JSON.stringify(query) ? previous : undefined,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   })
+
+  const messages = useMemo<Message[]>(() => {
+    const all = pages.data?.pages.flatMap((page) => page.messages) ?? []
+    const seen = new Set<string>()
+    return all.filter((message) => {
+      const id = historyId(message)
+      return !seen.has(id) && seen.add(id)
+    })
+  }, [pages.data])
+
+  const { data, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = pages
+  return { messages, isLoaded: data !== undefined, error, isPending, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch }
 }

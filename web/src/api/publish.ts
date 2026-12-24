@@ -1,5 +1,7 @@
 import { AccessDeniedError, isDenied } from '@/shared/domain/access'
-import { encodeBytesToBase64 } from '@/utils/base64'
+import type { MessageHeaders } from '@/types/messages'
+import { decodeBase64ToBytes, encodeBytesToBase64 } from '@/utils/base64'
+import { toWireHeaders } from '@/utils/messageHeaders'
 import { durToMillis, millisToDur } from '@/utils/timestamp'
 import { toAccessCheck } from './access'
 import { framingToProto, type Framing } from './framing'
@@ -15,7 +17,9 @@ export interface PublishRequest {
   framing?: Framing
   /** The JSON body as text; null publishes without a body (counter increments). */
   data: string | null
-  headers?: Record<string, string>
+  /** The payload byte for byte, base64; `data` then only tells the publish history what it was. */
+  raw_base64?: string
+  headers?: MessageHeaders
 }
 
 export interface PublishResponse {
@@ -47,6 +51,8 @@ export interface ValidateJSONRequest {
   data: string
 }
 
+const rawBytes = (base64: string | undefined) => (base64 === undefined ? undefined : decodeBase64ToBytes(base64))
+
 export async function publishMessage(request: PublishRequest): Promise<PublishResponse> {
   const response = await publishClient.publishMessage({
     connectionId: request.connection_id,
@@ -55,7 +61,8 @@ export async function publishMessage(request: PublishRequest): Promise<PublishRe
     sourceId: request.source_id || undefined,
     schemaFingerprint: request.schema_fingerprint || undefined,
     data: request.data ?? '',
-    headers: request.headers ?? {},
+    raw: rawBytes(request.raw_base64),
+    headers: toWireHeaders(request.headers),
     subjectPattern: request.subject_pattern || undefined,
     framing: framingToProto(request.framing),
   })
@@ -75,7 +82,8 @@ export interface CorePublishRequest {
   connection_id: string
   subject: string
   data: string
-  headers?: Record<string, string>
+  raw_base64?: string
+  headers?: MessageHeaders
   message_type?: string
   source_id?: string
   schema_fingerprint?: string
@@ -87,11 +95,12 @@ export async function publishCoreMessage(request: CorePublishRequest): Promise<v
     connectionId: request.connection_id,
     subject: request.subject,
     data: request.data,
-    headers: request.headers ?? {},
+    headers: toWireHeaders(request.headers),
     messageType: request.message_type || undefined,
     sourceId: request.source_id || undefined,
     schemaFingerprint: request.schema_fingerprint || undefined,
     framing: framingToProto(request.framing),
+    raw: rawBytes(request.raw_base64),
     core: true,
   })
   if (!response.error) return
@@ -104,7 +113,7 @@ export interface RequestMessageRequest {
   connection_id: string
   subject: string
   data: string
-  headers?: Record<string, string>
+  headers?: MessageHeaders
   message_type?: string
   source_id?: string
   schema_fingerprint?: string
@@ -125,7 +134,7 @@ export async function requestMessage(request: RequestMessageRequest, signal?: Ab
     connectionId: request.connection_id,
     subject: request.subject,
     data: request.data,
-    headers: request.headers ?? {},
+    headers: toWireHeaders(request.headers),
     messageType: request.message_type || undefined,
     sourceId: request.source_id || undefined,
     schemaFingerprint: request.schema_fingerprint || undefined,

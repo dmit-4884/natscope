@@ -27,7 +27,7 @@ describe('createExportSerializer', () => {
   it('builds the same pretty JSON array whatever the paging', () => {
     const all = pages.flat()
     const expected = JSON.stringify(
-      all.map((m) => ({ sequence: m.sequence, subject: m.subject, timestamp: m.timestamp, encoding: 'json', data: JSON.parse(atob(m.data_base64)) })),
+      all.map((m) => ({ sequence: m.sequence, subject: m.subject, timestamp: new Date(m.timestamp).toISOString(), encoding: 'json', data: JSON.parse(atob(m.data_base64)) })),
       null,
       2,
     )
@@ -50,7 +50,7 @@ describe('createExportSerializer', () => {
   it('writes a csv header once, then a row per message, formula-safe', () => {
     const out = run({ ...base, format: 'csv' }, [[msg(1, 'x', { subject: '=cmd' })], [msg(2, 'y')]])
     const lines = out.split('\n').filter(Boolean)
-    expect(lines[0]).toBe('sequence,subject,timestamp,encoding,data,decode_problems,raw_base64')
+    expect(lines[0]).toBe('sequence,subject,time_utc,encoding,data,decode_problems,raw_base64')
     expect(lines).toHaveLength(3)
     expect(lines[1]).toContain(`'`)
   })
@@ -153,7 +153,7 @@ describe('createExportSerializer', () => {
   })
 
   it('writes every digit of a sequence a number cannot hold', () => {
-    const huge = [[msg(9007199254740992, 1, { exact_sequence: '9007199254740993' })]]
+    const huge = [[msg(9007199254740992, 1, { exact_sequence: '9007199254740993', timestamp: 0 })]]
     expect(run(base, huge)).toContain('"sequence": 9007199254740993,')
     expect(run({ ...base, format: 'csv' }, huge)).toContain('\n9007199254740993,')
   })

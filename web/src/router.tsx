@@ -35,6 +35,7 @@ const ObjectsOverviewPage = lazyPage(() => import('./components/objects/ObjectsO
 const RequestPage = lazyPage(() => import('./components/request/RequestPage'))
 const SubscribePage = lazyPage(() => import('./components/subscribe/SubscribePage'))
 const ServicesPage = lazyPage(() => import('./components/services/ServicesPage'))
+const BookmarksPage = lazyPage(() => import('./components/bookmarks/BookmarksPage'))
 const ConsumersPage = lazyPage(() => import('./components/consumers/ConsumersPage'))
 
 export function preloadRoutes() {
@@ -54,6 +55,7 @@ export function preloadRoutes() {
     SubscribePage,
     ServicesPage,
     ConsumersPage,
+    BookmarksPage,
     LazyJsonCodeMirror,
     LazyServerInfo,
   ]) {
@@ -172,6 +174,7 @@ export const router = createBrowserRouter([
               },
 
               { path: 'consumers', element: <LazyRoute><ConsumersPage /></LazyRoute>, ...titled('Consumers') },
+              { path: 'bookmarks', element: <LazyRoute><BookmarksPage /></LazyRoute>, ...titled('Bookmarks') },
               {
                 path: 'request',
                 element: <ReadOnlyGate><LazyRoute><RequestPage /></LazyRoute></ReadOnlyGate>,

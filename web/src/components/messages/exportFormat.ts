@@ -41,14 +41,14 @@ interface ExportedPayload {
 
 /** The message was decoded, but its decoded form does not tell the whole payload. */
 export function decodedInPart(msg: Message): boolean {
-  return !!msg.decoded && msg.decode_notes?.status === 'partial'
+  return msg.decoded !== undefined && msg.decode_notes?.status === 'partial'
 }
 
 function exportPayload(msg: Message, options: ExportSerializeOptions): ExportedPayload {
   if (!options.includeDecoded) return storedPayload(msg)
   const problems = decodeProblems(msg)
   // An empty payload decodes to a message of defaults, which would look like one that was sent.
-  if (!msg.decoded || msg.data_size === 0) return { ...storedPayload(msg), ...(problems.length > 0 ? { decode_problems: problems } : {}) }
+  if (msg.decoded === undefined || msg.data_size === 0) return { ...storedPayload(msg), ...(problems.length > 0 ? { decode_problems: problems } : {}) }
   if (!decodedInPart(msg)) return { encoding: 'protobuf', data: msg.decoded }
   return { encoding: 'protobuf', data: msg.decoded, decode_problems: problems, raw_base64: msg.data_base64 }
 }
@@ -63,6 +63,11 @@ function storedPayload(msg: Message): ExportedPayload {
   }
 }
 
+const isoTime = (ms: number) => new Date(ms).toISOString()
+
+/** The time as spreadsheets read it: they take the T and the Z of ISO 8601 for text. */
+const sheetTime = (ms: number) => isoTime(ms).replace('T', ' ').replace('Z', '')
+
 /** The sequence as a JSON number with every digit. */
 function exportSequence(msg: Message): number | ExactNumber {
   return msg.exact_sequence ? new ExactNumber(msg.exact_sequence) : msg.sequence
@@ -75,7 +80,7 @@ function formatMessage(msg: Message, options: ExportSerializeOptions): unknown {
     return payload.encoding === 'base64' || payload.decode_problems ? payload : payload.data
   }
   return {
-    ...(options.includeMetadata ? { sequence: exportSequence(msg), subject: msg.subject, timestamp: msg.timestamp } : {}),
+    ...(options.includeMetadata ? { sequence: exportSequence(msg), subject: msg.subject, timestamp: isoTime(msg.timestamp) } : {}),
     ...(options.includeHeaders && msg.headers ? { headers: readableHeaders(msg.headers) } : {}),
     ...payload,
     ...(payload.encoding === 'protobuf' ? { decoded_type: msg.decoded_type } : {}),
@@ -96,7 +101,7 @@ function escapeCsvValue(value: string): string {
 function csvRow(msg: Message, options: ExportSerializeOptions): string {
   const { encoding, data, decode_problems = [], raw_base64 = '' } = exportPayload(msg, options)
   const row: string[] = []
-  if (options.includeMetadata) row.push(sequenceLabel(msg), escapeCsvValue(msg.subject), String(msg.timestamp || ''))
+  if (options.includeMetadata) row.push(sequenceLabel(msg), escapeCsvValue(msg.subject), sheetTime(msg.timestamp))
   if (options.includeHeaders) row.push(escapeCsvValue(JSON.stringify(readableHeaders(msg.headers))))
   row.push(encoding, escapeCsvValue(encoding === 'json' || encoding === 'protobuf' ? stringifyJson(data) : String(data)))
   if (options.includeDecoded) row.push(escapeCsvValue(decode_problems.join('; ')), raw_base64)
@@ -105,7 +110,7 @@ function csvRow(msg: Message, options: ExportSerializeOptions): string {
 
 function csvHeader(options: ExportSerializeOptions): string {
   const headers: string[] = []
-  if (options.includeMetadata) headers.push('sequence', 'subject', 'timestamp')
+  if (options.includeMetadata) headers.push('sequence', 'subject', 'time_utc')
   if (options.includeHeaders) headers.push('headers')
   headers.push('encoding', 'data')
   if (options.includeDecoded) headers.push('decode_problems', 'raw_base64')

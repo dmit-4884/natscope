@@ -26,26 +26,69 @@ export function liveFilters(filters: FilterValues): FilterValues {
   return { ...filters, startSequence: null, startDate: null, stopSequence: null, stopDate: null }
 }
 
-export function isSearchFilter(filters: FilterValues): boolean {
-  return !!filters.contentFilter.trim() || !!headerCondition(filters.header) || filters.stopSequence != null || !!filters.stopDate
+type ListDirection = 'forward' | 'backward'
+
+/** Where the list goes: a start time is looked for from the past on, whatever the order of the list. */
+export function readingDirection(filters: FilterValues, listDirection: ListDirection): ListDirection {
+  return parseLocalTime(filters.startDate) !== null ? 'forward' : listDirection
 }
 
-export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 'backward'): SearchQuery | null {
-  if (!isSearchFilter(filters)) return null
+/**
+ * What is wrong with the filters, by field; nothing is searched until it is put right. The list may stand still with a
+ * mistake that came later: without the start time, or with another order in the preferences, a stop can be behind the start.
+ */
+export function filterErrors(filters: FilterValues, listDirection: ListDirection): Partial<Record<'header' | 'stopSequence' | 'stopDate', string>> {
+  const errors: ReturnType<typeof filterErrors> = {}
+  const { startSequence, stopSequence, header } = filters
+  const forward = readingDirection(filters, listDirection) === 'forward'
+  const way = forward ? 'The list goes from old to new' : 'The list goes from new to old'
 
+  if (header.trim() && !headerCondition(header)) errors.header = 'Enter the name of the header before the "=".'
+  if (startSequence !== null && stopSequence !== null && (forward ? stopSequence < startSequence : stopSequence > startSequence)) {
+    errors.stopSequence = `${way}, so it stops at ${startSequence} or ${forward ? 'above' : 'below'}.`
+  }
+  const start = parseLocalTime(filters.startDate)
+  const stop = parseLocalTime(filters.stopDate)
+  if (start !== null && stop !== null && stop < start) errors.stopDate = `${way}, so it stops at the start time or after it.`
+  return errors
+}
+
+/** The filters as they work: what does nothing, such as spaces around a text, is not kept, so no chip shows it. */
+export function tidyFilters(filters: FilterValues): FilterValues {
+  const text = filters.contentFilter
+  return {
+    ...filters,
+    subject: filters.subject.trim(),
+    header: filters.header.trim(),
+    contentFilter: filters.contentRegex && text.trim() ? text : text.trim(),
+    contentRegex: filters.contentRegex && text.trim() !== '',
+  }
+}
+
+/** Whether the list has to be searched for. Paging starts at a sequence or at a time, and only a search knows both. */
+export function isSearchFilter(filters: FilterValues): boolean {
+  return (
+    !!filters.contentFilter.trim() ||
+    !!headerCondition(filters.header) ||
+    filters.stopSequence != null ||
+    !!filters.stopDate ||
+    (filters.startSequence != null && !!filters.startDate)
+  )
+}
+
+function conditionsOf(filters: FilterValues, listDirection: ListDirection): SearchQuery {
   const startTime = parseLocalTime(filters.startDate)
   const stopTime = parseLocalTime(filters.stopDate)
-  const direction = startTime != null ? 'forward' : listDirection
+  const direction = readingDirection(filters, listDirection)
   const forward = direction === 'forward'
   const header = headerCondition(filters.header)
-  const text = filters.contentFilter.trim() && filters.contentRegex ? filters.contentFilter : filters.contentFilter.trim()
-  const subject = filters.subject.trim()
+  const { subject, contentFilter, contentRegex } = tidyFilters(filters)
 
   const query: SearchQuery = { direction }
   if (subject) query.subject_filter = subject
-  if (text) {
-    query.text = text
-    query.regex = filters.contentRegex
+  if (contentFilter) {
+    query.text = contentFilter
+    query.regex = contentRegex
   }
   if (header) {
     query.header_name = header.name
@@ -59,4 +102,14 @@ export function toSearchQuery(filters: FilterValues, listDirection: 'forward' | 
     else query.from_time = stopTime
   }
   return query
+}
+
+export function toSearchQuery(filters: FilterValues, listDirection: ListDirection): SearchQuery | null {
+  return isSearchFilter(filters) ? conditionsOf(filters, listDirection) : null
+}
+
+/** The search that finds everything the filters allow, oldest first; null when at most the subject is filtered. */
+export function toExportQuery(filters: FilterValues, listDirection: ListDirection): SearchQuery | null {
+  if (!isSearchFilter(filters) && filters.startSequence == null && !filters.startDate) return null
+  return { ...conditionsOf(filters, listDirection), direction: 'forward' }
 }

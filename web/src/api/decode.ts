@@ -38,7 +38,7 @@ const ISSUE_KINDS: Record<PbIssueKind, DecodeIssueKind> = {
 export function toDecodedPayload(result: PbDecodeResult | undefined): DecodedPayload {
   if (!result) return {}
   return {
-    decoded: result.data ? (JSON.parse(result.data) as DecodedPayload['decoded']) : undefined,
+    decoded: result.data ? (JSON.parse(result.data) as unknown) : undefined,
     decoded_type: result.messageType,
     decoded_source_id: result.sourceId,
     decoded_auto: result.auto || undefined,

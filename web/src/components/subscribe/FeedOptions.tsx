@@ -8,10 +8,11 @@ interface Props {
   liveLimit: FeedLimit
   onLiveLimitChange: (limit: FeedLimit) => void
   displayRate: number
+  preferredRate: number
   onDisplayRateChange: (rate: number) => void
 }
 
-export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, onDisplayRateChange }: Props) {
+export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, preferredRate, onDisplayRateChange }: Props) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -61,7 +62,7 @@ export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, onDispl
           </div>
           <div>
             <p className="mb-1 text-xs font-medium text-content-primary">Show at most</p>
-            <DisplayRateSelect value={displayRate} onChange={onDisplayRateChange} />
+            <DisplayRateSelect value={displayRate} preferred={preferredRate} onChange={onDisplayRateChange} />
             <p className="mt-1 text-xs text-content-tertiary">
               Keeps a busy subject readable: messages over the limit are counted, and a line in the list marks their place. For this subscription only.
             </p>

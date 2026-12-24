@@ -109,7 +109,7 @@ describe('firstWildcardRange', () => {
 
 describe('requestCliCommand', () => {
   it('quotes the subject, body and headers for a shell', () => {
-    expect(requestCliCommand({ subject: 'svc.echo', data: `{"name":"O'Neil"}`, headers: { 'X-Id': '$1' }, timeout_ms: 500 })).toBe(
+    expect(requestCliCommand({ subject: 'svc.echo', data: `{"name":"O'Neil"}`, headers: { 'X-Id': ['$1'] }, timeout_ms: 500 })).toBe(
       `nats request 'svc.echo' '{"name":"O'\\''Neil"}' -H 'X-Id:$1' --timeout=500ms`,
     )
   })

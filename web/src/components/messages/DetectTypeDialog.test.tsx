@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { render, screen, fireEvent, within } from '@/test/utils'
 import type { TypeCandidate } from '@/api/decode'
 import { DetectTypeDialog } from './DetectTypeDialog'
@@ -23,13 +24,17 @@ const note: TypeCandidate = { ...user, messageType: 'shop.Note', score: 44, unkn
 
 function renderDialog() {
   const props = { onClose: vi.fn(), onUse: vi.fn(), onSave: vi.fn() }
-  render(<DetectTypeDialog dataBase64="CgNhbm4=" subject="users.12345.created" saving={false} {...props} />)
+  render(
+    <MemoryRouter>
+      <DetectTypeDialog dataBase64="CgNhbm4=" subject="users.12345.created" saving={false} {...props} />
+    </MemoryRouter>,
+  )
   return props
 }
 
 describe('DetectTypeDialog', () => {
   beforeEach(() => {
-    hoisted.getProtoSources.mockResolvedValue({ items: [{ id: 'src-1', name: 'Shop protos' }] })
+    hoisted.getProtoSources.mockResolvedValue({ items: [{ id: 'src-1', name: 'Shop protos', enabled: true }] })
   })
 
   it('ranks the candidates and previews the best one', async () => {
@@ -84,5 +89,25 @@ describe('DetectTypeDialog', () => {
     expect(await screen.findByTestId('detect-empty')).toHaveTextContent('No message type fits this payload.')
     expect(screen.getByTestId('detect-use')).toBeDisabled()
     expect(screen.getByTestId('detect-save')).toBeDisabled()
+  })
+
+  it.each(['a b', 'a..b', 'unmapped.>.x'])('says what is wrong with the pattern %s before it is saved', async (pattern) => {
+    hoisted.detectMessageType.mockResolvedValue([user])
+    renderDialog()
+    fireEvent.change(await screen.findByTestId('detect-pattern'), { target: { value: pattern } })
+    expect(screen.getByText(/A subject cannot|must be the last part/)).toBeInTheDocument()
+    expect(screen.getByTestId('detect-save')).toBeDisabled()
+  })
+
+  it.each([
+    [[], /no proto source yet/],
+    [[{ id: 'src-1', name: 'Shop protos', enabled: false }], /Every proto source is turned off/],
+  ])('sends to the settings when there is no source to try', async (items, text) => {
+    hoisted.getProtoSources.mockResolvedValue({ items })
+    hoisted.detectMessageType.mockResolvedValue([])
+    renderDialog()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Settings, Proto Files' })).toHaveAttribute('href', '/settings/proto')
+    expect(screen.queryByTestId('detect-empty')).not.toBeInTheDocument()
   })
 })

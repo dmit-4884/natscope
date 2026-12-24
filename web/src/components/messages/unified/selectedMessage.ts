@@ -3,11 +3,7 @@ import type { LiveMessage } from '@/contexts/live'
 import type { Message } from '@/types/nats'
 import type { SelectedMessage } from '@/types/messages'
 
-/**
- * Builds the detail-panel selection from a history Message — single source
- * for the row-click path (UnifiedMessageList) and arrow navigation, so both
- * produce identical ids (`history-<seq>`) and field mapping.
- */
+/** The selection a stored message makes, wherever it was picked. */
 export function toSelectedHistoryMessage(msg: Message): SelectedMessage {
   return {
     id: historyId(msg),
@@ -19,7 +15,7 @@ export function toSelectedHistoryMessage(msg: Message): SelectedMessage {
     data_size: msg.data_size,
     content_type: msg.content_type,
     headers: msg.headers,
-    decoded: msg.decoded ?? undefined,
+    decoded: msg.decoded,
     decodedType: msg.decoded_type ?? undefined,
     decodeError: msg.decode_error ?? undefined,
     decodeNotes: msg.decode_notes,

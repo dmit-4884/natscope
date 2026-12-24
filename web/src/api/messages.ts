@@ -129,7 +129,7 @@ export interface SearchParams {
   to_seq?: number
   from_time?: number
   to_time?: number
-  cursor_seq?: number
+  cursor_seq?: bigint
   text?: string
   regex?: boolean
   header_name?: string
@@ -139,22 +139,23 @@ export interface SearchParams {
 
 export type SearchStopReason = 'complete' | 'scan_limit' | 'time_limit' | 'match_limit'
 
+/** Sequences are bigints here: a number would round the large ones to messages that do not exist. */
 export interface SearchProgress {
   scanned: number
   matched: number
-  current_seq: number
-  range_first: number
-  range_last: number
-  resume_seq?: number
+  current_seq: bigint
+  range_first: bigint
+  range_last: bigint
+  resume_seq?: bigint
 }
 
 export interface SearchDone {
   scanned: number
   matched: number
   reason: SearchStopReason
-  range_first: number
-  range_last: number
-  next_seq?: number
+  range_first: bigint
+  range_last: bigint
+  next_seq?: bigint
 }
 
 export type SearchEvent =
@@ -185,7 +186,7 @@ export async function* searchMessages(streamName: string, params: SearchParams, 
       toSeq: optionalSequence(params.to_seq),
       fromTime: toStamp(params.from_time),
       toTime: toStamp(params.to_time),
-      cursorSeq: optionalSequence(params.cursor_seq),
+      cursorSeq: params.cursor_seq,
       text: params.text ?? '',
       regex: params.regex ?? false,
       headerName: params.header_name ?? '',
@@ -203,10 +204,10 @@ export async function* searchMessages(streamName: string, params: SearchParams, 
           progress: {
             scanned: Number(event.value.scanned),
             matched: Number(event.value.matched),
-            current_seq: Number(event.value.currentSeq),
-            range_first: Number(event.value.rangeFirstSeq),
-            range_last: Number(event.value.rangeLastSeq),
-            resume_seq: event.value.resumeSeq != null ? Number(event.value.resumeSeq) : undefined,
+            current_seq: event.value.currentSeq,
+            range_first: event.value.rangeFirstSeq,
+            range_last: event.value.rangeLastSeq,
+            resume_seq: event.value.resumeSeq,
           },
         }
         break
@@ -220,9 +221,9 @@ export async function* searchMessages(streamName: string, params: SearchParams, 
             scanned: Number(event.value.scanned),
             matched: Number(event.value.matched),
             reason: STOP_REASON[event.value.reason] ?? 'complete',
-            range_first: Number(event.value.rangeFirstSeq),
-            range_last: Number(event.value.rangeLastSeq),
-            next_seq: event.value.nextSeq != null ? Number(event.value.nextSeq) : undefined,
+            range_first: event.value.rangeFirstSeq,
+            range_last: event.value.rangeLastSeq,
+            next_seq: event.value.nextSeq,
           },
         }
         break

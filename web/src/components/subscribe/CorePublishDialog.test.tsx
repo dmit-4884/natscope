@@ -71,7 +71,7 @@ describe('CorePublishDialog', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(publishCoreMessage.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ connection_id: 'conn-1', subject: 'orders.new', data: '{"id":2}', headers: { 'X-Trace': 't' } }),
+      expect.objectContaining({ connection_id: 'conn-1', subject: 'orders.new', data: '{"id":2}', headers: { 'X-Trace': ['t'] } }),
     )
   })
 

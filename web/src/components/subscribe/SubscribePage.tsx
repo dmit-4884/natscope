@@ -136,7 +136,7 @@ export default function SubscribePage() {
   const openResend = useCallback((d: ResendDraft) => {
     setDialog({
       mode: 'resend',
-      initial: { subject: buildSubject(d.pattern, d.wildcards), payload: d.verbatim ?? d.messageJson, headers: d.headers },
+      initial: { ...d, subject: buildSubject(d.pattern, d.wildcards), payload: d.messageJson },
     })
   }, [])
 
@@ -276,6 +276,7 @@ export default function SubscribePage() {
                 onClear={clear}
                 onLiveLimitChange={(limit) => feed.setLimit(limit)}
                 displayRate={session.displayRate}
+            preferredRate={session.preferredRate}
                 onDisplayRateChange={session.setDisplayRate}
               />
             )}

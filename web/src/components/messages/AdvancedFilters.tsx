@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
 import { minutesAgoLocal, parseLocalTime, repeatedTimeNote, skippedTimeError, toLocalInput } from '@/utils/localTime'
 import { validateSubject } from '../streams/config/streamConfigUtils'
-import { EMPTY_FILTERS } from './searchQuery'
+import { EMPTY_FILTERS, filterErrors, readingDirection, tidyFilters } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
 const ANCHOR_GAP_PX = 4
@@ -14,14 +14,25 @@ interface AdvancedFiltersProps {
   filters: FilterValues
   /** The live view shows new messages, so the fields that pick a place in the history are left out. */
   live?: boolean
+  /** The order of the list without a start time. */
+  listDirection: 'forward' | 'backward'
   availableSubjects?: string[]
   onFiltersChange: (filters: FilterValues) => void
   onClose: () => void
 }
 
+function FieldHelp({ id, error, children }: { id?: string; error?: string; children: ReactNode }) {
+  return (
+    <p id={id} role={error ? 'alert' : undefined} className={`mt-1 text-xs ${error ? 'text-status-error-text' : 'text-content-muted'}`}>
+      {error ?? children}
+    </p>
+  )
+}
+
 export default function AdvancedFilters({
   filters,
   live = false,
+  listDirection,
   availableSubjects = [],
   onFiltersChange,
   onClose,
@@ -106,11 +117,13 @@ export default function AdvancedFilters({
 
   const startError = skippedTimeError(localFilters.startDate)
   const startNote = repeatedTimeNote(parseLocalTime(localFilters.startDate))
-  const cannotApply = !!subjectError || !!startError || wrongFields.length > 0
+  const errors = filterErrors(localFilters, listDirection)
+  const cannotApply = !!subjectError || !!startError || !!errors.header || (!live && !!(errors.stopSequence ?? errors.stopDate)) || wrongFields.length > 0
+  const newestFirst = readingDirection(localFilters, listDirection) === 'backward'
 
   const handleApply = () => {
     if (cannotApply) return
-    onFiltersChange(localFilters)
+    onFiltersChange(tidyFilters(localFilters))
     onClose()
   }
 
@@ -259,9 +272,11 @@ export default function AdvancedFilters({
             value={localFilters.header}
             onChange={(e) => setLocalFilters({ ...localFilters, header: e.target.value })}
             placeholder="e.g., X-Trace or X-Trace=abc"
+            aria-invalid={!!errors.header}
+            aria-describedby="filter-header-help"
             className="w-full px-3 py-2 text-sm border border-border-field rounded-md focus:ring-2 focus:ring-border-focus focus:border-border-focus"
           />
-          <p className="mt-1 text-xs text-content-muted">The name ignores case; a value must match exactly.</p>
+          <FieldHelp id="filter-header-help" error={errors.header}>The name ignores case; a value must match exactly.</FieldHelp>
         </div>
 
         {!live && (
@@ -297,8 +312,11 @@ export default function AdvancedFilters({
             value={localFilters.stopSequence}
             onChange={(stopSequence) => setLocalFilters({ ...localFilters, stopSequence })}
             placeholder="e.g., 500"
+            aria-describedby="filter-stop-sequence-help"
           />
-          <p className="mt-1 text-xs text-content-muted">The search reads from the start toward this sequence, then stops.</p>
+          <FieldHelp id="filter-stop-sequence-help" error={errors.stopSequence}>
+            {newestFirst ? 'The search goes from new to old and ends here, at a smaller number.' : 'The search goes from old to new and ends here, at a larger number.'}
+          </FieldHelp>
         </div>
 
         {/* Start Date Filter */}
@@ -400,7 +418,9 @@ export default function AdvancedFilters({
             value={localFilters.stopDate ?? ''}
             onChange={(stopDate) => setLocalFilters({ ...localFilters, stopDate: stopDate || null })}
           />
-          <p className="mt-1 text-xs text-content-muted">Messages published after this minute (or before it, newest first) are left out.</p>
+          <FieldHelp error={errors.stopDate}>
+            {newestFirst ? 'Messages published before this minute are left out.' : 'Messages published after this minute are left out.'}
+          </FieldHelp>
         </div>
         </FieldErrors>
         )}

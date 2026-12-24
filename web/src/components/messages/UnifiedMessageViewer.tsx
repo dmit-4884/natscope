@@ -1,43 +1,36 @@
-import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { useConnectionPolicy } from '@/contexts/connection'
+import { useStreamBookmarks } from '@/contexts/bookmarks'
+import { useDecodedAs } from '@/contexts/proto'
+import { useStreamDetail } from '@/contexts/streams'
+import { useCreateMapping } from '@/contexts/mappings'
+import { getSubjectPattern, matchesPattern, useDeleteMessage } from '@/contexts/messages'
+import { useBehaviorPolicy, useConfirmation, useDisplayPreferences } from '@/contexts/settings'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
-import { streamKeys, useStreamDetail } from '@/contexts/streams'
-import { useCreateMapping, useMappingItems } from '@/contexts/mappings'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { Badge, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon } from '@/components/ui'
+import { Alert, Badge, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon, EmptyState } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
-import { decodeMessage, type TypeCandidate } from '@/api/decode'
-import type { DecodeNotes } from '@/types/decode'
-import type { Framing } from '@/api/framing'
-import { getMessage } from '@/api/messages'
-import { deleteMessage } from '@/api/management'
-import {
-  dropCachedMessage,
-  getSubjectPattern as getPatternFromSubject,
-  matchesPattern as subjectMatchesPattern,
-} from '@/contexts/messages'
+import { getErrorMessage } from '@/api/errors'
+import type { TypeCandidate } from '@/api/decode'
 import { readableHeaders } from '@/utils/messageHeaders'
-import { resolveMapping } from '@/shared/domain/resolveMapping'
 import { isJetStreamControlReply } from '@/shared/domain/replySubject'
 import { decodeBase64ToUtf8 } from '@/utils/base64'
-import { parseJson, stringifyJson } from '@/utils/json'
-import { inexactSequenceText, isAddressable, sequenceLabel } from '@/shared/domain/sequence'
+import { parseJson } from '@/utils/json'
+import { inexactSequenceText, sequenceLabel } from '@/shared/domain/sequence'
 import type { DeletedMessage, SelectedMessage } from '@/types/messages'
-import { describeFailure, getErrorMessage } from '@/api/errors'
-import { useDisplayPreferences, useConfirmation, useBehaviorPolicy } from '@/contexts/settings'
+import { BookmarkButton } from '../bookmarks/BookmarkButton'
+import { BookmarkNote } from '../bookmarks/BookmarkNote'
+import { useBookmarkToggle } from '../bookmarks/useBookmarkToggle'
 import PayloadViewer from './PayloadViewer'
 import { DecodeNotices } from './DecodeNotices'
-import { decodeLoss } from './decodeLoss'
 import { DetectTypeDialog } from './DetectTypeDialog'
-import { BookmarkButton } from './Bookmarks'
 import { MessageConsumers } from './MessageConsumers'
 import { MessageDeleteDialog } from './MessageDeleteDialog'
 import { buildResendDraft, type ResendDraft } from './resend'
-import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import type { MessageNavigation } from './unified/useMessageNavigation'
+import { useViewedMessage } from './useViewedMessage'
 
 const NO_NUMBER = 'This message has no number to step from: a consumer finished it before natscope could read it from the stream'
 
@@ -48,14 +41,11 @@ interface UnifiedMessageViewerProps {
   connectionId: string | null
   selectedMessage: SelectedMessage | null
   onOpenMappings?: (subjectPattern: string) => void
-  /**
-   * Called after a message is deleted so the parent can clear the selection.
-   */
+  /** Called when the message is not in the stream any more because the user deleted it, or wanted to. */
   onDeleted?: (message: DeletedMessage) => void
-  /**
-   * Called to load a message into the publish form and switch to the Publish
-   * tab.
-   */
+  /** Called to open whatever message the stream has under the number now. */
+  onOpenNumber?: (sequence: number) => void
+  /** Called to load a message into the publish form and switch to the Publish tab. */
   onResend?: (draft: ResendDraft) => void
   onReply?: (message: SelectedMessage) => void
   /** Why nobody waits for a reply to the message, although it names a reply subject; null when somebody may. */
@@ -65,13 +55,20 @@ interface UnifiedMessageViewerProps {
   navigation?: MessageNavigation
 }
 
-// Parse base64 as JSON (content_type 'json' only).
-const parseJsonData = (base64Data: string): unknown | null => {
+function parsedPayload(message: SelectedMessage): unknown {
+  if (message.content_type !== 'json') return undefined
   try {
-    return parseJson(decodeBase64ToUtf8(base64Data))
+    return parseJson(decodeBase64ToUtf8(message.data_base64))
   } catch {
-    return null
+    return undefined
   }
+}
+
+/** A type the user picked for one message. */
+interface PickedType {
+  messageId: string
+  type: DetectedType
+  isMapped: boolean
 }
 
 function UnifiedMessageViewer({
@@ -80,6 +77,7 @@ function UnifiedMessageViewer({
   selectedMessage,
   onOpenMappings,
   onDeleted,
+  onOpenNumber,
   onResend,
   onReply,
   noReplyReason = null,
@@ -87,343 +85,117 @@ function UnifiedMessageViewer({
   navigation,
 }: UnifiedMessageViewerProps) {
   const display = useDisplayPreferences()
-  const queryClient = useQueryClient()
   const deleteConfirmation = useConfirmation('deleteMessage')
   const { readOnly } = useConnectionPolicy()
   const behavior = useBehaviorPolicy()
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [selectedProtoType, setSelectedProtoType] = useState('')
-  const [selectedSourceId, setSelectedSourceId] = useState('')
-  const [selectedFraming, setSelectedFraming] = useState<Framing | undefined>()
-  const [selectedFingerprint, setSelectedFingerprint] = useState<string | undefined>()
-  const [decodedData, setDecodedData] = useState<unknown>(null)
-  const [decoding, setDecoding] = useState(false)
-  const [decodeError, setDecodeError] = useState<string | null>(null)
-  const [hasDecodedForType, setHasDecodedForType] = useState<string | null>(null)
-  const [decodeNotes, setDecodeNotes] = useState<DecodeNotes | null>(null)
-  const [detectOpen, setDetectOpen] = useState(false)
-  const [picked, setPicked] = useState<TypeCandidate | null>(null)
-  const [savedMapping, setSavedMapping] = useState(false)
-
-  const { data: mappings = [] } = useMappingItems()
+  const { data: streamDetail } = useStreamDetail(streamName, connectionId)
+  const viewed = useViewedMessage(connectionId, streamName, selectedMessage)
+  const { message, identity, stored, isTruncated } = viewed
+  const { mutateAsync: deleteMessage, isPending: deleting } = useDeleteMessage(connectionId, streamName)
   const { mutate: createMapping, isPending: savingMapping } = useCreateMapping()
+  const bookmarks = useStreamBookmarks(connectionId, streamName)
+  const { toggle: toggleBookmark, confirm: bookmarkConfirm } = useBookmarkToggle(connectionId ?? '', streamName ?? '')
 
-  // "Load full payload" override; reset on selection change so the button
-  // reappears.
-  const [fullMessage, setFullMessage] = useState<SelectedMessage | null>(null)
-  const [loadingFull, setLoadingFull] = useState(false)
-  const [loadFullError, setLoadFullError] = useState<string | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [detectOpen, setDetectOpen] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [pickedType, setPickedType] = useState<PickedType | null>(null)
 
-  const selectionIdRef = useRef<string | undefined>(undefined)
-  useEffect(() => {
-    selectionIdRef.current = selectedMessage?.id
-  }, [selectedMessage?.id])
-
-  const [viewedId, setViewedId] = useState<string | undefined>(undefined)
+  const [viewedId, setViewedId] = useState(selectedMessage?.id)
   if (viewedId !== selectedMessage?.id) {
     setViewedId(selectedMessage?.id)
     setDeleteOpen(false)
-    const server = selectedMessage?.decodedType ? selectedMessage : null
-    const mapped = selectedMessage && !selectedMessage.isLive && !selectedMessage.decodedType
-      ? resolveMapping(selectedMessage.subject, mappings)
-      : null
-    setDecodedData(server?.decoded ?? null)
-    setSelectedProtoType(server?.decodedType ?? mapped?.messageType ?? '')
-    setHasDecodedForType(server?.decodedType ?? null)
-    setDecodeNotes(server?.decodeNotes ?? null)
-    setSelectedSourceId(mapped?.sourceId ?? '')
-    setSelectedFraming(mapped?.framing)
-    setSelectedFingerprint(mapped?.pinnedFingerprint)
-    setDecodeError(server?.decodeError ?? null)
-    setDecoding(false)
-    setFullMessage(null)
-    setLoadFullError(null)
-    setLoadingFull(false)
     setDetectOpen(false)
-    setPicked(null)
-    setSavedMapping(false)
   }
 
-  // selectedMessage already carries all data; list endpoint returns identical
-  // data, no re-fetch.
-  const message = (fullMessage ?? selectedMessage) as SelectedMessage | null
-  const isTruncated = (selectedMessage?.truncated && !fullMessage) === true
-  /** The sequence to act on; unset for a message without one, or with one a browser cannot hold exactly. */
-  const sequence = selectedMessage?.sequence && isAddressable(selectedMessage.sequence) ? selectedMessage.sequence : undefined
-  const canLoadFull = !!streamName && !!sequence
-  const truncatedForGood = isTruncated && !canLoadFull
-
-  const jsonData = useMemo(
-    () =>
-      !decodedData && message?.data_base64 && message?.content_type === 'json'
-        ? parseJsonData(message.data_base64)
-        : null,
-    [message?.data_base64, message?.content_type, decodedData],
-  )
-
-  const handleLoadFull = useCallback(async () => {
-    if (!connectionId || !streamName || !sequence) return
-    const idAtCall = selectedMessage?.id
-    setLoadingFull(true)
-    setLoadFullError(null)
-    try {
-      const full = await getMessage(connectionId, streamName, sequence)
-      if (selectionIdRef.current !== idAtCall) return
-      setFullMessage(toSelectedHistoryMessage(full))
-      toast.success('Full payload loaded')
-    } catch (err: unknown) {
-      if (selectionIdRef.current !== idAtCall) return
-      const msg = getErrorMessage(err)
-      setLoadFullError(msg)
-      toast.error(`Failed to load: ${msg}`)
-    } finally {
-      if (selectionIdRef.current === idAtCall) setLoadingFull(false)
-    }
-  }, [connectionId, streamName, sequence, selectedMessage?.id])
-
-  const { data: streamDetail } = useStreamDetail(streamName, connectionId)
-
-  const performDelete = useCallback(
-    async (secure: boolean) => {
-      if (!connectionId || !streamName || !sequence || !selectedMessage) return
-      setDeleting(true)
-      try {
-        // The sequence can stand for another message now: the stream was made anew, or the connection got another account.
-        const stored = await getMessage(connectionId, streamName, sequence)
-        if (stored.subject !== selectedMessage.subject || stored.timestamp !== selectedMessage.timestamp) {
-          toast.error(`Nothing was deleted: #${sequence} is another message now, so the list was read again`)
-          void queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, streamName) })
-          return
-        }
-        await deleteMessage(connectionId, streamName, sequence, secure)
-        dropCachedMessage(queryClient, connectionId, streamName, sequence)
-        // The count and the first sequence in the header come from the stream detail.
-        queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, streamName) })
-        toast.success(`Message #${sequence} deleted`)
-        setDeleteOpen(false)
-        onDeleted?.({ connectionId, streamName, sequence })
-      } catch (err) {
-        toast.error(describeFailure('delete the message', err))
-      } finally {
-        setDeleting(false)
+  // The type of the user's choice stands until the server decodes the message by a mapping.
+  const picked = pickedType && pickedType.messageId === message?.id && !(message.decodedType && !message.decodedAuto) ? pickedType : null
+  const decodedAs = useDecodedAs(message?.data_base64 ?? '', picked?.type ?? null)
+  const decoding = picked !== null && decodedAs.isFetching && !decodedAs.data
+  const decoded = picked
+    ? {
+        type: picked.type.messageType,
+        value: decodedAs.data?.decoded,
+        notes: decodedAs.data?.decode_notes ?? null,
+        error: decodedAs.error ? `Decode failed: ${getErrorMessage(decodedAs.error)}` : (decodedAs.data?.decode_error ?? null),
       }
-    },
-    [connectionId, streamName, sequence, selectedMessage, queryClient, onDeleted],
+    : { type: message?.decodedType, value: message?.decoded, notes: message?.decodeNotes ?? null, error: message?.decodeError ?? null }
+  const isDecoded = decoded.value !== undefined
+
+  const jsonData = useMemo(() => (message && !isDecoded ? parsedPayload(message) : undefined), [message, isDecoded])
+  const headers = useMemo(() => readableHeaders(message?.headers), [message?.headers])
+
+  const { readWhole } = viewed
+  const readWholePayload = async () => (await readWhole())?.data_base64 ?? null
+
+  /** The pattern of the stream that takes the subject, or a guess. */
+  const patternOf = useCallback(
+    (subject: string) => streamDetail?.subjects?.find((pattern) => matchesPattern(subject, pattern)) ?? getSubjectPattern(subject),
+    [streamDetail?.subjects],
   )
+
+  const performDelete = async (secure: boolean) => {
+    if (!connectionId || !streamName || !identity) return
+    try {
+      const outcome = await deleteMessage({ message: identity, secure })
+      if (outcome === 'deleted') toast.success(`Message #${identity.sequence} deleted`)
+      else toast.info(`Message #${identity.sequence} was already gone from the stream`)
+      setDeleteOpen(false)
+      onDeleted?.({ connectionId, streamName, sequence: identity.sequence })
+    } catch {
+      /* the mutation says why, and the message is read again */
+    }
+  }
 
   // Open confirm dialog, or delete straight away when confirmation is disabled.
-  const requestDelete = useCallback(() => {
-    if (!deleteConfirmation.enabled) {
-      void performDelete(behavior.secureDeleteDefault)
-      return
-    }
-    setDeleteOpen(true)
-  }, [deleteConfirmation.enabled, behavior.secureDeleteDefault, performDelete])
-
-  // Prefer decoded view so the user edits JSON not base64. CRITICAL: list
-  // payloads are truncated — must fetch FULL before resend or bytes corrupt.
-  const handleResend = useCallback(async () => {
-    if (!message?.subject || !onResend) return
-
-    // Resolve to full, untruncated message before building the draft.
-    let resendMessage = message
-    let resendDecoded =
-      decodedData ?? jsonData ?? (typeof message.decoded === 'object' ? message.decoded : undefined)
-    if (isTruncated && connectionId && streamName && selectedMessage?.sequence) {
-      const requestedId = selectionIdRef.current
-      try {
-        const full = await getMessage(connectionId, streamName, selectedMessage.sequence)
-        if (selectionIdRef.current !== requestedId) return
-        const normalized = toSelectedHistoryMessage(full)
-        setFullMessage(normalized)
-        resendMessage = normalized
-        resendDecoded =
-          typeof normalized.decoded === 'object' ? normalized.decoded : undefined
-      } catch (err: unknown) {
-        toast.error(`Failed to load full payload: ${getErrorMessage(err)}`)
-        return
-      }
-    }
-
-    if (!savedMapping && (picked || resendMessage.decodedAuto)) {
-      toast.error('Save the detected type as a mapping first, so the publish form encodes your edit as Protobuf')
-      return
-    }
-    const loss = decodeLoss(picked ? (decodeNotes ?? undefined) : resendMessage.decodeNotes)
-    if (loss && !loss.onlyUnknown) {
-      toast.error(`Resending would lose a part of this payload: ${loss.what}`)
-      return
-    }
-
-    const subjects = streamDetail?.subjects ?? []
-    // Resolve subject to a configured stream pattern (first match), else
-    // inferred — mirrors getSubjectPattern below.
-    const resolvePattern = (subject: string): string => {
-      for (const p of subjects) {
-        if (subjectMatchesPattern(subject, p)) return p
-      }
-      return getPatternFromSubject(subject)
-    }
-    const draft = buildResendDraft(
-      {
-        subject: resendMessage.subject,
-        dataBase64: resendMessage.data_base64,
-        decoded: resendDecoded,
-        headers: resendMessage.headers,
-      },
-      resolvePattern,
-    )
-    // Binary (non-UTF-8) payload with no decoded form can't be edited as text —
-    // abort vs loading replacement-char garbage.
-    if (draft.binaryUndecodable) {
-      toast.error('Cannot edit & resend a binary payload — no text or decoded representation available')
-      return
-    }
-    onResend(draft)
-    if (loss) toast.warning(`Loaded without a part of the payload: ${loss.what}`)
-    else if (streamName) toast.success('Loaded into publish form')
-  }, [
-    message,
-    decodedData,
-    jsonData,
-    onResend,
-    streamDetail?.subjects,
-    isTruncated,
-    connectionId,
-    streamName,
-    selectedMessage?.sequence,
-    picked,
-    savedMapping,
-    decodeNotes,
-  ])
-
-  // Subject pattern from stream config, else inferred.
-  const getSubjectPattern = (subject: string): string => {
-    if (!streamDetail?.subjects || streamDetail.subjects.length === 0) {
-      return getPatternFromSubject(subject)
-    }
-
-    for (const pattern of streamDetail.subjects) {
-      if (subjectMatchesPattern(subject, pattern)) {
-        return pattern
-      }
-    }
-
-    return getPatternFromSubject(subject)
+  const requestDelete = () => {
+    if (deleteConfirmation.enabled) setDeleteOpen(true)
+    else void performDelete(behavior.secureDeleteDefault)
   }
 
-  // Reset decode state on message change, applying server-decoded data if
-  // present.
-  useEffect(() => {
-    if (message?.decodedType) {
-      setDecodedData(message.decoded ?? null)
-      setSelectedProtoType(message.decodedType)
-      setHasDecodedForType(message.decodedType)
-      setDecodeNotes(message.decodeNotes ?? null)
-    } else {
-      setDecodedData(null)
-      setSelectedProtoType('')
-      setSelectedSourceId('')
-      setSelectedFraming(undefined)
-      setSelectedFingerprint(undefined)
-      setHasDecodedForType(null)
-      setDecodeNotes(null)
-    }
-    setDecodeError(message?.decodeError ?? null)
-    setDecoding(false)
-  }, [selectedMessage?.id, message?.decoded, message?.decodedType, message?.decodeNotes, message?.decodeError])
-
-  // Auto-load saved proto type + source for this subject by pattern matching;
-  // skip if server already decoded.
-  useEffect(() => {
-    if (message?.subject && !selectedMessage?.isLive && !message?.decodedType) {
-      const match = resolveMapping(message.subject, mappings)
-      if (match) {
-        setSelectedProtoType(match.messageType)
-        setSelectedSourceId(match.sourceId)
-        setSelectedFraming(match.framing)
-        setSelectedFingerprint(match.pinnedFingerprint)
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message?.subject, selectedMessage?.id, mappings, message?.decodedType])
-
-  // Auto-decode via gRPC Codec only when server did NOT decode.
-  useEffect(() => {
-    // The server has said what it makes of the payload.
-    if (message?.decodedType) return
-
-    if (
-      selectedProtoType &&
-      selectedSourceId &&
-      message?.data_base64 &&
-      !decoding &&
-      hasDecodedForType !== selectedProtoType
-    ) {
-      void runDecode(selectedProtoType, selectedSourceId, selectedFraming, selectedFingerprint)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedProtoType, selectedSourceId, message?.data_base64, hasDecodedForType, selectedMessage?.isLive])
-
-  const runDecode = async (messageType: string, sourceId: string, framing?: Framing, fingerprint?: string) => {
-    if (!message?.data_base64) return
-    const idAtCall = selectedMessage?.id
-    setDecoding(true)
-    setDecodeError(null)
-    setDecodedData(null)
-    setDecodeNotes(null)
-
+  const handleResend = async () => {
+    if (!message || !onResend) return
+    setResending(true)
     try {
-      const result = await decodeMessage({
-        data_base64: message.data_base64,
-        message_type: messageType,
-        source_id: sourceId,
-        schema_fingerprint: fingerprint,
-        framing,
-      })
-      if (selectionIdRef.current !== idAtCall) return
-
-      setDecodedData(result.decoded ?? null)
-      setHasDecodedForType(messageType)
-      setDecodeNotes(result.decode_notes ?? null)
-      setDecodeError(result.decode_error ?? null)
-    } catch (err) {
-      if (selectionIdRef.current !== idAtCall) return
-      setDecodeError(`Decode failed: ${(err as Error).message}`)
-      setHasDecodedForType(null)
+      // A preview would lose the rest of the payload.
+      const whole = await readWhole()
+      if (!whole) return
+      onResend(
+        buildResendDraft(
+          {
+            subject: whole.subject,
+            dataBase64: whole.data_base64,
+            decoded: picked ? decoded.value : whole.decoded,
+            decodedAuto: picked ? !picked.isMapped : whole.decodedAuto,
+            decodeNotes: picked ? (decoded.notes ?? undefined) : whole.decodeNotes,
+            headers: whole.headers,
+          },
+          patternOf,
+        ),
+      )
+      if (streamName) toast.success('Loaded into publish form')
+    } catch (error) {
+      toast.error(`Failed to load the full payload: ${getErrorMessage(error)}`)
     } finally {
-      if (selectionIdRef.current === idAtCall) setDecoding(false)
+      setResending(false)
     }
-  }
-
-  const decodeAs = (candidate: TypeCandidate) => {
-    setDetectOpen(false)
-    setPicked(candidate)
-    setSavedMapping(false)
-    setSelectedProtoType(candidate.messageType)
-    setSelectedSourceId(candidate.sourceId)
-    setSelectedFraming(candidate.framing)
-    setSelectedFingerprint(undefined)
-    setHasDecodedForType(candidate.messageType)
-    void runDecode(candidate.messageType, candidate.sourceId, candidate.framing)
   }
 
   const saveMapping = ({ messageType, sourceId, framing }: DetectedType, pattern: string) => {
+    const type = { messageType, sourceId, framing }
     createMapping(
-      { pattern, messageType, sourceId, framing },
+      { pattern, ...type },
       {
         onSuccess: () => {
           setDetectOpen(false)
-          setSavedMapping(true)
+          setPickedType({ messageId: selectedMessage!.id, type, isMapped: true })
           toast.success(`Mapped ${pattern} to ${messageType}`)
         },
-        onError: (err) => toast.error(describeFailure('save the mapping', err)),
       },
     )
   }
 
-  if (!selectedMessage) {
+  if (!selectedMessage || !message) {
     return (
       <div className="h-full flex items-center justify-center text-content-tertiary">
         <div className="text-center">
@@ -434,20 +206,34 @@ function UnifiedMessageViewer({
     )
   }
 
-  const displayMessage = message
-  const shownType = selectedProtoType || selectedMessage?.decodedType
-  const serverGuess =
-    message?.decodedAuto && message.decodedType && message.decodedSourceId && !picked
-      ? { messageType: message.decodedType, sourceId: message.decodedSourceId, framing: message.decodeNotes?.framing }
-      : null
-  const guess = savedMapping ? null : (picked ?? serverGuess)
-  const canDetect = message?.content_type === 'binary' && !savedMapping && (!shownType || !!guess)
+  const canLoadFull = identity !== null && stored.is !== 'gone' && stored.is !== 'other'
+  const truncatedForGood = isTruncated && !canLoadFull
+  const guess: DetectedType | null =
+    picked && !picked.isMapped
+      ? picked.type
+      : !picked && message.decodedAuto && message.decodedType && message.decodedSourceId
+        ? { messageType: message.decodedType, sourceId: message.decodedSourceId, framing: message.decodeNotes?.framing }
+        : null
+  const canDetect = message.content_type === 'binary' && !picked?.isMapped && (!decoded.type || !!guess)
+  /** The message can be acted on by its number. */
+  const isHere = streamName !== null && identity !== null && canLoadFull
+  const bookmark = isHere ? bookmarks.of(identity) : undefined
+  const loadFullError = isTruncated && stored.is === 'unknown' ? getErrorMessage(stored.error) : null
 
-  // Divider between the nav pair and the action icons — only when both sides render.
-  const showActionSeparator =
-    !!navigation &&
-    !!displayMessage &&
-    ((!!streamName && !!displayMessage.sequence) || (!readOnly && !!onResend && !!displayMessage.subject))
+  // Divider between the nav pair and the action icons, only when both sides render.
+  const showActionSeparator = !!navigation && (isHere || (!readOnly && !!onResend && !!message.subject))
+
+  if (stored.is === 'other') {
+    return (
+      <div className="h-full flex items-center justify-center p-6" data-testid="message-replaced">
+        <EmptyState
+          title={`#${identity!.sequence} is another message now`}
+          description="The stream was made anew, or the connection leads to another server. The message you had open is not there."
+          action={onOpenNumber && <Button onClick={() => onOpenNumber(identity!.sequence)}>Open the new #{identity!.sequence}</Button>}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full">
@@ -456,9 +242,9 @@ function UnifiedMessageViewer({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-2">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-lg font-semibold text-content-primary whitespace-nowrap">
-              {displayMessage?.sequence ? `Message #${sequenceLabel(displayMessage)}` : 'Live Message'}
+              {message.sequence ? `Message #${sequenceLabel(message)}` : 'Live Message'}
             </h2>
-            {displayMessage?.isLive && (
+            {message.isLive && (
               <span className="px-2 py-0.5 text-xs font-medium bg-status-success-light text-green-700 rounded-full">
                 Live
               </span>
@@ -512,27 +298,21 @@ function UnifiedMessageViewer({
               </span>
             )}
             {showActionSeparator && <span className="w-px h-[18px] bg-surface-hover mx-2" aria-hidden="true" />}
-            {streamName && sequence && displayMessage && (
-              <BookmarkButton
-                connectionId={connectionId!}
-                streamName={streamName}
-                sequence={sequence}
-                subject={displayMessage.subject}
-                dataPreview={jsonData ? stringifyJson(jsonData).slice(0, 100) : displayMessage.data_base64?.slice(0, 100)}
-              />
+            {isHere && (
+              <BookmarkButton className="p-1.5" isBookmarked={!!bookmark} onToggle={() => toggleBookmark(identity, bookmark)} />
             )}
-            {!readOnly && onResend && displayMessage?.subject && (
+            {!readOnly && onResend && message.subject && (
               <Tooltip
                 content={
                   truncatedForGood
-                    ? 'Only the start of this message reached the feed, so it cannot be resent intact'
+                    ? 'Only the start of this message is here and the rest cannot be read, so it cannot be resent intact'
                     : 'Edit & resend: load this message into the publish form'
                 }
               >
                 <button
                   type="button"
                   onClick={() => void handleResend()}
-                  disabled={truncatedForGood}
+                  disabled={truncatedForGood || resending}
                   aria-label="Resend message"
                   data-testid="resend-message"
                   className="p-1.5 rounded-md text-content-muted hover:text-accent hover:bg-accent-light transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-muted"
@@ -541,18 +321,18 @@ function UnifiedMessageViewer({
                 </button>
               </Tooltip>
             )}
-            {!readOnly && onReply && displayMessage?.reply && (
+            {!readOnly && onReply && message.reply && (
               <Tooltip
                 content={
-                  isJetStreamControlReply(displayMessage.reply)
+                  isJetStreamControlReply(message.reply)
                     ? 'This message came from a JetStream consumer: a reply would acknowledge it, so Reply is off'
-                    : (noReplyReason ?? `Reply to the waiting request on ${displayMessage.reply}`)
+                    : (noReplyReason ?? `Reply to the waiting request on ${message.reply}`)
                 }
               >
                 <button
                   type="button"
-                  onClick={() => onReply(displayMessage)}
-                  disabled={isJetStreamControlReply(displayMessage.reply) || noReplyReason !== null}
+                  onClick={() => onReply(message)}
+                  disabled={isJetStreamControlReply(message.reply) || noReplyReason !== null}
                   aria-label="Reply to message"
                   data-testid="reply-message"
                   className="p-1.5 rounded-md text-content-muted hover:text-accent hover:bg-accent-light transition-colors disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-muted"
@@ -561,7 +341,7 @@ function UnifiedMessageViewer({
                 </button>
               </Tooltip>
             )}
-            {!readOnly && streamName && sequence && !displayMessage?.isLive && (
+            {!readOnly && isHere && (
               <Tooltip content="Delete this message from the stream">
                 <button
                   type="button"
@@ -592,21 +372,17 @@ function UnifiedMessageViewer({
         <div className="text-sm text-content-secondary flex flex-wrap items-center gap-y-1">
           <button
             type="button"
-            className="font-mono cursor-pointer hover:bg-surface-hover rounded px-1 -mx-1 transition-colors truncate min-w-0"
-            onClick={() => {
-              if (displayMessage?.subject) {
-                void copyText(displayMessage.subject)
-              }
-            }}
+            className="min-w-0 break-all rounded px-1 -mx-1 text-left font-mono transition-colors hover:bg-surface-hover"
+            onClick={() => void copyText(message.subject, 'Copied the subject')}
             title="Click to copy subject"
           >
-            {displayMessage?.subject || '—'}
+            {message.subject || '—'}
           </button>
           <span className="mx-2">•</span>
-          <span className="whitespace-nowrap">{formatBytes(displayMessage?.data_size || 0)}</span>
+          <span className="whitespace-nowrap">{formatBytes(message.data_size)}</span>
           <span className="mx-2">•</span>
           <span className="whitespace-nowrap">
-            {displayMessage?.timestamp ? formatDateTime(displayMessage.timestamp) : '—'}
+            {message.timestamp ? formatDateTime(message.timestamp) : '—'}
           </span>
           {isTruncated && (
             <>
@@ -615,8 +391,8 @@ function UnifiedMessageViewer({
                 className="px-2 py-0.5 text-xs font-medium bg-status-warning-light text-amber-800 rounded-full"
                 title={
                   canLoadFull
-                    ? `Server truncated this preview to keep the list response small. Original size: ${formatBytes(displayMessage?.data_size ?? 0)}.`
-                    : `The live feed keeps only the start of large messages, and core NATS keeps no copy. Original size: ${formatBytes(displayMessage?.data_size ?? 0)}.`
+                    ? `Server truncated this preview to keep the list response small. Original size: ${formatBytes(message.data_size)}.`
+                    : `Only the start of the message is here, and there is no stored copy to read the rest from. Original size: ${formatBytes(message.data_size)}.`
                 }
               >
                 Preview
@@ -624,11 +400,11 @@ function UnifiedMessageViewer({
               {canLoadFull && (
                 <button
                   type="button"
-                  disabled={loadingFull}
-                  onClick={handleLoadFull}
+                  disabled={viewed.isLoadingWhole}
+                  onClick={viewed.showWhole}
                   className="ml-2 text-xs font-medium text-accent hover:text-accent-text disabled:opacity-50"
                 >
-                  {loadingFull ? 'Loading…' : 'Load full payload'}
+                  {viewed.isLoadingWhole ? 'Loading…' : 'Load full payload'}
                 </button>
               )}
               {loadFullError && (
@@ -639,34 +415,46 @@ function UnifiedMessageViewer({
             </>
           )}
         </div>
+        {bookmark && connectionId && (
+          <div className="mt-2 flex items-center gap-1" data-testid="message-note">
+            <BookmarkNote key={bookmark.id} connectionId={connectionId} bookmark={bookmark} />
+          </div>
+        )}
       </div>
 
-      {displayMessage?.exact_sequence && (
+      {stored.is === 'gone' && (
+        <Alert variant="warning" title="This message is no longer in the stream" className="m-2" data-testid="message-gone">
+          What you see is the copy natscope read before it was deleted, purged or expired, or a consumer finished it.
+        </Alert>
+      )}
+      {stored.is === 'unknown' && (
+        <Alert variant="warning" title="Nobody could say whether this message is still in the stream" className="m-2">
+          {getErrorMessage(stored.error)}
+        </Alert>
+      )}
+
+      {message.exact_sequence && (
         <p className="px-4 py-2 border-b bg-status-warning-bg text-xs text-status-warning-text" data-testid="inexact-sequence">
-          {inexactSequenceText(displayMessage.exact_sequence)}
+          {inexactSequenceText(message.exact_sequence)}
         </p>
       )}
 
-      {streamName && connectionId && sequence && displayMessage ? (
-        <MessageConsumers
-          connectionId={connectionId}
-          streamName={streamName}
-          message={{ sequence, subject: displayMessage.subject, timestamp: displayMessage.timestamp }}
-        />
-      ) : null}
+      {streamName && connectionId && identity && (
+        <MessageConsumers connectionId={connectionId} streamName={streamName} message={{ ...identity, subject: message.subject }} stored={stored} />
+      )}
 
-      {/* Proto Type Info - hide for JSON messages without proto type */}
-      {message?.content_type !== 'json' || selectedProtoType || selectedMessage?.decodedType ? (
+      {/* JSON and text say themselves what they are, so only bytes ask for a type, once the server has said that it knows none. */}
+      {decoded.type || (message.content_type === 'binary' && stored.is !== 'checking') ? (
         <div className="px-4 py-3 bg-surface-secondary border-b">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-medium text-content-tertiary">Proto Type:</span>
-              {shownType ? (
+              {decoded.type ? (
                 <>
                   <span className="text-sm font-mono text-accent bg-accent-light px-2 py-1 rounded truncate">
-                    {shownType}
+                    {decoded.type}
                   </span>
-                  {serverGuess && !savedMapping && (
+                  {guess && !picked && (
                     <Tooltip content="No mapping matches this subject. This type decodes every byte and scores higher than any other.">
                       <Badge variant="primary" shape="pill" data-testid="decoded-auto">
                         Auto-detected
@@ -677,9 +465,9 @@ function UnifiedMessageViewer({
               ) : (
                 <>
                   <span className="text-sm text-content-muted">Not configured</span>
-                  {onOpenMappings && displayMessage?.subject && (
+                  {onOpenMappings && message.subject && (
                     <button
-                      onClick={() => onOpenMappings(getSubjectPattern(displayMessage.subject))}
+                      onClick={() => onOpenMappings(patternOf(message.subject))}
                       className="ml-3 px-3 py-1.5 text-xs font-medium text-content-inverse bg-accent hover:bg-accent-hover rounded-md transition-colors flex items-center gap-1.5"
                     >
                       <PlusIcon className="w-3.5 h-3.5" />
@@ -695,7 +483,7 @@ function UnifiedMessageViewer({
                   size="sm"
                   variant="secondary"
                   loading={savingMapping && !detectOpen}
-                  onClick={() => saveMapping(guess, getPatternFromSubject(message!.subject))}
+                  onClick={() => saveMapping(guess, getSubjectPattern(message.subject))}
                   data-testid="save-detected-mapping"
                 >
                   Save as mapping
@@ -717,58 +505,48 @@ function UnifiedMessageViewer({
             </div>
           </div>
 
-          {decodeError && decodedData == null && !decoding && (
-            <ErrorAlert message={decodeError} className="mt-2" />
-          )}
-          {decodedData != null && !decoding && (
-            <DecodeNotices
-              notes={decodeNotes}
-              messageType={selectedProtoType || selectedMessage?.decodedType || ''}
-              totalBytes={displayMessage?.data_size ?? 0}
-              error={decodeError}
-            />
-          )}
+          {decoded.error && !isDecoded && !decoding && <ErrorAlert message={decoded.error} className="mt-2" />}
+          {isDecoded && <DecodeNotices notes={decoded.notes} messageType={decoded.type ?? ''} totalBytes={message.data_size} error={decoded.error} />}
         </div>
       ) : null}
 
-      {/* Content — truncate notice renders INSIDE PayloadViewer so it sits next to the partial data it describes. */}
       <div className="flex-1 overflow-hidden">
-        {message ? (
-          <PayloadViewer
-            rawData={message.data_base64}
-            decodedData={decodedData}
-            jsonData={jsonData}
-            headers={readableHeaders(message.headers)}
-            defaultMode={decodedData ? 'decoded' : decoding ? 'decoded' : message.content_type === 'json' ? 'json' : 'raw'}
-            isDecoding={decoding}
-            jsonIndentSize={display.jsonIndentSize}
-            truncated={isTruncated}
-            truncatedFullSize={displayMessage?.data_size}
-            onLoadFull={canLoadFull ? handleLoadFull : undefined}
-            loadingFull={loadingFull}
-            loadFullError={loadFullError}
-          />
-        ) : null}
+        <PayloadViewer
+          rawData={message.data_base64}
+          payloadId={selectedMessage.id}
+          decodedData={decoded.value}
+          jsonData={jsonData}
+          isJson={message.content_type === 'json'}
+          headers={headers}
+          isDecoding={decoding}
+          jsonIndentSize={display.jsonIndentSize}
+          truncated={isTruncated}
+          truncatedFullSize={message.data_size}
+          onLoadFull={canLoadFull ? viewed.showWhole : undefined}
+          loadingFull={viewed.isLoadingWhole}
+          loadFullError={loadFullError}
+          readWhole={canLoadFull ? readWholePayload : undefined}
+        />
       </div>
 
-      {detectOpen && message && (
+      {detectOpen && (
         <DetectTypeDialog
           dataBase64={message.data_base64}
           subject={message.subject}
           saving={savingMapping}
           onClose={() => setDetectOpen(false)}
-          onUse={decodeAs}
-          onSave={(c, pattern) => {
-            decodeAs(c)
-            saveMapping(c, pattern)
+          onUse={(type) => {
+            setDetectOpen(false)
+            setPickedType({ messageId: selectedMessage.id, type, isMapped: false })
           }}
+          onSave={saveMapping}
         />
       )}
 
-      {sequence && (
+      {identity && (
         <MessageDeleteDialog
           isOpen={deleteOpen}
-          sequence={sequence}
+          sequence={identity.sequence}
           defaultSecure={behavior.secureDeleteDefault}
           onCancel={() => setDeleteOpen(false)}
           onConfirm={({ secure, dontAskAgain }) => {
@@ -777,6 +555,7 @@ function UnifiedMessageViewer({
           }}
         />
       )}
+      {bookmarkConfirm}
     </div>
   )
 }

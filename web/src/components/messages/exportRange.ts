@@ -1,7 +1,7 @@
-import type { StreamPage } from '@/api/messages'
+import type { SearchEvent, StreamPage } from '@/api/messages'
 import type { Message } from '@/types/nats'
 
-export interface SequenceRange {
+interface SequenceRange {
   from: number
   to: number
 }
@@ -103,5 +103,54 @@ export async function walkRange(
     reachedEnd = !page.has_more || page.next_seq <= seq
     if (reachedEnd || count >= limit) return result({ truncated: !reachedEnd || taken.length < page.messages.length })
     seq = page.next_seq
+  }
+}
+
+export type SearchRun = (cursor: bigint | undefined, signal: AbortSignal) => AsyncIterable<SearchEvent>
+
+/**
+ * Searches forward, one run after another, until the end, the limit or an abort, and hands the matches over as they come.
+ * A search does not say what left the stream meanwhile, so nothing counts as lost.
+ */
+export async function walkSearch(run: SearchRun, { limit, signal, onPage, onProgress }: Omit<WalkRangeOptions, 'startSeq'>): Promise<WalkRangeResult> {
+  let count = 0
+  let cursor: bigint | undefined
+  const result = (rest: Partial<WalkRangeResult> = {}): WalkRangeResult => ({
+    count,
+    reachedEnd: false,
+    aborted: false,
+    truncated: false,
+    lost: [],
+    deleted: 0,
+    ...rest,
+  })
+  try {
+    for (;;) {
+      // The run is over once the limit is reached: closing it stops the server.
+      const running = new AbortController()
+      const stop = () => running.abort()
+      signal?.addEventListener('abort', stop)
+      try {
+        signal?.throwIfAborted()
+        let next: bigint | undefined
+        for await (const event of run(cursor, running.signal)) {
+          if (event.kind === 'done') next = event.done.next_seq
+          if (event.kind !== 'matches') continue
+          const taken = event.messages.slice(0, limit - count)
+          onPage(taken)
+          count += taken.length
+          onProgress?.(count)
+          if (taken.length < event.messages.length) return result({ truncated: true })
+        }
+        if (next === undefined) return result({ reachedEnd: true })
+        if (count >= limit) return result({ truncated: true })
+        cursor = next
+      } finally {
+        signal?.removeEventListener('abort', stop)
+        stop()
+      }
+    }
+  } catch (error) {
+    return result(signal?.aborted ? { aborted: true } : { error })
   }
 }

@@ -205,8 +205,8 @@ export function ReplyPanel({ pending, request, reply, error, decodeAs, onDecodeA
             <div className="flex-1 min-h-0">
               <PayloadViewer
                 rawData={reply.data_base64}
-                decodedData={current?.data}
-                jsonData={jsonData}
+                decodedData={current?.data ?? undefined}
+                jsonData={jsonData ?? undefined}
                 headers={reply.headers}
                 isDecoding={isDecoding}
                 defaultMode={showDecoded ? 'decoded' : jsonData ? 'json' : 'raw'}

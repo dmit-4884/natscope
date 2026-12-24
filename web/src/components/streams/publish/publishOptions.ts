@@ -1,5 +1,6 @@
 import type { CapabilityKey } from '@/contexts/connection'
 import type { PublishOptions } from '@/stores/drafts/publishDraft'
+import type { MessageHeaders } from '@/types/messages'
 import { parseTtl } from '@/utils/duration'
 import { parseLocalTime, skippedTimeError } from '@/utils/localTime'
 import { readWhole } from '@/utils/numbers'
@@ -54,7 +55,7 @@ function scheduleHeaders(
 export function buildOptionHeaders(
   options: PublishOptions,
   subject: string,
-  userHeaders: Record<string, string>,
+  userHeaders: MessageHeaders,
 ): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {}
 

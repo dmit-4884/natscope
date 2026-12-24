@@ -10,6 +10,7 @@ const SHARED = {
   settings: [['settings']],
   mappings: [['mappings']],
   templates: [['templates']],
+  bookmarks: [['bookmarks']],
   /** The proto sources without their schemas. */
   sources: [['protoSources', 'sources']],
   schemas: [['protoSources'], ['proto'], ['mappings']],

@@ -287,7 +287,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+3', 'Nats-Expected-Stream': 'ORDERS' }, message_type: undefined }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+3'], 'Nats-Expected-Stream': ['ORDERS'] }, message_type: undefined }),
     )
   })
 
@@ -323,7 +323,7 @@ describe('PublishContent JetStream options', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': 't', 'Nats-TTL': '5m', 'Nats-Expected-Stream': 'ORDERS' } }),
+      expect.objectContaining({ data: '{"a":1}', headers: { 'X-Trace': ['t'], 'Nats-TTL': ['5m'], 'Nats-Expected-Stream': ['ORDERS'] } }),
     )
   })
 
@@ -380,7 +380,7 @@ describe('PublishContent increment loaded from history', () => {
 
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
     expect(vi.mocked(publishMessage).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ data: null, headers: { 'Nats-Incr': '+5', 'Nats-Expected-Stream': 'ORDERS' } }),
+      expect.objectContaining({ data: null, headers: { 'Nats-Incr': ['+5'], 'Nats-Expected-Stream': ['ORDERS'] } }),
     )
   })
 
@@ -428,7 +428,7 @@ describe('PublishContent destination', () => {
     await renderPublish({ initialHeaders: [{ key: 'Nats-Expected-Stream', value: 'OTHER' }] })
     fireEvent.click(publishButton())
     await waitFor(() => expect(publishMessage).toHaveBeenCalled())
-    expect(vi.mocked(publishMessage).mock.lastCall?.[0].headers).toEqual({ 'Nats-Expected-Stream': 'OTHER' })
+    expect(vi.mocked(publishMessage).mock.lastCall?.[0].headers).toEqual({ 'Nats-Expected-Stream': ['OTHER'] })
   })
 })
 
@@ -508,24 +508,50 @@ describe('PublishContent prefill from the last message', () => {
     })
   }
 
+  const sent = async () => {
+    const { publishMessage } = await import('@/api/publish')
+    await act(async () => {
+      fireEvent.click(publishButton())
+    })
+    return vi.mocked(publishMessage).mock.lastCall![0]
+  }
+
   it.each([
-    ['binary bytes', { data_base64: btoa('\xff\xfe'), content_type: 'binary' as const }, /is binary and has no text form/],
-    ['a partly decoded message', { decoded: { id: 1 }, decode_notes: partial([]) }, /Message #7 did not decode in full.*only its first 3 B/],
-    ['a detected type', { decoded: { id: 1 }, decoded_auto: true }, /save it as a mapping first/],
-  ])('refuses %s, which the form would change', async (_name, patch, reason) => {
-    const { toast } = await import('@/utils/toast')
-    const editor = await renderPublish({ initialJson: '{"mine":true}' })
+    ['binary bytes', { data_base64: btoa('\xff\xfe'), content_type: 'binary' as const }, /2 B of binary data without a text form/],
+    ['a partly decoded message', { decoded: { id: 1 }, decode_notes: partial([]) }, /An edited one lacks a part: only its first 3 B decoded/],
+    ['a message with unknown fields', { decoded: { id: 1 }, decode_notes: partial([unknown, unknown]) }, /lacks a part: it holds 2 fields the schema does not know/],
+    ['a detected type', { decoded: { id: 1 }, decoded_auto: true }, /its Protobuf type was detected/],
+  ])('sends the stored bytes of %s and says what an edit would lose', async (_name, patch, text) => {
+    await renderPublish({ initialJson: '{"mine":true}' })
     await prefill(last(patch))
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(reason))
-    expect(editor).toHaveValue('{"mine":true}')
+    expect(screen.getByTestId('original-payload')).toHaveTextContent(text)
+    expect((await sent()).raw_base64).toBe(last(patch).messages[0].data_base64)
   })
 
-  it('says how many fields the schema does not know', async () => {
-    const { toast } = await import('@/utils/toast')
+  it('builds the payload anew once it is edited, says so, and brings the stored one back', async () => {
     const editor = await renderPublish()
-    await prefill(last({ decoded: { id: 1 }, decode_notes: partial([unknown, unknown]) }))
-    expect(toast.warning).toHaveBeenCalledWith('Loaded message #7 without a part of it: it holds 2 fields the schema does not know')
+    await prefill(last({ decoded: { id: 1 }, decode_notes: partial([unknown]) }))
+    fireEvent.change(editor, { target: { value: '{"id":2}' } })
+    expect(screen.getByTestId('original-payload')).toHaveTextContent('lacks a part of the stored one: it holds 1 field the schema does not know')
+    expect((await sent()).raw_base64).toBeUndefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the stored payload' }))
     expect(editor).toHaveValue('{\n  "id": 1\n}')
+    expect((await sent()).raw_base64).toBe(btoa('{"id":1}'))
+  })
+
+  it('leaves the braces of a stored message alone until the user asks to fill them in', async () => {
+    const text = '{"greeting":"Hello {{uuid}}"}'
+    const editor = await renderPublish()
+    await prefill(last({ data_base64: btoa(text) }))
+    expect(screen.getByTestId('original-literal')).toHaveTextContent('{{uuid}} came with the message')
+    expect(await sent()).toMatchObject({ raw_base64: btoa(text), data: text })
+
+    fireEvent.change(editor, { target: { value: '{"greeting":"Bye {{uuid}}","at":"{{date}}"}' } })
+    expect((await sent()).data).toMatch(/^\{"greeting":"Bye \{\{uuid}}","at":"\d{4}-\d\d-\d\d"}$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill in the placeholders' }))
+    expect((await sent()).data).toMatch(/^\{"greeting":"Bye [0-9a-f-]{36}",/)
   })
 
   it('leaves a draft alone that changed while the message loaded', async () => {

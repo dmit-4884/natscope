@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useParams, useOutletContext, useSearchParams, useLocation, useNavigate } from 'react-router-dom'
-import { Code } from '@connectrpc/connect'
 import { useQueryClient } from '@tanstack/react-query'
-import { getErrorMessage, isErrorCode } from '@/api/errors'
+import { getErrorMessage } from '@/api/errors'
 import { useConnectionPaths } from '@/contexts/connection'
+import { isMessageGone, OtherMessageError } from '@/contexts/messages'
+import { useMessagesPolicy } from '@/contexts/settings'
 import { streamKeys, useConsumers, useStreamDetail, useStreamRelations } from '@/contexts/streams'
 import type { StreamScope } from '@/stores/drafts/draftStore'
-import { useMessagesView } from '@/stores/drafts/messagesView'
-import type { HeaderDraft } from '@/stores/drafts/messageParts'
+import { useOpenMessage } from '@/stores/drafts/messagesView'
 import { hasPublishDraft, loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { streamNameOf } from '@/utils/paths'
 import { toast } from '@/utils/toast'
@@ -17,6 +17,7 @@ import { Tabs } from '@/components/ui'
 import type { DeletedMessage, SelectedMessage } from '@/types/messages'
 import { useMessageNavigation } from '../messages/unified/useMessageNavigation'
 import UnifiedMessageViewer from '../messages/UnifiedMessageViewer'
+import type { ResendDraft } from '../messages/resend'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { DetailsPane } from '../common/DetailsPane'
 import { ResizeHandle } from '../common/ResizeHandle'
@@ -25,6 +26,7 @@ import StreamNotFoundState from './StreamNotFoundState'
 import StreamTabs from './StreamTabs'
 import { isStreamNotFound } from './streamErrors'
 import { streamWarnings } from './streamWarnings'
+import { messageLink } from './messageLink'
 import { useLinkedMessage } from './useLinkedMessage'
 import type { StreamPublishFeatures } from './publish/publishOptions'
 
@@ -58,8 +60,7 @@ export default function StreamView() {
   const paths = useConnectionPaths()
   const scope: StreamScope = useMemo(() => ({ connectionId, streamName: streamName ?? '' }), [connectionId, streamName])
 
-  const [messagesView, setMessagesView] = useMessagesView(scope)
-  const selectedMessage = messagesView.selectedMessage
+  const { selected: selectedMessage, navQuery, select } = useOpenMessage(scope)
 
   const { rightPanelPct, containerRef, separatorProps } = useResizablePanel()
   const compact = useCompactLayout()
@@ -69,20 +70,33 @@ export default function StreamView() {
   useStreamRelations(connectionId)
   useConsumers(connectionId ?? undefined, streamName)
 
-  // Select a message: sync to URL (shareable) + persist for survival across
-  // navigation.
-  const handleSelectMessage = useCallback((msg: SelectedMessage | null) => {
-    setMessagesView({ selectedMessage: msg })
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev)
-      if (msg) {
-        newParams.set('msg', msg.id)
-      } else {
-        newParams.delete('msg')
-      }
-      return newParams
-    }, { replace: true })
-  }, [setSearchParams, setMessagesView])
+  const setLink = useCallback(
+    (link: string | null) =>
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev)
+          if (link) params.set('msg', link)
+          else params.delete('msg')
+          return params
+        },
+        { replace: true },
+      ),
+    [setSearchParams],
+  )
+
+  // The address names the open message, so that it can be shared and survives a reload.
+  const handleSelectMessage = useCallback(
+    (msg: SelectedMessage | null) => {
+      select(msg)
+      setLink(msg && messageLink(msg))
+    },
+    [select, setLink],
+  )
+
+  const openNumber = (sequence: number) => {
+    select(null)
+    setLink(String(sequence))
+  }
 
   const [deletedMessage, setDeletedMessage] = useState<DeletedMessage | null>(null)
   const handleDeleted = (message: DeletedMessage) => {
@@ -90,13 +104,11 @@ export default function StreamView() {
     handleSelectMessage(null)
   }
 
-  const openLinkedMessage = useCallback(
-    (msg: SelectedMessage) => setMessagesView({ selectedMessage: msg }),
-    [setMessagesView],
-  )
   const dropLinkedMessage = useCallback(
     (sequence: number, error: unknown) => {
-      toast.error(isErrorCode(error, Code.NotFound) ? `Message #${sequence} is no longer in the stream` : getErrorMessage(error))
+      if (isMessageGone(error)) toast.error(`This stream has no message #${sequence}`)
+      else if (error instanceof OtherMessageError) toast.error(`The message the address names is not in this stream: ${error.message}`)
+      else toast.error(getErrorMessage(error))
       handleSelectMessage(null)
     },
     [handleSelectMessage],
@@ -106,15 +118,16 @@ export default function StreamView() {
     streamName: streamName ?? null,
     param: searchParams.get('msg'),
     selected: selectedMessage,
-    onFound: openLinkedMessage,
+    maxPayloadBytes: useMessagesPolicy().maxPayloadBytesInList,
+    onFound: select,
     onMissing: dropLinkedMessage,
   })
 
   // Edit & resend: fill the publish draft from a message, then jump to the
   // Publish tab.
   const handleResend = useCallback(
-    (draft: { pattern: string; wildcards: string[]; messageJson: string; headers: HeaderDraft[] }) => {
-      loadPublishDraft(scope, draft.pattern, { wildcards: draft.wildcards, messageJson: draft.messageJson, headers: draft.headers })
+    ({ pattern, ...draft }: ResendDraft) => {
+      loadPublishDraft(scope, pattern, draft)
       navigate(paths.stream(scope.streamName, 'publish'))
     },
     [scope, paths, navigate],
@@ -144,7 +157,7 @@ export default function StreamView() {
     streamName: streamName ?? null,
     connectionId: connectionId ?? null,
     selectedMessage,
-    navQuery: messagesView.navQuery,
+    navQuery,
     onSelectMessage: handleSelectMessage,
     keyboardEnabled: isMessagesTab && !!selectedMessage,
   })
@@ -243,6 +256,7 @@ export default function StreamView() {
                     selectedMessage={selectedMessage}
                     onOpenMappings={handleOpenMappings}
                     onDeleted={handleDeleted}
+                    onOpenNumber={openNumber}
                     onResend={handleResend}
                     onClose={compact ? () => handleSelectMessage(null) : undefined}
                     navigation={navigation}

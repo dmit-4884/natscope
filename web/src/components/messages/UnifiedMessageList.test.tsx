@@ -1,20 +1,21 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { useLayoutEffect } from 'react'
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { useLayoutEffect, type ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import { LiveBatchSchema, LiveCountersSchema, LiveStartedSchema } from '@/gen/services/grpc/nats/v1/live/nats_live_service_pb'
+import { act, render as renderWithClient, screen, fireEvent, waitFor } from '@/test/utils'
 import type { DeletedMessage } from '@/types/messages'
-import type { StreamDetail } from '@/types/nats'
+import type { Message, StreamDetail } from '@/types/nats'
 
 const { fixtures } = vi.hoisted(() => ({
   fixtures: {
     defaultViewMode: 'history',
+    preferredRate: 0,
     messagesError: null as unknown,
-    messagesData: undefined as unknown,
-    messagesEnabled: [] as unknown[],
-    workQueueStream: {
+    messagesData: { messages: [], has_more: false, next_seq: 0 } as unknown,
+    stream: {
       name: 'ORDERS_WORKQUEUE',
       subjects: ['orders.>'],
       messages: 0,
@@ -28,30 +29,17 @@ const { fixtures } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@tanstack/react-query', () => {
-  const client = { invalidateQueries: vi.fn() }
-  return { useQueryClient: () => client }
-})
-
-vi.mock('@/hooks/useConnectionQuery', () => ({
-  CONNECTION_QUERY_PREFIX: 'conn',
-  useConnectionQuery: (opts: { key: readonly unknown[]; enabled?: boolean }) => {
-    if (opts.key[0] === 'messages') {
-      fixtures.messagesEnabled.push(opts.enabled)
-      return { data: fixtures.messagesData, isLoading: false, isFetching: false, error: fixtures.messagesError, refetch: vi.fn() }
-    }
-    if (opts.key[0] === 'stream') {
-      return { data: fixtures.workQueueStream, isLoading: false, isFetching: false, error: null, refetch: vi.fn() }
-    }
-    return { data: undefined, isLoading: false, isFetching: false, error: null, refetch: vi.fn() }
-  },
+vi.mock('@/api/streams', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/streams')>()),
+  getStreamDetail: () => Promise.resolve(fixtures.stream),
 }))
 
 vi.mock('@/api/messages', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/messages')>()),
+  getMessages: vi.fn(() => (fixtures.messagesError ? Promise.reject(fixtures.messagesError) : Promise.resolve(fixtures.messagesData))),
   searchMessages: vi.fn(async function* () {
     yield { kind: 'matches', messages: [{ sequence: 41, subject: 'orders.paid', timestamp: 0, data_base64: '', data_size: 0, content_type: 'text' }] }
-    yield { kind: 'done', done: { scanned: 120, matched: 1, reason: 'complete', range_first: 1, range_last: 120 } }
+    yield { kind: 'done', done: { scanned: 120, matched: 1, reason: 'complete', range_first: 1n, range_last: 120n } }
   }),
 }))
 
@@ -79,15 +67,12 @@ vi.mock('@/contexts/settings', () => ({
     defaultExportFormat: 'json',
     exportRangeLimit: 50000,
   }),
-  useLivePolicy: () => ({ maxDisplayRate: 0 }),
-  useUpdateSettings: () => ({ mutate: vi.fn() }),
-  useSettings: () => ({ isSuccess: true, data: undefined }),
+  useLivePolicy: () => ({ maxDisplayRate: fixtures.preferredRate }),
+  useSettings: () => ({ isSuccess: true, data: {} }),
 }))
 
-import { searchMessages } from '@/api/messages'
+import { getMessages, searchMessages } from '@/api/messages'
 import { streamFeed } from '@/contexts/live'
-import { useMessagesView } from '@/stores/drafts/messagesView'
-import { toSelectedHistoryMessage } from './unified/selectedMessage'
 import UnifiedMessageList from './UnifiedMessageList'
 
 function workQueueConsumerError(): ConnectError {
@@ -108,6 +93,17 @@ function streamNotFoundError(): ConnectError {
   return err
 }
 
+const inRouter = (ui: ReactElement) => <MemoryRouter initialEntries={['/c/conn-1/streams/S/messages']}>{ui}</MemoryRouter>
+
+function render(ui: ReactElement) {
+  const view = renderWithClient(inRouter(ui))
+  return { ...view, rerender: (next: ReactElement) => view.rerender(inRouter(next)) }
+}
+
+const message = (sequence: number, timestamp = 0): Message => ({
+  sequence, timestamp, subject: `orders.${sequence}`, data_base64: '', data_size: 0, content_type: 'text',
+})
+
 let scopes = 0
 
 function renderList(scope = { connectionId: 'conn-1', streamName: `ORDERS_WORKQUEUE-${++scopes}` }) {
@@ -123,47 +119,65 @@ function renderList(scope = { connectionId: 'conn-1', streamName: `ORDERS_WORKQU
 
 afterEach(() => {
   fixtures.defaultViewMode = 'history'
-  fixtures.messagesData = undefined
+  fixtures.messagesData = { messages: [], has_more: false, next_seq: 0 }
+  fixtures.messagesError = null
+  fixtures.preferredRate = 0
 })
 
 describe('UnifiedMessageList paging', () => {
-  it('offers older messages when a page came back empty but more remain', () => {
-    fixtures.messagesError = null
+  it('offers older messages when a page came back empty but more remain', async () => {
     fixtures.messagesData = { messages: [], has_more: true, next_seq: 4999 }
-
     renderList()
+    expect(await screen.findByTestId('load-more')).toBeInTheDocument()
+    expect(screen.getByText(/older messages remain/)).toBeInTheDocument()
+  })
 
-    expect(screen.getByTestId('load-more')).toBeInTheDocument()
+  it('reads the list again when somebody comes back to the stream', async () => {
+    fixtures.messagesData = { messages: [message(93)], has_more: false, next_seq: 0 }
+    const scope = { connectionId: 'conn-1', streamName: 'BACK_AGAIN' }
+    const page = (isOpen: boolean) => (isOpen ? <UnifiedMessageList scope={scope} streamName="S" connectionId="conn-1" onSelectMessage={() => {}} /> : <p>elsewhere</p>)
+    const view = render(page(true))
+    expect(await screen.findByText('1 message')).toBeInTheDocument()
+
+    view.rerender(page(false))
+    fixtures.messagesData = { messages: [message(94), message(93)], has_more: false, next_seq: 0 }
+    view.rerender(page(true))
+
+    expect(await screen.findByText('2 messages')).toBeInTheDocument()
   })
 })
 
-describe('UnifiedMessageList open message', () => {
-  it('follows the page when a mapping change decodes the open message as another type', () => {
-    fixtures.messagesError = null
-    const scope = { connectionId: 'conn-1', streamName: 'REMAPPED' }
-    const message = (decoded_type: string) => ({
-      sequence: 7, subject: 'orders.pb', timestamp: 0, data_base64: 'CJYB', data_size: 3, content_type: 'binary' as const, decoded: { id: '150' }, decoded_type,
-    })
-    let openType: string | undefined
-    function Page() {
-      const [view, setView] = useMessagesView(scope)
-      openType = view.selectedMessage?.decodedType
-      return (
-        <>
-          <button type="button" onClick={() => setView({ selectedMessage: toSelectedHistoryMessage(message('shop.Order')) })}>open</button>
-          <UnifiedMessageList scope={scope} streamName="S" connectionId="c" onSelectMessage={(selectedMessage) => setView({ selectedMessage })} />
-        </>
-      )
-    }
-    fixtures.messagesData = { messages: [message('shop.Order')], has_more: false, next_seq: 0 }
-    const view = render(<Page />)
-    fireEvent.click(screen.getByRole('button', { name: 'open' }))
-    expect(openType).toBe('shop.Order')
+describe('UnifiedMessageList filters', () => {
+  it('searches when the list starts at a sequence and at a time', async () => {
+    const scope = { connectionId: 'conn-1', streamName: 'BOTH_STARTS' }
+    renderList(scope)
+    fireEvent.click(screen.getByRole('button', { name: /filters/i }))
+    fireEvent.change(screen.getByLabelText('Start Sequence'), { target: { value: '500' } })
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-12-23' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
 
-    fixtures.messagesData = { messages: [message('shop.OrderV2')], has_more: false, next_seq: 0 }
-    view.rerender(<Page />)
+    await waitFor(() => expect(vi.mocked(searchMessages)).toHaveBeenLastCalledWith(
+      'ORDERS_WORKQUEUE',
+      expect.objectContaining({ direction: 'forward', from_seq: 500, from_time: new Date('2026-12-23T00:00').getTime() }),
+      expect.any(AbortSignal),
+    ))
+  })
 
-    expect(openType).toBe('shop.OrderV2')
+  it('says why filters that fit no more find nothing, and does not search', async () => {
+    const scope = { connectionId: 'conn-1', streamName: 'NO_START' }
+    renderList(scope)
+    fireEvent.click(screen.getByRole('button', { name: /filters/i }))
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2026-12-23' } })
+    fireEvent.change(screen.getByLabelText('Start Sequence'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Stop at Sequence'), { target: { value: '500' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(screen.getByTestId('search-status')).toBeInTheDocument())
+    vi.mocked(searchMessages).mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: /remove from filter|remove from$/i }))
+
+    expect(screen.getByTestId('filter-problem')).toHaveTextContent('The list goes from new to old, so it stops at 100 or below.')
+    expect(searchMessages).not.toHaveBeenCalled()
   })
 })
 
@@ -189,6 +203,7 @@ describe('UnifiedMessageList realtime', () => {
     vi.useFakeTimers()
     fixtures.messagesError = null
     fixtures.defaultViewMode = 'realtime'
+    fixtures.preferredRate = 7
     feed().clear()
     if (feed().getState().paused) feed().resume()
     act(() => feed().started(create(LiveStartedSchema, { nextSequence: 1n })))
@@ -202,6 +217,24 @@ describe('UnifiedMessageList realtime', () => {
     come([1], { received: 5000, skipped: 4321, filtered: 600 })
 
     expect(screen.getByTestId('feed-counts')).toHaveTextContent('5,000 messages received · 600 hidden by the filter · 4,321 skipped · 79 shown')
+  })
+
+  it('keeps its display rate when the preference changes elsewhere, and does not write the preference', () => {
+    const scope = { connectionId: 'conn-1', streamName: 'RATE' }
+    const list = <UnifiedMessageList scope={scope} streamName="ORDERS_WORKQUEUE" connectionId="conn-1" onSelectMessage={() => {}} />
+    const { rerender } = render(list)
+    const rate = () => screen.getByRole('combobox', { name: 'Display rate' })
+    expect(rate()).toHaveTextContent('7 msg/s')
+
+    fixtures.preferredRate = 1
+    rerender(<UnifiedMessageList scope={scope} streamName="ORDERS_WORKQUEUE" connectionId="conn-1" onSelectMessage={() => {}} deletedMessage={null} />)
+    expect(rate()).toHaveTextContent('7 msg/s')
+
+    fireEvent.click(rate())
+    fireEvent.click(screen.getByRole('option', { name: 'No limit' }))
+    expect(rate()).toHaveTextContent('No limit')
+    fireEvent.click(rate())
+    expect(screen.getByRole('option', { name: '1 msg/s' })).toBeInTheDocument()
   })
 
   it('has its messages again after another tab of the stream was open', () => {
@@ -269,21 +302,21 @@ describe('UnifiedMessageList view state', () => {
 })
 
 describe('UnifiedMessageList WorkQueue history error banner', () => {
-  it('suppresses the red alert for the expected WorkQueue consumer rejection and shows only the amber warning', () => {
+  it('suppresses the red alert for the expected WorkQueue consumer rejection and shows only the amber warning', async () => {
     fixtures.messagesError = workQueueConsumerError()
     renderList()
 
+    expect(await screen.findByText(/WorkQueue stream:/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByText(/WorkQueue stream:/)).toBeInTheDocument()
   })
 
-  it('still shows the red alert for an unrelated history error', () => {
+  it('still shows the red alert for an unrelated history error', async () => {
     fixtures.messagesError = streamNotFoundError()
     renderList()
 
-    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText('Stream not found')).toBeInTheDocument()
-    expect(screen.getByText(/WorkQueue stream:/)).toBeInTheDocument()
+    expect(await screen.findByText(/WorkQueue stream:/)).toBeInTheDocument()
   })
 })
 
@@ -332,14 +365,13 @@ describe('UnifiedMessageList search states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
   }
 
-  it('stops reading the page as soon as a search is applied', () => {
-    fixtures.messagesError = null
+  it('stops reading the page as soon as a search is applied', async () => {
     renderList()
-    fixtures.messagesEnabled = []
-
     applySearch()
-
-    expect(fixtures.messagesEnabled[fixtures.messagesEnabled.length - 1]).toBe(false)
+    await waitFor(() => expect(screen.getByTestId('search-status')).toBeInTheDocument())
+    vi.mocked(getMessages).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    expect(getMessages).not.toHaveBeenCalled()
   })
 
   it('hides a list error from before the search', async () => {
@@ -355,7 +387,7 @@ describe('UnifiedMessageList search states', () => {
   it('says plainly that nothing matched once the whole range was searched', async () => {
     fixtures.messagesError = null
     vi.mocked(searchMessages).mockImplementationOnce(async function* () {
-      yield { kind: 'done', done: { scanned: 120, matched: 0, reason: 'complete', range_first: 1, range_last: 120 } }
+      yield { kind: 'done', done: { scanned: 120, matched: 0, reason: 'complete', range_first: 1n, range_last: 120n } }
     })
     renderList()
 

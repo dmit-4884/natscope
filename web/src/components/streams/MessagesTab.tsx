@@ -11,7 +11,7 @@ export default function MessagesTab() {
       streamName={streamName}
       connectionId={connectionId}
       onSelectMessage={setSelectedMessage}
-      selectedMessageId={selectedMessage?.id}
+      selectedMessage={selectedMessage}
       deletedMessage={deletedMessage}
     />
   )

@@ -10,7 +10,8 @@ const full = vi.hoisted(() => ({
 
 vi.mock('@/contexts/messages', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/messages')>()),
-  useStreamMessage: (_conn: string | null, _stream: string | null, seq: number | null) => {
+  useStoredMessage: (_conn: string | null, _stream: string | null, message: { sequence: number } | null) => {
+    const seq = message?.sequence ?? null
     full.requested.push(seq)
     return seq == null ? { data: undefined, error: null, isLoading: false, refetch: vi.fn() } : { error: null, isLoading: false, refetch: vi.fn(), ...full.bySeq[seq] }
   },

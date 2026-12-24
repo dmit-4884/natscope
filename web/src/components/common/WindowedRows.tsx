@@ -17,13 +17,15 @@ interface WindowedRowsProps {
   rowHeight: number
   /** Set when a row may be taller than `rowHeight`, for example with wrapped text. */
   measured?: boolean
+  /** Up to this many rows are all in the document. */
+  windowFrom?: number
   renderRow: (index: number) => ReactNode
   handle?: Ref<WindowedRowsHandle>
 }
 
-/** Rows of a long list. Past WINDOW_FROM only the ones near the visible part are rendered. */
-export function WindowedRows({ count, scroller, rowHeight, measured = false, renderRow, handle }: WindowedRowsProps) {
-  const windowed = count > WINDOW_FROM
+/** Rows of a long list. Past `windowFrom` only the ones near the visible part are rendered. */
+export function WindowedRows({ count, scroller, rowHeight, measured = false, windowFrom = WINDOW_FROM, renderRow, handle }: WindowedRowsProps) {
+  const windowed = count > windowFrom
   const virtualizer = useVirtualizer({
     count,
     enabled: windowed,

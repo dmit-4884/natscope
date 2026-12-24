@@ -3,23 +3,26 @@ import { describe, it, expect } from 'vitest'
 import { streamKeys } from '@/contexts/streams'
 import { dropCachedMessage } from './dropCachedMessage'
 
-const page = (...sequences: number[]) => ({ messages: sequences.map((sequence) => ({ sequence })), has_more: true, next_seq: 1 })
+const pages = (...lists: number[][]) => ({
+  pages: lists.map((sequences) => ({ messages: sequences.map((sequence) => ({ sequence })), has_more: true, next_seq: 1 })),
+  pageParams: lists.map(() => null),
+})
 
 describe('dropCachedMessage', () => {
-  it('takes the message out of the pages of its stream without a new read time, and marks them as old', () => {
+  it('takes the message out of every page of its stream, and has them read again', () => {
     const client = new QueryClient()
-    const messages = [...streamKeys.messages('conn-1', 'ORDERS'), null, 50]
-    const single = [...streamKeys.messages('conn-1', 'ORDERS'), 'seq', 8]
-    const other = [...streamKeys.messages('conn-1', 'USERS'), null, 50]
-    client.setQueryData(messages, page(9, 8, 7), { updatedAt: 123 })
-    client.setQueryData(single, { sequence: 8 })
-    client.setQueryData(other, page(8))
+    const list = [...streamKeys.messages('conn-1', 'ORDERS'), 'pages', {}, 50]
+    const open = [...streamKeys.messages('conn-1', 'ORDERS'), 'stored', { sequence: 9 }]
+    const other = [...streamKeys.messages('conn-1', 'USERS'), 'pages', {}, 50]
+    client.setQueryData(list, pages([9, 8], [7, 6]))
+    client.setQueryData(open, { sequence: 9 })
+    client.setQueryData(other, pages([7]))
 
-    dropCachedMessage(client, 'conn-1', 'ORDERS', 8)
+    dropCachedMessage(client, 'conn-1', 'ORDERS', 7)
 
-    expect(client.getQueryData(messages)).toEqual(page(9, 7))
-    expect(client.getQueryState(messages)).toMatchObject({ dataUpdatedAt: 123, isInvalidated: true })
-    expect(client.getQueryState(single)?.isInvalidated).toBe(true)
-    expect(client.getQueryData(other)).toEqual(page(8))
+    expect(client.getQueryData(list)).toEqual(pages([9, 8], [6]))
+    expect(client.getQueryState(list)?.isInvalidated).toBe(true)
+    expect(client.getQueryData(open)).toEqual({ sequence: 9 })
+    expect(client.getQueryData(other)).toEqual(pages([7]))
   })
 })

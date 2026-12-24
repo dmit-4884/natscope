@@ -118,13 +118,13 @@ describe('buildOptionHeaders', () => {
   })
 
   it('refuses a header that is also typed by hand', () => {
-    expect(buildOptionHeaders(opts({ ttl: '5m' }), 'orders.new', { 'Nats-TTL': '1h' }).error).toBe(
+    expect(buildOptionHeaders(opts({ ttl: '5m' }), 'orders.new', { 'Nats-TTL': ['1h'] }).error).toBe(
       'Nats-TTL is set both here and in Headers — remove one',
     )
   })
 
   it('treats a differently cased hand-typed header as the same header', () => {
-    expect(buildOptionHeaders(opts({ increment: '1' }), 'hits.page', { 'nats-incr': '+2' }).error).toBe(
+    expect(buildOptionHeaders(opts({ increment: '1' }), 'hits.page', { 'nats-incr': ['+2'] }).error).toBe(
       'Nats-Incr is set both here and in Headers — remove one',
     )
   })

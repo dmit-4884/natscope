@@ -1,14 +1,18 @@
 import { useState, useRef, useEffect } from 'react'
+import type { FilterValues } from '@/types/messages'
 import type { Message } from '@/types/nats'
 import { FieldErrors, Modal, NumberField, DownloadIcon } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
 import { getErrorMessage } from '@/api/errors'
-import { getMessage, getMessages } from '@/api/messages'
+import { getMessages, searchMessages } from '@/api/messages'
+import { readStored } from '@/contexts/messages'
 import { useMessagesPolicy, type ExportFormat } from '@/contexts/settings'
 import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
 import { createExportSerializer, decodedInPart } from './exportFormat'
-import { walkRange, type WalkRangeResult } from './exportRange'
+import { walkRange, walkSearch, type WalkRangeResult } from './exportRange'
+import { FilterChipList } from './FilterChips'
+import { toExportQuery } from './searchQuery'
 import { withFullPayloads } from './fullPayloads'
 
 type ExportScope = 'loaded' | 'range'
@@ -63,8 +67,9 @@ interface ExportDialogProps {
   connectionId?: string | null
   /** Stream's first sequence — where the range walk starts. */
   streamFirstSeq?: number
-  /** Subject filter active in the toolbar; the server-side range walk honours it. */
-  subjectFilter?: string
+  /** The filters of the list; the export from the server applies them all. */
+  filters: FilterValues
+  listDirection: 'forward' | 'backward'
 }
 
 export default function ExportDialog({
@@ -75,7 +80,8 @@ export default function ExportDialog({
   totalCount,
   connectionId,
   streamFirstSeq,
-  subjectFilter,
+  filters,
+  listDirection,
 }: ExportDialogProps) {
   const msgPolicy = useMessagesPolicy()
   const [options, setOptions] = useState<ExportOptions>(() => ({
@@ -102,6 +108,8 @@ export default function ExportDialog({
     }
   }
 
+  const query = toExportQuery(filters, listDirection)
+  const hasFilters = query !== null || filters.subject.trim() !== ''
   const rangeLimit = options.rangeLimit || Math.min(msgPolicy.exportRangeLimit, MAX_RANGE_LIMIT)
 
   const exportCount = Math.min(messages.length, options.limit || messages.length)
@@ -141,32 +149,38 @@ export default function ExportDialog({
     setRangeProgress(0)
     let incomplete = 0
     try {
-      const result = await walkRange(
-        (startSeq, signal) =>
-          getMessages(
-            streamName,
-            {
-              connection_id: connectionId,
-              start_seq: startSeq || undefined,
-              limit: RANGE_PAGE_SIZE,
-              direction: 'forward',
-              subject_filter: subjectFilter || undefined,
-              // Full payloads — preview truncation would corrupt the export.
-              max_payload_bytes: 0,
-            },
-            signal,
-          ),
-        {
-          startSeq: streamFirstSeq ?? 0,
-          limit,
-          signal: controller.signal,
-          onProgress: setRangeProgress,
-          onPage: (messages) => {
-            if (options.includeDecoded) incomplete += messages.filter(decodedInPart).length
-            parts.push(new Blob([serializer.chunk(messages)]))
-          },
+      const walk = {
+        limit,
+        signal: controller.signal,
+        onProgress: setRangeProgress,
+        onPage: (messages: Message[]) => {
+          if (options.includeDecoded) incomplete += messages.filter(decodedInPart).length
+          parts.push(new Blob([serializer.chunk(messages)]))
         },
-      )
+      }
+      // Zero asks for whole payloads: a preview would corrupt the export.
+      const result = query
+        ? await walkSearch(
+            (cursor, signal) =>
+              searchMessages(streamName, { connection_id: connectionId, ...query, cursor_seq: cursor, max_payload_bytes: 0 }, signal),
+            walk,
+          )
+        : await walkRange(
+            (startSeq, signal) =>
+              getMessages(
+                streamName,
+                {
+                  connection_id: connectionId,
+                  start_seq: startSeq || undefined,
+                  limit: RANGE_PAGE_SIZE,
+                  direction: 'forward',
+                  subject_filter: filters.subject.trim() || undefined,
+                  max_payload_bytes: 0,
+                },
+                signal,
+              ),
+            { ...walk, startSeq: streamFirstSeq ?? 0 },
+          )
 
       if (result.count === 0) {
         if (result.error !== undefined) throw result.error
@@ -215,7 +229,7 @@ export default function ExportDialog({
       const { messages: exported, missing } = connectionId
         ? await withFullPayloads(
             selected,
-            (sequence, signal) => getMessage(connectionId, streamName, sequence, signal),
+            (message, signal) => readStored(connectionId, streamName, message, signal),
             controller.signal,
           )
         : { messages: selected, missing: selected.filter((m) => m.truncated).length }
@@ -314,23 +328,18 @@ export default function ExportDialog({
                   data-testid="export-scope-range"
                 />
                 <span className="text-sm text-gray-700">
-                  Full range from server{' '}
-                  {totalCount != null && <span className="text-content-muted">(~{formatCount(totalCount)} in stream)</span>}
+                  {hasFilters ? 'Everything that matches the filters, from the server' : 'Full range from server'}{' '}
+                  {!hasFilters && totalCount != null && <span className="text-content-muted">(~{formatCount(totalCount)} in stream)</span>}
                 </span>
               </label>
             </div>
             {options.scope === 'range' && (
               <div className="mt-1.5 space-y-1 text-xs text-content-tertiary">
                 <p>
-                  Walks the stream server-side with full payloads, up to the limit below.{' '}
-                  {subjectFilter ? (
-                    <>
-                      Only subjects matching the toolbar filter <span className="font-mono">{subjectFilter}</span> are exported.
-                    </>
-                  ) : (
-                    'No subject filter is set, so every message in the stream is exported.'
-                  )}
+                  Reads the stream on the server with whole payloads, oldest first, up to the limit below.{' '}
+                  {hasFilters ? 'Only what these filters let through is exported:' : 'No filter is set, so every message is exported.'}
                 </p>
+                {hasFilters && <FilterChipList filters={filters} />}
                 <p>
                   The file is built in the browser, so very large exports need a lot of memory (up to{' '}
                   {formatCount(MAX_RANGE_LIMIT)} messages at most). Cancel keeps what was fetched so far.

@@ -32,7 +32,7 @@ export function liveToMessage(m: LiveMessage): Message {
     data_size: m.data_size,
     content_type: m.content_type ?? 'binary',
     headers: m.headers,
-    decoded: m.decoded as Message['decoded'],
+    decoded: m.decoded,
     decoded_type: m.decodedType,
     decoded_auto: m.decodedAuto,
     decoded_source_id: m.decodedSourceId,
@@ -61,7 +61,7 @@ export function isExportableMessage(msg: unknown): msg is Message {
 }
 
 export function livePayloadPreview(msg: Pick<LiveMessage, 'decoded' | 'data_base64'>, maxLength = 160): string {
-  if (msg.decoded !== undefined && msg.decoded !== null) {
+  if (msg.decoded !== undefined) {
     const text = typeof msg.decoded === 'string' ? msg.decoded : JSON.stringify(msg.decoded)
     return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text
   }

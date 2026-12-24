@@ -6,6 +6,8 @@ import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatMonthDay, formatTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
+import { placeholdersIn } from '@/utils/helpers'
+import { rowsOfHeaders } from '@/utils/messageHeaders'
 import { parseJson, stringifyJson } from '@/utils/json'
 import { loadPublishDraft } from '@/stores/drafts/publishDraft'
 import { EXPECTED_STREAM_HEADER } from './publish/expectedStream'
@@ -190,10 +192,14 @@ export default function PublishHistory({ streamName, connectionId, subjects = []
         ? extractWildcardValues(entry.subject_pattern, entry.subject)
         : []
       // The form adds the header with the open stream itself.
-      const headers = Object.entries(entry.headers)
-        .filter(([key, value]) => key !== EXPECTED_STREAM_HEADER || value !== streamName)
-        .map(([key, value]) => ({ key, value }))
-      loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, { messageJson: body, wildcards, headers })
+      const headers = rowsOfHeaders(entry.headers).filter(({ key, value }) => key !== EXPECTED_STREAM_HEADER || value !== streamName)
+      loadPublishDraft({ connectionId, streamName }, entry.subject_pattern, {
+        messageJson: body,
+        wildcards,
+        headers,
+        // The history holds what was sent: its placeholders are filled in, and the ones left belong to the message.
+        literal: placeholdersIn([body, ...headers.map(({ value }) => value)].join('\n')),
+      })
       toast.success('Loaded into publish form')
       onLoaded?.()
     },

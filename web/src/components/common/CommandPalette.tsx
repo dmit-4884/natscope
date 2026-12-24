@@ -129,6 +129,7 @@ export default function CommandPalette() {
         go('go-kv', 'KV Stores', paths.kvBuckets),
         go('go-objects', 'Object Stores', paths.objectBuckets),
         go('go-consumers', 'Consumers', paths.consumers),
+        go('go-bookmarks', 'Bookmarks', paths.bookmarks()),
         go('go-request', 'Request / Reply', paths.request),
         go('go-subscribe', 'Subscribe', paths.subscribe),
         go('go-services', 'Services', paths.services),

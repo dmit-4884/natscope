@@ -32,7 +32,7 @@ export function useSharedData(): void {
     () =>
       focusManager.subscribe((focused) => {
         // The mappings alone: a return to the tab is no reason to decode every message again.
-        if (focused) rereadSharedData(queryClient, ['connections', 'settings', 'templates', 'sources'])
+        if (focused) rereadSharedData(queryClient, ['connections', 'settings', 'templates', 'bookmarks', 'sources'])
         if (focused) void queryClient.invalidateQueries({ queryKey: ['mappings'] })
       }),
     [queryClient],

@@ -17,6 +17,7 @@ import { Button, CopyButton, Select } from '@/components/ui'
 import { formatTime } from '@/utils/formatters'
 import { jsonSyntaxError, processHelpers } from '@/utils/helpers'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
+import { headersOfRows, rowsOfHeaders } from '@/utils/messageHeaders'
 import { toast } from '@/utils/toast'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
 import { EncodingModeSelector } from '../streams/publish/EncodingModeSelector'
@@ -134,9 +135,7 @@ export default function RequestPage() {
   /** The request as it goes out, with the {{helpers}} filled in. */
   const resolveDraft = () => {
     const shared: Record<string, string> = {}
-    const headers = Object.fromEntries(
-      draft.headers.filter((h) => h.key.trim()).map((h) => [h.key.trim(), processHelpers(h.value, shared)]),
-    )
+    const headers = headersOfRows(draft.headers.map(({ key, value }) => ({ key, value: processHelpers(value, shared) })))
     return { subject: processHelpers(subject, shared), data: processHelpers(draft.payload, shared), headers, timeout_ms: draft.timeoutMs }
   }
 
@@ -163,7 +162,7 @@ export default function RequestPage() {
     updateDraft({
       subject: sent.subject,
       payload: sent.data,
-      headers: Object.entries(sent.headers ?? {}).map(([key, value]) => ({ key, value })),
+      headers: rowsOfHeaders(sent.headers),
       encoding: sent.message_type ? 'auto' : 'json',
       ...(sent.timeout_ms ? { timeoutMs: sent.timeout_ms } : {}),
     })

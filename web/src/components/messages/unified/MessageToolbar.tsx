@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom'
 import type { ViewMode } from '@/contexts/settings'
-import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon } from '@/components/ui'
+import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon, StarIcon, StarSolidIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { plural } from '@/utils/plural'
 import type { FilterValues } from '@/types/messages'
@@ -38,14 +39,20 @@ interface Props {
   waiting: number
   onTogglePause: () => void
   onClearLive: () => void
-  maxDisplayRate: number
-  onMaxDisplayRateChange: (rate: number) => void
+  displayRate: number
+  preferredRate: number
+  onDisplayRateChange: (rate: number) => void
 
   // Compare
   compareMode: boolean
   onToggleCompareMode: () => void
 
   onOpenExport: () => void
+
+  bookmarkCount: number
+  bookmarksHref: string
+  /** The order of the list without a start time. */
+  listDirection: 'forward' | 'backward'
 }
 
 export function MessageToolbar(props: Props) {
@@ -71,11 +78,15 @@ export function MessageToolbar(props: Props) {
     waiting,
     onTogglePause,
     onClearLive,
-    maxDisplayRate,
-    onMaxDisplayRateChange,
+    displayRate,
+    preferredRate,
+    onDisplayRateChange,
     compareMode,
     onToggleCompareMode,
     onOpenExport,
+    bookmarkCount,
+    bookmarksHref,
+    listDirection,
   } = props
 
   const applied = mode === 'realtime' ? liveFilters(filters) : filters
@@ -120,6 +131,7 @@ export function MessageToolbar(props: Props) {
               <AdvancedFilters
                 filters={filters}
                 live={mode === 'realtime'}
+                listDirection={listDirection}
                 availableSubjects={availableSubjects}
                 onFiltersChange={onFiltersChange}
                 onClose={onToggleFiltersPanel}
@@ -204,7 +216,7 @@ export function MessageToolbar(props: Props) {
               >
                 Clear
               </button>
-              <DisplayRateSelect value={maxDisplayRate} onChange={onMaxDisplayRateChange} />
+              <DisplayRateSelect value={displayRate} preferred={preferredRate} onChange={onDisplayRateChange} />
             </>
           )}
 
@@ -229,6 +241,17 @@ export function MessageToolbar(props: Props) {
                 <DownloadIcon className="w-3.5 h-3.5" />
                 Export
               </button>
+              <Tooltip content="The bookmarks of this stream">
+                <Link
+                  to={bookmarksHref}
+                  aria-label={`Bookmarks of this stream, ${bookmarkCount}`}
+                  data-testid="stream-bookmarks"
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-md border bg-surface-primary border-border-strong text-content-secondary hover:bg-surface-secondary transition-colors flex items-center gap-1.5"
+                >
+                  {bookmarkCount > 0 ? <StarSolidIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarIcon className="w-3.5 h-3.5" />}
+                  {bookmarkCount > 0 && bookmarkCount}
+                </Link>
+              </Tooltip>
             </>
           )}
 

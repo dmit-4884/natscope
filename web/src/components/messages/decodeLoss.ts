@@ -30,7 +30,7 @@ export function decodeMark(msg: {
   const { decodeNotes: notes, decodeError, decoded } = msg
   const problems = decodeProblems({ decode_notes: notes, decode_error: decodeError })
   const details = problems.join('\n')
-  if (decoded === undefined || decoded === null) return decodeError ? { label: 'not decoded', details, warning: true } : null
+  if (decoded === undefined) return decodeError ? { label: 'not decoded', details, warning: true } : null
   if (notes && notes.status !== 'complete') {
     return { label: 'partly decoded', details, warning: !decodeLoss(notes)?.onlyUnknown }
   }

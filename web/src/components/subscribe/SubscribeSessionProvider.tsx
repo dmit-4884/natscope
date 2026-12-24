@@ -1,8 +1,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { LiveFeed, useLiveFeed } from '@/contexts/live'
-import { useLivePolicy } from '@/contexts/settings'
 import { useSubscribeDraft, withRecentSubjects } from '@/stores/drafts/subscribeDraft'
 import type { SelectedMessage } from '@/types/messages'
+import { useDisplayRate } from '../messages/unified/useDisplayRate'
 import {
   SUBSCRIBE_PAYLOAD_CAP,
   SubscribeSessionContext,
@@ -33,9 +33,8 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
   const [subjectFilter, setSubjectFilter] = useState<string | null>(null)
   const [selected, setSelected] = useState<SelectedMessage | null>(null)
   const [muted, setMuted] = useState<string[]>([])
-  const [rateOverride, setDisplayRate] = useState<number | null>(null)
-  const liveSettings = useLivePolicy()
-  const displayRate = rateOverride ?? liveSettings.maxDisplayRate ?? 0
+  const [rateOverride, setDisplayRate] = useState<number | undefined>()
+  const { rate: displayRate, preferred: preferredRate } = useDisplayRate(running, rateOverride)
 
   const [feed] = useState(() => new LiveFeed(INITIAL_LIMIT))
   const { connect, ...live } = useLiveFeed({
@@ -80,6 +79,7 @@ export function SubscribeSessionProvider({ connectionId, children }: Props) {
     live,
     connect,
     displayRate,
+    preferredRate,
     setDisplayRate,
     muted,
     mute,

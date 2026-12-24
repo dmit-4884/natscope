@@ -8,7 +8,7 @@ import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { useConnectionPolicy } from '@/contexts/connection'
 import { connectionPaths, isInSection, type ConnectionPaths } from '@/utils/paths'
-import { PlusIcon, ServicesIcon, SignalIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
+import { PlusIcon, ServicesIcon, SignalIcon, StarIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
 import { useSubscribeStatus, type SubscribeStatus } from '../subscribe/subscribeSession'
 import StreamList from '../streams/StreamList'
 import KVList from '../kv/KVList'
@@ -46,6 +46,7 @@ interface PageEntry {
 
 const pageEntries = (paths: ConnectionPaths): PageEntry[] => [
   { to: paths.consumers, label: 'Consumers', icon: <UsersIcon /> },
+  { to: paths.bookmarks(), label: 'Bookmarks', icon: <StarIcon className="w-4 h-4" /> },
   { to: paths.request, label: 'Request / Reply', icon: <SwitchHorizontalIcon /> },
   { to: paths.subscribe, label: 'Subscribe', icon: <SignalIcon /> },
   { to: paths.services, label: 'Services', icon: <ServicesIcon /> },

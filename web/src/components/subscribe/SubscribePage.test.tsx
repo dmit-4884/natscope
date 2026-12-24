@@ -23,6 +23,7 @@ const livePolicy = vi.hoisted(() => ({ maxDisplayRate: 0 }))
 
 vi.mock('@/contexts/settings', () => ({
   useLivePolicy: () => livePolicy,
+  useSettings: () => ({ data: {} }),
   useUpdateSettings: () => ({ mutate: updateSettings }),
   useDisplayPreferences: () => ({ density: 'comfortable', timestampFormat: 'relative' }),
 }))

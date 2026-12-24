@@ -59,19 +59,24 @@ export const helpers: Helper[] = [
   },
 ]
 
+/** The placeholders a text holds, such as {{uuid}} and {{$uuid}}. */
+export function placeholdersIn(text: string): string[] {
+  return helpers.flatMap(({ template }) => [template, template.replace('{{', '{{$')]).filter((placeholder) => text.includes(placeholder))
+}
+
 /**
  * Replace {{helper}} in text with generated values; quotes in JSON context.
  * $ prefix shares: {{$uuid}} generates once. Pass the same sharedValues object
- * across calls (e.g. subject + body) so {{$uuid}} matches in both.
+ * across calls (e.g. subject + body) so {{$uuid}} matches in both. The placeholders in `keep` stay.
  */
-export function processHelpers(text: string, sharedValues?: Record<string, string>): string {
+export function processHelpers(text: string, sharedValues?: Record<string, string>, keep: readonly string[] = []): string {
   let result = text
   const shared = sharedValues ?? {}
 
   // Generate shared ($-prefix) values, skipping any already present
   for (const helper of helpers) {
     const sharedTemplate = helper.template.replace('{{', '{{$')
-    if (text.includes(sharedTemplate) && !shared[sharedTemplate]) {
+    if (text.includes(sharedTemplate) && !keep.includes(sharedTemplate) && !shared[sharedTemplate]) {
       shared[sharedTemplate] = helper.generate()
     }
   }
@@ -79,7 +84,7 @@ export function processHelpers(text: string, sharedValues?: Record<string, strin
   // Process shared ($-prefix) helpers first
   for (const helper of helpers) {
     const sharedTemplate = helper.template.replace('{{', '{{$')
-    if (shared[sharedTemplate]) {
+    if (shared[sharedTemplate] && !keep.includes(sharedTemplate)) {
       const escapedTemplate = sharedTemplate.replace(/[{}$]/g, '\\$&')
       const value = shared[sharedTemplate]
 
@@ -94,6 +99,7 @@ export function processHelpers(text: string, sharedValues?: Record<string, strin
 
   // Process regular helpers (each generates a new value)
   for (const helper of helpers) {
+    if (keep.includes(helper.template)) continue
     const escapedTemplate = helper.template.replace(/[{}]/g, '\\$&')
 
     // In JSON context (after :), add quotes if not already quoted
@@ -107,11 +113,11 @@ export function processHelpers(text: string, sharedValues?: Record<string, strin
   return result
 }
 
-/** What the JSON parser says about a text, whose placeholders count as filled in unless they are `literal`. */
-export function jsonSyntaxError(value: string, literal = false): string | null {
+/** What the JSON parser says about a text with its placeholders filled in, except the ones to `keep`. */
+export function jsonSyntaxError(value: string, keep?: readonly string[]): string | null {
   if (!value.trim()) return null
   try {
-    JSON.parse(!literal && value.includes('{{') ? processHelpers(value) : value)
+    JSON.parse(value.includes('{{') ? processHelpers(value, undefined, keep) : value)
     return null
   } catch (e) {
     return e instanceof Error ? e.message : 'Invalid JSON'

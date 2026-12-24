@@ -14,6 +14,8 @@ export interface SubscribeSession {
   /** Connects now, in place of another tab if need be. */
   connect: () => void
   displayRate: number
+  /** The rate from Preferences. */
+  preferredRate: number
   setDisplayRate: (rate: number) => void
   muted: string[]
   mute: (subject: string) => void

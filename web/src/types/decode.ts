@@ -41,8 +41,8 @@ export interface DecodeNotes {
 
 /** The decoded side of a payload, with the field names of the messages API. */
 export interface DecodedPayload {
-  /** Parsed JSON, or the text of a preview when the server cut it. */
-  decoded?: Record<string, unknown> | string
+  /** Parsed JSON, or the text of a preview when the server cut it. Any JSON value, `false` and `null` too; undefined when nothing decoded. */
+  decoded?: unknown
   decoded_type?: string
   decoded_source_id?: string
   decoded_auto?: boolean

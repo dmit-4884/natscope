@@ -58,12 +58,10 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
     onRemove(index)
   }
 
-  // Flag duplicate keys: NATS canonicalizes names via textproto, so compare
-  // lowercased to catch collisions.
-  const duplicateKeys = useMemo(() => {
+  const repeatedKeys = useMemo(() => {
     const seen = new Map<string, number>()
     for (const h of headers) {
-      const k = h.key.trim().toLowerCase()
+      const k = h.key.trim()
       if (!k) continue
       seen.set(k, (seen.get(k) ?? 0) + 1)
     }
@@ -89,7 +87,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
           {headers.map((header, index) => {
             const trimmedKey = header.key.trim()
             const known = knownHeaders[trimmedKey]
-            const isDuplicate = duplicateKeys.has(trimmedKey.toLowerCase())
+            const isRepeated = repeatedKeys.has(trimmedKey)
             const isInvalid = trimmedKey.length > 0 && !isValidHeaderName(trimmedKey)
             return (
               <div key={rowKeys.keys[index]}>
@@ -103,9 +101,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     className={`min-w-0 flex-1 rounded-md border px-3 py-2 text-sm focus:ring-1 focus:outline-none ${
                       isInvalid
                         ? 'border-status-error-border bg-status-error-bg focus:border-status-error-border focus:ring-status-error-border'
-                        : isDuplicate
-                          ? 'border-amber-400 bg-status-warning-bg focus:border-status-warning-border focus:ring-status-warning-border'
-                          : 'border-border-field focus:border-border-focus focus:ring-border-focus'
+                        : 'border-border-field focus:border-border-focus focus:ring-border-focus'
                     }`}
                   />
                   <input
@@ -128,12 +124,12 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                     Invalid header name — letters, digits, and {"!#$%&'*+-.^_`|~"} only. It would be dropped, not sent.
                   </p>
                 )}
-                {isDuplicate && !isInvalid && (
-                  <p className="mt-0.5 text-xs text-status-warning-text" data-testid="header-duplicate-warning">
-                    Duplicate key — only one value will be sent.
+                {isRepeated && !isInvalid && (
+                  <p className="mt-0.5 text-xs text-content-muted" data-testid="header-repeated">
+                    This header is sent once with each of its values.
                   </p>
                 )}
-                {known && !isDuplicate && !isInvalid && (
+                {known && !isRepeated && !isInvalid && (
                   <p className="mt-0.5 text-xs text-content-muted" data-testid="header-hint">
                     {known.hint}
                   </p>

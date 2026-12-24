@@ -15,6 +15,7 @@ import { SourcesService } from "../../gen/services/grpc/proto/v1/sources/proto_s
 import { MappingsService } from "../../gen/services/grpc/mappings/v1/mappings/mappings_service_pb"
 import { HistoryService } from "../../gen/services/grpc/history/v1/history/history_service_pb"
 import { SettingsService } from "../../gen/services/grpc/settings/v1/settings/settings_service_pb"
+import { BookmarksService } from "../../gen/services/grpc/bookmarks/v1/bookmarks/bookmarks_service_pb"
 import { TemplatesService } from "../../gen/services/grpc/templates/v1/templates/templates_service_pb"
 import { WorkspaceService } from "../../gen/services/grpc/workspace/v1/workspace/workspace_service_pb"
 import { transport } from "./transport"
@@ -38,5 +39,6 @@ export const sourcesClient = createClient(SourcesService, transport)
 export const mappingsClient = createClient(MappingsService, transport)
 export const historyClient = createClient(HistoryService, transport)
 export const settingsClient = createClient(SettingsService, transport)
+export const bookmarksClient = createClient(BookmarksService, transport)
 export const templatesClient = createClient(TemplatesService, transport)
 export const workspaceClient = createClient(WorkspaceService, transport)
