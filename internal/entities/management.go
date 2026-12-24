@@ -303,7 +303,7 @@ type SubjectTransformConfig struct {
 
 // ConsumerCreateRequest is the create DTO for a JetStream consumer.
 type ConsumerCreateRequest struct {
-	// Name is the consumer name (required for durable consumers).
+	// Name is the consumer name; the server chooses one for an ephemeral consumer without it.
 	Name string `normalize:"trim"`
 
 	// Description is an optional consumer description.
@@ -420,8 +420,17 @@ type ConsumerUpdateRequest struct {
 	// MaxAckPending is the maximum pending acknowledgments (mutable).
 	MaxAckPending *int
 
-	// MaxWaiting is the maximum pending pull requests (mutable).
-	MaxWaiting *int
+	// Replicas is the number of consumer replicas (mutable); 0 inherits from the stream.
+	Replicas *int
+
+	// HeadersOnly delivers only headers without message bodies (mutable).
+	HeadersOnly *bool
+
+	// DeliverSubject is where a push consumer delivers (mutable for push consumers only).
+	DeliverSubject *string `normalize:"trim"`
+
+	// DeliverGroup is the queue group of a push consumer (mutable); "" removes it.
+	DeliverGroup *string `normalize:"trim"`
 
 	// RateLimit is the rate limit in bits per second (mutable).
 	RateLimit *uint64

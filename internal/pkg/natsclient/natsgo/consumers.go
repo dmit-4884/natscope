@@ -251,6 +251,12 @@ func (c *Client) CreateConsumer(
 		return nil, err
 	}
 
+	// NATS answers a create with the settings of an existing consumer as if it had made a new one.
+	if config.Name != "" {
+		if _, err = stream.Consumer(ctx, config.Name); err == nil {
+			return nil, wrapErr(errs.ErrConsumerExists)
+		}
+	}
 	consumer, err := stream.CreateConsumer(ctx, *jsConfig)
 	if err != nil {
 		return nil, wrapErr(err)

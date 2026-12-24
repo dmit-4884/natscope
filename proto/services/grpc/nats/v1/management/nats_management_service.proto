@@ -606,8 +606,9 @@ message CreateConsumerRequest {
   // Required. Name of the stream to create the consumer on.
   string stream_name = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
 
-  // Required. Unique name for the consumer within the stream.
-  string name = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
+  // Unique name for the consumer within the stream. Required unless the consumer is ephemeral: then an empty one lets
+  // the server choose.
+  string name = 3;
 
   // Optional. Human-readable description of the consumer's purpose.
   string description = 4;
@@ -740,8 +741,8 @@ message UpdateConsumerRequest {
   // Optional. Updated maximum number of outstanding unacknowledged messages.
   optional int32 max_ack_pending = 7;
 
-  // Optional. Updated maximum number of waiting pull requests.
-  optional int32 max_waiting = 8;
+  // Optional. Updated number of replicas. 0 to inherit from the stream.
+  optional int32 replicas = 8;
 
   // Optional. Updated maximum delivery rate in bits per second. 0 for unlimited.
   optional uint64 rate_limit = 9;
@@ -789,6 +790,15 @@ message UpdateConsumerRequest {
   // Optional. The raw info of the consumer the edit started from. The update is refused with CONFIG_CHANGED when the
   // configuration is another one by now.
   string expected_info = 22;
+
+  // Optional. Whether only the headers of the messages are delivered.
+  optional bool headers_only = 23;
+
+  // Optional. Updated delivery subject of a push consumer; a pull consumer cannot get one.
+  optional string deliver_subject = 24;
+
+  // Optional. Updated delivery group of a push consumer; an empty value removes it.
+  optional string deliver_group = 25;
 }
 
 // Backoff intervals that replace the stored ones.

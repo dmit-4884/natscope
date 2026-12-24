@@ -177,7 +177,9 @@ func assertConsumerUnchangedExcept(t *testing.T, expected, result jetstream.Cons
 	assert.Equal(t, expected.FilterSubject, result.FilterSubject, "FilterSubject")
 	assert.Equal(t, expected.FilterSubjects, result.FilterSubjects, "FilterSubjects")
 	assert.Equal(t, expected.HeadersOnly, result.HeadersOnly, "HeadersOnly")
-	assert.Equal(t, expected.Replicas, result.Replicas, "Replicas")
+	if !skip["Replicas"] {
+		assert.Equal(t, expected.Replicas, result.Replicas, "Replicas")
+	}
 	assert.Equal(t, expected.MemoryStorage, result.MemoryStorage, "MemoryStorage")
 	assert.Equal(t, expected.DeliverSubject, result.DeliverSubject, "DeliverSubject")
 	assert.Equal(t, expected.DeliverGroup, result.DeliverGroup, "DeliverGroup")
@@ -1035,12 +1037,11 @@ func TestApplyConsumerUpdate(t *testing.T) {
 			assert.Equal(t, 0, result.MaxAckPending)
 		})
 
-		t.Run("set MaxWaiting to zero", func(t *testing.T) {
-			current := jetstream.ConsumerConfig{MaxWaiting: 50}
-			result := svc.mergeConsumerUpdate(current, entities.ConsumerUpdateRequest{
-				MaxWaiting: new(0),
-			})
-			assert.Equal(t, 0, result.MaxWaiting)
+		t.Run("remove DeliverGroup", func(t *testing.T) {
+			current := jetstream.ConsumerConfig{DeliverSubject: "to.a", DeliverGroup: "g"}
+			result := svc.mergeConsumerUpdate(current, entities.ConsumerUpdateRequest{DeliverGroup: new("")})
+			assert.Empty(t, result.DeliverGroup)
+			assert.Equal(t, "to.a", result.DeliverSubject)
 		})
 
 		t.Run("set RateLimit to zero", func(t *testing.T) {
@@ -1150,7 +1151,8 @@ func TestApplyConsumerUpdate(t *testing.T) {
 			AckWait:            new(60 * time.Second),
 			MaxDeliver:         new(10),
 			MaxAckPending:      new(200),
-			MaxWaiting:         new(100),
+			Replicas:           new(3),
+			HeadersOnly:        new(true),
 			RateLimit:          new(uint64(2000)),
 			SampleFrequency:    new("100"),
 			InactiveThreshold:  new(2 * time.Hour),
@@ -1165,7 +1167,9 @@ func TestApplyConsumerUpdate(t *testing.T) {
 		assert.Equal(t, 60*time.Second, result.AckWait)
 		assert.Equal(t, 10, result.MaxDeliver)
 		assert.Equal(t, 200, result.MaxAckPending)
-		assert.Equal(t, 100, result.MaxWaiting)
+		assert.Equal(t, 50, result.MaxWaiting)
+		assert.Equal(t, 3, result.Replicas)
+		assert.True(t, result.HeadersOnly)
 		assert.Equal(t, uint64(2000), result.RateLimit)
 		assert.Equal(t, "100", result.SampleFrequency)
 		assert.Equal(t, 2*time.Hour, result.InactiveThreshold)
@@ -1215,13 +1219,13 @@ func TestApplyConsumerUpdate(t *testing.T) {
 			assertConsumerUnchangedExcept(t, base, result, map[string]bool{"MaxAckPending": true})
 		})
 
-		t.Run("update MaxWaiting only", func(t *testing.T) {
+		t.Run("update Replicas only", func(t *testing.T) {
 			base := fullConsumerConfig()
 			result := svc.mergeConsumerUpdate(base, entities.ConsumerUpdateRequest{
-				MaxWaiting: new(200),
+				Replicas: new(5),
 			})
-			assert.Equal(t, 200, result.MaxWaiting)
-			assertConsumerUnchangedExcept(t, base, result, map[string]bool{"MaxWaiting": true})
+			assert.Equal(t, 5, result.Replicas)
+			assertConsumerUnchangedExcept(t, base, result, map[string]bool{"Replicas": true})
 		})
 
 		t.Run("update RateLimit only", func(t *testing.T) {
@@ -1297,7 +1301,7 @@ func TestApplyConsumerUpdate(t *testing.T) {
 			AckWait:            new(time.Second),
 			MaxDeliver:         new(1),
 			MaxAckPending:      new(1),
-			MaxWaiting:         new(1),
+			Replicas:           new(1),
 			RateLimit:          new(uint64(1)),
 			SampleFrequency:    new("1"),
 			InactiveThreshold:  new(time.Second),
@@ -1315,7 +1319,7 @@ func TestApplyConsumerUpdate(t *testing.T) {
 		assert.Equal(t, jetstream.ReplayOriginalPolicy, result.ReplayPolicy)
 		assert.Equal(t, "foo.>", result.FilterSubject)
 		assert.True(t, result.HeadersOnly)
-		assert.Equal(t, 3, result.Replicas)
+		assert.Equal(t, 1, result.Replicas)
 		assert.True(t, result.MemoryStorage)
 		assert.Equal(t, "deliver.test", result.DeliverSubject)
 		assert.Equal(t, "group1", result.DeliverGroup)
