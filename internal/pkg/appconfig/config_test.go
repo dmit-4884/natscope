@@ -281,3 +281,78 @@ func TestLoad_MCPDisabledInYAML(t *testing.T) {
 		t.Error("enabled: false must disable the endpoint")
 	}
 }
+
+func loadYAML(t *testing.T, content string) (*appconfig.Config, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	return appconfig.Load(path, appconfig.LoggerDefaults(false))
+}
+
+func TestLoad_DoubleDollarIsADollarSign(t *testing.T) {
+	t.Setenv("QA_SUFFIX", "tail")
+	for value, want := range map[string]string{
+		`p$$w`:              "p$w",
+		`"$$p$$w$$"`:        "$p$w$",
+		`p$$$$w`:            "p$$w",
+		`a$$b-${QA_SUFFIX}`: "a$b-tail",
+		`$$QA_SUFFIX`:       "$QA_SUFFIX",
+	} {
+		cfg, err := loadYAML(t, "webAuth:\n  username: a\n  password: "+value+"\n")
+		if err != nil {
+			t.Errorf("password %s: %v", value, err)
+			continue
+		}
+		if got := cfg.WebAuth.Password; got != want {
+			t.Errorf("password %s loads as %q, want %q", value, got, want)
+		}
+	}
+}
+
+func TestLoad_NamesAWrongAddress(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1", "http://127.0.0.1:44181", "nonsense", " 127.0.0.1:44181", "127.0.0.1:http4", "127.0.0.1:70000"} {
+		t.Setenv("GRPC_WEB_ADDRESS", addr)
+		_, err := appconfig.Load("", appconfig.LoggerDefaults(false))
+		if err == nil || !strings.Contains(err.Error(), "write host:port") {
+			t.Errorf("address %q: %v, want an error about its form", addr, err)
+		}
+	}
+	for _, addr := range []string{":4280", "[::1]:4280", "localhost:0", "0.0.0.0:4280"} {
+		t.Setenv("GRPC_WEB_ADDRESS", addr)
+		if _, err := appconfig.Load("", appconfig.LoggerDefaults(false)); err != nil {
+			t.Errorf("address %q: %v", addr, err)
+		}
+	}
+}
+
+func TestLoad_EnvReadsLikeItsReference(t *testing.T) {
+	for _, key := range []string{
+		"GRPC_WEB_ADDRESS", "ALLOW_REMOTE", "WEB_AUTH__USERNAME", "LOGGER__OUTPUT", "LOGGER__OUTPUT_SOURCE", "LOGGER__LEVEL",
+		"SECRETS__BACKEND", "MCP__ENABLED", "STORAGE__LOCAL__DATA_DIR", "HTTP__LISTEN_ADDRESS", "HTTP__PPROF__ENABLED", "NODE__ID",
+	} {
+		t.Setenv(key, "")
+	}
+	if _, err := appconfig.Load("", appconfig.LoggerDefaults(false)); err != nil {
+		t.Fatalf("empty variables: %v", err)
+	}
+
+	t.Setenv("HTTP__LISTEN_ADDRESS", "127.0.0.1:9080")
+	for _, yes := range []string{"yes", "on", "Y", "true"} {
+		t.Setenv("LOGGER__OUTPUT_SOURCE", yes)
+		t.Setenv("HTTP__PPROF__ENABLED", yes)
+		cfg, err := appconfig.Load("", appconfig.LoggerDefaults(false))
+		if err != nil {
+			t.Fatalf("%s: %v", yes, err)
+		}
+		if !cfg.Logger.OutputSource || !cfg.Http.Pprof.Enabled {
+			t.Errorf("%s must turn a boolean on", yes)
+		}
+	}
+
+	t.Setenv("SECRETS__BACKEND", "foo")
+	if _, err := appconfig.Load("", appconfig.LoggerDefaults(false)); err == nil || !strings.Contains(err.Error(), "auto, keyring, file") {
+		t.Errorf("SECRETS__BACKEND=foo: %v, want the values it takes", err)
+	}
+}

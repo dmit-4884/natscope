@@ -19,7 +19,6 @@ import (
 	"github.com/altessa-s/go-atlas/config/node"
 	"github.com/altessa-s/go-atlas/config/observability"
 	"github.com/altessa-s/go-nomos/loader"
-	"github.com/altessa-s/go-nomos/loader/backend/yaml3"
 	"github.com/altessa-s/go-nomos/validation"
 
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
@@ -84,8 +83,8 @@ type SecretsConfig struct {
 // Validate restricts Backend to the known vault backends.
 func (c *SecretsConfig) Validate() error {
 	return validationconfig.ValidateStruct(c,
-		validation.Field(&c.Backend, validation.In(
-			SecretsBackendAuto, SecretsBackendKeyring, SecretsBackendFile)),
+		validation.Field(&c.Backend, validation.In(SecretsBackendAuto, SecretsBackendKeyring, SecretsBackendFile).
+			Error("must be one of: auto, keyring, file")),
 	)
 }
 
@@ -113,8 +112,7 @@ func Load(filePath string, logger *observabilityconfig.Logger) (*Config, error) 
 		}
 	}
 
-	clearEmptyEnvOverrides()
-	normalizeBoolEnv()
+	normalizeEnv()
 
 	opts := []loader.Option{
 		loader.WithEnvPrefix(appinfo.EnvKeyPrefix()),
@@ -125,24 +123,19 @@ func Load(filePath string, logger *observabilityconfig.Logger) (*Config, error) 
 		opts = append(opts, loader.WithPath(filePath))
 	}
 
-	cfg := loader.New(&yaml3.Backend{}, opts...)
+	cfg := loader.New(&yamlBackend{}, opts...)
 	if _, err := cfg.Load(&Config{Logger: logger}); err != nil {
 		return nil, err
 	}
 
-	conf := cfg.Config().(*Config) //nolint:errcheck
-
-	if err := conf.Validate(); err != nil {
-		return nil, err
-	}
-
-	return conf, nil
+	return cfg.Config().(*Config), nil //nolint:errcheck // the loader fills what it is given, and validates it
 }
 
 // Validate validates the configuration.
 func (c *Config) Validate() error {
 	return validationconfig.ValidateStruct(c,
 		validation.Field(&c.Logger, validation.NilOrNotEmpty, validation.By(validateLoggerOutputFormat)),
+		validation.Field(&c.GRPCWebAddress, validation.By(validateListenAddress)),
 		validation.Field(&c.Node, validation.NilOrNotEmpty),
 		validation.Field(&c.Http, validation.NilOrNotEmpty, validation.By(validateHTTP), validation.Skip),
 		validation.Field(&c.Metrics, validation.NilOrNotEmpty),
@@ -150,6 +143,20 @@ func (c *Config) Validate() error {
 		validation.Field(&c.WebAuth, validation.NilOrNotEmpty),
 		validation.Field(&c.Secrets, validation.NilOrNotEmpty),
 	)
+}
+
+// validateListenAddress asks for host:port before anything looks at the host: whether an address is remote says nothing
+// about one that is misspelled.
+func validateListenAddress(value any) error {
+	addr, _ := value.(string)
+	host, port, err := net.SplitHostPort(addr)
+	if err == nil {
+		_, err = net.LookupPort("tcp", port)
+	}
+	if err != nil || strings.TrimSpace(addr) != addr || strings.Contains(host, "/") {
+		return fmt.Errorf("%q is not an address to listen on: write host:port, like 127.0.0.1:4280 or 0.0.0.0:4280", addr)
+	}
+	return nil
 }
 
 // validateHTTP applies go-atlas's rules, except the listen address only has to parse as host:port.
