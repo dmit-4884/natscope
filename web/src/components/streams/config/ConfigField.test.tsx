@@ -23,7 +23,7 @@ function Field({ def, initial, onChange }: { def: StreamFieldDef; initial: unkno
   )
 }
 
-describe('ConfigField — typing a number', () => {
+describe('typing a number into ConfigField', () => {
   const maxMsgsDef = STREAM_FIELDS.find((f) => f.key === 'max_msgs')!
 
   it('can be cleared with backspace and retyped', async () => {
