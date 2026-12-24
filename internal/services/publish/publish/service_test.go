@@ -432,6 +432,7 @@ func TestPublish_HistoryRecordFailureDoesNotPropagate(t *testing.T) {
 	require.NoError(t, err, "history failure must not bubble up to the caller")
 	assert.Nil(t, resp.Error)
 	assert.Equal(t, "S", resp.Stream)
+	require.ErrorContains(t, resp.HistoryErr, "disk full", "the caller learns what the history lacks")
 }
 
 func TestPublish_RespectsCustomTimeoutFromSettings(t *testing.T) {

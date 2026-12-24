@@ -83,6 +83,9 @@ message PublishMessageResponse {
 
   // Optional. The refused permission when the server denied the publish; error is set too.
   optional .natscope.types.nats.AccessCheck access = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. Why the publish is missing from the publish history; the message itself is not concerned.
+  string history_error = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Defines the request message for a core NATS request-reply exchange.

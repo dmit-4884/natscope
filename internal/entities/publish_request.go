@@ -42,4 +42,6 @@ type PublishResult struct {
 	CounterValue *string
 	// Access names the refused permission when the server denied the publish.
 	Access *AccessCheck
+	// HistoryErr is why the publish is missing from the publish history; the message itself is not concerned.
+	HistoryErr error
 }

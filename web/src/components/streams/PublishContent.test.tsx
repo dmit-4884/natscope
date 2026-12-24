@@ -342,6 +342,19 @@ describe('PublishContent JetStream options', () => {
     expect(toast.success).toHaveBeenCalledWith('Message published to HITS, sequence: 3 · counter is now 12')
   })
 
+  it('says that a published message is missing from the history', async () => {
+    const { publishMessage } = await import('@/api/publish')
+    const { toast } = await import('@/utils/toast')
+    vi.mocked(publishMessage).mockResolvedValueOnce({ stream: 'ORDERS', sequence: 3, history_error: 'no space left on the disk' })
+    await renderPublish({ initialJson: '{}' })
+    await act(async () => {
+      fireEvent.click(publishButton())
+    })
+
+    expect(toast.success).toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledWith('The message is published but missing from the publish history: no space left on the disk')
+  })
+
   it('locks options the stream or server cannot take', async () => {
     render(<Harness jetStreamOptions={{ incrementUnavailable: 'Only counter streams accept increments' }} />)
     await screen.findByTestId('json-editor')

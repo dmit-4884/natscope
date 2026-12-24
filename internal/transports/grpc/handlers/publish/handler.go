@@ -59,7 +59,11 @@ func (h *Handler) PublishMessage(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(convert.Convert(result, &publishpb.PublishMessageResponse{}, grpchelpers.ProtoCodecs)), nil
+	resp := convert.Convert(result, &publishpb.PublishMessageResponse{}, grpchelpers.ProtoCodecs)
+	if result.HistoryErr != nil {
+		resp.HistoryError = grpchelpers.ErrorMessage(ctx, result.HistoryErr)
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // RequestMessage sends a core NATS request and returns the first reply; no

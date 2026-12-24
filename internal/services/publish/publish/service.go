@@ -84,10 +84,11 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 
 	data, encErr := s.resolvePayload(ctx, in)
 	if encErr != nil {
+		failure := softFailure(*encErr)
 		if !in.Core {
-			s.recordHistory(ctx, in, nil, len(data), encErr)
+			failure.HistoryErr = s.recordHistory(ctx, in, nil, len(data), encErr)
 		}
-		return softFailure(*encErr), nil
+		return failure, nil
 	}
 
 	pubCtx, cancel := corecontext.ApplyTimeout(ctx, s.publishTimeout(ctx))
@@ -103,12 +104,12 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 			return nil, err
 		}
 		failure := publishFailure(err)
-		s.recordHistory(ctx, in, nil, len(data), failure.Error)
+		failure.HistoryErr = s.recordHistory(ctx, in, nil, len(data), failure.Error)
 		return failure, nil
 	}
 
-	s.recordHistory(ctx, in, ack, len(data), nil)
 	result := &entities.PublishResult{
+		HistoryErr:   s.recordHistory(ctx, in, ack, len(data), nil),
 		Stream:       ack.Stream,
 		Sequence:     ack.Sequence,
 		Duplicate:    ack.Duplicate,
@@ -184,14 +185,14 @@ func (s *Service) publishTimeout(ctx context.Context) time.Duration {
 
 // recordHistory persists one publish attempt: ack is nil and errMsg set when it
 // failed. The publish has settled by then: a client that has gone does not keep
-// it out of history, and a history error is only logged.
+// it out of history, and a history error does not turn it into a failure.
 func (s *Service) recordHistory(
 	ctx context.Context,
 	in *entities.PublishRequest,
 	ack *entities.PubAck,
 	payloadSize int,
 	errMsg *string,
-) {
+) error {
 	ctx = context.WithoutCancel(ctx)
 	encoding := entities.EncodingTypeJSON
 	var msgType string
@@ -206,7 +207,7 @@ func (s *Service) recordHistory(
 	connURL, urlErr := s.natsService.GetConnectionURL(ctx, in.ConnectionID)
 	if urlErr != nil && errors.Is(urlErr, errs.ErrSavedConnectionNotFound) {
 		// Skip history for a connection id that doesn't exist.
-		return
+		return nil
 	}
 
 	create := &entities.PublishHistoryCreate{
@@ -228,11 +229,13 @@ func (s *Service) recordHistory(
 		create.Sequence = ptr.WrapNonZero(ack.Sequence)
 	}
 
-	if _, err := s.historyService.Record(ctx, create); err != nil {
+	_, err := s.historyService.Record(ctx, create)
+	if err != nil {
 		s.logger.ErrorContext(ctx, "failed to record publish history",
 			slogx.Error(err),
 			slog.String("subject", in.Subject))
 	}
+	return err
 }
 
 func softFailure(msg string) *entities.PublishResult {

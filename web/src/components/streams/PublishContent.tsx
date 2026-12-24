@@ -179,6 +179,9 @@ export default function PublishContent({
       if (response.duplicate) {
         toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
       }
+      if (response.history_error) {
+        toast.warning(`The message is published but missing from the publish history: ${response.history_error}`)
+      }
     },
     onError: (error, { streamName: stream, on }) => toast.error(describeFailure(`publish to ${stream}${on}`, error)),
     // After an error too: a publish that timed out may still have reached the stream.

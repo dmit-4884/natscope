@@ -23,6 +23,8 @@ export interface PublishResponse {
   sequence?: number
   duplicate?: boolean
   counter_value?: string
+  /** Why the message, published all the same, is missing from the publish history. */
+  history_error?: string
 }
 
 export interface ValidationResult {
@@ -65,6 +67,7 @@ export async function publishMessage(request: PublishRequest): Promise<PublishRe
     sequence: Number(response.sequence) || undefined,
     duplicate: response.duplicate || false,
     counter_value: response.counterValue,
+    history_error: response.historyError || undefined,
   }
 }
 
