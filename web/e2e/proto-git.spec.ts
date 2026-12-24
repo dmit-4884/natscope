@@ -19,7 +19,8 @@ test.describe('Proto source: git refs', () => {
       name: NAME,
       sourceType: 'SOURCE_TYPE_GIT',
       repository: REPO,
-      excludePrefixes: ['proto/protovalidate-testing'],
+      // The examples need modules of a buf cache, which a clean machine does not have.
+      excludePrefixes: ['proto/protovalidate-testing', 'examples', 'e2e'],
     })
   })
   test.afterAll(deleteByName)

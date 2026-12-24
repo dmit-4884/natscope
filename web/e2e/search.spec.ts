@@ -33,7 +33,7 @@ test.describe('message search', () => {
     await publishRaw(env.connectionId, PLAIN_SUBJECT, PLAIN_SUBJECT, `{"id":"${id}","big":9007199254740993}`)
 
     for (const text of [`"id": "${id}",  "big": 9007199254740993`, `id : ${id}`]) {
-      await openSearch(page)
+      await openSearch(page, env)
       await page.getByLabel('Payload Search').fill(text)
       await page.getByRole('button', { name: 'Apply' }).click()
       await expect(page.getByTestId('search-status')).toContainText('· 1 found')

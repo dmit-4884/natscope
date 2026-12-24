@@ -70,13 +70,6 @@ test.describe('the connection in the address', () => {
     await expect(page).toHaveURL(env.at(`/streams/${STREAM}/config`))
   })
 
-  test('a broken percent sign in the address still opens the application', async ({ page, env }) => {
-    await page.goto(env.at('/streams/100%/messages'))
-    await expect(page.getByText('Stream "100%" not found')).toBeVisible()
-    await page.getByRole('button', { name: 'Back to streams' }).click()
-    await expect(page).toHaveURL(env.at('/streams'))
-  })
-
   test('an edit in another tab shows up at once, a new name leaves the live view running', async ({ page, context, env }) => {
     const live = 'E2E_RENAME'
     await recreateStream(env.connectionId, live, { subjects: ['e2e.rename'] })

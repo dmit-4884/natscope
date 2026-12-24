@@ -56,7 +56,7 @@ test.describe('Decode insights', () => {
     await publishRaw(env.connectionId, subject, PROTO_PATTERN, 'plain text on a protobuf subject')
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByText(`The payload is plain text and does not decode as ${PROTO_MESSAGE_TYPE}.`)).toBeVisible()
     await expect(viewer.getByText('plain text on a protobuf subject', { exact: true })).toBeVisible()
@@ -68,7 +68,7 @@ test.describe('Decode insights', () => {
     await publishRaw(env.connectionId, subject, PROTO_PATTERN, `${KNOWN}\u0012\u0002no`)
     const seq = await streamLastSeq(env.connectionId, STREAM)
 
-    await openMessage(page, subject, seq)
+    await openMessage(page, env, subject, seq)
     const viewer = page.getByRole('complementary')
     await expect(viewer.getByTestId('decode-wrong-type')).toContainText('field 2 is written as bytes')
     await expect(viewer.getByText('"newer"').first()).toBeVisible()
