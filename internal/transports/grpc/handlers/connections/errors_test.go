@@ -34,7 +34,7 @@ func TestStatusErrorConvert(t *testing.T) {
 
 		// Fallback to common helpers (NATS / generic)
 		{"NATSConnectionClosed_viaFallback", errs.ErrNATSConnectionClosed, codes.Unavailable, "NATS_CONNECTION_CLOSED"},
-		{"NotFound_viaFallback", errs.ErrNotFound, codes.NotFound, "NOT_FOUND"},
+		{"InvalidListCursor_viaFallback", errs.ErrInvalidListCursor, codes.InvalidArgument, "INVALID_LIST_CURSOR"},
 	}
 
 	for _, tt := range tests {

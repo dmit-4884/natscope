@@ -279,7 +279,7 @@ func TestHandler_ValidateJson(t *testing.T) {
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		proto := &stubProtoService{validateErr: errs.ErrNoProtoSources}
+		proto := &stubProtoService{validateErr: errs.ErrProtoMessageNotFound}
 		handler := New(&mockPublishService{}, proto)
 
 		_, err := handler.ValidateJson(t.Context(), connect.NewRequest(&publishpb.ValidateJsonRequest{
@@ -287,6 +287,6 @@ func TestHandler_ValidateJson(t *testing.T) {
 			MessageType: "api.v1.Order",
 			Data:        `{}`,
 		}))
-		assert.ErrorIs(t, err, errs.ErrNoProtoSources)
+		assert.ErrorIs(t, err, errs.ErrProtoMessageNotFound)
 	})
 }

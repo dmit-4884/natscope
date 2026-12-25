@@ -35,7 +35,7 @@ func TestStatusErrorConvert(t *testing.T) {
 		{"BSRPermissionDenied", &errs.RegistryError{Code: "permission_denied", Message: "private"}, codes.PermissionDenied, "BSR_ACCESS_DENIED"},
 		{"BSRUnavailable", &errs.RegistryError{Code: "unavailable", Message: "down"}, codes.Unavailable, "BSR_UNAVAILABLE"},
 		// Fallback
-		{"NoProtoSources_viaFallback", errs.ErrNoProtoSources, codes.FailedPrecondition, "NO_PROTO_SOURCES"},
+		{"InvalidListCursor_viaFallback", errs.ErrInvalidListCursor, codes.InvalidArgument, "INVALID_LIST_CURSOR"},
 	}
 
 	for _, tt := range tests {

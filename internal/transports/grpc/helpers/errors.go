@@ -46,8 +46,6 @@ var commonDomainErrors = []struct {
 }{
 	// Cross-cutting (every list/CRUD endpoint).
 	{errs.ErrInvalidRequest, errorMapping{codes.InvalidArgument, "invalid request", "INVALID_REQUEST"}},
-	{errs.ErrNotFound, errorMapping{codes.NotFound, "not found", "NOT_FOUND"}},
-	{errs.ErrDuplicateEntity, errorMapping{codes.AlreadyExists, "entity already exists", "DUPLICATE_ENTITY"}},
 	{errs.ErrInvalidListCursor, errorMapping{codes.InvalidArgument, "invalid list cursor", "INVALID_LIST_CURSOR"}},
 	{sqlitedb.ErrInterrupted, errorMapping{codes.Canceled, "canceled", "CANCELED"}},
 	{sqlitedb.ErrFull, errorMapping{codes.ResourceExhausted, diskFullMessage, "DISK_FULL"}},
@@ -58,8 +56,6 @@ var commonDomainErrors = []struct {
 		"DATABASE_GONE",
 	}},
 	{sqlitedb.ErrDamaged, errorMapping{codes.DataLoss, "the database file is damaged, restore natscope.db from a backup", "DATABASE_DAMAGED"}},
-	{errs.ErrUnauthorized, errorMapping{codes.Unauthenticated, "unauthorized", "UNAUTHORIZED"}},
-	{errs.ErrPermissionDenied, errorMapping{codes.PermissionDenied, "permission denied", "PERMISSION_DENIED"}},
 	{secrets.ErrUnavailable, errorMapping{codes.FailedPrecondition, "the OS keychain is not accessible, unlock it and try again", "KEYCHAIN_UNAVAILABLE"}},
 	{errs.ErrSavedConnectionNotFound, errorMapping{codes.NotFound, "connection not found", "CONNECTION_NOT_FOUND"}},
 	{errs.ErrConnectionSecretsMissing, errorMapping{
@@ -111,10 +107,8 @@ var commonDomainErrors = []struct {
 	{errs.ErrGitUnreachable, errorMapping{codes.Unavailable, errs.ErrGitUnreachable.Error(), "GIT_UNREACHABLE"}},
 
 	// Proto codec/registry — shared by codec, registry, publish, live.
-	{errs.ErrNoProtoSources, errorMapping{codes.FailedPrecondition, "no proto sources configured", "NO_PROTO_SOURCES"}},
 	{errs.ErrProtoMessageNotFound, errorMapping{codes.NotFound, "proto message not found", "PROTO_MESSAGE_NOT_FOUND"}},
 	{errs.ErrProtoTypeNotFound, errorMapping{codes.NotFound, "proto type not found", "PROTO_TYPE_NOT_FOUND"}},
-	{errs.ErrSchemaConflict, errorMapping{codes.FailedPrecondition, "schema conflict", "SCHEMA_CONFLICT"}},
 
 	// Workspace import/export.
 	{errs.ErrWorkspacePlanChanged, errorMapping{codes.Aborted, planChangedMessage, "WORKSPACE_PLAN_CHANGED"}},

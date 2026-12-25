@@ -362,14 +362,14 @@ func TestHandler_GetKVBucket(t *testing.T) {
 
 	t.Run("NotFound", func(t *testing.T) {
 		t.Parallel()
-		svc := &mockNatsService{kvErr: errs.ErrNotFound}
+		svc := &mockNatsService{kvErr: errs.ErrBucketNotFound}
 		handler := New(svc, svc, svc, svc, svc, nil, nil)
 
 		_, err := handler.GetKVBucket(t.Context(), connect.NewRequest(&managementpb.GetKVBucketRequest{
 			ConnectionId: "conn-1",
 			Bucket:       "missing",
 		}))
-		assert.ErrorIs(t, err, errs.ErrNotFound)
+		assert.ErrorIs(t, err, errs.ErrBucketNotFound)
 	})
 }
 
@@ -454,14 +454,14 @@ func TestHandler_GetObjectBucket(t *testing.T) {
 
 	t.Run("NotFound", func(t *testing.T) {
 		t.Parallel()
-		svc := &mockNatsService{objErr: errs.ErrNotFound}
+		svc := &mockNatsService{objErr: errs.ErrBucketNotFound}
 		handler := New(svc, svc, svc, svc, svc, nil, nil)
 
 		_, err := handler.GetObjectBucket(t.Context(), connect.NewRequest(&managementpb.GetObjectBucketRequest{
 			ConnectionId: "conn-1",
 			Bucket:       "missing",
 		}))
-		assert.ErrorIs(t, err, errs.ErrNotFound)
+		assert.ErrorIs(t, err, errs.ErrBucketNotFound)
 	})
 }
 

@@ -29,7 +29,7 @@ func TestStatusErrorConvert(t *testing.T) {
 	}{
 		{"SettingsNotFound", errs.ErrSettingsNotFound, codes.NotFound, "SETTINGS_NOT_FOUND"},
 		// Fallback
-		{"NotFound_viaFallback", errs.ErrNotFound, codes.NotFound, "NOT_FOUND"},
+		{"InvalidListCursor_viaFallback", errs.ErrInvalidListCursor, codes.InvalidArgument, "INVALID_LIST_CURSOR"},
 	}
 
 	for _, tt := range tests {

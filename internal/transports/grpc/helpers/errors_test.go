@@ -52,8 +52,6 @@ func TestStatusErrorConvert(t *testing.T) {
 	}{
 		// Common domain
 		{name: "ErrInvalidRequest", err: errs.ErrInvalidRequest, wantCode: codes.InvalidArgument, wantReason: "INVALID_REQUEST"},
-		{name: "ErrNotFound", err: errs.ErrNotFound, wantCode: codes.NotFound, wantReason: "NOT_FOUND"},
-		{name: "ErrDuplicateEntity", err: errs.ErrDuplicateEntity, wantCode: codes.AlreadyExists, wantReason: "DUPLICATE_ENTITY"},
 		{name: "ErrInvalidListCursor", err: errs.ErrInvalidListCursor, wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
 		{name: "DiskFull", err: fmt.Errorf("commit: %w", sqlitedb.ErrFull), wantCode: codes.ResourceExhausted, wantReason: "DISK_FULL"},
 		{
@@ -70,9 +68,7 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrObjectDamaged", err: errs.ErrObjectDamaged, wantCode: codes.DataLoss, wantReason: "NATS_OBJECT_DAMAGED"},
 		{name: "ErrObjectUploadIDTaken", err: errs.ErrObjectUploadIDTaken, wantCode: codes.AlreadyExists, wantReason: "NATS_OBJECT_UPLOAD_ID_TAKEN"},
 		{name: "ErrObjectUploadRunning", err: errs.ErrObjectUploadRunning, wantCode: codes.FailedPrecondition, wantReason: "NATS_OBJECT_UPLOAD_RUNNING"},
-		{name: "ErrUnauthorized", err: errs.ErrUnauthorized, wantCode: codes.Unauthenticated, wantReason: "UNAUTHORIZED"},
-		{name: "ErrPermissionDenied", err: errs.ErrPermissionDenied, wantCode: codes.PermissionDenied, wantReason: "PERMISSION_DENIED"},
-		{name: "WrappedCommonError", err: fmt.Errorf("wrap: %w", errs.ErrNotFound), wantCode: codes.NotFound, wantReason: "NOT_FOUND"},
+		{name: "WrappedCommonError", err: fmt.Errorf("wrap: %w", errs.ErrInvalidListCursor), wantCode: codes.InvalidArgument, wantReason: "INVALID_LIST_CURSOR"},
 		{
 			name:       "WrappedSavedConnectionNotFound",
 			err:        fmt.Errorf("load connection config: %w", errs.ErrSavedConnectionNotFound),
@@ -134,10 +130,8 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrLiveTakenOver", err: errs.ErrLiveTakenOver, wantCode: codes.Aborted, wantReason: "LIVE_TAKEN_OVER"},
 
 		// Proto codec/registry shared
-		{name: "ErrNoProtoSources", err: errs.ErrNoProtoSources, wantCode: codes.FailedPrecondition, wantReason: "NO_PROTO_SOURCES"},
 		{name: "ErrProtoMessageNotFound", err: errs.ErrProtoMessageNotFound, wantCode: codes.NotFound, wantReason: "PROTO_MESSAGE_NOT_FOUND"},
 		{name: "ErrProtoTypeNotFound", err: errs.ErrProtoTypeNotFound, wantCode: codes.NotFound, wantReason: "PROTO_TYPE_NOT_FOUND"},
-		{name: "ErrSchemaConflict", err: errs.ErrSchemaConflict, wantCode: codes.FailedPrecondition, wantReason: "SCHEMA_CONFLICT"},
 		{
 			name:       "WrappedProtoEncodeError",
 			err:        fmt.Errorf("encode request: %w", &errs.ProtoEncodeError{Description: "Cannot convert JSON to 'o.v1.Order'"}),

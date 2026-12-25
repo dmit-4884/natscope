@@ -83,7 +83,6 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   // Proto
   PROTO_MESSAGE_NOT_FOUND: 'Proto message type not found',
   PROTO_TYPE_NOT_FOUND: 'Proto type not found',
-  PROTO_DESCRIPTOR_NOT_FOUND: 'Proto descriptor not found',
   PROTO_SOURCE_NOT_FOUND: 'Proto source not found',
   PROTO_SOURCE_NAME_ALREADY_IN_USE: 'Proto source name already in use',
   PROTO_SOURCE_SECRETS_MISSING: 'The access token of this source is lost. Enter it again in the settings of the source, or remove it',
@@ -91,8 +90,6 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   BSR_NOT_FOUND: 'Not found in the Buf Schema Registry',
   BSR_ACCESS_DENIED: 'The Buf Schema Registry denied access — check the token',
   BSR_UNAVAILABLE: 'The Buf Schema Registry is unavailable',
-  NO_PROTO_SOURCES: 'No proto sources configured',
-  SCHEMA_CONFLICT: 'Schema conflict',
   // Mappings
   MAPPING_NOT_FOUND: 'Mapping not found',
   MAPPING_PATTERN_ALREADY_IN_USE: 'Pattern is already mapped',
@@ -106,11 +103,7 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   SETTINGS_NOT_FOUND: 'Settings not found',
   WORKSPACE_UNKNOWN_SECTION: 'Unknown workspace section',
   // Generic
-  NOT_FOUND: 'Not found',
-  DUPLICATE_ENTITY: 'Already exists',
   INVALID_LIST_CURSOR: 'Invalid list cursor',
-  PERMISSION_DENIED: 'Permission denied',
-  UNAUTHORIZED: 'Not authenticated',
   DEADLINE_EXCEEDED: 'Request timed out',
   CANCELED: 'Request canceled',
   INTERNAL: 'Internal error',
