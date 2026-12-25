@@ -37,10 +37,7 @@ const protoSourcesKeys = {
 export function useProtoSources() {
   return useQuery({
     queryKey: protoSourcesKeys.sources(),
-    queryFn: async () => {
-      const result = await getProtoSources()
-      return result.items || []
-    },
+    queryFn: getProtoSources,
   })
 }
 

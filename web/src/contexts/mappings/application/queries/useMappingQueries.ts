@@ -9,7 +9,6 @@ export function useMappingItems() {
   return useQuery({
     queryKey: mappingKeys.list(),
     queryFn: listMappings,
-    select: (result) => result.items,
     staleTime: MAPPINGS_STALE_TIME,
     gcTime: MAPPINGS_GC_TIME,
   })

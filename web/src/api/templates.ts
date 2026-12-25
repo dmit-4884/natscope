@@ -1,6 +1,7 @@
 import type { Timestamp } from '@bufbuild/protobuf/wkt'
 import { toMessageHeaders, toWireHeaders } from '@/utils/messageHeaders'
 import { tsToMillis } from '@/utils/timestamp'
+import { readAllPages } from './allPages'
 import { templatesClient } from './grpc/clients'
 
 export interface MessageTemplate {
@@ -50,20 +51,11 @@ function fromProto(t: {
   }
 }
 
-/** Fetches every template, walking the cursor; callers need the full set. */
-export async function listTemplates(): Promise<MessageTemplate[]> {
-  const items: MessageTemplate[] = []
-  let pageToken = ''
-  for (let page = 0; page < 100; page++) {
-    const response = await templatesClient.listTemplates({
-      pageSize: 500,
-      pageToken,
-    })
-    for (const t of response.templates) items.push(fromProto(t))
-    if (!response.nextPageToken) break
-    pageToken = response.nextPageToken
-  }
-  return items
+export function listTemplates(): Promise<MessageTemplate[]> {
+  return readAllPages(async (page) => {
+    const { templates, nextPageToken } = await templatesClient.listTemplates(page)
+    return { items: templates.map(fromProto), nextPageToken }
+  })
 }
 
 export async function createTemplate(input: TemplateInput): Promise<MessageTemplate> {

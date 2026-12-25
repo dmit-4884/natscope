@@ -25,7 +25,7 @@ function renderCard(source: sourcesApi.ProtoSource) {
 }
 
 describe('ProtoSourceCard', () => {
-  beforeEach(() => vi.mocked(mappingsApi.listMappings).mockResolvedValue({ items: [], total: 0 }))
+  beforeEach(() => vi.mocked(mappingsApi.listMappings).mockResolvedValue([]))
 
   it('says that a directory is not watched although the watcher is on', () => {
     renderCard({ ...LOCAL, watchProblem: 'too many files' })
@@ -61,10 +61,9 @@ describe('ProtoSourceCard', () => {
   })
 
   it('tells what a deletion breaks', async () => {
-    vi.mocked(mappingsApi.listMappings).mockResolvedValue({
-      total: 3,
-      items: [mapping('orders.>', { pinnedFingerprint: 'f' }), mapping('refunds.>'), mapping('others.>', { sourceId: 's2' })] as mappingsApi.MappingItem[],
-    })
+    vi.mocked(mappingsApi.listMappings).mockResolvedValue(
+      [mapping('orders.>', { pinnedFingerprint: 'f' }), mapping('refunds.>'), mapping('others.>', { sourceId: 's2' })] as mappingsApi.MappingItem[],
+    )
     renderCard(GIT)
     fireEvent.click(screen.getByRole('button', { name: 'Delete source acme' }))
     const dialog = await screen.findByRole('dialog')

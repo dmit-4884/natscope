@@ -1,5 +1,6 @@
 import { tsToMillis } from '@/utils/timestamp'
 import type { SubjectMapping as PbMapping } from '../gen/types/mappings/mappings_mapping_pb'
+import { readAllPages } from './allPages'
 import { framingFromProto, framingToProto, type Framing } from './framing'
 import { mappingsClient } from './grpc/clients'
 
@@ -56,38 +57,11 @@ export interface MappingPatch {
   framing?: Framing
 }
 
-export interface MappingsListResult {
-  items: MappingItem[]
-  /** Total number of mappings across all pages, as reported by the backend. */
-  total: number
-}
-
-/**
- * Fetches every mapping, walking the cursor; returns backend total + items.
- * `includeTotalCount` on page 0 gives an authoritative count, not items.length.
- */
-export async function listMappings(): Promise<MappingsListResult> {
-  const items: MappingItem[] = []
-  let cursor = ''
-  let total = 0
-  // Bound the loop in case backend never returns an empty cursor.
-  for (let page = 0; page < 100; page++) {
-    const response = await mappingsClient.listMappings({
-      pageSize: 500,
-      pageToken: cursor,
-      includeTotalCount: page === 0,
-    })
-    for (const m of response.mappings) {
-      items.push(toMappingItem(m))
-    }
-    if (page === 0 && response.totalSize !== undefined) {
-      total = Number(response.totalSize)
-    }
-    if (!response.nextPageToken) break
-    cursor = response.nextPageToken
-  }
-  if (total === 0) total = items.length
-  return { items, total }
+export function listMappings(): Promise<MappingItem[]> {
+  return readAllPages(async (page) => {
+    const { mappings, nextPageToken } = await mappingsClient.listMappings(page)
+    return { items: mappings.map(toMappingItem), nextPageToken }
+  })
 }
 
 export async function createMapping(

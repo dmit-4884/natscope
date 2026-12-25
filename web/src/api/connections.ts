@@ -11,6 +11,7 @@ import {
   type TestConnectionResponse,
   type UpdateSidebarLayoutRequestSchema,
 } from '../gen/services/grpc/nats/v1/connections/nats_connections_service_pb'
+import { readAllPages } from './allPages'
 import { connectionsClient } from './grpc/clients'
 
 export type { ServerTestResult, TestConnectionResponse }
@@ -257,14 +258,10 @@ function toSavedConnection(proto: ProtoSavedConnection): SavedConnection {
 }
 
 export async function getConnections(): Promise<SavedConnection[]> {
-  const all: SavedConnection[] = []
-  let pageToken = ''
-  do {
-    const response = await connectionsClient.listConnections({ pageSize: 500, pageToken })
-    all.push(...(response.connections || []).map(toSavedConnection))
-    pageToken = response.nextPageToken || ''
-  } while (pageToken)
-  return all
+  return readAllPages(async (page) => {
+    const { connections, nextPageToken } = await connectionsClient.listConnections(page)
+    return { items: connections.map(toSavedConnection), nextPageToken }
+  })
 }
 
 export async function createConnection(req: CreateConnectionRequest): Promise<SavedConnection> {

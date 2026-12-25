@@ -34,7 +34,7 @@ function renderDialog() {
 
 describe('DetectTypeDialog', () => {
   beforeEach(() => {
-    hoisted.getProtoSources.mockResolvedValue({ items: [{ id: 'src-1', name: 'Shop protos', enabled: true }] })
+    hoisted.getProtoSources.mockResolvedValue([{ id: 'src-1', name: 'Shop protos', enabled: true }])
   })
 
   it('ranks the candidates and previews the best one', async () => {
@@ -103,7 +103,7 @@ describe('DetectTypeDialog', () => {
     [[], /no proto source yet/],
     [[{ id: 'src-1', name: 'Shop protos', enabled: false }], /Every proto source is turned off/],
   ])('sends to the settings when there is no source to try', async (items, text) => {
-    hoisted.getProtoSources.mockResolvedValue({ items })
+    hoisted.getProtoSources.mockResolvedValue(items)
     hoisted.detectMessageType.mockResolvedValue([])
     renderDialog()
     expect(await screen.findByText(text)).toBeInTheDocument()

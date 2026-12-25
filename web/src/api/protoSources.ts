@@ -7,6 +7,7 @@ import type {
 } from '../gen/types/proto/proto_source_pb'
 import { SourceType, RefKind } from '../gen/types/proto/proto_source_pb'
 import type { CompileOutcome as PbOutcome } from '../gen/services/grpc/proto/v1/sources/proto_sources_service_pb'
+import { readAllPages } from './allPages'
 import { sourcesClient } from './grpc/clients'
 
 export type ProtoSourceType = 'git' | 'local' | 'upload' | 'bsr'
@@ -91,12 +92,6 @@ export interface SourceUpdateResult {
 export type SchemaUploadContent =
   | { kind: 'files'; files: Array<{ path: string; content: string }> }
   | { kind: 'descriptorSet'; data: Uint8Array }
-
-export interface ProtoSourcesList {
-  items: ProtoSource[]
-  next_cursor?: string
-  total_count?: number
-}
 
 export interface CreateProtoSourceRequest {
   name: string
@@ -229,21 +224,11 @@ function fromPbDiagnostic(d: PbDiagnostic): CompileDiagnostic {
 
 // Proto Sources CRUD
 
-export async function getProtoSources(): Promise<ProtoSourcesList> {
-  const items: ProtoSource[] = []
-  let pageToken = ''
-  for (let page = 0; page < 100; page++) {
-    const response = await sourcesClient.listSources({
-      pageSize: 500,
-      pageToken,
-    })
-    for (const s of response.sources) {
-      items.push(toProtoSource(s))
-    }
-    if (!response.nextPageToken) break
-    pageToken = response.nextPageToken
-  }
-  return { items }
+export function getProtoSources(): Promise<ProtoSource[]> {
+  return readAllPages(async (page) => {
+    const { sources, nextPageToken } = await sourcesClient.listSources(page)
+    return { items: sources.map(toProtoSource), nextPageToken }
+  })
 }
 
 export async function getProtoSource(id: string): Promise<ProtoSource> {

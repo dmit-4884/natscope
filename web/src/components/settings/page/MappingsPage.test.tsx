@@ -46,9 +46,9 @@ const save = (name: string) => form().getByRole('button', { name })
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(api.listMappings).mockResolvedValue({ items: [mapping()], total: 1 })
+  vi.mocked(api.listMappings).mockResolvedValue([mapping()])
   vi.mocked(api.getMappingHealth).mockResolvedValue([])
-  vi.mocked(sourcesApi.getProtoSources).mockResolvedValue({ items: [source('acme', 'acme'), source('contracts', 'Контракты')] as sourcesApi.ProtoSource[] })
+  vi.mocked(sourcesApi.getProtoSources).mockResolvedValue([source('acme', 'acme'), source('contracts', 'Контракты')] as sourcesApi.ProtoSource[])
   vi.mocked(sourcesApi.listSourceRevisions).mockResolvedValue([])
   vi.mocked(protoApi.listSchemaTypes).mockResolvedValue([type('acme', 'shop.Order'), type('acme', 'shop.Refund'), type('contracts', 'legal.Contract')])
 })
@@ -84,7 +84,7 @@ describe('the form of a mapping', () => {
   })
 
   it('shows a source that is off with the type, and still takes another pattern', async () => {
-    vi.mocked(sourcesApi.getProtoSources).mockResolvedValue({ items: [source('acme', 'acme', false)] as sourcesApi.ProtoSource[] })
+    vi.mocked(sourcesApi.getProtoSources).mockResolvedValue([source('acme', 'acme', false)] as sourcesApi.ProtoSource[])
     vi.mocked(protoApi.listSchemaTypes).mockResolvedValue([])
     vi.mocked(api.updateMapping).mockResolvedValue(mapping())
     open()
@@ -104,7 +104,7 @@ describe('the form of a mapping', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Edit mapping orders.>' }))
     await waitFor(() => expect(field('Message type')).toHaveRole('button'))
     await pick(field('Message type'), /Refund/)
-    vi.mocked(api.listMappings).mockResolvedValue({ items: [mapping({ messageType: 'shop.Else' })], total: 1 })
+    vi.mocked(api.listMappings).mockResolvedValue([mapping({ messageType: 'shop.Else' })])
     fireEvent.click(save('Save changes'))
     await waitFor(() => expect(warning).toHaveBeenCalledWith(expect.stringContaining('changed the message type'), expect.anything()))
     expect(api.updateMapping).not.toHaveBeenCalled()
@@ -125,7 +125,7 @@ describe('the form of a mapping', () => {
   })
 
   it('says which mapping wins', async () => {
-    vi.mocked(api.listMappings).mockResolvedValue({ items: [mapping(), mapping({ id: 'm2', pattern: 'orders.*.eu' })], total: 2 })
+    vi.mocked(api.listMappings).mockResolvedValue([mapping(), mapping({ id: 'm2', pattern: 'orders.*.eu' })])
     open('/settings/mappings?subject=orders.new.*')
     expect(await screen.findByTestId('mapping-rivals')).toHaveTextContent('orders.*.eu is as specific as this pattern')
     fireEvent.change(field('Subject pattern'), { target: { value: 'orders.>' } })
@@ -135,7 +135,7 @@ describe('the form of a mapping', () => {
 
 describe('the list of mappings', () => {
   it('is searched by the name of the source and without outer spaces', async () => {
-    vi.mocked(api.listMappings).mockResolvedValue({ items: [mapping(), mapping({ id: 'm2', pattern: 'legal.>', sourceId: 'contracts' })], total: 2 })
+    vi.mocked(api.listMappings).mockResolvedValue([mapping(), mapping({ id: 'm2', pattern: 'legal.>', sourceId: 'contracts' })])
     open()
     await screen.findByText('orders.>')
     fireEvent.change(screen.getByRole('textbox', { name: /Search by pattern/ }), { target: { value: '  контр ' } })
@@ -154,7 +154,7 @@ describe('the list of mappings', () => {
   })
 
   it('marks a mapping that is never used', async () => {
-    vi.mocked(api.listMappings).mockResolvedValue({ items: [mapping(), mapping({ id: 'm2', sourceId: 'contracts', createdAt: 2 })], total: 2 })
+    vi.mocked(api.listMappings).mockResolvedValue([mapping(), mapping({ id: 'm2', sourceId: 'contracts', createdAt: 2 })])
     open()
     expect(await screen.findAllByTestId('mapping-unused')).toHaveLength(1)
   })

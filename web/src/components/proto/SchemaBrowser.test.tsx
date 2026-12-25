@@ -18,10 +18,9 @@ vi.mock('@/api/proto', async (importOriginal) => ({
 }))
 
 vi.mock('@/api/mappings', () => ({
-  listMappings: vi.fn().mockResolvedValue({
-    items: [{ id: 'm1', pattern: 'orders.>', messageType: 'shop.Order', sourceId: 'src', createdAt: 0, updatedAt: 0 }],
-    total: 1,
-  }),
+  listMappings: vi.fn().mockResolvedValue([
+    { id: 'm1', pattern: 'orders.>', messageType: 'shop.Order', sourceId: 'src', createdAt: 0, updatedAt: 0 },
+  ]),
   getMappingHealth: vi.fn().mockResolvedValue([]),
 }))
 
