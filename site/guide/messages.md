@@ -49,7 +49,8 @@ A search reads the stream the same way as the list, see [Paging and direction](#
 
 ## What the list shows
 
-Natscope reads the list again when you come back to the stream or to the browser tab, after a deletion and on **Refresh**.
+Natscope reads the list again when you come back to the stream, after a deletion and on **Refresh**. Coming back to the
+browser tab does it too, as long as you have loaded no more than the first page.
 It keeps the pages you loaded and your place in them. The open message follows: a new schema decodes it anew, and a notice
 tells you when it left the stream.
 
