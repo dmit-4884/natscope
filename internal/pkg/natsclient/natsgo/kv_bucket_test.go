@@ -24,7 +24,14 @@ func rawJetStream(t *testing.T, url string) jetstream.JetStream {
 	t.Cleanup(nc.Close)
 	js, err := jetstream.New(nc)
 	require.NoError(t, err)
-	return js
+	return patientJetStream{js}
+}
+
+// patientJetStream waits for its turn to publish as long as a busy machine takes, instead of 200 ms.
+type patientJetStream struct{ jetstream.JetStream }
+
+func (js patientJetStream) PublishAsync(subject string, payload []byte, opts ...jetstream.PublishOpt) (jetstream.PubAckFuture, error) {
+	return js.JetStream.PublishAsync(subject, payload, append(opts, jetstream.WithStallWait(30*time.Second))...)
 }
 
 func kvStreamConfig(t *testing.T, js jetstream.JetStream, bucket string) jetstream.StreamConfig {

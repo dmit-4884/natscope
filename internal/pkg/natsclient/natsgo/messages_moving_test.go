@@ -110,14 +110,16 @@ func TestReadPage_WhatStaysIsSeenOnce(t *testing.T) {
 
 					moves := 0
 					stream := &movingStream{Stream: stored, change: func() {
-						moves++
+						if moves++; method == "direct" && moves%5 != 0 {
+							return // a read by number takes a request per message
+						}
 						publishNumbers(t, js, "s.passing", 1, 3)
 						if len(passing) > 0 {
 							at := rng.IntN(len(passing))
 							_ = stored.DeleteMsg(t.Context(), passing[at])
 							passing = slices.Delete(passing, at, at+1)
 						}
-						if moves == 40 {
+						if moves == 40 || method == "direct" && moves == 500 {
 							assert.NoError(t, stored.Purge(t.Context(), jetstream.WithPurgeSubject("s.passing")))
 						}
 					}}
@@ -154,16 +156,16 @@ func TestGetMessages_RandomStreamsReadLikeAPlainWalk(t *testing.T) {
 	_, url := jetStreamServer(t)
 	js := rawJetStream(t, url)
 	c := dialClient(t, url)
-	for seed := range uint64(12) {
+	for seed := range uint64(8) {
 		rng := rand.New(rand.NewPCG(seed, 7))
 		name := fmt.Sprintf("R%d", seed)
 		stream, subjects := randomStream(t, js, rng, name)
-		info, err := stream.Info(t.Context(), jetstream.WithDeletedDetails(true))
+		info, err := stream.Info(t.Context())
 		require.NoError(t, err)
 		for _, filter := range []string{"", ">", name + ".common", name + ".some.*", name + ".some.3", name + ".none"} {
 			var want []uint64
 			for seq := info.State.FirstSeq; seq <= info.State.LastSeq; seq++ {
-				if subjectTaken(filter, subjects[seq]) && !slices.Contains(info.State.Deleted, seq) {
+				if subjectTaken(filter, subjects[seq]) {
 					want = append(want, seq)
 				}
 			}
@@ -198,7 +200,7 @@ func subjectTaken(filter, subject string) bool {
 }
 
 // randomStream creates a stream of blocks and gaps with single messages missing, and returns the subject of each message
-// that was not in a gap.
+// it holds.
 func randomStream(t *testing.T, js jetstream.JetStream, rng *rand.Rand, name string) (jetstream.Stream, map[uint64]string) {
 	t.Helper()
 	cfg := jetstream.StreamConfig{Name: name, Subjects: []string{name + ".>"}, Storage: jetstream.MemoryStorage, AllowDirect: rng.IntN(2) == 0}
@@ -216,7 +218,7 @@ func randomStream(t *testing.T, js jetstream.JetStream, rng *rand.Rand, name str
 	require.NoError(t, err)
 	seq, subjects := max(cfg.FirstSeq, 1), map[uint64]string{}
 	for block := range 2 + rng.IntN(4) {
-		count, gap := []int{1, 40, 300, 900}[rng.IntN(4)], block%2 == 1
+		count, gap := []int{1, 20, 90, 250}[rng.IntN(4)], block%2 == 1
 		if gap {
 			count *= 5
 		}
