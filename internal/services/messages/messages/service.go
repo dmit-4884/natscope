@@ -48,6 +48,8 @@ const skipDecodeMultiplier = 8
 // decoded JSON to the cap.
 func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*entities.MessagesResponse, error) {
 	opts := s.buildOptions(ctx, in)
+	// What is not decoded is needed only as far as the list shows it.
+	opts.CutPayloadsOver = decodeLimit(opts.MaxPayloadBytes)
 
 	resp, err := s.natsService.GetMessages(ctx, in.ConnectionID, in.StreamName, opts)
 	if err != nil {
@@ -74,13 +76,17 @@ func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*e
 // maxBytes after decode; pointer identity propagates results with no copy.
 func decodeableMessages(msgs []*entities.Message, maxBytes int32) []*entities.Message {
 	out := make([]*entities.Message, 0, len(msgs))
-	threshold := int64(maxBytes) * skipDecodeMultiplier
 	for _, m := range msgs {
-		if int64(m.DataSize) <= threshold {
+		if int64(m.DataSize) <= decodeLimit(maxBytes) {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+// decodeLimit is the size of the largest payload decoded for a preview of maxBytes.
+func decodeLimit(maxBytes int32) int64 {
+	return int64(maxBytes) * skipDecodeMultiplier
 }
 
 // Get fetches and decodes a single message, with the full payload unless the request caps it.

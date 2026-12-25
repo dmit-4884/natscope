@@ -4,13 +4,20 @@
 package messages
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/dmit-4884/natscope/internal/entities"
+
+	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 )
 
 // TestTruncateMessages_HappyPath verifies DataBase64 truncates on a clean
@@ -177,5 +184,55 @@ func TestTruncateMessages_CutsThePreviewBetweenCharacters(t *testing.T) {
 				t.Errorf("%s, shift %d: the preview of %d bytes ends in %q", name, shift, len(preview), preview[len(preview)-8:])
 			}
 		}
+	}
+}
+
+// pageReader answers a list with one message per size and keeps the options it was asked with.
+type pageReader struct {
+	natssvc.StreamReader
+	sizes []int
+	opts  entities.GetMessagesOptions
+}
+
+func (r *pageReader) GetMessages(_ context.Context, _, _ string, opts entities.GetMessagesOptions) (*entities.MessagesResponse, error) {
+	r.opts = opts
+	page := &entities.MessagesResponse{}
+	for _, size := range r.sizes {
+		page.Messages = append(page.Messages, &entities.Message{DataSize: size})
+	}
+	return page, nil
+}
+
+// sizesCodec keeps the sizes of the messages it decodes.
+type sizesCodec struct {
+	noCodec
+	decoded []int
+}
+
+func (c *sizesCodec) DecodeMessages(_ context.Context, messages []*entities.Message, _ bool) {
+	for _, message := range messages {
+		c.decoded = append(c.decoded, message.DataSize)
+	}
+}
+
+func TestList_LetsOnlyPayloadsItDoesNotDecodeBeCut(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		maxBytes int32
+		cutOver  int64
+		decoded  []int
+	}{
+		"a preview":     {maxBytes: 100, cutOver: 800, decoded: []int{100, 800}},
+		"whole bodies":  {maxBytes: 0, cutOver: 0, decoded: []int{100, 800, 801, 1 << 20}},
+		"a large limit": {maxBytes: math.MaxInt32, cutOver: math.MaxInt32 * 8, decoded: []int{100, 800, 801, 1 << 20}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			reader, codec := &pageReader{sizes: []int{100, 800, 801, 1 << 20}}, &sizesCodec{}
+			_, err := New(reader, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: &tt.maxBytes})
+			require.NoError(t, err)
+			assert.Equal(t, tt.cutOver, reader.opts.CutPayloadsOver)
+			assert.Equal(t, tt.decoded, codec.decoded)
+		})
 	}
 }
