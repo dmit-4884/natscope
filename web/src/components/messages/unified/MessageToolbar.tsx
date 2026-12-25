@@ -230,7 +230,7 @@ export function MessageToolbar(props: Props) {
                 variant="secondary"
                 size="sm"
                 icon={<ClipboardIcon className="w-3.5 h-3.5" />}
-                className={compareMode ? 'bg-accent-light border-blue-200 text-accent' : undefined}
+                className={compareMode ? 'bg-accent-light hover:bg-accent-light border-blue-200 text-accent' : undefined}
               >
                 Diff
               </Button>
