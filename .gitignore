@@ -124,3 +124,6 @@ web/blob-report/
 
 # IDE settings stay local
 .idea/
+
+# TypeScript build state
+*.tsbuildinfo
