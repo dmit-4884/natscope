@@ -231,5 +231,21 @@ func TestHandler_ValidateJson(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp.Msg.Result)
 		assert.True(t, resp.Msg.Result.Valid)
+		assert.Empty(t, resp.Msg.Result.GetError())
+	})
+
+	t.Run("Invalid", func(t *testing.T) {
+		t.Parallel()
+		proto := &stubProtoService{validateResult: &entities.ValidationResult{
+			Error:      "Validation rules do not compile",
+			Violations: []*entities.ValidationViolation{{FieldPath: "a", Message: "required", ConstraintId: "r"}},
+		}}
+
+		resp, err := New(&mockPublishService{}, proto).ValidateJson(t.Context(), connect.NewRequest(&publishpb.ValidateJsonRequest{}))
+		require.NoError(t, err)
+		assert.False(t, resp.Msg.Result.Valid)
+		assert.Equal(t, "Validation rules do not compile", resp.Msg.Result.GetError())
+		require.Len(t, resp.Msg.Result.Violations, 1)
+		assert.Equal(t, "a", resp.Msg.Result.Violations[0].FieldPath)
 	})
 }

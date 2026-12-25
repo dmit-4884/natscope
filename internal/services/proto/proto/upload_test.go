@@ -241,3 +241,44 @@ func TestUploadSchema_PrunesOldRevisions(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrProtoDescriptorNotFound)
 	assert.True(t, stored[0].Active)
 }
+
+func TestValidateJSON(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src := env.createUpload(t)
+	set := prototest.DescriptorSet(t, map[string]string{"rules.proto": `syntax = "proto3";
+package rules;
+import "buf/validate/validate.proto";
+message Named { string name = 1 [(buf.validate.field).string.min_len = 2]; }
+message Wrong { int32 n = 1 [(buf.validate.field).cel = {id: "wrong", message: "m", expression: "this.nope("}]; }
+message Fails { int32 n = 1 [(buf.validate.field).cel = {id: "fails", message: "m", expression: "10 / (this - 1) > 0"}]; }
+`})
+	_, outcome, err := env.svc.UploadSchema(t.Context(), src.Id, entities.SchemaUpload{DescriptorSet: set})
+	require.NoError(t, err)
+	require.True(t, outcome.Valid, "diagnostics: %v", outcome.Diagnostics)
+
+	for _, tt := range []struct {
+		name, messageType, json string
+		valid                   bool
+		violations              int
+		wantErr                 string
+	}{
+		{name: "fits the rules", messageType: "rules.Named", json: `{"name":"ab"}`, valid: true},
+		{name: "breaks a rule", messageType: "rules.Named", json: `{"name":"a"}`, violations: 1},
+		{name: "is no message of the type", messageType: "rules.Named", json: `{"name":1}`, wantErr: "Cannot convert JSON"},
+		{name: "a rule that does not compile", messageType: "rules.Wrong", json: `{"n":1}`, wantErr: "compil"},
+		{name: "a rule that fails", messageType: "rules.Fails", json: `{"n":1}`, wantErr: "failed at runtime"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := env.svc.ValidateJSON(t.Context(), entities.CodecRequest{SourceID: src.Id, MessageType: tt.messageType, JSON: []byte(tt.json)})
+			assert.Equal(t, tt.valid, got.Valid)
+			assert.Len(t, got.Violations, tt.violations)
+			if tt.wantErr == "" {
+				assert.Empty(t, got.Error)
+				return
+			}
+			assert.Contains(t, got.Error, tt.wantErr)
+		})
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"github.com/bufbuild/protocompile"
 
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
@@ -15,10 +16,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
 
-// DescriptorSet compiles sources into FileDescriptorSet bytes that include all imports.
+// DescriptorSet compiles sources, which may import buf/validate/validate.proto, into FileDescriptorSet bytes that include all
+// imports.
 func DescriptorSet(tb testing.TB, sources map[string]string) []byte {
 	tb.Helper()
 	targets := make([]string, 0, len(sources))
@@ -28,8 +31,14 @@ func DescriptorSet(tb testing.TB, sources map[string]string) []byte {
 	slices.Sort(targets)
 
 	compiler := protocompile.Compiler{
-		Resolver: protocompile.WithStandardImports(&protocompile.SourceResolver{
-			Accessor: protocompile.SourceAccessorFromMap(sources),
+		Resolver: protocompile.WithStandardImports(protocompile.CompositeResolver{
+			&protocompile.SourceResolver{Accessor: protocompile.SourceAccessorFromMap(sources)},
+			protocompile.ResolverFunc(func(path string) (protocompile.SearchResult, error) {
+				if path != validate.File_buf_validate_validate_proto.Path() {
+					return protocompile.SearchResult{}, protoregistry.NotFound
+				}
+				return protocompile.SearchResult{Desc: validate.File_buf_validate_validate_proto}, nil
+			}),
 		}),
 		SourceInfoMode: protocompile.SourceInfoStandard,
 	}

@@ -63,7 +63,7 @@ type Codec interface {
 	// snapshot.
 	EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]byte, error)
 
-	// ValidateJSON encodes JSON and validates the message.
+	// ValidateJSON encodes JSON and validates the message; a failure to encode it or to run its rules is in the result.
 	ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult
 }
 

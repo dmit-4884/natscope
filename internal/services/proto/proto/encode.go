@@ -78,12 +78,11 @@ func (s *Service) EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]b
 	return out.framed, nil
 }
 
-// ValidateJSON encodes JSON and validates the message; a failure to encode it is in the result.
+// ValidateJSON encodes JSON and validates the message; a failure to encode it or to run its rules is in the result.
 func (s *Service) ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult {
 	out, err := s.encode(ctx, req)
 	if err != nil {
 		return &entities.ValidationResult{Error: err.Error()}
 	}
-	violations := out.schema.Validate(out.md, out.message).Violations
-	return &entities.ValidationResult{Valid: len(violations) == 0, Violations: violations}
+	return out.schema.Validate(out.md, out.message)
 }
