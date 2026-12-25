@@ -18,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
+	"github.com/altessa-s/go-atlas-core/runtime/concurrency"
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
@@ -61,11 +62,9 @@ func validateStoredKVKey(key string) error {
 	return natsutil.ValidateLiteralSubject(key)
 }
 
-// ListKVBuckets returns all KeyValue buckets in the connection.
+// ListKVBuckets returns all KeyValue buckets in the connection. How many requests it takes depends on the number of
+// streams, so each has a deadline of its own.
 func (c *Client) ListKVBuckets(ctx context.Context) ([]entities.KVBucketInfo, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
-	defer cancel()
-
 	var buckets []entities.KVBucketInfo //nolint:prealloc
 	listed := map[string]bool{}
 	lister := c.jetStream.KeyValueStores(ctx)
@@ -93,27 +92,32 @@ func (c *Client) ListKVBuckets(ctx context.Context) ([]entities.KVBucketInfo, er
 
 // unlistedKVStatuses reads the buckets a subject-filtered listing misses, such as mirrors, whose streams have no subjects.
 func (c *Client) unlistedKVStatuses(ctx context.Context, listed map[string]bool) ([]jetstream.KeyValueStatus, error) {
-	var statuses []jetstream.KeyValueStatus
+	var unlisted []string
 	names := c.jetStream.StreamNames(ctx)
 	for name := range names.Name() {
-		bucket, ok := strings.CutPrefix(name, kvStreamPrefix)
-		if !ok || listed[bucket] {
-			continue
-		}
-		kv, err := c.jetStream.KeyValue(ctx, bucket)
-		if err != nil {
-			continue
-		}
-		status, err := kv.Status(ctx)
-		if err != nil {
-			return nil, wrapErr(err)
-		}
-		if isKVBucket(status) {
-			statuses = append(statuses, status)
+		if bucket, ok := strings.CutPrefix(name, kvStreamPrefix); ok && !listed[bucket] {
+			unlisted = append(unlisted, bucket)
 		}
 	}
 	if err := names.Err(); err != nil {
 		return nil, wrapErr(err)
+	}
+	found, err := concurrency.ProcessCollect(ctx, unlisted, func(ctx context.Context, bucket string) (jetstream.KeyValueStatus, error) {
+		_, status, err := c.openKVBucket(ctx, bucket)
+		if errors.Is(err, errs.ErrNATSTimeout) || errors.Is(err, errs.ErrNATSConnectionClosed) || ctx.Err() != nil {
+			return nil, err
+		}
+		// Any other stream may have such a name, and one may be gone since it was listed.
+		return status, nil
+	}, concurrency.WithConcurrency[string](optimalFetchConcurrency()), concurrency.WithStopOnError[string]())
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	statuses := make([]jetstream.KeyValueStatus, 0, len(found))
+	for _, status := range found {
+		if status != nil {
+			statuses = append(statuses, status)
+		}
 	}
 	return statuses, nil
 }

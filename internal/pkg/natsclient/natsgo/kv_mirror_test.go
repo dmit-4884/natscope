@@ -4,6 +4,8 @@
 package natsgo
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,4 +54,30 @@ func TestKVMirror_IsListed(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]string{"CONFIG": "", "CONFIG_EU": "CONFIG"}, mirrorOf)
+}
+
+// TestListKVBuckets_ListsManyMirrorsOverASlowLink has more buckets to look at one by one than requests fit in the time of
+// a single read.
+func TestListKVBuckets_ListsManyMirrorsOverASlowLink(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	js := rawJetStream(t, url)
+	_, err := js.CreateKeyValue(t.Context(), jetstream.KeyValueConfig{Bucket: "CONFIG"})
+	require.NoError(t, err)
+	want := []string{"CONFIG"}
+	for i := range 20 {
+		name := fmt.Sprintf("CONFIG_%d", i)
+		_, err = js.CreateKeyValue(t.Context(), jetstream.KeyValueConfig{Bucket: name, Mirror: &jetstream.StreamSource{Name: "CONFIG"}})
+		require.NoError(t, err)
+		want = append(want, name)
+	}
+
+	buckets, err := dialClient(t, distant(t, strings.TrimPrefix(url, "nats://"), 100*time.Millisecond)).ListKVBuckets(t.Context())
+
+	require.NoError(t, err)
+	names := make([]string, 0, len(buckets))
+	for _, b := range buckets {
+		names = append(names, b.Bucket)
+	}
+	assert.ElementsMatch(t, want, names)
 }
