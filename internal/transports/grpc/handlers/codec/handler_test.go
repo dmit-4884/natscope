@@ -22,23 +22,11 @@ import (
 // mockProtoSvc embeds proto.Codec; only codec methods are overridden.
 type mockProtoSvc struct {
 	protosvc.Codec
-	decodeResult   *entities.DecodeResult
-	encodeResult   *entities.EncodeResult
-	validateResult *entities.ValidationResult
+	decodeResult *entities.DecodeResult
 }
 
 func (m *mockProtoSvc) Decode(_ context.Context, _ entities.CodecRequest) *entities.DecodeResult {
 	return m.decodeResult
-}
-
-func (m *mockProtoSvc) Encode(_ context.Context, _ entities.CodecRequest) *entities.EncodeResult {
-	return m.encodeResult
-}
-
-func (m *mockProtoSvc) Validate(
-	_ context.Context, _ entities.CodecRequest,
-) *entities.ValidationResult {
-	return m.validateResult
 }
 
 // --- Tests ---
@@ -63,48 +51,5 @@ func TestHandler_DecodeMessage(t *testing.T) {
 		require.NotNil(t, resp.Msg.Result)
 		assert.Equal(t, "test.Msg", resp.Msg.Result.MessageType)
 		assert.Equal(t, `{"a":1}`, resp.Msg.Result.Data)
-	})
-}
-
-func TestHandler_EncodeMessage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		svc := &mockProtoSvc{encodeResult: &entities.EncodeResult{Data: []byte{1, 2, 3}}}
-		handler := New(svc)
-
-		resp, err := handler.EncodeMessage(t.Context(), connect.NewRequest(&codecpb.EncodeMessageRequest{
-			Data:        `{"a":1}`,
-			SourceId:    "src-1",
-			MessageType: "test.Msg",
-		}))
-		require.NoError(t, err)
-		require.NotNil(t, resp.Msg.Result)
-		assert.Equal(t, int64(3), resp.Msg.Result.DataSize)
-		assert.Equal(t, []byte{1, 2, 3}, resp.Msg.Result.Data)
-	})
-}
-
-func TestHandler_ValidateMessage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		svc := &mockProtoSvc{validateResult: &entities.ValidationResult{
-			Valid:      false,
-			Violations: []*entities.ValidationViolation{{FieldPath: "a", Message: "required"}},
-		}}
-		handler := New(svc)
-
-		resp, err := handler.ValidateMessage(t.Context(), connect.NewRequest(&codecpb.ValidateMessageRequest{
-			Data:        []byte{0x01},
-			SourceId:    "src-1",
-			MessageType: "test.Msg",
-		}))
-		require.NoError(t, err)
-		require.NotNil(t, resp.Msg.Result)
-		assert.False(t, resp.Msg.Result.Valid)
-		assert.Len(t, resp.Msg.Result.Violations, 1)
 	})
 }

@@ -18,17 +18,14 @@ test.beforeAll(cleanup)
 test.afterAll(cleanup)
 
 test.describe('templates: CRUD', () => {
-  test('CHK create, get, list, update, delete', async () => {
+  test('CHK create, list, update, delete', async () => {
     const created = await A.createTemplate({ name: tname('crud'), subject: 'audit.tpl.x', data: '{"a":1}', headers: [{ name: 'H', values: ['v', 'w'] }] })
     const id = (created.template as { id?: string }).id!
-    expect((await A.listTemplates()).templates?.some((t) => t.id === id)).toBe(true)
-
-    const got = (await A.call<{ template?: { name?: string; data?: string } }>(A.SVC.templates, 'GetTemplate', { id })).template
-    expect(got?.name).toBe(tname('crud'))
+    const listed = async () => (await A.listTemplates()).templates?.find((t) => t.id === id)
+    expect((await listed())?.name).toBe(tname('crud'))
 
     await A.call(A.SVC.templates, 'UpdateTemplate', { id, data: '{"a":2}' })
-    const after = (await A.call<{ template?: { data?: string } }>(A.SVC.templates, 'GetTemplate', { id })).template
-    expect(after?.data).toContain('"a":2')
+    expect((await listed())?.data).toContain('"a":2')
 
     await A.deleteTemplate(id)
     expect(((await A.listTemplates()).templates ?? []).some((t) => t.id === id)).toBe(false)
@@ -50,8 +47,8 @@ test.describe('templates: batch & validation', () => {
     await expect(A.createTemplate({ name: '', data: '{}' })).rejects.toBeInstanceOf(A.ConnectError)
   })
 
-  test('CHK [P2] GetTemplate with non-UUID id rejected (string.uuid)', async () => {
-    await expect(A.call(A.SVC.templates, 'GetTemplate', { id: 'nope' })).rejects.toBeInstanceOf(A.ConnectError)
+  test('CHK [P2] UpdateTemplate with non-UUID id rejected (string.uuid)', async () => {
+    await expect(A.call(A.SVC.templates, 'UpdateTemplate', { id: 'nope' })).rejects.toBeInstanceOf(A.ConnectError)
   })
 
   test('CHK [P2] negative page_size rejected (int32.gte=0)', async () => {

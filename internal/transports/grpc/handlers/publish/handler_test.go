@@ -49,16 +49,11 @@ func (m *mockPublishService) Request(_ context.Context, in *entities.RequestMess
 	return m.reply, m.err
 }
 
-// stubProtoService embeds protosvc.Codec; only Encode/ValidateJSON are used here.
+// stubProtoService embeds protosvc.Codec; only ValidateJSON is used here.
 type stubProtoService struct {
 	protosvc.Codec
 
-	encodeResult   *entities.EncodeResult
 	validateResult *entities.ValidationResult
-}
-
-func (s *stubProtoService) Encode(_ context.Context, _ entities.CodecRequest) *entities.EncodeResult {
-	return s.encodeResult
 }
 
 func (s *stubProtoService) ValidateJSON(_ context.Context, _ entities.CodecRequest) *entities.ValidationResult {
@@ -217,25 +212,6 @@ func TestHandler_RequestMessage(t *testing.T) {
 			Subject:      "svc.ping",
 		}))
 		assert.ErrorIs(t, err, errs.ErrNATSNoResponders)
-	})
-}
-
-func TestHandler_EncodeMessage(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		proto := &stubProtoService{encodeResult: &entities.EncodeResult{Data: []byte("hello")}}
-		handler := New(&mockPublishService{}, proto)
-
-		resp, err := handler.EncodeMessage(t.Context(), connect.NewRequest(&publishpb.EncodeMessageRequest{
-			SourceId:    "src-1",
-			MessageType: "api.v1.Order",
-			Data:        `{"id":"1"}`,
-		}))
-		require.NoError(t, err)
-		assert.Equal(t, int64(5), resp.Msg.DataSize)
-		assert.Equal(t, []byte("hello"), resp.Msg.Data)
 	})
 }
 

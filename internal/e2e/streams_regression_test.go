@@ -18,7 +18,6 @@ import (
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
-	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
@@ -54,11 +53,9 @@ func TestStreamRepublishClearDoesNotLoop(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	stats, err := env.stats.GetStreamStats(ctx, connect.NewRequest(&statspb.GetStreamStatsRequest{
-		ConnectionId: connID, StreamName: stream,
-	}))
+	got, err := env.streams.GetStream(ctx, connect.NewRequest(&streamspb.GetStreamRequest{ConnectionId: connID, StreamName: stream}))
 	require.NoError(t, err)
-	assert.EqualValues(t, 6, stats.Msg.GetStream().GetMessages(),
+	assert.EqualValues(t, 6, got.Msg.GetStream().GetState().GetMsgs(),
 		"one publish after clearing republish must add exactly one message, not trigger a self-republish loop")
 }
 
@@ -183,7 +180,7 @@ func TestStreamDollarPrefixRejected(t *testing.T) {
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: "$hidden", Subjects: []string{"hid.>"},
 	}))
-	require.Error(t, err, "a $-prefixed stream would be invisible to ListStreams/GetAllStreamsStats")
+	require.Error(t, err, "a $-prefixed stream would be invisible to ListStreams")
 	assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 }
 
@@ -323,8 +320,8 @@ func TestConsumerPauseValidationAndPrecision(t *testing.T) {
 	assert.Equal(t, "2030-01-01T00:00:00.5Z", *resp.Msg.PauseUntil, "fractional seconds must not be truncated")
 }
 
-// TestStreamStatsSubjectsPopulated checks that GetStreamStats reports per-subject message counts.
-func TestStreamStatsSubjectsPopulated(t *testing.T) {
+// TestStreamStateCountsSubjects checks that GetStream tells how many subjects have messages.
+func TestStreamStateCountsSubjects(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 	connID := createTestConnection(t, env, "stream-subjects-stats", env.natsURL, nil)
@@ -342,12 +339,9 @@ func TestStreamStatsSubjectsPopulated(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	stats, err := env.stats.GetStreamStats(ctx, connect.NewRequest(&statspb.GetStreamStatsRequest{
-		ConnectionId: connID, StreamName: stream,
-	}))
+	got, err := env.streams.GetStream(ctx, connect.NewRequest(&streamspb.GetStreamRequest{ConnectionId: connID, StreamName: stream}))
 	require.NoError(t, err)
-	assert.Len(t, stats.Msg.GetStream().GetSubjects(), 3, "per-subject message counts must be populated")
-	assert.EqualValues(t, 1, stats.Msg.GetStream().GetSubjects()["sf.a"])
+	assert.EqualValues(t, 3, got.Msg.GetStream().GetState().GetNumSubjects())
 }
 
 // TestStreamLimits_RefuseOtherNegativeNumbers checks that only -1 stands for no limit: NATS turns any other negative number

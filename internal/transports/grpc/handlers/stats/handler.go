@@ -11,9 +11,8 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
-
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	statsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats/grpc_nats_statsconnect"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
@@ -44,34 +43,6 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 		grpchelpers.NewHandlerErrorInterceptor(nil),
 	))
 	return statsconnect.NewStatsServiceHandler(h, opts...)
-}
-
-// GetAllStreamsStats returns stats for all streams on a connection.
-func (h *Handler) GetAllStreamsStats(
-	ctx context.Context,
-	req *connect.Request[statspb.GetAllStreamsStatsRequest],
-) (*connect.Response[statspb.GetAllStreamsStatsResponse], error) {
-	stats, err := h.natsService.GetAllStreamsStats(ctx, req.Msg.ConnectionId)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&statspb.GetAllStreamsStatsResponse{
-		Streams: *convert.Convert(stats, &[]*natspb.StreamStats{}, grpchelpers.ProtoCodecs),
-	}), nil
-}
-
-// GetStreamStats returns stats for a specific stream.
-func (h *Handler) GetStreamStats(
-	ctx context.Context,
-	req *connect.Request[statspb.GetStreamStatsRequest],
-) (*connect.Response[statspb.GetStreamStatsResponse], error) {
-	s, err := h.natsService.GetStreamStats(ctx, req.Msg.ConnectionId, req.Msg.StreamName)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&statspb.GetStreamStatsResponse{
-		Stream: convert.Convert(s, &natspb.StreamStats{}, grpchelpers.ProtoCodecs),
-	}), nil
 }
 
 // GetAllConsumers returns every readable consumer across all streams, with the streams and the unreadable ones.

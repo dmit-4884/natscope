@@ -5,6 +5,7 @@ package e2e
 
 import (
 	"encoding/base64"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -159,10 +160,8 @@ func TestManagementOps(t *testing.T) {
 		}))
 		require.NoError(t, err)
 
-		_, err = env.management.PutObject(ctx, connect.NewRequest(&managementpb.PutObjectRequest{
-			ConnectionId: connID, Bucket: objBucket, Name: "f.txt", Data: []byte("x"),
-		}))
-		require.Error(t, err, "a sealed object bucket must reject new objects")
+		status, _ := objectHTTP(t, env, http.MethodPut, connID, objBucket, "f.txt", "", strings.NewReader("x"))
+		require.GreaterOrEqual(t, status, http.StatusBadRequest, "a sealed object bucket must reject new objects")
 	})
 
 	t.Run("mappings batch save (created/updated) and health check", func(t *testing.T) {

@@ -4,6 +4,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -421,8 +422,8 @@ func TestBucketDeleteSealRefusesPlainStream(t *testing.T) {
 	})
 }
 
-// TestPutObjectCapacityGuardPreservesOriginal checks that an overwrite exceeding max_bytes keeps the original.
-func TestPutObjectCapacityGuardPreservesOriginal(t *testing.T) {
+// TestObjectUploadCapacityGuardPreservesOriginal checks that an overwrite exceeding max_bytes keeps the original.
+func TestObjectUploadCapacityGuardPreservesOriginal(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 	connID := kvObjTestConn(t, env, "qa-obj-capacity")
@@ -436,18 +437,14 @@ func TestPutObjectCapacityGuardPreservesOriginal(t *testing.T) {
 	for i := range original {
 		original[i] = byte(i)
 	}
-	putResp, err := env.management.PutObject(ctx, connect.NewRequest(&managementpb.PutObjectRequest{
-		ConnectionId: connID, Bucket: "qow", Name: "doc", Data: original,
-	}))
+	uploadObject(t, env, connID, "qow", "doc", original)
+	stored, err := env.management.GetObject(ctx, connect.NewRequest(&managementpb.GetObjectRequest{ConnectionId: connID, Bucket: "qow", Name: "doc"}))
 	require.NoError(t, err)
-	originalDigest := putResp.Msg.GetInfo().GetDigest()
+	originalDigest := stored.Msg.GetInfo().GetDigest()
 
 	oversized := make([]byte, 300_000)
-	_, err = env.management.PutObject(ctx, connect.NewRequest(&managementpb.PutObjectRequest{
-		ConnectionId: connID, Bucket: "qow", Name: "doc", Data: oversized,
-	}))
-	require.Error(t, err, "an overwrite that would exceed max_bytes must be rejected")
-	assert.Equal(t, connect.CodeResourceExhausted, connect.CodeOf(err))
+	status, _ := objectHTTP(t, env, http.MethodPut, connID, "qow", "doc", "", bytes.NewReader(oversized))
+	assert.Equal(t, http.StatusTooManyRequests, status, "an overwrite that would exceed max_bytes must be rejected")
 
 	getResp, err := env.management.GetObject(ctx, connect.NewRequest(&managementpb.GetObjectRequest{
 		ConnectionId: connID, Bucket: "qow", Name: "doc",
@@ -457,8 +454,8 @@ func TestPutObjectCapacityGuardPreservesOriginal(t *testing.T) {
 	assert.Equal(t, originalDigest, getResp.Msg.GetInfo().GetDigest())
 }
 
-// TestConcurrentPutObjectSameName checks that concurrent Puts of one name leave consistent data and few orphaned chunks.
-func TestConcurrentPutObjectSameName(t *testing.T) {
+// TestConcurrentObjectUploadsSameName checks that concurrent uploads of one name leave consistent data and few orphaned chunks.
+func TestConcurrentObjectUploadsSameName(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 	connID := kvObjTestConn(t, env, "qa-obj-concurrent")
@@ -483,10 +480,8 @@ func TestConcurrentPutObjectSameName(t *testing.T) {
 			for j := range data {
 				data[j] = byte(i)
 			}
-			_, err := env.management.PutObject(ctx, connect.NewRequest(&managementpb.PutObjectRequest{
-				ConnectionId: connID, Bucket: "orph", Name: "same", Data: data,
-			}))
-			assert.NoError(t, err)
+			status, _ := objectHTTP(t, env, http.MethodPut, connID, "orph", "same", "", bytes.NewReader(data))
+			assert.Equal(t, http.StatusNoContent, status)
 		}(i)
 	}
 	wg.Wait()
@@ -510,7 +505,7 @@ func TestConcurrentPutObjectSameName(t *testing.T) {
 	streamInfo, err := stream.Info(ctx)
 	require.NoError(t, err)
 	assert.Less(t, streamInfo.State.Bytes, uint64(objSize*maxOrphanFactor),
-		"serialized PutObject must not leave the stream full of orphaned chunks from losing writers")
+		"serialized uploads must not leave the stream full of orphaned chunks from losing writers")
 }
 
 // TestObjectLinkReflectedInAPI checks that ListObjects flags links and GetObject follows them.

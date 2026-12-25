@@ -59,16 +59,9 @@ type Codec interface {
 	// DetectTypes ranks the message types of one source, or of every enabled source, by how well data decodes as each.
 	DetectTypes(ctx context.Context, data []byte, sourceID string, limit int) ([]entities.TypeCandidate, error)
 
-	// Encode converts JSON data to protobuf binary format using the resolved
-	// snapshot. Like Decode and the validations, it puts a failure into the result.
-	Encode(ctx context.Context, req entities.CodecRequest) *entities.EncodeResult
-
 	// EncodeRaw converts JSON data to raw protobuf bytes using the resolved
 	// snapshot.
 	EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]byte, error)
-
-	// Validate validates req.Data against buf.validate rules within a snapshot.
-	Validate(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult
 
 	// ValidateJSON encodes JSON and validates the message.
 	ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult

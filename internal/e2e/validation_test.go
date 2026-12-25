@@ -118,13 +118,14 @@ func TestValidation(t *testing.T) {
 			connect.CodeInvalidArgument,
 		},
 		{
-			"templates.Get non-uuid id",
+			"templates.Update non-uuid id",
 			func() error {
-				_, err := env.templates.GetTemplate(ctx, connect.NewRequest(&templatespb.GetTemplateRequest{Id: "nope"}))
+				_, err := env.templates.UpdateTemplate(ctx, connect.NewRequest(&templatespb.UpdateTemplateRequest{Id: "nope"}))
 				return err
 			},
 			connect.CodeInvalidArgument,
 		},
+
 		{
 			"templates.BatchCreate empty list",
 			func() error {
@@ -224,15 +225,16 @@ func TestValidation(t *testing.T) {
 			connect.CodeInvalidArgument,
 		},
 		{
-			"codec.EncodeMessage missing data",
+			"publish.ValidateJson missing data",
 			func() error {
-				_, err := env.codec.EncodeMessage(ctx, connect.NewRequest(&codecpb.EncodeMessageRequest{
+				_, err := env.publish.ValidateJson(ctx, connect.NewRequest(&publishpb.ValidateJsonRequest{
 					MessageType: "a.B", SourceId: "s",
 				}))
 				return err
 			},
 			connect.CodeInvalidArgument,
 		},
+
 		{
 			"registry.DescribeType missing full_name/source_id",
 			func() error {
@@ -314,16 +316,7 @@ func TestValidation(t *testing.T) {
 			},
 			connect.CodeInvalidArgument,
 		},
-		{
-			"stats.GetStreamStats missing connection_id",
-			func() error {
-				_, err := env.stats.GetStreamStats(ctx, connect.NewRequest(&statspb.GetStreamStatsRequest{
-					StreamName: "x",
-				}))
-				return err
-			},
-			connect.CodeInvalidArgument,
-		},
+
 		{
 			"stats.GetHealth missing connection_id",
 			func() error {

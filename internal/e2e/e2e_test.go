@@ -275,13 +275,7 @@ func TestE2E(t *testing.T) {
 		}))
 		require.NoError(t, err)
 
-		// Stats: stream stats, server info, health.
-		statsResp, err := env.stats.GetStreamStats(ctx, connect.NewRequest(&statspb.GetStreamStatsRequest{
-			ConnectionId: connectionID,
-			StreamName:   streamName,
-		}))
-		require.NoError(t, err)
-		require.NotNil(t, statsResp.Msg.GetStream())
+		// Stats: server info, health.
 
 		srvResp, err := env.stats.GetServerInfo(ctx, connect.NewRequest(&statspb.GetServerInfoRequest{
 			ConnectionId: connectionID,
@@ -498,15 +492,7 @@ func TestE2E(t *testing.T) {
 		}))
 		require.NoError(t, err)
 
-		putResp, err := env.management.PutObject(ctx, connect.NewRequest(&managementpb.PutObjectRequest{
-			ConnectionId: connectionID,
-			Bucket:       bucket,
-			Name:         "file.txt",
-			Data:         []byte("object-payload-e2e"),
-		}))
-		require.NoError(t, err)
-		require.NotNil(t, putResp.Msg.GetInfo())
-		assert.Equal(t, "file.txt", putResp.Msg.GetInfo().GetName())
+		uploadObject(t, env, connectionID, bucket, "file.txt", []byte("object-payload-e2e"))
 
 		getResp, err := env.management.GetObject(ctx, connect.NewRequest(&managementpb.GetObjectRequest{
 			ConnectionId: connectionID,
@@ -515,6 +501,7 @@ func TestE2E(t *testing.T) {
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, []byte("object-payload-e2e"), getResp.Msg.GetData())
+		assert.Equal(t, "file.txt", getResp.Msg.GetInfo().GetName())
 
 		listResp, err := env.management.ListObjects(ctx, connect.NewRequest(&managementpb.ListObjectsRequest{
 			ConnectionId: connectionID,
@@ -592,13 +579,10 @@ func TestE2E(t *testing.T) {
 		for _, tt := range listResp.Msg.GetTemplates() {
 			if tt.GetId() == tmplID {
 				found = true
+				assert.Equal(t, "e2e-template", tt.GetName())
 			}
 		}
 		assert.True(t, found, "created template should be listed")
-
-		getResp, err := env.templates.GetTemplate(ctx, connect.NewRequest(&templatespb.GetTemplateRequest{Id: tmplID}))
-		require.NoError(t, err)
-		assert.Equal(t, "e2e-template", getResp.Msg.GetTemplate().GetName())
 
 		newName := "e2e-template-renamed"
 		updResp, err := env.templates.UpdateTemplate(ctx, connect.NewRequest(&templatespb.UpdateTemplateRequest{

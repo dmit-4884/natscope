@@ -135,16 +135,6 @@ message WireField {
   repeated WireField message = 9;
 }
 
-// Defines result of protobuf message encoding.
-message EncodeResult {
-  // Required. Encoded protobuf message as binary bytes.
-  bytes data = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Required. Size of the encoded message in bytes.
-  int64 data_size = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-  // Optional. Error message if encoding failed.
-  optional string error = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
 // Defines result of protobuf message validation.
 message ValidationResult {
   // Required. Whether the message passes all validation rules.

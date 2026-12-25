@@ -19,9 +19,6 @@ service TemplatesService {
   // Updates an existing template (partial update — only set fields are applied).
   rpc UpdateTemplate(UpdateTemplateRequest) returns (UpdateTemplateResponse) {}
 
-  // Retrieves a single template by id.
-  rpc GetTemplate(GetTemplateRequest) returns (GetTemplateResponse) {}
-
   // Lists templates (AIP-158 pagination).
   rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse) {}
 
@@ -97,18 +94,6 @@ message WildcardsPatch {
   repeated string values = 1 [(buf.validate.field).repeated.max_items = 256];
 }
 message UpdateTemplateResponse {
-  .natscope.types.templates.MessageTemplate template = 1;
-}
-
-message GetTemplateRequest {
-  // Required. Identifier of the template to retrieve.
-  string id = 1 [
-    (google.api.field_behavior) = REQUIRED,
-    (buf.validate.field).required = true,
-    (buf.validate.field).string.uuid = true
-  ];
-}
-message GetTemplateResponse {
   .natscope.types.templates.MessageTemplate template = 1;
 }
 

@@ -38,12 +38,16 @@ test.describe('proto: registry', () => {
 test.describe('proto: codec roundtrip', () => {
   const json = '{"name":"hi","count":5,"tags":["a","b"],"color":"GREEN","inner":{"label":"L","depth":2},"scores":{"x":1}}'
 
-  test('CHK EncodeMessage produces wire bytes; DecodeMessage recovers the values', async () => {
-    const enc = (await A.encodeMessage({ messageType: MESSAGE_TYPE, data: json, sourceId })) as { result?: { data?: string; dataSize?: string } }
-    expect(enc.result?.data, 'encoded bytes present').toBeTruthy()
-    expect(Number(enc.result?.dataSize ?? '0')).toBeGreaterThan(0)
+  test('CHK PublishMessage encodes to wire bytes; DecodeMessage recovers the values', async () => {
+    await A.createStream(cid, N.stream, { subjects: [N.wildcard], storage: 1 })
+    const pub = await A.call<{ sequence?: string }>(A.SVC.publish, 'PublishMessage', {
+      connectionId: cid, subject: N.subject('raw'), messageType: MESSAGE_TYPE, sourceId, data: json,
+    })
+    const data = (await A.getMessage(cid, N.stream, Number(pub.sequence))).message?.dataBase64
+    await A.deleteStream(cid, N.stream)
+    expect(data, 'encoded bytes present').toBeTruthy()
 
-    const dec = (await A.decodeMessage({ data: enc.result!.data, messageType: MESSAGE_TYPE, sourceId })) as { result?: { data?: string } }
+    const dec = (await A.decodeMessage({ data, messageType: MESSAGE_TYPE, sourceId })) as { result?: { data?: string } }
     const decoded = JSON.parse(dec.result?.data ?? '{}')
     expect(decoded.name).toBe('hi')
     expect(Number(decoded.count)).toBe(5)

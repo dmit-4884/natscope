@@ -13,9 +13,6 @@ import (
 type Service interface {
 	Create(ctx context.Context, in *entities.MessageTemplateCreate) (*entities.MessageTemplate, error)
 
-	// Get returns errs.ErrMessageTemplateNotFound if absent.
-	Get(ctx context.Context, id string) (*entities.MessageTemplate, error)
-
 	// Update applies a partial patch; errs.ErrMessageTemplateNotFound if absent.
 	Update(ctx context.Context, in *entities.MessageTemplateUpdate) (*entities.MessageTemplate, error)
 

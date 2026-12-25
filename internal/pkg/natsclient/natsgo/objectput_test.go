@@ -36,6 +36,10 @@ func limitedBucket(t *testing.T, maxBytes int64) (*Client, jetstream.ObjectStore
 	return dialClient(t, url), store, stream
 }
 
+func putObject(ctx context.Context, c *Client, bucket string, meta entities.ObjectMeta, data []byte) (*entities.ObjectInfo, error) {
+	return c.PutObjectStream(ctx, bucket, meta, bytes.NewReader(data), int64(len(data)))
+}
+
 func put(t *testing.T, c *Client, meta entities.ObjectMeta, content []byte, size int64) error {
 	t.Helper()
 	_, err := c.PutObjectStream(t.Context(), "B", meta, bytes.NewReader(content), size)
@@ -90,7 +94,7 @@ func TestPutObject_StoresWhatNATSClientsRead(t *testing.T) {
 	}
 
 	for _, data := range [][]byte{[]byte("first"), content} {
-		info, err := c.PutObject(t.Context(), "B", meta, data)
+		info, err := putObject(t.Context(), c, "B", meta, data)
 		require.NoError(t, err)
 		requireObject(t, store, meta.Name, data)
 
@@ -105,7 +109,7 @@ func TestPutObject_StoresWhatNATSClientsRead(t *testing.T) {
 	}
 	assert.EqualValues(t, 4, storedMessages(t, stream), "three chunks and the metadata, without the replaced version")
 
-	_, err := c.PutObject(t.Context(), "B", entities.ObjectMeta{Name: "empty"}, nil)
+	_, err := putObject(t.Context(), c, "B", entities.ObjectMeta{Name: "empty"}, nil)
 	require.NoError(t, err)
 	requireObject(t, store, "empty", nil)
 }

@@ -22,19 +22,19 @@ test.afterAll(async () => {
 test.describe('objects: put/get', () => {
   test('CHK put then get round-trips bytes and reports size + digest', async () => {
     const body = 'hello-object-store-payload'
-    const put = await A.putObject(cid, BUCKET, 'greeting.txt', body, { description: 'greeting' })
-    expect(Number(put.info?.size)).toBe(Buffer.byteLength(body))
-    expect(String(put.info?.digest ?? '')).toContain('SHA-256=')
+    await A.putObject(cid, BUCKET, 'greeting.txt', body, 'greeting')
     const got = await A.getObject(cid, BUCKET, 'greeting.txt')
+    expect(Number(got.info?.size)).toBe(Buffer.byteLength(body))
+    expect(String(got.info?.digest ?? '')).toContain('SHA-256=')
     expect(A.unb64(got.data ?? '').toString('utf8')).toBe(body)
   })
 
   test('CHK multi-chunk large object (>128KB) has chunks > 1 and round-trips', async () => {
     const big = Buffer.alloc(300 * 1024, 7) // 300 KiB
-    const put = await A.putObject(cid, BUCKET, 'big.bin', big)
-    expect(Number(put.info?.size)).toBe(big.length)
-    expect(Number(put.info?.chunks ?? '0')).toBeGreaterThan(1)
+    await A.putObject(cid, BUCKET, 'big.bin', big)
     const got = await A.getObject(cid, BUCKET, 'big.bin')
+    expect(Number(got.info?.size)).toBe(big.length)
+    expect(Number(got.info?.chunks ?? '0')).toBeGreaterThan(1)
     expect(A.unb64(got.data ?? '').length).toBe(big.length)
   })
 })

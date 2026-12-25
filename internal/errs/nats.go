@@ -106,7 +106,7 @@ var ErrNATSInvalidArgument = errors.New("nats: invalid argument")
 // ErrNotAKVOrObjectBucket the stream behind a bucket operation is not a KV or Object store.
 var ErrNotAKVOrObjectBucket = errors.New("nats: stream is not a valid KV/Object bucket")
 
-// ErrObjectBucketCapacityExceeded a PutObject would exceed the bucket's max_bytes.
+// ErrObjectBucketCapacityExceeded an upload would exceed the bucket's max_bytes.
 var ErrObjectBucketCapacityExceeded = errors.New("nats: object write would exceed the bucket's max_bytes")
 
 // ErrObjectChanged an upload was to replace a version of the object that is not the stored one any more.

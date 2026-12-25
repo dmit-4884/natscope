@@ -281,17 +281,6 @@ type ServiceDiscoverer interface {
 
 // StatsReader reports aggregated stream/consumer statistics and server info.
 type StatsReader interface {
-	// GetAllStreamsStats returns stats for all streams.
-	GetAllStreamsStats(ctx context.Context, connectionID string) ([]entities.StreamStats, error)
-
-	// GetStreamStats returns detailed stats for one stream (subject breakdown +
-	// cluster).
-	GetStreamStats(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-	) (*entities.StreamStats, error)
-
 	// GetConsumersOverview returns every readable consumer across all streams, the streams, and the streams
 	// whose consumers could not be listed.
 	GetConsumersOverview(ctx context.Context, connectionID string) (*entities.ConsumersOverview, error)
@@ -409,15 +398,6 @@ type ObjectStore interface {
 		bucket string,
 		name string,
 	) ([]byte, *entities.ObjectInfo, error)
-
-	// PutObject stores an object.
-	PutObject(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		meta entities.ObjectMeta,
-		data []byte,
-	) (*entities.ObjectInfo, error)
 
 	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader. A read at the end of
 	// content that does not match its digest is errs.ErrObjectDamaged.

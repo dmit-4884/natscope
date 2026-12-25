@@ -69,15 +69,6 @@ func (s *Service) encode(ctx context.Context, req entities.CodecRequest) (*encod
 	return &encoded{schema: snap.Schema, md: md, message: message, framed: framed}, nil
 }
 
-// Encode converts JSON data to framed protobuf binary using the resolved snapshot.
-func (s *Service) Encode(ctx context.Context, req entities.CodecRequest) *entities.EncodeResult {
-	out, err := s.encode(ctx, req)
-	if err != nil {
-		return &entities.EncodeResult{Error: err.Error()}
-	}
-	return &entities.EncodeResult{Data: out.framed}
-}
-
 // EncodeRaw converts JSON data to framed protobuf bytes using the resolved snapshot.
 func (s *Service) EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]byte, error) {
 	out, err := s.encode(ctx, req)
@@ -85,19 +76,6 @@ func (s *Service) EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]b
 		return nil, err
 	}
 	return out.framed, nil
-}
-
-// Validate validates req.Data against buf.validate rules within the resolved snapshot.
-func (s *Service) Validate(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult {
-	snap, err := s.snapshotForRequest(ctx, req)
-	if err != nil {
-		return &entities.ValidationResult{Error: err.Error()}
-	}
-	md, ok := snap.Schema.Message(req.MessageType)
-	if !ok {
-		return &entities.ValidationResult{Error: typeMissing(snap, req.MessageType).Error()}
-	}
-	return snap.Schema.Validate(md, req.Data)
 }
 
 // ValidateJSON encodes JSON and validates the message; a failure to encode it is in the result.

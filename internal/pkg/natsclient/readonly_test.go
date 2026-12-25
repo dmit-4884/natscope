@@ -20,7 +20,7 @@ var writeMethods = map[string]bool{
 	"ResetConsumer": true, "UnpinConsumer": true,
 	"Publish": true, "PublishToStream": true, "Request": true,
 	"CreateKVBucket": true, "UpdateKVBucket": true, "PurgeKVBucket": true, "DeleteKVBucket": true, "PutKVKey": true, "CreateKVKey": true, "DeleteKVKey": true, "PurgeKVKey": true,
-	"CreateObjectBucket": true, "DeleteObjectBucket": true, "PutObject": true, "PutObjectStream": true, "DeleteObject": true,
+	"CreateObjectBucket": true, "DeleteObjectBucket": true, "PutObjectStream": true, "DeleteObject": true,
 	"SealObjectBucket": true,
 }
 

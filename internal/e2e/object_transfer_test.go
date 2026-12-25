@@ -34,6 +34,13 @@ func objectHTTP(t *testing.T, env *e2eEnv, method, connID, bucket, name, more st
 	return resp.StatusCode, got
 }
 
+// uploadObject stores an object the way the web interface does.
+func uploadObject(t *testing.T, env *e2eEnv, connID, bucket, name string, data []byte) {
+	t.Helper()
+	status, answer := objectHTTP(t, env, http.MethodPut, connID, bucket, name, "", bytes.NewReader(data))
+	require.Equal(t, http.StatusNoContent, status, "%s", answer)
+}
+
 // TestObjectUpload_ReplacesOnlyWhatItMay uploads over HTTP into a bucket with room for one object: with create=true an
 // existing object stays, and an overwrite the bucket cannot hold next to the old version leaves that readable.
 func TestObjectUpload_ReplacesOnlyWhatItMay(t *testing.T) {

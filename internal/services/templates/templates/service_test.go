@@ -44,8 +44,7 @@ func TestCreate(t *testing.T) {
 	assert.Equal(t, map[string][]string{"k": {"v"}}, created.Headers)
 
 	// Persisted and retrievable by id.
-	got, err := svc.Get(t.Context(), created.Id)
-	require.NoError(t, err)
+	got := onlyTemplate(t, svc)
 	assert.Equal(t, created.Id, got.Id)
 	assert.Equal(t, "api.v1.Order", got.MessageType)
 }
@@ -70,14 +69,6 @@ func TestCreate_WhitespaceOnlyNameRejected(t *testing.T) {
 
 	_, err := svc.Create(t.Context(), &entities.MessageTemplateCreate{Name: "   "})
 	assert.ErrorIs(t, err, errs.ErrMessageTemplateNameRequired)
-}
-
-func TestGet_NotFound(t *testing.T) {
-	t.Parallel()
-	svc := setupService(t)
-
-	_, err := svc.Get(t.Context(), "missing")
-	assert.ErrorIs(t, err, errs.ErrMessageTemplateNotFound)
 }
 
 func TestUpdate_PartialPreservesSiblings(t *testing.T) {
@@ -151,8 +142,7 @@ func TestUpdate_WhitespaceOnlyNameRejected(t *testing.T) {
 	})
 	require.ErrorIs(t, err, errs.ErrMessageTemplateNameRequired)
 
-	got, err := svc.Get(t.Context(), created.Id)
-	require.NoError(t, err)
+	got := onlyTemplate(t, svc)
 	assert.Equal(t, "orders", got.Name, "name must survive the rejected update")
 }
 
@@ -165,8 +155,9 @@ func TestDelete(t *testing.T) {
 
 	require.NoError(t, svc.Delete(t.Context(), created.Id))
 
-	_, err = svc.Get(t.Context(), created.Id)
-	assert.ErrorIs(t, err, errs.ErrMessageTemplateNotFound)
+	list, err := svc.List(t.Context(), &entities.MessageTemplatesList{})
+	require.NoError(t, err)
+	assert.Empty(t, list.Items)
 }
 
 func TestDelete_NotFound(t *testing.T) {
@@ -245,4 +236,12 @@ func TestDeleteAll(t *testing.T) {
 	out, err := svc.List(t.Context(), &entities.MessageTemplatesList{})
 	require.NoError(t, err)
 	assert.Empty(t, out.Items)
+}
+
+func onlyTemplate(t *testing.T, svc templatessvc.Service) *entities.MessageTemplate {
+	t.Helper()
+	list, err := svc.List(t.Context(), &entities.MessageTemplatesList{})
+	require.NoError(t, err)
+	require.Len(t, list.Items, 1)
+	return list.Items[0]
 }

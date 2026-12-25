@@ -189,10 +189,6 @@ func (r *readOnlyClient) GetObject(ctx context.Context, bucket, name string) ([]
 	return r.inner.GetObject(ctx, bucket, name)
 }
 
-func (r *readOnlyClient) PutObject(context.Context, string, entities.ObjectMeta, []byte) (*entities.ObjectInfo, error) {
-	return nil, errs.ErrConnectionReadOnly
-}
-
 func (r *readOnlyClient) OpenObject(ctx context.Context, bucket, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
 	return r.inner.OpenObject(ctx, bucket, name)
 }

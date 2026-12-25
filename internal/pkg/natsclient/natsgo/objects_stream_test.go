@@ -152,7 +152,7 @@ func TestPutObjectStream_ACanceledUploadLeavesNoChunks(t *testing.T) {
 func TestObjects_DamagedContentIsReported(t *testing.T) {
 	t.Parallel()
 	c, stream := objectBucket(t, "BAD")
-	info, err := c.PutObject(t.Context(), "BAD", entities.ObjectMeta{Name: "o"}, []byte("content"))
+	info, err := putObject(t.Context(), c, "BAD", entities.ObjectMeta{Name: "o"}, []byte("content"))
 	require.NoError(t, err)
 	meta, err := stream.GetLastMsgForSubject(t.Context(), "$O.BAD.M.>")
 	require.NoError(t, err)

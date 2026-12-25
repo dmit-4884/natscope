@@ -56,10 +56,6 @@ func TestNotFound(t *testing.T) {
 			_, err := env.mappings.DeleteMapping(ctx, connect.NewRequest(&mappingspb.DeleteMappingRequest{Id: unknownUUID}))
 			return err
 		}},
-		{"templates.Get unknown id", func() error {
-			_, err := env.templates.GetTemplate(ctx, connect.NewRequest(&templatespb.GetTemplateRequest{Id: unknownUUID}))
-			return err
-		}},
 		{"templates.Update unknown id", func() error {
 			name := "x"
 			_, err := env.templates.UpdateTemplate(ctx, connect.NewRequest(&templatespb.UpdateTemplateRequest{Id: unknownUUID, Name: &name}))

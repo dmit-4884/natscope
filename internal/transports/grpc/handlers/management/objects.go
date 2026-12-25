@@ -122,22 +122,6 @@ func (h *Handler) GetObject(
 	}), nil
 }
 
-// PutObject stores an object in an Object Store bucket.
-func (h *Handler) PutObject(
-	ctx context.Context,
-	req *connect.Request[managementpb.PutObjectRequest],
-) (*connect.Response[managementpb.PutObjectResponse], error) {
-	in := req.Msg
-	meta := *convert.Convert(in, &entities.ObjectMeta{})
-	info, err := h.natsService.PutObject(ctx, in.GetConnectionId(), in.GetBucket(), meta, in.GetData())
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&managementpb.PutObjectResponse{
-		Info: convert.Convert(info, &natspb.ObjectInfo{}, protoCodecs),
-	}), nil
-}
-
 // DeleteObject deletes an object from an Object Store bucket.
 func (h *Handler) DeleteObject(
 	ctx context.Context,

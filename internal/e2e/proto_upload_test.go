@@ -12,7 +12,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
 
-	codecpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec"
 	registrypb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/registry"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -40,11 +39,7 @@ func TestProtoUpload(t *testing.T) {
 		assert.Equal(t, protopb.SourceType_SOURCE_TYPE_UPLOAD, resp.Msg.GetSource().GetSourceType())
 		assert.Len(t, resp.Msg.GetSource().GetActiveSchema().GetRevision(), 12)
 
-		enc, err := env.codec.EncodeMessage(ctx, connect.NewRequest(&codecpb.EncodeMessageRequest{
-			MessageType: "e2eflow.FlowMessage", SourceId: sourceID, Data: `{"name":"up"}`,
-		}))
-		require.NoError(t, err)
-		assert.NotEmpty(t, enc.Msg.GetResult().GetData())
+		assert.NotEmpty(t, encodeMessage(t, env, sourceID, "e2eflow.FlowMessage", `{"name":"up"}`))
 	})
 
 	t.Run("descriptor set", func(t *testing.T) {

@@ -63,24 +63,6 @@ func (s *Service) GetStreamConsumers(
 	return c.GetStreamConsumers(ctx, streamName)
 }
 
-// GetAllStreamsStats returns statistics for all streams in the connection.
-func (s *Service) GetAllStreamsStats(ctx context.Context, connectionID string) ([]entities.StreamStats, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.GetAllStreamsStats(ctx)
-}
-
-// GetStreamStats returns detailed statistics for a specific stream.
-func (s *Service) GetStreamStats(ctx context.Context, connectionID string, streamName string) (*entities.StreamStats, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.GetStreamStats(ctx, streamName)
-}
-
 // CreateStream creates a new JetStream stream with the given configuration.
 func (s *Service) CreateStream(
 	ctx context.Context,

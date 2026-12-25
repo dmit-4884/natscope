@@ -77,21 +77,6 @@ func (s *Service) GetObject(
 	return c.GetObject(ctx, bucket, name)
 }
 
-// PutObject stores an object in an Object Store bucket.
-func (s *Service) PutObject(
-	ctx context.Context,
-	connectionID string,
-	bucket string,
-	meta entities.ObjectMeta,
-	data []byte,
-) (*entities.ObjectInfo, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.PutObject(ctx, bucket, meta, data)
-}
-
 // OpenObject streams an object's content; the caller closes the reader.
 func (s *Service) OpenObject(
 	ctx context.Context,

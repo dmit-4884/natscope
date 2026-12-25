@@ -60,7 +60,6 @@ func bucketCalls(c *Client, bucket string) map[string]func(ctx context.Context) 
 		"ListObjects":        func(ctx context.Context) error { _, err := c.ListObjects(ctx, bucket); return err },
 		"GetObject":          func(ctx context.Context) error { _, _, err := c.GetObject(ctx, bucket, "o"); return err },
 		"OpenObject":         func(ctx context.Context) error { _, _, err := c.OpenObject(ctx, bucket, "o"); return err },
-		"PutObject":          func(ctx context.Context) error { _, err := c.PutObject(ctx, bucket, object, []byte("v")); return err },
 		"PutObjectStream": func(ctx context.Context) error {
 			_, err := c.PutObjectStream(ctx, bucket, object, strings.NewReader("v"), -1)
 			return err
@@ -167,7 +166,7 @@ func TestStores_ADeniedCallNamesThePermissionAtOnce(t *testing.T) {
 			"GetKVKey": "$JS.API.DIRECT.GET.KV_B", "GetKVKeyHistory": "$JS.API.DIRECT.GET.KV_B", "ListKVKeys": "$JS.API.CONSUMER.CREATE.KV_B",
 			"WatchKV": "$JS.API.CONSUMER.CREATE.KV_B", "PutKVKey": "$KV.B.k", "CreateKVKey": "$KV.B.new", "DeleteKVKey": "$KV.B.k", "PurgeKVKey": "$KV.B.k",
 			"UpdateKVBucket": "$JS.API.STREAM.UPDATE.KV_B", "ListObjects": "$JS.API.DIRECT.GET.OBJ_B", "GetObject": "$JS.API.DIRECT.GET.OBJ_B",
-			"OpenObject": "$JS.API.DIRECT.GET.OBJ_B", "PutObject": "$JS.API.DIRECT.GET.OBJ_B", "DeleteObject": "$JS.API.DIRECT.GET.OBJ_B",
+			"OpenObject": "$JS.API.DIRECT.GET.OBJ_B", "PutObjectStream": "$JS.API.DIRECT.GET.OBJ_B", "DeleteObject": "$JS.API.DIRECT.GET.OBJ_B",
 			"SealObjectBucket": "$JS.API.STREAM.UPDATE.OBJ_B",
 		} {
 			requireDenied(t, name, subject, calls[name])
@@ -178,7 +177,6 @@ func TestStores_ADeniedCallNamesThePermissionAtOnce(t *testing.T) {
 		t.Parallel()
 		c, _ := restrictedClient(t, &server.Permissions{Publish: &server.SubjectPermission{Allow: []string{">"}, Deny: []string{"$O.*.C.>"}}})
 		calls := bucketCalls(c, "B")
-		requireDenied(t, "PutObject", "$O.B.C.", calls["PutObject"])
 		requireDenied(t, "PutObjectStream", "$O.B.C.", calls["PutObjectStream"])
 	})
 }
@@ -190,7 +188,7 @@ func TestPutObject_ADeniedDescriptionLeavesNoChunks(t *testing.T) {
 	require.NoError(t, err)
 	before := storedMessages(t, stream)
 
-	_, err = c.PutObject(t.Context(), "B", entities.ObjectMeta{Name: "new"}, []byte("v"))
+	_, err = putObject(t.Context(), c, "B", entities.ObjectMeta{Name: "new"}, []byte("v"))
 
 	permErr, ok := errors.AsType[*errs.NATSPermissionError](err)
 	require.True(t, ok, "%v", err)

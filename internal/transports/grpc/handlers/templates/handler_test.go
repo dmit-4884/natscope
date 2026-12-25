@@ -14,10 +14,10 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // --- Mocks ---
@@ -27,8 +27,6 @@ type mockTemplatesService struct {
 	templatessvc.Service
 	createResult *entities.MessageTemplate
 	createErr    error
-	getResult    *entities.MessageTemplate
-	getErr       error
 	updateResult *entities.MessageTemplate
 	updateErr    error
 	listResult   *entities.List[entities.MessageTemplates]
@@ -42,10 +40,6 @@ type mockTemplatesService struct {
 
 func (m *mockTemplatesService) Create(_ context.Context, _ *entities.MessageTemplateCreate) (*entities.MessageTemplate, error) {
 	return m.createResult, m.createErr
-}
-
-func (m *mockTemplatesService) Get(_ context.Context, _ string) (*entities.MessageTemplate, error) {
-	return m.getResult, m.getErr
 }
 
 func (m *mockTemplatesService) Update(_ context.Context, _ *entities.MessageTemplateUpdate) (*entities.MessageTemplate, error) {
@@ -120,29 +114,6 @@ func TestHandler_UpdateTemplate(t *testing.T) {
 		handler := New(svc)
 
 		_, err := handler.UpdateTemplate(t.Context(), connect.NewRequest(&templatespb.UpdateTemplateRequest{Id: "x"}))
-		assert.ErrorIs(t, err, errs.ErrMessageTemplateNotFound)
-	})
-}
-
-func TestHandler_GetTemplate(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		svc := &mockTemplatesService{getResult: entities.MessageTemplateNew()}
-		handler := New(svc)
-
-		resp, err := handler.GetTemplate(t.Context(), connect.NewRequest(&templatespb.GetTemplateRequest{Id: "tmpl-1"}))
-		require.NoError(t, err)
-		require.NotNil(t, resp.Msg.Template)
-	})
-
-	t.Run("NotFound", func(t *testing.T) {
-		t.Parallel()
-		svc := &mockTemplatesService{getErr: errs.ErrMessageTemplateNotFound}
-		handler := New(svc)
-
-		_, err := handler.GetTemplate(t.Context(), connect.NewRequest(&templatespb.GetTemplateRequest{Id: "x"}))
 		assert.ErrorIs(t, err, errs.ErrMessageTemplateNotFound)
 	})
 }

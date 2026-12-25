@@ -9,14 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	publishsvc "github.com/dmit-4884/natscope/internal/services/publish"
+	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	publishconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish/grpc_nats_publishconnect"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -88,27 +87,6 @@ func (h *Handler) RequestMessage(
 	out := convert.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Headers"))
 	out.Headers = grpchelpers.MessageHeadersToProto(reply.Headers)
 	return connect.NewResponse(out), nil
-}
-
-// EncodeMessage encodes a JSON message to protobuf (for validation/preview).
-func (h *Handler) EncodeMessage(
-	ctx context.Context,
-	req *connect.Request[publishpb.EncodeMessageRequest],
-) (*connect.Response[publishpb.EncodeMessageResponse], error) {
-	in := req.Msg
-	cr := entities.CodecRequest{
-		JSON:        []byte(in.Data),
-		SourceID:    in.SourceId,
-		MessageType: in.MessageType,
-	}
-	if in.SchemaFingerprint != nil {
-		cr.Fingerprint = *in.SchemaFingerprint
-	}
-	result := h.protoService.Encode(ctx, cr)
-
-	return connect.NewResponse(&publishpb.EncodeMessageResponse{
-		Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error),
-	}), nil
 }
 
 // ValidateJson validates JSON data against protobuf validation rules.

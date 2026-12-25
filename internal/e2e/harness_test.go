@@ -16,13 +16,16 @@ package e2e
 
 import (
 	"context"
+	"crypto/rand"
 	"log/slog"
 	"net"
 	"net/http"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
 	"github.com/zalando/go-keyring"
 	"go.uber.org/fx"
@@ -33,11 +36,13 @@ import (
 	bookmarksconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/bookmarks/v1/bookmarks/grpc_bookmarksconnect"
 	historyconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/history/v1/history/grpc_historyconnect"
 	mappingsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings/grpc_mappingsconnect"
+	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	connectionsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections/grpc_nats_connectionsconnect"
 	discoveryconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/discovery/grpc_nats_discoveryconnect"
 	liveconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live/grpc_nats_liveconnect"
 	managementconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management/grpc_nats_managementconnect"
 	messagesconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages/grpc_nats_messagesconnect"
+	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	publishconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish/grpc_nats_publishconnect"
 	statsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats/grpc_nats_statsconnect"
 	streamsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams/grpc_nats_streamsconnect"
@@ -225,4 +230,28 @@ func waitForHTTP(t *testing.T, baseURL string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("connect transport never accepted connections on %s", host)
+}
+
+// encodeMessage returns the wire bytes natscope publishes for a JSON payload of a type.
+func encodeMessage(t *testing.T, env *e2eEnv, sourceID, messageType, payload string) []byte {
+	t.Helper()
+	const subject = "encoded.message"
+	conn, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
+		Name: "encode " + rand.Text(), Urls: []string{env.natsURL},
+	}))
+	require.NoError(t, err)
+	nc, err := nats.Connect(env.natsURL)
+	require.NoError(t, err)
+	defer nc.Close()
+	sub, err := nc.SubscribeSync(subject)
+	require.NoError(t, err)
+	require.NoError(t, nc.Flush())
+	_, err = env.publish.PublishMessage(t.Context(), connect.NewRequest(&publishpb.PublishMessageRequest{
+		ConnectionId: conn.Msg.GetConnection().GetId(), Subject: subject, Core: true,
+		MessageType: &messageType, SourceId: &sourceID, Data: payload,
+	}))
+	require.NoError(t, err)
+	msg, err := sub.NextMsg(5 * time.Second)
+	require.NoError(t, err)
+	return msg.Data
 }

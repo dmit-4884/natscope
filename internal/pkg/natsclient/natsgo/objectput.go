@@ -4,7 +4,6 @@
 package natsgo
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
@@ -48,13 +47,6 @@ const (
 
 // uploadIDPattern is what a caller may name a version: it is a token of the subject of the chunks.
 var uploadIDPattern = regexp.MustCompile(`^[a-zA-Z0-9]{16,64}$`)
-
-// PutObject stores an object, serializing writes per (bucket, name) and refusing ones that overflow the bucket.
-func (c *Client) PutObject(ctx context.Context, bucket string, meta entities.ObjectMeta, data []byte) (*entities.ObjectInfo, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, objectOperationTimeout)
-	defer cancel()
-	return c.PutObjectStream(ctx, bucket, meta, bytes.NewReader(data), int64(len(data)))
-}
 
 // PutObjectStream stores an object read from r for as long as ctx lives, serializing writes per (bucket, name) and, for a
 // version the caller names, per (bucket, id). size, when not negative, lets it refuse an object that would overflow the

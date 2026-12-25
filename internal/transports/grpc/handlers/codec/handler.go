@@ -14,9 +14,9 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
+	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	codecpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec"
 	codecconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec/grpc_proto_codecconnect"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -103,48 +103,4 @@ func wireFieldsToProto(fields []*entities.WireField) []*protopb.WireField {
 		pb.Message = wireFieldsToProto(f.Message)
 		return pb
 	})
-}
-
-// EncodeMessage encodes JSON data to protobuf binary within the resolved
-// snapshot.
-func (h *Handler) EncodeMessage(
-	ctx context.Context,
-	req *connect.Request[codecpb.EncodeMessageRequest],
-) (*connect.Response[codecpb.EncodeMessageResponse], error) {
-	in := req.Msg
-	result := h.protoService.Encode(ctx, entities.CodecRequest{
-		JSON:        []byte(in.Data),
-		SourceID:    in.SourceId,
-		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
-		MessageType: in.MessageType,
-		Framing:     grpchelpers.FramingFromProto(in.Framing),
-	})
-
-	pbResult := &protopb.EncodeResult{Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error)}
-	return connect.NewResponse(&codecpb.EncodeMessageResponse{Result: pbResult}), nil
-}
-
-// ValidateMessage validates protobuf binary data against validation rules
-// within the resolved snapshot.
-func (h *Handler) ValidateMessage(
-	ctx context.Context,
-	req *connect.Request[codecpb.ValidateMessageRequest],
-) (*connect.Response[codecpb.ValidateMessageResponse], error) {
-	in := req.Msg
-	result := h.protoService.Validate(ctx, entities.CodecRequest{
-		Data:        in.Data,
-		SourceID:    in.SourceId,
-		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
-		MessageType: in.MessageType,
-	})
-
-	pbResult := &protopb.ValidationResult{Valid: result.Valid}
-	pbResult.Error = ptr.WrapNonZero(result.Error)
-	pbResult.Violations = slices.To(
-		result.Violations,
-		func(v *entities.ValidationViolation) *protopb.ValidationViolation {
-			return convert.Convert(v, &protopb.ValidationViolation{})
-		},
-	)
-	return connect.NewResponse(&codecpb.ValidateMessageResponse{Result: pbResult}), nil
 }

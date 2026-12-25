@@ -102,7 +102,7 @@ func TestPutObject_WaitsForAnotherUploadOnlyAsLongAsItsContext(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
-	_, err = c.PutObject(ctx, "B", entities.ObjectMeta{Name: "o"}, []byte("second"))
+	_, err = putObject(ctx, c, "B", entities.ObjectMeta{Name: "o"}, []byte("second"))
 	require.ErrorIs(t, err, errs.ErrObjectUploadRunning)
 
 	gone, leave := context.WithCancel(t.Context())
@@ -110,12 +110,12 @@ func TestPutObject_WaitsForAnotherUploadOnlyAsLongAsItsContext(t *testing.T) {
 	_, err = c.PutObjectStream(gone, "B", entities.ObjectMeta{Name: "o"}, stalled, -1)
 	require.ErrorIs(t, err, context.Canceled)
 
-	_, err = c.PutObject(t.Context(), "B", entities.ObjectMeta{Name: "other"}, []byte("v"))
+	_, err = putObject(t.Context(), c, "B", entities.ObjectMeta{Name: "other"}, []byte("v"))
 	require.NoError(t, err, "other objects are not held up")
 
 	require.NoError(t, feed.Close())
 	require.NoError(t, <-first)
-	_, err = c.PutObject(t.Context(), "B", entities.ObjectMeta{Name: "o"}, []byte("second"))
+	_, err = putObject(t.Context(), c, "B", entities.ObjectMeta{Name: "o"}, []byte("second"))
 	require.NoError(t, err)
 }
 

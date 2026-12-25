@@ -17,9 +17,6 @@ service PublishService {
   // Sends a core NATS request and returns the first reply. The server encodes the payload to protobuf when message_type is set.
   rpc RequestMessage(RequestMessageRequest) returns (RequestMessageResponse) {}
 
-  // Encodes a JSON payload into protobuf binary format using the specified message type.
-  rpc EncodeMessage(EncodeMessageRequest) returns (EncodeMessageResponse) {}
-
   // Validates a JSON payload against a protobuf message type schema without encoding or publishing.
   rpc ValidateJson(ValidateJsonRequest) returns (ValidateJsonResponse) {}
 
@@ -164,33 +161,6 @@ message RequestMessageResponse {
   bool is_receipt = 6;
 }
 
-// Defines the request message for encoding a JSON payload to protobuf binary format.
-message EncodeMessageRequest {
-  // Required. Fully qualified protobuf message type name. Format: "package.MessageName".
-  string message_type = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
-
-  // Required. JSON-encoded payload to encode into protobuf binary format.
-  string data = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
-
-  // Required. Identifier of the proto source whose snapshot is used for encoding.
-  string source_id = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
-
-  // Optional. Schema fingerprint; empty uses the source's active schema.
-  optional string schema_fingerprint = 4;
-}
-
-// Defines the response message for encoding a JSON payload to protobuf binary format.
-message EncodeMessageResponse {
-  // Required. Protobuf-encoded binary payload.
-  bytes data = 1;
-
-  // Required. Size of the encoded binary payload in bytes.
-  int64 data_size = 2;
-
-  // Optional. Error message if the encoding operation failed.
-  optional string error = 3;
-}
-
 // Defines the request message for validating a JSON payload against a protobuf schema.
 message ValidateJsonRequest {
   // Required. Fully qualified protobuf message type name to validate against. Format: "package.MessageName".
@@ -211,4 +181,3 @@ message ValidateJsonResponse {
   // Required. Validation result containing validity status and any errors found.
   .natscope.types.proto.ValidationResult result = 1;
 }
-

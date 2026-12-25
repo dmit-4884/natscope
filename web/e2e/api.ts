@@ -729,10 +729,14 @@ export const createObjectBucket = (connectionId: string, config: ObjectBucketCon
   call<{ bucket?: unknown }>(SVC.management, 'CreateObjectBucket', { connectionId, config })
 export const sealObjectBucket = (connectionId: string, bucket: string) =>
   call(SVC.management, 'SealObjectBucket', { connectionId, bucket })
-export const putObject = (connectionId: string, bucket: string, name: string, data: string | Uint8Array, extra: { description?: string; metadata?: Record<string, string> } = {}) =>
-  call<{ info?: { size?: string; chunks?: number; digest?: string } }>(SVC.management, 'PutObject', { connectionId, bucket, name, data: b64(data), ...extra })
+/** Uploads an object over HTTP, as the pages do. */
+export async function putObject(connection: string, bucket: string, name: string, data: string | Uint8Array<ArrayBuffer>, description = ''): Promise<void> {
+  const query = new URLSearchParams({ connection, bucket, name, description })
+  const res = await fetch(`${backend()}/api/objects?${query}`, { method: 'PUT', body: data })
+  if (!res.ok) throw new ConnectError(String(res.status), ((await res.json()) as { message: string }).message)
+}
 export const getObject = (connectionId: string, bucket: string, name: string) =>
-  call<{ info?: { size?: string; digest?: string }; data?: string }>(SVC.management, 'GetObject', { connectionId, bucket, name })
+  call<{ info?: { size?: string; chunks?: number; digest?: string }; data?: string }>(SVC.management, 'GetObject', { connectionId, bucket, name })
 export const listObjects = (connectionId: string, bucket: string) =>
   call<{ objects?: Array<{ name?: string; size?: string; chunks?: number; deleted?: boolean }> }>(SVC.management, 'ListObjects', { connectionId, bucket })
 export const deleteObject = (connectionId: string, bucket: string, name: string) =>
@@ -746,7 +750,7 @@ export const deleteMapping = (id: string) => call(SVC.mappings, 'DeleteMapping',
 
 // Templates
 export const listTemplates = (pageSize = 500) =>
-  call<{ templates?: Array<{ id: string; name: string }> }>(SVC.templates, 'ListTemplates', { pageSize })
+  call<{ templates?: Array<{ id: string; name: string; data?: string }> }>(SVC.templates, 'ListTemplates', { pageSize })
 export const createTemplate = (body: Record<string, unknown>) =>
   call<{ template?: { id: string } }>(SVC.templates, 'CreateTemplate', body)
 export const deleteTemplate = (id: string) => call(SVC.templates, 'DeleteTemplate', { id })
@@ -760,7 +764,6 @@ export const refreshSource = (sourceId: string) => call(SVC.sources, 'RefreshSou
 export const deleteSource = (id: string) => call(SVC.sources, 'DeleteSource', { id })
 export const listTypes = (body: Record<string, unknown>) =>
   call<{ types?: Array<{ fullName?: string; kind?: string }> }>(SVC.registry, 'ListTypes', body)
-export const encodeMessage = (body: Record<string, unknown>) => call<Record<string, unknown>>(SVC.codec, 'EncodeMessage', body)
 export const decodeMessage = (body: Record<string, unknown>) => call<Record<string, unknown>>(SVC.codec, 'DecodeMessage', body)
 // ValidateJson lives on PublishService (not CodecService).
 export const validateJson = (body: Record<string, unknown>) => call<Record<string, unknown>>(SVC.publish, 'ValidateJson', body)

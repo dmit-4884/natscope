@@ -128,9 +128,6 @@ service ManagementService {
   // Retrieves the metadata and binary data of a specific object from an Object Store bucket.
   rpc GetObject(GetObjectRequest) returns (GetObjectResponse) {}
 
-  // Creates or updates an object in the specified Object Store bucket.
-  rpc PutObject(PutObjectRequest) returns (PutObjectResponse) {}
-
   // Permanently deletes an object from the specified Object Store bucket.
   rpc DeleteObject(DeleteObjectRequest) returns (DeleteObjectResponse) {}
 }
@@ -1335,33 +1332,6 @@ message GetObjectResponse {
 
   // Required. Binary content of the object.
   bytes data = 2;
-}
-
-// Defines the request message for creating or updating an object in an Object Store bucket.
-message PutObjectRequest {
-  // Required. Identifier of the NATS connection the bucket belongs to.
-  string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
-
-  // Required. Name of the Object Store bucket to store the object in.
-  string bucket = 2 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
-
-  // Required. Name of the object to create or update.
-  string name = 3 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
-
-  // Optional. Human-readable description of the object.
-  string description = 4;
-
-  // Optional. Binary content of the object to store.
-  bytes data = 5;
-
-  // Optional. Arbitrary key-value metadata attached to the object.
-  map<string, string> metadata = 6;
-}
-
-// Defines the response message for creating or updating an object.
-message PutObjectResponse {
-  // Required. Metadata about the stored object including computed digest and size.
-  .natscope.types.nats.ObjectInfo info = 1;
 }
 
 // Defines the request message for deleting an object from an Object Store bucket.

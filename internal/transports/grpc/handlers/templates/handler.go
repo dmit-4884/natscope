@@ -13,9 +13,9 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
+	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
 	templatesconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates/grpc_templatesconnect"
 	templatestypespb "github.com/dmit-4884/natscope/proto/gen/types/templates"
@@ -101,18 +101,6 @@ func (h *Handler) UpdateTemplate(
 		return nil, err
 	}
 	return connect.NewResponse(&templatespb.UpdateTemplateResponse{Template: toProto(t)}), nil
-}
-
-// GetTemplate retrieves a template by id.
-func (h *Handler) GetTemplate(
-	ctx context.Context,
-	req *connect.Request[templatespb.GetTemplateRequest],
-) (*connect.Response[templatespb.GetTemplateResponse], error) {
-	t, err := h.service.Get(ctx, req.Msg.Id)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&templatespb.GetTemplateResponse{Template: toProto(t)}), nil
 }
 
 // ListTemplates returns templates with AIP-158 pagination (page_token→cursor,

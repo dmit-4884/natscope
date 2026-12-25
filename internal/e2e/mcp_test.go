@@ -35,7 +35,6 @@ import (
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
-	codecpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
@@ -572,11 +571,7 @@ func TestMCPProtoPublishAndDecode(t *testing.T) {
 	})
 
 	t.Run("decode payload by type and by subject", func(t *testing.T) {
-		enc, err := env.codec.EncodeMessage(ctx, connect.NewRequest(&codecpb.EncodeMessageRequest{
-			MessageType: fullName, SourceId: sourceID, Data: `{"name":"wire","count":7}`,
-		}))
-		require.NoError(t, err)
-		wire := base64.StdEncoding.EncodeToString(enc.Msg.GetResult().GetData())
+		wire := base64.StdEncoding.EncodeToString(encodeMessage(t, env, sourceID, fullName, `{"name":"wire","count":7}`))
 
 		type decoded struct {
 			MessageType string          `json:"decodedType"`

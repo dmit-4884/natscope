@@ -202,9 +202,6 @@ func TestEncode_Framing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte{0, 0, 0, 0, 7, 2, 2, 0x0a, 0x02, 'o', '1'}, raw)
 
-	result := env.svc.Encode(t.Context(), req)
-	require.Empty(t, result.Error)
-	assert.Equal(t, raw, result.Data)
 	assert.True(t, env.svc.ValidateJSON(t.Context(), req).Valid, "the rules apply to the message, not to its frame")
 
 	decoded := env.svc.Decode(t.Context(), entities.CodecRequest{

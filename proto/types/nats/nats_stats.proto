@@ -5,48 +5,6 @@ option go_package = "github.com/dmit-4884/natscope/proto/gen/types/nats;natspb";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 
-// Defines the aggregated statistics for a NATS JetStream stream.
-message StreamStats {
-  // Required. Name of the stream.
-  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
-
-  // Required. Total number of messages in the stream.
-  uint64 messages = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Total size of all messages in bytes.
-  uint64 bytes = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Sequence number of the first message in the stream.
-  uint64 first_seq = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Sequence number of the last message in the stream.
-  uint64 last_seq = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Number of active consumers on the stream.
-  int32 consumer_count = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. Message count per subject as key-value pairs.
-  map<string, uint64> subjects = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Stream creation timestamp.
-  google.protobuf.Timestamp created = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. Cluster information if the stream is replicated.
-  optional ClusterStats cluster = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// Defines the cluster statistics for a replicated stream.
-message ClusterStats {
-  // Required. Name of the NATS cluster.
-  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Required. Name of the current cluster leader node.
-  string leader = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
-
-  // Optional. List of replica node names in the cluster.
-  repeated string replicas = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
 // Defines the NATS server information and cluster topology.
 message ServerInfo {
   // Required. Unique server identifier.

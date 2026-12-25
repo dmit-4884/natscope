@@ -48,11 +48,6 @@ func (s *Service) Create(
 	return t, nil
 }
 
-// Get retrieves a template by id.
-func (s *Service) Get(ctx context.Context, id string) (*entities.MessageTemplate, error) {
-	return s.storage.Get(ctx, id)
-}
-
 // Update applies a partial update to an existing template.
 func (s *Service) Update(
 	ctx context.Context,

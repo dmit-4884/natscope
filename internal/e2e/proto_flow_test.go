@@ -147,16 +147,11 @@ func TestProtoFlow(t *testing.T) {
 	var wireBytes []byte
 
 	t.Run("codec encode/validate/decode round-trip", func(t *testing.T) {
-		encResp, err := env.codec.EncodeMessage(ctx, connect.NewRequest(&codecpb.EncodeMessageRequest{
-			MessageType: fullName, SourceId: sourceID,
-			Data: `{"name":"hello","count":42,"tags":["a","b"]}`,
-		}))
-		require.NoError(t, err)
-		wireBytes = encResp.Msg.GetResult().GetData()
-		require.NotEmpty(t, wireBytes)
+		const payload = `{"name":"hello","count":42,"tags":["a","b"]}`
+		wireBytes = encodeMessage(t, env, sourceID, fullName, payload)
 
-		valResp, err := env.codec.ValidateMessage(ctx, connect.NewRequest(&codecpb.ValidateMessageRequest{
-			Data: wireBytes, MessageType: fullName, SourceId: sourceID,
+		valResp, err := env.publish.ValidateJson(ctx, connect.NewRequest(&publishpb.ValidateJsonRequest{
+			Data: payload, MessageType: fullName, SourceId: sourceID,
 		}))
 		require.NoError(t, err)
 		assert.True(t, valResp.Msg.GetResult().GetValid())
@@ -353,11 +348,7 @@ func TestProtoFlow(t *testing.T) {
 		}))
 		require.NoError(t, err)
 
-		enc, err := env.codec.EncodeMessage(ctx, connect.NewRequest(&codecpb.EncodeMessageRequest{
-			MessageType: fullName, SourceId: sourceID, Data: `{"name":"guess","count":3}`,
-		}))
-		require.NoError(t, err)
-		payload := enc.Msg.GetResult().GetData()
+		payload := encodeMessage(t, env, sourceID, fullName, `{"name":"guess","count":3}`)
 
 		detect, err := env.codec.DetectMessageType(ctx, connect.NewRequest(&codecpb.DetectMessageTypeRequest{Data: payload}))
 		require.NoError(t, err)
