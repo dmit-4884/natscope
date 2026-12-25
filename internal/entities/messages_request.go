@@ -16,9 +16,7 @@ type MessageListRequest struct {
 	StartTime     *time.Time
 	Limit         *int64
 	SubjectFilter *string
-	// Direction is "", "forward", or "backward"; empty = user setting then NATS
-	// default.
-	Direction string
+	Direction     Direction
 	// FetchMethod is "", "direct", or "consumer"; empty = user setting then NATS
 	// default.
 	FetchMethod string

@@ -25,11 +25,11 @@ func requireReadable(t *testing.T, c *Client) {
 	hourAgo := time.Now().Add(-time.Hour)
 	for name, opts := range map[string]entities.GetMessagesOptions{
 		"newest":         {},
-		"oldest":         {Direction: directionForward},
+		"oldest":         {Direction: entities.DirectionForward},
 		"a subject":      {SubjectFilter: "s.a"},
 		"a wildcard":     {SubjectFilter: "s.*"},
-		"from a time":    {Direction: directionForward, StartTime: &hourAgo},
-		"from a number":  {Direction: directionForward, StartSeq: 1},
+		"from a time":    {Direction: entities.DirectionForward, StartTime: &hourAgo},
+		"from a number":  {Direction: entities.DirectionForward, StartSeq: 1},
 		"up to a number": {StartSeq: 3},
 	} {
 		opts.FetchMethod = fetchMethodConsumer

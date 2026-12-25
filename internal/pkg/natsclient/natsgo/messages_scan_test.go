@@ -257,7 +257,7 @@ func TestBrowseViaConsumer_SlowLinkKeepsTheWholePage(t *testing.T) {
 	}
 
 	c := dialClient(t, throttle(t, strings.TrimPrefix(url, "nats://"), 200_000))
-	for _, dir := range []string{"forward", "backward"} {
+	for _, dir := range []entities.Direction{"forward", "backward"} {
 		resp, err := c.GetMessages(t.Context(), "PAGE", entities.GetMessagesOptions{Limit: 10, Direction: dir, FetchMethod: fetchMethodConsumer})
 		require.NoError(t, err)
 		assert.Len(t, resp.Messages, 4, dir)

@@ -19,7 +19,7 @@ func toSettings(r sqlcgen.SettingsRow) *entities.UserSettings {
 		Messages: nilIfZero(entities.MessageSettings{
 			FetchMethod:           r.FetchMethod,
 			DefaultPageSize:       r.DefaultPageSize,
-			DefaultDirection:      r.DefaultDirection,
+			DefaultDirection:      (*entities.Direction)(r.DefaultDirection),
 			MaxPayloadBytesInList: r.MaxPayloadBytesInList,
 			DefaultExportFormat:   r.DefaultExportFormat,
 			ExportRangeLimit:      r.ExportRangeLimit,
@@ -59,7 +59,7 @@ func fromSettings(s *entities.UserSettings) sqlcgen.PutSettingsParams {
 	return sqlcgen.PutSettingsParams{
 		FetchMethod:           messages.FetchMethod,
 		DefaultPageSize:       messages.DefaultPageSize,
-		DefaultDirection:      messages.DefaultDirection,
+		DefaultDirection:      (*string)(messages.DefaultDirection),
 		MaxPayloadBytesInList: messages.MaxPayloadBytesInList,
 		DefaultExportFormat:   messages.DefaultExportFormat,
 		ExportRangeLimit:      messages.ExportRangeLimit,

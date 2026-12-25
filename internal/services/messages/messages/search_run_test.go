@@ -183,7 +183,7 @@ func TestSearchStopAndSearchFurtherNeitherSkipsNorRepeats(t *testing.T) {
 	for seq := uint64(1500); seq < 1700; seq++ {
 		deleted[seq] = true
 	}
-	for _, dir := range []string{"backward", "forward"} {
+	for _, dir := range []entities.Direction{"backward", "forward"} {
 		for stopAt := 1; stopAt <= 12; stopAt++ {
 			t.Run(fmt.Sprintf("%s stop at progress %d", dir, stopAt), func(t *testing.T) {
 				f := &fakeStream{first: 101, last: 6000, deleted: deleted, match: 7, clock: &fakeClock{now: time.Unix(0, 0), step: 40 * time.Millisecond}}
@@ -203,8 +203,8 @@ func TestSearchStopAndSearchFurtherNeitherSkipsNorRepeats(t *testing.T) {
 }
 
 func TestSearchBudgetsBoundEveryRun(t *testing.T) {
-	for _, dir := range []string{"backward", "forward"} {
-		t.Run(dir+" time", func(t *testing.T) {
+	for _, dir := range []entities.Direction{"backward", "forward"} {
+		t.Run(string(dir)+" time", func(t *testing.T) {
 			f := &fakeStream{first: 1, last: 400_000, match: 997, clock: &fakeClock{now: time.Unix(0, 0), step: 1500 * time.Microsecond}}
 			s := newFakeSearch(t, f)
 			started := f.clock.now
@@ -214,7 +214,7 @@ func TestSearchBudgetsBoundEveryRun(t *testing.T) {
 			assert.Equal(t, entities.SearchStopTimeLimit, res.done.Reason)
 			assert.LessOrEqual(t, f.clock.now.Sub(started), searchMaxDuration+2*time.Second)
 		})
-		t.Run(dir+" scanned", func(t *testing.T) {
+		t.Run(string(dir)+" scanned", func(t *testing.T) {
 			f := &fakeStream{first: 1, last: 400_000, match: 997, clock: &fakeClock{now: time.Unix(0, 0), step: time.Microsecond}}
 			s := newFakeSearch(t, f)
 
@@ -223,7 +223,7 @@ func TestSearchBudgetsBoundEveryRun(t *testing.T) {
 			assert.Equal(t, entities.SearchStopScanLimit, res.done.Reason)
 			assert.LessOrEqual(t, res.done.Scanned, uint64(searchMaxScanned))
 		})
-		t.Run(dir+" continues to the end without gaps", func(t *testing.T) {
+		t.Run(string(dir)+" continues to the end without gaps", func(t *testing.T) {
 			f := &fakeStream{first: 1, last: 250_000, match: 997, clock: &fakeClock{now: time.Unix(0, 0), step: 200 * time.Microsecond}}
 			s := newFakeSearch(t, f)
 
@@ -319,8 +319,8 @@ func TestSearchCountsEveryMessageOnce(t *testing.T) {
 		{name: "stopped by the count", step: time.Microsecond},
 		{name: "stopped by the time", step: 700 * time.Microsecond},
 	} {
-		for _, dir := range []string{"backward", "forward"} {
-			t.Run(tt.name+" "+dir, func(t *testing.T) {
+		for _, dir := range []entities.Direction{"backward", "forward"} {
+			t.Run(tt.name+" "+string(dir), func(t *testing.T) {
 				f := &fakeStream{first: 1, last: 120_000, match: 200_000, clock: &fakeClock{now: time.Unix(0, 0), step: tt.step}}
 				s := newFakeSearch(t, f)
 				req := entities.MessageSearchRequest{Direction: dir, Text: "needle"}

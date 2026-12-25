@@ -22,7 +22,7 @@ func TestUpdate_KeepsEveryField(t *testing.T) {
 	tests := map[string]func(*entities.UserSettings){
 		"every group": func(s *entities.UserSettings) {
 			s.Messages = &entities.MessageSettings{
-				FetchMethod: new("batch"), DefaultPageSize: new(int32(50)), DefaultDirection: new("forward"),
+				FetchMethod: new("batch"), DefaultPageSize: new(int32(50)), DefaultDirection: new(entities.DirectionForward),
 				MaxPayloadBytesInList: new(int32(0)), DefaultExportFormat: new("ndjson"), ExportRangeLimit: new(int32(1000)),
 				DetectTypes: new(false),
 			}

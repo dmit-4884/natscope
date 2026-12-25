@@ -175,7 +175,7 @@ func TestGetMessages_RandomStreamsReadLikeAPlainWalk(t *testing.T) {
 				start := info.State.FirstSeq + rng.Uint64N(info.State.LastSeq-info.State.FirstSeq+2)
 				at, found := slices.BinarySearch(want, start)
 
-				opts := entities.GetMessagesOptions{Limit: limit, FetchMethod: method, SubjectFilter: filter, StartSeq: start, Direction: directionForward}
+				opts := entities.GetMessagesOptions{Limit: limit, FetchMethod: method, SubjectFilter: filter, StartSeq: start, Direction: entities.DirectionForward}
 				assert.Equal(t, append([]uint64{}, want[at:]...), readPages(t, c, name, opts), "%s forward by %d from %d", label, limit, start)
 
 				if found {
@@ -183,7 +183,7 @@ func TestGetMessages_RandomStreamsReadLikeAPlainWalk(t *testing.T) {
 				}
 				newestFirst := append([]uint64{}, want[:at]...)
 				slices.Reverse(newestFirst)
-				opts.Direction = defaultDirection
+				opts.Direction = entities.DirectionBackward
 				assert.Equal(t, newestFirst, readPages(t, c, name, opts), "%s backward by %d from %d", label, limit, start)
 
 				scan := entities.ScanOptions{FromSeq: start, ToSeq: info.State.LastSeq, SubjectFilter: filter, FetchMethod: method}

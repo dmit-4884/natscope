@@ -64,7 +64,7 @@ func (c *Client) GetMessages(
 	info := stream.CachedInfo()
 
 	read := pageRead{
-		filter: allSubjects(opts.SubjectFilter), from: opts.StartSeq, want: limit + 1, backward: opts.Direction != directionForward,
+		filter: allSubjects(opts.SubjectFilter), from: opts.StartSeq, want: limit + 1, backward: opts.Direction != entities.DirectionForward,
 		cut: payloadCut{over: opts.CutPayloadsOver, to: int(opts.MaxPayloadBytes)},
 	}
 	messages, err := c.readPage(ctx, stream, info, opts.FetchMethod, read)

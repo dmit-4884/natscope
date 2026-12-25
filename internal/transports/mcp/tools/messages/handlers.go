@@ -98,7 +98,7 @@ func (t *Toolset) searchMessages(ctx context.Context, req *entities.MessageSearc
 
 // pageWindow resolves where a page or search starts and in which direction it reads; a search may continue from
 // startSeq inside the since window.
-func pageWindow(in findMessagesInput, now time.Time, cursorWithSince bool) (*time.Time, string, error) {
+func pageWindow(in findMessagesInput, now time.Time, cursorWithSince bool) (*time.Time, entities.Direction, error) {
 	since, err := mcptransport.Since(in.Since, now)
 	if err != nil {
 		return nil, "", err
@@ -107,16 +107,16 @@ func pageWindow(in findMessagesInput, now time.Time, cursorWithSince bool) (*tim
 		return nil, "", mcptransport.Errorf("pass either startSeq or since, not both")
 	}
 
-	direction := in.Direction
+	direction := entities.Direction(in.Direction)
 	switch direction {
 	case "":
-		direction = directionBackward
+		direction = entities.DirectionBackward
 		if since != nil || in.StartSeq > 0 {
-			direction = directionForward
+			direction = entities.DirectionForward
 		}
-	case directionForward, directionBackward:
+	case entities.DirectionForward, entities.DirectionBackward:
 	default:
-		return nil, "", mcptransport.Errorf("direction must be %q or %q", directionForward, directionBackward)
+		return nil, "", mcptransport.Errorf("direction must be %q or %q", entities.DirectionForward, entities.DirectionBackward)
 	}
 	return since, direction, nil
 }

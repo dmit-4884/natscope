@@ -35,8 +35,7 @@ type MessageSearchRequest struct {
 	StreamName    string
 	SubjectFilter string
 
-	// Direction is "forward" or "backward"; empty uses the user's default.
-	Direction string
+	Direction Direction
 
 	// FromSeq, ToSeq, FromTime and ToTime bound the search; ToTime is inclusive.
 	FromSeq  *uint64

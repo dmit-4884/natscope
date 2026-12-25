@@ -83,7 +83,7 @@ func TestGetMessages_ReachesEveryMessageAcrossAGap(t *testing.T) {
 			for filter, want := range map[string][]uint64{"": all, ">": all, name + ".kept.a": some, name + ".kept.*": all, name + ".*.a": some, name + ".none": {}} {
 				for _, limit := range []int{1, 3, 50} {
 					t.Run(fmt.Sprintf("%s %s %q by %d", name, method, filter, limit), func(t *testing.T) {
-						opts := entities.GetMessagesOptions{Limit: limit, FetchMethod: method, SubjectFilter: filter, Direction: directionForward}
+						opts := entities.GetMessagesOptions{Limit: limit, FetchMethod: method, SubjectFilter: filter, Direction: entities.DirectionForward}
 						assert.Equal(t, want, readPages(t, c, name, opts), "forward")
 
 						opts.StartSeq = 5000
@@ -95,7 +95,7 @@ func TestGetMessages_ReachesEveryMessageAcrossAGap(t *testing.T) {
 
 						newestFirst := slices.Clone(want)
 						slices.Reverse(newestFirst)
-						opts.StartTime, opts.Direction = nil, defaultDirection
+						opts.StartTime, opts.Direction = nil, entities.DirectionBackward
 						assert.Equal(t, newestFirst, readPages(t, c, name, opts), "backward")
 
 						opts.StartSeq = 5000
@@ -129,7 +129,7 @@ func TestGetMessages_AGapCostsNoRequestPerSequence(t *testing.T) {
 		all, _, _ := gapStream(t, js, jetstream.StreamConfig{Name: name, Retention: retention})
 		for _, method := range []string{fetchMethodConsumer, "direct"} {
 			for _, filter := range []string{"", name + ".kept.>"} {
-				for _, direction := range []string{defaultDirection, directionForward} {
+				for _, direction := range []entities.Direction{entities.DirectionBackward, entities.DirectionForward} {
 					before := c.conn.Stats()
 					page, err := c.GetMessages(t.Context(), name, entities.GetMessagesOptions{Limit: 50, FetchMethod: method, SubjectFilter: filter, Direction: direction})
 					require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestGetMessages_ADensePageReadsNoMoreThanItShows(t *testing.T) {
 			require.NoError(t, stream.DeleteMsg(t.Context(), deleted))
 		}
 		for _, method := range []string{fetchMethodConsumer, "direct"} {
-			for _, direction := range []string{defaultDirection, directionForward} {
+			for _, direction := range []entities.Direction{entities.DirectionBackward, entities.DirectionForward} {
 				opts := entities.GetMessagesOptions{Limit: 50, FetchMethod: method, Direction: direction}
 				for range 3 {
 					before := c.conn.Stats()

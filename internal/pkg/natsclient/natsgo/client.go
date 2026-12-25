@@ -23,8 +23,6 @@ const (
 	defaultTimeout         = 30 * time.Second
 	defaultMessageLimit    = 50
 	defaultMaxMessageLimit = 500
-	defaultDirection       = "backward"
-	directionForward       = "forward"
 
 	// Server's ephemeral-consumer idle TTL; reused as the post-CreateConsumer
 	// async-error wait so a permissions violation isn't missed.

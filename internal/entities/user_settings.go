@@ -10,7 +10,7 @@ import "github.com/altessa-s/go-convert"
 type MessageSettings struct {
 	FetchMethod      *string
 	DefaultPageSize  *int32
-	DefaultDirection *string
+	DefaultDirection *Direction
 
 	// MaxPayloadBytesInList caps payload in list/live previews; nil = server
 	// default (4 KB), 0 = unlimited; full payload via Get(sequence).

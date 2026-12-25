@@ -20,8 +20,7 @@ type GetMessagesOptions struct {
 	// SubjectFilter filters by subject pattern (wildcards supported).
 	SubjectFilter string
 
-	// Direction is the fetch direction (forward, backward).
-	Direction string
+	Direction Direction
 
 	// FetchMethod is "direct" (single-message reads) or "consumer" (a short-lived consumer).
 	FetchMethod string

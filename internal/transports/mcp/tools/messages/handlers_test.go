@@ -101,7 +101,7 @@ func TestListRequest(t *testing.T) {
 
 	req, err := listRequest(findMessagesInput{Stream: "ORDERS"}, now)
 	require.NoError(t, err)
-	assert.Equal(t, directionBackward, req.Direction)
+	assert.Equal(t, entities.DirectionBackward, req.Direction)
 	assert.Equal(t, int64(defaultPageSize), *req.Limit)
 	assert.Equal(t, int32(defaultPagePayload), *req.MaxPayloadBytes)
 	assert.Nil(t, req.StartSeq)
@@ -109,14 +109,14 @@ func TestListRequest(t *testing.T) {
 
 	req, err = listRequest(findMessagesInput{Stream: "ORDERS", Since: "1h", Subject: "orders.>", Contains: "abc", Limit: 500}, now)
 	require.NoError(t, err)
-	assert.Equal(t, directionForward, req.Direction)
+	assert.Equal(t, entities.DirectionForward, req.Direction)
 	assert.Equal(t, now.Add(-time.Hour), *req.StartTime)
 	assert.Equal(t, "orders.>", *req.SubjectFilter)
 	assert.Equal(t, int64(maxPageSize), *req.Limit)
 
 	req, err = listRequest(findMessagesInput{Stream: "ORDERS", StartSeq: 40, Direction: "backward"}, now)
 	require.NoError(t, err)
-	assert.Equal(t, directionBackward, req.Direction)
+	assert.Equal(t, entities.DirectionBackward, req.Direction)
 	assert.Equal(t, uint64(40), *req.StartSeq)
 
 	_, err = listRequest(findMessagesInput{StartSeq: 1, Since: "5m"}, now)
@@ -218,7 +218,7 @@ func TestSearchRequest(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "needle", req.Text)
 	assert.False(t, req.Regex)
-	assert.Equal(t, directionBackward, req.Direction)
+	assert.Equal(t, entities.DirectionBackward, req.Direction)
 	assert.Equal(t, 7, req.MaxMatches)
 	assert.Nil(t, req.CursorSeq)
 
@@ -233,7 +233,7 @@ func TestSearchRequest(t *testing.T) {
 	assert.Equal(t, uint64(40), *req.CursorSeq)
 	assert.Equal(t, now.Add(-time.Hour), *req.FromTime)
 	assert.Equal(t, "orders.>", req.SubjectFilter)
-	assert.Equal(t, directionForward, req.Direction)
+	assert.Equal(t, entities.DirectionForward, req.Direction)
 
 	req, ok, err = searchRequest(findMessagesInput{Stream: "ORDERS", Header: "X-Trace"}, now)
 	require.NoError(t, err)

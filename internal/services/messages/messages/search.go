@@ -78,7 +78,7 @@ type searchPlan struct {
 func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequest) (*searchPlan, error) {
 	opts := s.buildOptions(ctx, &entities.MessageListRequest{Direction: in.Direction, MaxPayloadBytes: in.MaxPayloadBytes})
 	plan := &searchPlan{
-		backward:    opts.Direction != "forward",
+		backward:    opts.Direction != entities.DirectionForward,
 		fetchMethod: opts.FetchMethod,
 		maxPayload:  opts.MaxPayloadBytes,
 	}

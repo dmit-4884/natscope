@@ -44,7 +44,7 @@ func TestGetMessages_ABackwardStartPastTheEndReadsTheNewestPage(t *testing.T) {
 	for _, method := range []string{"direct", fetchMethodConsumer} {
 		for _, filter := range []string{"", "s.a", "s.*"} {
 			resp, err := c.GetMessages(t.Context(), "S", entities.GetMessagesOptions{
-				SubjectFilter: filter, StartSeq: 100_000, Limit: 3, Direction: defaultDirection, FetchMethod: method,
+				SubjectFilter: filter, StartSeq: 100_000, Limit: 3, Direction: entities.DirectionBackward, FetchMethod: method,
 			})
 			require.NoError(t, err)
 			assert.Equal(t, []uint64{10, 9, 8}, browseSeqs(resp), "%s %q", method, filter)

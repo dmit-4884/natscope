@@ -24,9 +24,6 @@ const (
 	maxTailSeconds        = 30
 	defaultTailMessages   = 20
 	maxTailMessages       = 200
-
-	directionForward  = "forward"
-	directionBackward = "backward"
 )
 
 // Toolset serves find_messages, get_message and tail_subject.

@@ -44,7 +44,7 @@ func (h *Handler) ListMessages(
 ) (*connect.Response[messagespb.ListMessagesResponse], error) {
 	in := req.Msg
 	// StartTime (*timestamppb.Timestamp <-> *time.Time) is handled by the tspb
-	// codec; Direction is an enum -> domain string with no codec, mapped below.
+	// codec; Direction is an enum with no codec, mapped below.
 	listReq := convert.Convert(in, &entities.MessageListRequest{},
 		pbconv.ProtoCodecs, convert.WithIgnoreFields("Direction"))
 	listReq.Direction = directionFromProto(in.Direction)
@@ -91,14 +91,14 @@ func (h *Handler) GetNextMessage(
 	return connect.NewResponse(resp), nil
 }
 
-// directionFromProto maps the Direction enum to the entity string; UNSPECIFIED
+// directionFromProto maps the Direction enum to the one of the entities; UNSPECIFIED
 // becomes empty for the settings-driven default.
-func directionFromProto(d messagespb.Direction) string {
+func directionFromProto(d messagespb.Direction) entities.Direction {
 	switch d {
 	case messagespb.Direction_DIRECTION_FORWARD:
-		return "forward"
+		return entities.DirectionForward
 	case messagespb.Direction_DIRECTION_BACKWARD:
-		return "backward"
+		return entities.DirectionBackward
 	case messagespb.Direction_DIRECTION_UNSPECIFIED:
 		return ""
 	default:
