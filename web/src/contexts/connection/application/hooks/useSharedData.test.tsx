@@ -40,7 +40,7 @@ async function openTab(queries: Record<string, unknown[]>) {
 const queries = {
   connections: ['connections'],
   layout: ['connections', 'sidebarLayout', 'c1'],
-  settings: ['settings', 'detail', 'current'],
+  settings: ['settings', 'current'],
   mappings: ['mappings', 'list'],
   templates: ['templates'],
   sources: ['protoSources', 'sources'],

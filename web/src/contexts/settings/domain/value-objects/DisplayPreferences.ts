@@ -1,4 +1,4 @@
-import { ValueObject } from '@/shared'
+import { ValueObject } from './ValueObject'
 
 export type Density = 'comfortable' | 'compact'
 export type ViewMode = 'history' | 'realtime'

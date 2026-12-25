@@ -1,4 +1,4 @@
-import { ValueObject } from '@/shared'
+import { ValueObject } from './ValueObject'
 
 export interface LiveSubscriptionPolicyProps {
   /** Messages per second a live view shows; 0 is no limit. */

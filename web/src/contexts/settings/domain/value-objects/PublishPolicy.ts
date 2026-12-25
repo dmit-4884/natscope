@@ -1,4 +1,4 @@
-import { ValueObject } from '@/shared'
+import { ValueObject } from './ValueObject'
 
 export interface PublishPolicyProps {
   publishTimeoutSec: number

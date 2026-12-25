@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import { settingsClient } from '@/api/grpc/clients'
 import { tellTabs } from '@/hooks/sharedData'
-import { DomainError } from '@/shared'
 import type { UserSettings, UserSettingsUpdate } from '../../domain/entities/UserSettings'
 import { toDomainSettings } from '../../adapters/toDomainSettings'
 import { toUpdateRequest } from '../../adapters/toUpdateRequest'
@@ -23,12 +22,12 @@ export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMu
     mutationFn: async (input): Promise<UserSettings> => {
       const response = await settingsClient.updateSettings(toUpdateRequest(input))
       if (!response.settings) {
-        throw DomainError.invariant('Server returned empty settings after update')
+        throw new Error('Server returned empty settings after update')
       }
       return toDomainSettings(response.settings)
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(settingsKeys.detail('current'), data)
+      queryClient.setQueryData(settingsKeys.current, data)
       tellTabs({ changed: ['settings'] })
     },
     meta: { silent: options.silent },

@@ -1,4 +1,3 @@
-import { AggregateRoot } from '@/shared'
 import {
   MessageFetchPolicy,
   type MessageFetchPolicyInput,
@@ -20,26 +19,12 @@ import {
   type BehaviorPolicyInput,
 } from '../value-objects/BehaviorPolicy'
 
-export interface UserSettingsProps {
-  id: string
-  messages: MessageFetchPolicy
-  live: LiveSubscriptionPolicy
-  display: DisplayPreferences
-  publish: PublishPolicy
-  behavior: BehaviorPolicy
-  createdAt: Date
-  updatedAt: Date
-}
-
 export interface UserSettingsApiDTO {
-  id: string
   messages?: MessageFetchPolicyInput | null
   live?: LiveSubscriptionPolicyInput | null
   display?: DisplayPreferencesInput | null
   publish?: PublishPolicyInput | null
   behavior?: BehaviorPolicyInput | null
-  createdAt: number
-  updatedAt: number
 }
 
 // The settings to change; the server checks them.
@@ -51,61 +36,28 @@ export interface UserSettingsUpdate {
   behavior?: BehaviorPolicyInput
 }
 
-// Aggregate of policy/preference VOs; each owns its defaults.
-export class UserSettings extends AggregateRoot<UserSettingsProps> {
-  private constructor(props: UserSettingsProps) {
-    super(props)
-  }
+/** All the settings of the user; every group knows its defaults. */
+export class UserSettings {
+  private constructor(
+    readonly messages: MessageFetchPolicy,
+    readonly live: LiveSubscriptionPolicy,
+    readonly display: DisplayPreferences,
+    readonly publish: PublishPolicy,
+    readonly behavior: BehaviorPolicy,
+  ) {}
 
-  get messages(): MessageFetchPolicy {
-    return this.props.messages
-  }
-  get live(): LiveSubscriptionPolicy {
-    return this.props.live
-  }
-  get display(): DisplayPreferences {
-    return this.props.display
-  }
-  get publish(): PublishPolicy {
-    return this.props.publish
-  }
-  get behavior(): BehaviorPolicy {
-    return this.props.behavior
-  }
-  get createdAt(): Date {
-    return this.props.createdAt
-  }
-  get updatedAt(): Date {
-    return this.props.updatedAt
-  }
-
-  /** Builds from API DTO; missing fields fall back to VO defaults. */
+  /** Builds from the API; missing fields fall back to the defaults. */
   static fromApi(dto: UserSettingsApiDTO): UserSettings {
-    return new UserSettings({
-      id: dto.id,
-      messages: MessageFetchPolicy.fromPartial(dto.messages),
-      live: LiveSubscriptionPolicy.fromPartial(dto.live),
-      display: DisplayPreferences.fromPartial(dto.display),
-      publish: PublishPolicy.fromPartial(dto.publish),
-      behavior: BehaviorPolicy.fromPartial(dto.behavior),
-      createdAt: new Date(dto.createdAt),
-      updatedAt: new Date(dto.updatedAt),
-    })
+    return new UserSettings(
+      MessageFetchPolicy.fromPartial(dto.messages),
+      LiveSubscriptionPolicy.fromPartial(dto.live),
+      DisplayPreferences.fromPartial(dto.display),
+      PublishPolicy.fromPartial(dto.publish),
+      BehaviorPolicy.fromPartial(dto.behavior),
+    )
   }
 
-  /** Factory for brand new settings (rare — server normally seeds them). */
-  static create(id: string): UserSettings {
-    const now = new Date()
-    return new UserSettings({
-      id,
-      messages: MessageFetchPolicy.default(),
-      live: LiveSubscriptionPolicy.default(),
-      display: DisplayPreferences.default(),
-      publish: PublishPolicy.default(),
-      behavior: BehaviorPolicy.default(),
-      createdAt: now,
-      updatedAt: now,
-    })
+  static default(): UserSettings {
+    return UserSettings.fromApi({})
   }
-
 }

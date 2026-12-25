@@ -1,4 +1,4 @@
-import { ValueObject } from '@/shared'
+import { ValueObject } from './ValueObject'
 
 // Whitelist of destructive ops whose confirm prompt can be disabled.
 // Irreversible ops (delete/purge stream, delete bucket) keep type-to-confirm.

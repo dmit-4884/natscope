@@ -1,4 +1,4 @@
-import { ValueObject } from '@/shared'
+import { ValueObject } from './ValueObject'
 
 export type FetchMethod = 'direct' | 'consumer'
 export type FetchDirection = 'backward' | 'forward'

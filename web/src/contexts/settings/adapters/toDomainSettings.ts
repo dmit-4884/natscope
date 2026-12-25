@@ -1,11 +1,9 @@
 import type { UserSettings as ProtoUserSettings } from '@/gen/types/settings/user_settings_pb'
-import { tsToMillis } from '@/utils/timestamp'
 import { UserSettings } from '../domain/entities/UserSettings'
 
 /** Proto -> domain UserSettings; missing fields fall back to VO defaults. */
 export function toDomainSettings(proto: ProtoUserSettings): UserSettings {
   return UserSettings.fromApi({
-    id: proto.id,
     messages: proto.messages
       ? {
           fetchMethod: proto.messages.fetchMethod,
@@ -42,7 +40,5 @@ export function toDomainSettings(proto: ProtoUserSettings): UserSettings {
           secureDeleteDefault: proto.behavior.secureDeleteDefault,
         }
       : null,
-    createdAt: tsToMillis(proto.createdAt),
-    updatedAt: tsToMillis(proto.updatedAt),
   })
 }

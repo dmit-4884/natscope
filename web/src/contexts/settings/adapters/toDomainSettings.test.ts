@@ -26,7 +26,6 @@ describe('toDomainSettings', () => {
       publish: { publishTimeoutSec: 30 },
     })
     const s = toDomainSettings(proto)
-    expect(s.id).toBe('u1')
     expect(s.messages.fetchMethod).toBe('consumer')
     expect(s.messages.defaultPageSize).toBe(200)
     expect(s.messages.detectTypes).toBe(false)
