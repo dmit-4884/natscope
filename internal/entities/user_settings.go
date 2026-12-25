@@ -3,10 +3,7 @@
 
 package entities
 
-import (
-	"github.com/altessa-s/go-atlas-core/types/ptr"
-	"github.com/altessa-s/go-convert"
-)
+import "github.com/altessa-s/go-convert"
 
 // MessageSettings holds user preferences for message fetching. Concurrency
 // now derives from runtime.NumCPU(), not a stored field.
@@ -24,7 +21,6 @@ type MessageSettings struct {
 	DefaultExportFormat *string
 
 	// ExportRangeLimit caps full-range export size; client owns the ceiling.
-	// Stored 0 normalizes to nil on Update since a range export needs a bound.
 	ExportRangeLimit *int32
 
 	// DetectTypes decodes unmapped binary payloads with the type they confidently match; nil means on.
@@ -117,10 +113,6 @@ func (s *UserSettings) ApplyUpdate(req *UserSettingsUpdate) {
 			s.Messages = &MessageSettings{}
 		}
 		convert.Convert(req.Messages, s.Messages, convert.WithValueMode(convert.IgnoreNilValues))
-		// Zero asks for the default: a range export always has a limit.
-		if ptr.Unwrap(s.Messages.ExportRangeLimit) == 0 {
-			s.Messages.ExportRangeLimit = nil
-		}
 	}
 	if req.Live != nil {
 		if s.Live == nil {

@@ -28,15 +28,4 @@ describe('BehaviorPolicy', () => {
     expect(p.shouldConfirm('deleteConsumer')).toBe(true)
     expect(p.shouldConfirm('purgeKvHistory')).toBe(true)
   })
-
-  it('merge overrides only provided fields', () => {
-    const base = BehaviorPolicy.fromPartial({ confirmDeleteConsumer: false })
-    const r = base.merge({ confirmDeleteMessage: false, secureDeleteDefault: true })
-    expect(r.isOk()).toBe(true)
-    if (r.isOk()) {
-      expect(r.value.confirmDeleteConsumer).toBe(false) // preserved
-      expect(r.value.confirmDeleteMessage).toBe(false) // overridden
-      expect(r.value.secureDeleteDefault).toBe(true)
-    }
-  })
 })

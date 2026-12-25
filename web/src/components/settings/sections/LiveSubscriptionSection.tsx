@@ -1,10 +1,8 @@
-import type { LiveSubscriptionPolicyInput } from '@/contexts/settings'
+import { SETTING_BOUNDS, type LiveSubscriptionPolicyInput } from '@/contexts/settings'
 import Tooltip from '@/components/common/Tooltip'
 import { NumberField, WarningIcon } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
 import type { HelpKey } from '../helpContent'
-
-const MAX_DISPLAY_RATE = 10_000
 
 const DISPLAY_ONLY = 'The limit is for the screen only: a line in the list marks the messages it skips, and they stay in the stream.'
 
@@ -30,8 +28,7 @@ export function LiveSubscriptionSection({ value, onChange, isOpen, onToggle, onH
             size="sm"
             aria-label="Max display rate"
             className={value.maxDisplayRate ? 'pr-9' : undefined}
-            min={0}
-            max={MAX_DISPLAY_RATE}
+            {...SETTING_BOUNDS.maxDisplayRate}
             value={value.maxDisplayRate ?? 0}
             onChange={(rate) => onChange({ maxDisplayRate: rate })}
           />

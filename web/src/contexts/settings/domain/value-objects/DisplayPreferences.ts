@@ -1,4 +1,4 @@
-import { ValueObject, Result, DomainError } from '@/shared'
+import { ValueObject } from '@/shared'
 
 export type Density = 'comfortable' | 'compact'
 export type ViewMode = 'history' | 'realtime'
@@ -61,43 +61,8 @@ export class DisplayPreferences extends ValueObject<DisplayPreferencesProps> {
     return { ...this.props }
   }
 
-  merge(patch: DisplayPreferencesInput): Result<DisplayPreferences, DomainError> {
-    return DisplayPreferences.create({
-      density: (patch.density ?? this.props.density) as Density,
-      defaultViewMode: (patch.defaultViewMode ?? this.props.defaultViewMode) as ViewMode,
-      timestampFormat: (patch.timestampFormat ?? this.props.timestampFormat) as TimestampFormat,
-      jsonIndentSize: (patch.jsonIndentSize ?? this.props.jsonIndentSize) as JsonIndentSize,
-      autoScrollLive: patch.autoScrollLive ?? this.props.autoScrollLive,
-    })
-  }
-
   static default(): DisplayPreferences {
     return new DisplayPreferences({ ...DISPLAY_PREFERENCES_DEFAULTS })
-  }
-
-  static create(
-    input: Partial<DisplayPreferencesProps>,
-  ): Result<DisplayPreferences, DomainError> {
-    const next: DisplayPreferencesProps = {
-      ...DISPLAY_PREFERENCES_DEFAULTS,
-      ...input,
-    }
-    if (!VALID_DENSITIES.includes(next.density)) {
-      return Result.err(DomainError.validation('density must be comfortable or compact', 'density'))
-    }
-    if (!VALID_VIEW_MODES.includes(next.defaultViewMode)) {
-      return Result.err(DomainError.validation('defaultViewMode must be history or realtime', 'defaultViewMode'))
-    }
-    if (!VALID_TS_FORMATS.includes(next.timestampFormat)) {
-      return Result.err(DomainError.validation('timestampFormat must be relative, absolute, or iso', 'timestampFormat'))
-    }
-    if (!VALID_INDENTS.includes(next.jsonIndentSize)) {
-      return Result.err(DomainError.validation('jsonIndentSize must be 2 or 4', 'jsonIndentSize'))
-    }
-    if (typeof next.autoScrollLive !== 'boolean') {
-      return Result.err(DomainError.validation('autoScrollLive must be a boolean', 'autoScrollLive'))
-    }
-    return Result.ok(new DisplayPreferences(next))
   }
 
   static fromPartial(input?: DisplayPreferencesInput | null): DisplayPreferences {

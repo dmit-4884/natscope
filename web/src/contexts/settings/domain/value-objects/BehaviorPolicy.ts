@@ -1,4 +1,4 @@
-import { ValueObject, Result, DomainError } from '@/shared'
+import { ValueObject } from '@/shared'
 
 // Whitelist of destructive ops whose confirm prompt can be disabled.
 // Irreversible ops (delete/purge stream, delete bucket) keep type-to-confirm.
@@ -84,23 +84,8 @@ export class BehaviorPolicy extends ValueObject<BehaviorPolicyProps> {
     return { ...this.props }
   }
 
-  merge(patch: BehaviorPolicyInput): Result<BehaviorPolicy, DomainError> {
-    return BehaviorPolicy.create({
-      confirmDeleteConsumer: patch.confirmDeleteConsumer ?? this.props.confirmDeleteConsumer,
-      confirmDeleteMessage: patch.confirmDeleteMessage ?? this.props.confirmDeleteMessage,
-      confirmDeleteKvKey: patch.confirmDeleteKvKey ?? this.props.confirmDeleteKvKey,
-      confirmDeleteObject: patch.confirmDeleteObject ?? this.props.confirmDeleteObject,
-      confirmPurgeKvHistory: patch.confirmPurgeKvHistory ?? this.props.confirmPurgeKvHistory,
-      secureDeleteDefault: patch.secureDeleteDefault ?? this.props.secureDeleteDefault,
-    })
-  }
-
   static default(): BehaviorPolicy {
     return new BehaviorPolicy({ ...BEHAVIOR_POLICY_DEFAULTS })
-  }
-
-  static create(input: Partial<BehaviorPolicyProps>): Result<BehaviorPolicy, DomainError> {
-    return Result.ok(new BehaviorPolicy({ ...BEHAVIOR_POLICY_DEFAULTS, ...input }))
   }
 
   static fromPartial(input?: BehaviorPolicyInput | null): BehaviorPolicy {

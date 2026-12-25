@@ -1,4 +1,4 @@
-import { MESSAGE_FETCH_POLICY_DEFAULTS, type MessageFetchPolicyInput } from '@/contexts/settings'
+import { MESSAGE_FETCH_POLICY_DEFAULTS, SETTING_BOUNDS, type MessageFetchPolicyInput } from '@/contexts/settings'
 import { Dropdown, NumberField, Toggle } from '@/components/ui'
 import { Section, Field } from '../SettingsPrimitives'
 import type { HelpKey } from '../helpContent'
@@ -10,6 +10,11 @@ interface Props {
   onToggle: () => void
   onHelp: (key: HelpKey) => void
 }
+
+const PAGE_SIZES = [25, 50, 100, 250, 500]
+
+/** The sizes to choose from, with the one a script or an import has set. */
+const pageSizes = (current = 50) => (PAGE_SIZES.includes(current) ? PAGE_SIZES : [...PAGE_SIZES, current].sort((a, b) => a - b))
 
 export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, onHelp }: Props) {
   return (
@@ -36,13 +41,7 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
           size="sm"
           value={String(value.defaultPageSize ?? 50)}
           onChange={(v) => onChange({ defaultPageSize: Number(v) })}
-          options={[
-            { value: '25', label: '25' },
-            { value: '50', label: '50' },
-            { value: '100', label: '100' },
-            { value: '250', label: '250' },
-            { value: '500', label: '500' },
-          ]}
+          options={pageSizes(value.defaultPageSize).map((size) => ({ value: String(size), label: String(size) }))}
         />
       </Field>
 
@@ -66,8 +65,8 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
       >
         <NumberField
           size="sm"
-          min={0}
-          max={64}
+          min={SETTING_BOUNDS.maxPayloadBytesInList.min}
+          max={SETTING_BOUNDS.maxPayloadBytesInList.max / 1024}
           // VO holds bytes; UI talks KB so the number stays readable.
           value={Math.round((value.maxPayloadBytesInList ?? MESSAGE_FETCH_POLICY_DEFAULTS.maxPayloadBytesInList) / 1024)}
           onChange={(kb) => onChange({ maxPayloadBytesInList: kb * 1024 })}

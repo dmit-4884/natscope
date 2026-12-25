@@ -90,20 +90,62 @@ func TestPages_ReadTheirIndex(t *testing.T) {
 	}
 }
 
-// TestBookmarks_KeepsTheHeaders opens a database of the version before, where a header had one value.
-func TestBookmarks_KeepsTheHeaders(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "natscope.db")
+// openWith opens a database at path the way a version with only the named migrations did.
+func openWith(t *testing.T, path string, names ...string) *sqlitedb.DB {
+	t.Helper()
 	before := fstest.MapFS{}
-	for _, name := range []string{"000001_init.sql", "000002_drop_subscription_mode.sql"} {
+	for _, name := range names {
 		text, err := migrations.FS.ReadFile(name)
 		require.NoError(t, err)
 		before[name] = &fstest.MapFile{Data: text}
 	}
 	db, err := sqlitedb.Open(t.Context(), path, before)
 	require.NoError(t, err)
+	return db
+}
+
+// TestSettingsWithinBounds_KeepsWhatTheRulesTake opens a database whose settings came past the settings page.
+func TestSettingsWithinBounds_KeepsWhatTheRulesTake(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ stored, want [5]*int64 }{
+		"too large":     {[5]*int64{new(int64(10_000)), new(int64(1 << 30)), new(int64(1 << 30)), new(int64(8)), new(int64(3600))}, [5]*int64{new(int64(500)), new(int64(64 << 20)), new(int64(10_000_000)), nil, new(int64(300))}},
+		"zero":          {[5]*int64{new(int64(1)), new(int64(0)), nil, new(int64(0)), new(int64(0))}, [5]*int64{new(int64(1)), new(int64(0)), nil, nil, nil}},
+		"within bounds": {[5]*int64{new(int64(75)), new(int64(4096)), new(int64(50_000)), new(int64(4)), new(int64(10))}, [5]*int64{new(int64(75)), new(int64(4096)), new(int64(50_000)), new(int64(4)), new(int64(10))}},
+		"unset":         {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "natscope.db")
+			db := openWith(t, path, "000001_init.sql", "000002_drop_subscription_mode.sql", "000003_bookmarks.sql")
+			_, err := db.Queryer(t.Context()).ExecContext(t.Context(), `INSERT INTO settings (id, default_page_size, max_payload_bytes_in_list,
+				export_range_limit, json_indent_size, publish_timeout_sec, created_at, updated_at) VALUES (1, ?, ?, ?, ?, ?, 0, 0)`,
+				tt.stored[0], tt.stored[1], tt.stored[2], tt.stored[3], tt.stored[4])
+			require.NoError(t, err)
+			require.NoError(t, db.Close())
+
+			db, err = sqlitedb.Open(t.Context(), path, migrations.FS)
+			require.NoError(t, err)
+			defer db.Close()
+			var got [5]*int64
+			rows, err := db.Queryer(t.Context()).QueryContext(t.Context(), `SELECT default_page_size, max_payload_bytes_in_list,
+				export_range_limit, json_indent_size, publish_timeout_sec FROM settings`)
+			require.NoError(t, err)
+			defer rows.Close()
+			require.True(t, rows.Next())
+			require.NoError(t, rows.Scan(&got[0], &got[1], &got[2], &got[3], &got[4]))
+			require.NoError(t, rows.Err())
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestBookmarks_KeepsTheHeaders opens a database of the version before, where a header had one value.
+func TestBookmarks_KeepsTheHeaders(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "natscope.db")
+	db := openWith(t, path, "000001_init.sql", "000002_drop_subscription_mode.sql")
 	for id, headers := range map[string]string{"a": `{"X-Trace":"1, 2","b":""}`, "b": `{}`} {
-		_, err = db.Queryer(t.Context()).ExecContext(t.Context(), `INSERT INTO publish_history
+		_, err := db.Queryer(t.Context()).ExecContext(t.Context(), `INSERT INTO publish_history
 			(id, connection_url, stream, subject, encoding_type, message_type, payload, payload_truncated, payload_size, success, duplicate, headers, created_at)
 			VALUES (?, '', '', '', '', '', '', 0, 0, 1, 0, ?, 0)`, id, headers)
 		require.NoError(t, err)
@@ -113,7 +155,7 @@ func TestBookmarks_KeepsTheHeaders(t *testing.T) {
 	}
 	require.NoError(t, db.Close())
 
-	db, err = sqlitedb.Open(t.Context(), path, migrations.FS)
+	db, err := sqlitedb.Open(t.Context(), path, migrations.FS)
 	require.NoError(t, err)
 	defer db.Close()
 	entries, err := history.New(db.Queryer(t.Context())).PageEntries(t.Context(), history.PageEntriesParams{AfterKey: 1, PageSize: 10})

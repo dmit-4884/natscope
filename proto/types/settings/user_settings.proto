@@ -8,7 +8,8 @@ import "buf/validate/validate.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 
-// UserSettings represents user-level configuration preferences.
+// UserSettings represents user-level configuration preferences. The settings page takes the bounds of its number fields
+// from the rules here.
 message UserSettings {
   string id = 1 [(google.api.field_behavior) = IDENTIFIER];
 
@@ -40,7 +41,7 @@ message MessageSettings {
   optional string fetch_method = 1 [(buf.validate.field).string = {in: ["direct", "consumer"]}];
 
   // Default number of messages per page.
-  optional int32 default_page_size = 2 [(buf.validate.field).int32 = {gte: 1, lte: 10000}];
+  optional int32 default_page_size = 2 [(buf.validate.field).int32 = {gte: 1, lte: 500}];
 
   // Default fetch direction: "backward" or "forward".
   optional string default_direction = 3 [(buf.validate.field).string = {in: ["backward", "forward"]}];
@@ -51,7 +52,7 @@ message MessageSettings {
   // nil = server default (4 KB) — small enough to keep list-view responses tiny
   // on streams full of multi-MB messages, since anyone inspecting >4 KB reaches
   // for "load full payload" anyway.
-  optional int32 max_payload_bytes_in_list = 4 [(buf.validate.field).int32 = {gte: 0}];
+  optional int32 max_payload_bytes_in_list = 4 [(buf.validate.field).int32 = {gte: 0, lte: 67108864}];
 
   // Default format pre-selected in the message export dialog: "json",
   // "ndjson", or "csv". nil = "json". The constraint applies only when the
@@ -61,9 +62,8 @@ message MessageSettings {
   ];
 
   // Hard cap on the number of messages a full-range export will fetch from
-  // the server. nil = 50000. 0 is treated as the default (not "unlimited") —
-  // range export always needs a ceiling to bound the cursor loop.
-  optional int32 export_range_limit = 6 [(buf.validate.field).int32 = {gte: 0}];
+  // the server. nil = 50000.
+  optional int32 export_range_limit = 6 [(buf.validate.field).int32 = {gte: 1, lte: 10000000}];
 
   // Decode unmapped binary payloads with the message type they confidently match. nil = on.
   optional bool detect_types = 7;
@@ -90,7 +90,7 @@ message DisplaySettings {
   optional string timestamp_format = 4 [(buf.validate.field).string = {in: ["relative", "absolute", "iso"]}];
 
   // JSON indent size: 2 or 4.
-  optional int32 json_indent_size = 5 [(buf.validate.field).int32 = {gte: 0, lte: 8}];
+  optional int32 json_indent_size = 5 [(buf.validate.field).int32 = {in: [2, 4]}];
 
   // Auto-scroll in live mode.
   optional bool auto_scroll_live = 6;
@@ -98,8 +98,8 @@ message DisplaySettings {
 
 // PublishSettings configures message publishing behavior.
 message PublishSettings {
-  // JetStream publish acknowledgment timeout in seconds.
-  optional int32 publish_timeout_sec = 1 [(buf.validate.field).int32 = {gte: 0, lte: 3600}];
+  // JetStream publish acknowledgment timeout in seconds. nil = 10.
+  optional int32 publish_timeout_sec = 1 [(buf.validate.field).int32 = {gte: 1, lte: 300}];
 }
 
 // BehaviorSettings configures confirm-toggles and defaults for destructive

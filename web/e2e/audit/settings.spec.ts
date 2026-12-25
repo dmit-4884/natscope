@@ -50,8 +50,8 @@ test.describe('settings: validation bounds (P2)', () => {
   test('CHK defaultPageSize below 1 rejected (int32 gte=1)', async () => {
     await expect(A.updateSettings({ messages: { defaultPageSize: 0 } })).rejects.toBeInstanceOf(A.ConnectError)
   })
-  test('CHK defaultPageSize above 10000 rejected (int32 lte=10000)', async () => {
-    await expect(A.updateSettings({ messages: { defaultPageSize: 10001 } })).rejects.toBeInstanceOf(A.ConnectError)
+  test('CHK defaultPageSize above 500 rejected (int32 lte=500)', async () => {
+    await expect(A.updateSettings({ messages: { defaultPageSize: 501 } })).rejects.toBeInstanceOf(A.ConnectError)
   })
   test('CHK defaultExportFormat not in {json,ndjson,csv} rejected (string.in)', async () => {
     await expect(A.updateSettings({ messages: { defaultExportFormat: 'xml' } })).rejects.toBeInstanceOf(A.ConnectError)
@@ -59,16 +59,17 @@ test.describe('settings: validation bounds (P2)', () => {
   test('CHK maxDisplayRate above 10000 rejected (live int32 lte=10000)', async () => {
     await expect(A.updateSettings({ live: { maxDisplayRate: 10001 } })).rejects.toBeInstanceOf(A.ConnectError)
   })
-  test('CHK jsonIndentSize above 8 rejected (display int32 lte=8)', async () => {
-    await expect(A.updateSettings({ display: { jsonIndentSize: 9 } })).rejects.toBeInstanceOf(A.ConnectError)
+  test('CHK jsonIndentSize other than 2 and 4 rejected (display int32 in)', async () => {
+    await expect(A.updateSettings({ display: { jsonIndentSize: 3 } })).rejects.toBeInstanceOf(A.ConnectError)
   })
-  test('CHK publishTimeoutSec above 3600 rejected (publish int32 lte=3600)', async () => {
-    await expect(A.updateSettings({ publish: { publishTimeoutSec: 3601 } })).rejects.toBeInstanceOf(A.ConnectError)
+  test('CHK publishTimeoutSec outside 1..300 rejected (publish int32)', async () => {
+    await expect(A.updateSettings({ publish: { publishTimeoutSec: 0 } })).rejects.toBeInstanceOf(A.ConnectError)
+    await expect(A.updateSettings({ publish: { publishTimeoutSec: 301 } })).rejects.toBeInstanceOf(A.ConnectError)
   })
-  test('CHK boundary defaultPageSize=1 and =10000 accepted', async () => {
+  test('CHK boundary defaultPageSize=1 and =500 accepted', async () => {
     await A.updateSettings({ messages: { defaultPageSize: 1 } })
-    await A.updateSettings({ messages: { defaultPageSize: 10000 } })
+    await A.updateSettings({ messages: { defaultPageSize: 500 } })
     const s = (await A.getSettings()) as Settings
-    expect(Number(s.settings?.messages?.defaultPageSize ?? '0')).toBe(10000)
+    expect(Number(s.settings?.messages?.defaultPageSize ?? '0')).toBe(500)
   })
 })

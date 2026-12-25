@@ -57,7 +57,9 @@ func TestRules(t *testing.T) {
 		{name: "template with > in the middle", err: rules.Template(&entities.MessageTemplateCreate{Name: "order", Subject: "a.>.b"}), want: "subject: "},
 		{name: "template without a name", err: rules.Template(&entities.MessageTemplateCreate{Subject: "orders.*"}), want: "the name is missing"},
 		{name: "settings", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(50))}})},
-		{name: "settings out of range", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(-1))}}), want: "messages default page size: "},
+		{name: "settings out of range", err: rules.Settings(&entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DefaultPageSize: new(int32(501))}}), want: "messages default page size: "},
+		{name: "settings without a publish timeout", err: rules.Settings(&entities.UserSettingsUpdate{Publish: &entities.PublishSettings{PublishTimeoutSec: new(int32(0))}}), want: "publish publish timeout sec: "},
+		{name: "settings with an indent nobody can choose", err: rules.Settings(&entities.UserSettingsUpdate{Display: &entities.DisplaySettings{JsonIndentSize: new(int32(3))}}), want: "display json indent size: "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

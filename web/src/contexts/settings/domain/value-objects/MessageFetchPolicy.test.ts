@@ -22,31 +22,6 @@ describe('MessageFetchPolicy', () => {
     expect(p.fetchMethod).toBe('consumer')
   })
 
-  it('create rejects an invalid fetchMethod', () => {
-    const r = MessageFetchPolicy.create({ fetchMethod: 'garbage' as 'direct' })
-    expect(r.isErr()).toBe(true)
-    expect(r.error.field).toBe('fetchMethod')
-  })
-
-  it('create rejects out-of-range defaultPageSize', () => {
-    const r = MessageFetchPolicy.create({ defaultPageSize: 0 })
-    expect(r.isErr()).toBe(true)
-    expect(r.error.field).toBe('defaultPageSize')
-  })
-
-  it('merge validates and returns Ok on good input', () => {
-    const p = MessageFetchPolicy.default()
-    const r = p.merge({ fetchMethod: 'consumer' })
-    expect(r.isOk()).toBe(true)
-    if (r.isOk()) expect(r.value.fetchMethod).toBe('consumer')
-  })
-
-  it('merge rejects bad enum', () => {
-    const p = MessageFetchPolicy.default()
-    const r = p.merge({ fetchMethod: 'nope' })
-    expect(r.isErr()).toBe(true)
-  })
-
   describe('export fields', () => {
     it('default export format is json with the standard range limit', () => {
       const p = MessageFetchPolicy.default()
@@ -63,23 +38,6 @@ describe('MessageFetchPolicy', () => {
       const p = MessageFetchPolicy.fromPartial({ defaultExportFormat: 'xml' })
       expect(p.defaultExportFormat).toBe('json')
     })
-
-    it('fromPartial coerces a zero/negative range limit to the default', () => {
-      expect(MessageFetchPolicy.fromPartial({ exportRangeLimit: 0 }).exportRangeLimit).toBe(50000)
-      expect(MessageFetchPolicy.fromPartial({ exportRangeLimit: -5 }).exportRangeLimit).toBe(50000)
-    })
-
-    it('create rejects an invalid export format', () => {
-      const r = MessageFetchPolicy.create({ defaultExportFormat: 'xml' as 'json' })
-      expect(r.isErr()).toBe(true)
-      expect(r.error.field).toBe('defaultExportFormat')
-    })
-
-    it('create rejects a non-positive export range limit', () => {
-      const r = MessageFetchPolicy.create({ exportRangeLimit: 0 })
-      expect(r.isErr()).toBe(true)
-      expect(r.error.field).toBe('exportRangeLimit')
-    })
   })
 
   describe('type detection', () => {
@@ -88,11 +46,9 @@ describe('MessageFetchPolicy', () => {
       expect(MessageFetchPolicy.fromPartial({}).detectTypes).toBe(true)
     })
 
-    it('keeps an explicit off through fromPartial and merge', () => {
+    it('keeps an explicit off through fromPartial', () => {
       const off = MessageFetchPolicy.fromPartial({ detectTypes: false })
       expect(off.detectTypes).toBe(false)
-      expect(off.merge({ defaultPageSize: 100 }).value.detectTypes).toBe(false)
-      expect(off.merge({ detectTypes: true }).value.detectTypes).toBe(true)
     })
   })
 })

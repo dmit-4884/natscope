@@ -1,4 +1,4 @@
-import { AggregateRoot, Result, DomainError } from '@/shared'
+import { AggregateRoot } from '@/shared'
 import {
   MessageFetchPolicy,
   type MessageFetchPolicyInput,
@@ -42,7 +42,7 @@ export interface UserSettingsApiDTO {
   updatedAt: number
 }
 
-// Form-loose update DTO; validated via applyUpdate -> per-VO merge.
+// The settings to change; the server checks them.
 export interface UserSettingsUpdate {
   messages?: MessageFetchPolicyInput
   live?: LiveSubscriptionPolicyInput
@@ -51,8 +51,7 @@ export interface UserSettingsUpdate {
   behavior?: BehaviorPolicyInput
 }
 
-// Aggregate of policy/preference VOs (each owns its defaults/invariants);
-// coordinates immutable updates.
+// Aggregate of policy/preference VOs; each owns its defaults.
 export class UserSettings extends AggregateRoot<UserSettingsProps> {
   private constructor(props: UserSettingsProps) {
     super(props)
@@ -109,37 +108,4 @@ export class UserSettings extends AggregateRoot<UserSettingsProps> {
     })
   }
 
-  /**
-   * Returns a new UserSettings with the patch applied. Any sub-policy
-   * validation failure rejects the whole update.
-   */
-  applyUpdate(input: UserSettingsUpdate): Result<UserSettings, DomainError> {
-    const msg = input.messages ? this.props.messages.merge(input.messages) : Result.ok<MessageFetchPolicy, DomainError>(this.props.messages)
-    if (msg.isErr()) return Result.err(msg.error)
-
-    const live = input.live ? this.props.live.merge(input.live) : Result.ok<LiveSubscriptionPolicy, DomainError>(this.props.live)
-    if (live.isErr()) return Result.err(live.error)
-
-    const display = input.display ? this.props.display.merge(input.display) : Result.ok<DisplayPreferences, DomainError>(this.props.display)
-    if (display.isErr()) return Result.err(display.error)
-
-    const publish = input.publish ? this.props.publish.merge(input.publish) : Result.ok<PublishPolicy, DomainError>(this.props.publish)
-    if (publish.isErr()) return Result.err(publish.error)
-
-    const behavior = input.behavior ? this.props.behavior.merge(input.behavior) : Result.ok<BehaviorPolicy, DomainError>(this.props.behavior)
-    if (behavior.isErr()) return Result.err(behavior.error)
-
-    return Result.ok(
-      new UserSettings({
-        id: this.props.id,
-        messages: msg.value,
-        live: live.value,
-        display: display.value,
-        publish: publish.value,
-        behavior: behavior.value,
-        createdAt: this.props.createdAt,
-        updatedAt: new Date(),
-      }),
-    )
-  }
 }

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { settingsClient } from '@/api/grpc/clients'
 import { tellTabs } from '@/hooks/sharedData'
 import { DomainError } from '@/shared'
-import { UserSettings, type UserSettingsUpdate } from '../../domain/entities/UserSettings'
+import type { UserSettings, UserSettingsUpdate } from '../../domain/entities/UserSettings'
 import { toDomainSettings } from '../../adapters/toDomainSettings'
 import { toUpdateRequest } from '../../adapters/toUpdateRequest'
 import { settingsKeys } from '../queries/useSettings'
@@ -11,7 +11,7 @@ interface UseUpdateSettingsOptions {
   silent?: boolean
 }
 
-/** Applies a settings patch after validating via the aggregate. */
+/** Saves the given settings; the others stay. */
 export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMutationResult<
   UserSettings,
   Error,
@@ -21,14 +21,6 @@ export function useUpdateSettings(options: UseUpdateSettingsOptions = {}): UseMu
 
   return useMutation<UserSettings, Error, UserSettingsUpdate>({
     mutationFn: async (input): Promise<UserSettings> => {
-      // Validate against the current aggregate before sending.
-      const current = queryClient.getQueryData<UserSettings>(settingsKeys.detail('current'))
-      if (current) {
-        const validated = current.applyUpdate(input)
-        if (validated.isErr()) {
-          throw validated.error
-        }
-      }
       const response = await settingsClient.updateSettings(toUpdateRequest(input))
       if (!response.settings) {
         throw DomainError.invariant('Server returned empty settings after update')

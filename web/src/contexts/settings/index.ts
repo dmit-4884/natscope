@@ -1,4 +1,4 @@
 export * from './domain'
 export * from './application'
 
-// Adapters intentionally not exported (internal).
+export { SETTING_BOUNDS } from './adapters/settingBounds'
