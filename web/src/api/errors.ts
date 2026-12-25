@@ -161,27 +161,6 @@ export function getValidationViolations(error: unknown): ValidationViolation[] {
   )
 }
 
-/** True when the server rejected the request with at least one field violation. */
-export function isValidationError(error: unknown): boolean {
-  return getValidationViolations(error).length > 0
-}
-
-/**
- * Violations keyed by field path, ready to bind to form fields. Message-level
- * rules carry no field path and are absent here — render those from
- * {@link getValidationViolations}. The first violation per field wins.
- */
-export function getFieldErrors(error: unknown): Record<string, string> {
-  const fieldErrors: Record<string, string> = {}
-
-  for (const violation of getValidationViolations(error)) {
-    if (violation.fieldPath && !(violation.fieldPath in fieldErrors)) {
-      fieldErrors[violation.fieldPath] = describeViolationDetail(violation)
-    }
-  }
-  return fieldErrors
-}
-
 /** Human-readable rendering of a single violation, field name included. */
 export function describeViolation(violation: ValidationViolation): string {
   const field = humanizeFieldPath(violation.fieldPath)
@@ -290,16 +269,6 @@ export function getAccessDenial(error: unknown): AccessCheck | null {
 /** True if error is a specific gRPC code. */
 export function isErrorCode(error: unknown, code: Code): boolean {
   return error instanceof ConnectError && error.code === code
-}
-
-/** The JetStream API error code (`err_code`) the server attached to a failure; null when there is none. */
-export function getNatsApiErrorCode(error: unknown): string | null {
-  if (!(error instanceof ConnectError)) return null
-  for (const info of error.findDetails(ErrorInfoSchema)) {
-    if (info.reason !== NATS_API_ERROR_REASON) continue
-    return info.metadata?.[NATS_API_ERROR_CODE_KEY] || null
-  }
-  return null
 }
 
 function labelForNatsAPIError(error: ConnectError): string {

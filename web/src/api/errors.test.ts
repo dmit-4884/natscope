@@ -10,11 +10,8 @@ import {
   getAccessDenial,
   getErrorMessage,
   getErrorReason,
-  getFieldErrors,
-  getNatsApiErrorCode,
   getValidationViolations,
   isErrorCode,
-  isValidationError,
 } from './errors'
 
 type FieldViolationInit = NonNullable<MessageInitShape<typeof BadRequestSchema>['fieldViolations']>[number]
@@ -132,13 +129,6 @@ describe('getValidationViolations', () => {
   })
 })
 
-describe('isValidationError', () => {
-  it('distinguishes field violations from other failures', () => {
-    expect(isValidationError(validationError({ fieldPath: 'name', code: 'NAME_REQUIRED' }))).toBe(true)
-    expect(isValidationError(new ConnectError('nope', Code.InvalidArgument))).toBe(false)
-  })
-})
-
 describe('describeViolation', () => {
   // Every code the backend catalog (internal/transports/grpc/reasoncodes) can emit.
   const cases: Array<[string, string, string]> = [
@@ -179,29 +169,6 @@ describe('describeViolation', () => {
 
   it('names the leaf of a nested or repeated path', () => {
     expect(describeViolation({ fieldPath: 'config.sources[2].start_seq', code: '', message: 'bad' })).toBe('Start seq: bad')
-  })
-})
-
-describe('getFieldErrors', () => {
-  it('keys violations by field path for form binding', () => {
-    const err = validationError(
-      { fieldPath: 'name', code: 'NAME_REQUIRED', message: 'value is required' },
-      { fieldPath: 'urls', code: 'INVALID_MIN_LENGTH_OR_VALUE' }
-    )
-
-    expect(getFieldErrors(err)).toEqual({
-      name: 'is required',
-      urls: 'Below the allowed minimum',
-    })
-  })
-
-  it('keeps the first violation per field and drops message-level rules', () => {
-    const err = validationError(
-      { fieldPath: 'name', message: 'first' },
-      { fieldPath: 'name', message: 'second' },
-      { code: 'MUTUALLY_EXCLUSIVE_FIELDS' }
-    )
-    expect(getFieldErrors(err)).toEqual({ name: 'first' })
   })
 })
 
@@ -309,16 +276,7 @@ describe('nats transport prefix', () => {
   })
 })
 
-describe('getNatsApiErrorCode', () => {
-  it('reads the JetStream error code the server attached', () => {
-    expect(getNatsApiErrorCode(natsAPIError('subjects overlap', '10065'))).toBe('10065')
-  })
-
-  it('is null for other errors', () => {
-    expect(getNatsApiErrorCode(new Error('x'))).toBeNull()
-    expect(getNatsApiErrorCode(domainError(Code.NotFound, 'x', 'NATS_STREAM_NOT_FOUND'))).toBeNull()
-  })
-
+describe('JetStream API errors', () => {
   it('labels a subjects-overlap failure', () => {
     expect(getErrorMessage(natsAPIError('nats: subjects overlap with an existing stream', '10065'))).toBe(
       'Subjects overlap with an existing stream',
