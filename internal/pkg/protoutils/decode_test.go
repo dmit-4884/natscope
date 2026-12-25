@@ -320,6 +320,36 @@ message Node { string name = 1; Node next = 2; }
 	assert.Contains(t, got.Issues[0].Detail, "do not parse as n.Node")
 }
 
+// anyOf packs a message of type name into a google.protobuf.Any.
+func anyOf(name string, message []byte) []byte {
+	return join(bytesField(1, []byte("type.googleapis.com/"+name)), bytesField(2, message))
+}
+
+func TestSchema_DecodeUnwrapsNestedAnyWithinBounds(t *testing.T) {
+	t.Parallel()
+	schema := prototest.Schema(t, map[string]string{"all.proto": decodeProto})
+	nested := func(levels int) []byte {
+		body := anyOf("demo.Inner", bytesField(1, []byte("x")))
+		for range levels - 1 {
+			body = anyOf("google.protobuf.Any", body)
+		}
+		return bytesField(20, body)
+	}
+
+	within := decodeAs(t, schema, "demo.All", nested(32))
+	assert.True(t, within.Complete(), "%+v", within.Issues)
+	assert.Contains(t, string(within.JSON), `{"@type":"type.googleapis.com/demo.Inner","name":"x","n":"0"}`)
+
+	deeper := decodeAs(t, schema, "demo.All", nested(33))
+	require.NoError(t, deeper.Err)
+	assert.True(t, json.Valid(deeper.JSON))
+	assert.Contains(t, string(deeper.JSON), `{"@type":"type.googleapis.com/demo.Inner","value":"CgF4"}`)
+	assert.Equal(t, []entities.DecodeIssue{{
+		Kind: entities.IssueUnresolvedAny, Path: "body", Size: 3,
+		Detail: "this google.protobuf.Any is 32 others deep, so its 3 bytes are shown as base64",
+	}}, deeper.Issues)
+}
+
 func unmarshalFields(t *testing.T, data []byte) map[string]json.RawMessage {
 	t.Helper()
 	var fields map[string]json.RawMessage

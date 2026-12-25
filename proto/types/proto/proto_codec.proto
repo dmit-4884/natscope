@@ -51,7 +51,7 @@ enum DecodeIssueKind {
   DECODE_ISSUE_KIND_WRONG_TYPE = 2;
   // The value breaks the rules of its type.
   DECODE_ISSUE_KIND_INVALID_VALUE = 3;
-  // A google.protobuf.Any holds a type the schemas lack.
+  // A google.protobuf.Any is shown as base64: the schemas lack its type, or it is nested too deep.
   DECODE_ISSUE_KIND_UNRESOLVED_ANY = 4;
 }
 

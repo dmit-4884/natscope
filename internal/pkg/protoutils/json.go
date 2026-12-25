@@ -41,6 +41,9 @@ const (
 
 	floatBits  = 32
 	doubleBits = 64
+
+	// maxAnyDepth bounds google.protobuf.Any inside google.protobuf.Any: each level reads the bytes of all below it again.
+	maxAnyDepth = 32
 )
 
 // jsonWriter writes messages the way protojson does with proto field names and default values, with two differences: a
@@ -48,7 +51,8 @@ const (
 // set it when the JSON is read back.
 type jsonWriter struct {
 	reader
-	out []byte
+	out      []byte
+	anyDepth int
 }
 
 // message writes m; typeURL is set for a message inside a google.protobuf.Any.
@@ -130,11 +134,18 @@ func (w *jsonWriter) any(m protoreflect.Message) {
 		w.out = append(w.out, "{}"...)
 		return
 	}
+	var why string
 	mt, err := w.schema.Types.FindMessageByURL(url)
-	if err != nil {
+	switch {
+	case err != nil:
+		why = "the type " + strconv.Quote(url) + " is not in the schemas"
+	case w.anyDepth == maxAnyDepth:
+		why = "this google.protobuf.Any is " + strconv.Itoa(maxAnyDepth) + " others deep"
+	}
+	if why != "" {
 		w.report(entities.IssueUnresolvedAny, func(i *entities.DecodeIssue) {
 			i.Size = len(value)
-			i.Detail = "the type " + strconv.Quote(url) + " is not in the schemas, so its " + strconv.Itoa(len(value)) + " bytes are shown as base64"
+			i.Detail = why + ", so its " + strconv.Itoa(len(value)) + " bytes are shown as base64"
 		})
 		w.out = append(w.out, '{')
 		w.typeURL(url)
@@ -143,7 +154,9 @@ func (w *jsonWriter) any(m protoreflect.Message) {
 		w.out = append(w.out, '}')
 		return
 	}
+	w.anyDepth++
 	w.message(w.read(mt.New(), value, 0), url)
+	w.anyDepth--
 }
 
 func (w *jsonWriter) dynamicValue(m protoreflect.Message) {

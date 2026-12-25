@@ -54,7 +54,7 @@ const (
 	IssueWrongType DecodeIssueKind = "wrong_type"
 	// IssueInvalidValue is a value that breaks the rules of its type.
 	IssueInvalidValue DecodeIssueKind = "invalid_value"
-	// IssueUnresolvedAny is a google.protobuf.Any holding a type the schemas lack.
+	// IssueUnresolvedAny is a google.protobuf.Any shown as base64: the schemas lack its type, or it is nested too deep.
 	IssueUnresolvedAny DecodeIssueKind = "unresolved_any"
 )
 
