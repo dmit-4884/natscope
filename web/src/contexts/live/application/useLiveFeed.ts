@@ -7,7 +7,7 @@ import { LiveLink, type LiveRequest, type ReloadCause } from './liveLink'
 import type { FeedState, LiveFeed } from './LiveFeed'
 
 /** The conditions on the message itself, as the message search has them. */
-export interface LiveConditions {
+interface LiveConditions {
   text?: string
   regex?: boolean
   headerName?: string
@@ -15,7 +15,7 @@ export interface LiveConditions {
 }
 
 /** Where the messages of a feed come from: what a stream stores, or what is published on core NATS subjects. */
-export type LiveSource =
+type LiveSource =
   | { stream: string; subjectFilter?: string; conditions?: LiveConditions }
   | { subjects: string[]; exclude: string[] }
 

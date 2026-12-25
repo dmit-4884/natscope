@@ -10,52 +10,52 @@
  */
 
 // Core components
-export { Button, type ButtonProps } from './Button'
-export { SubmitButton, type SubmitButtonProps } from './SubmitButton'
+export { Button } from './Button'
+export { SubmitButton } from './SubmitButton'
 export { buttonClassName } from './buttonStyles'
-export { Input, type InputProps } from './Input'
+export { Input } from './Input'
 export { ParsedInput } from './ParsedInput'
 export { NumberField, Int64Field } from './NumberField'
 export { DurationField } from './DurationField'
 export { DateTimeField } from './DateTimeField'
 export { FieldErrors } from './FieldErrors'
 export { fixFieldsFirst } from './reportFieldError'
-export { Modal, type ModalProps } from './Modal'
+export { Modal } from './Modal'
 export { DestructiveConfirm, type DestructiveConfirmProps } from './DestructiveConfirm'
 
 // Feedback components
-export { Alert, type AlertProps } from './Alert'
+export { Alert } from './Alert'
 export { Badge, type BadgeProps } from './Badge'
-export { Spinner, type SpinnerProps } from './Spinner'
-export { SkeletonRows, type SkeletonRowsProps } from './Skeleton'
-export { EmptyState, type EmptyStateProps } from './EmptyState'
+export { Spinner } from './Spinner'
+export { SkeletonRows } from './Skeleton'
+export { EmptyState } from './EmptyState'
 export { StaleNotice } from './StaleNotice'
-export { QueryErrorState, type QueryErrorStateProps } from './QueryErrorState'
+export { QueryErrorState } from './QueryErrorState'
+
 // Form components
-export { ImmutableField } from './ImmutableField'
-export { Select, type SelectProps } from './Select'
-export { Dropdown, type DropdownProps } from './Dropdown'
-export { OverflowMenu, type OverflowMenuItem } from './OverflowMenu'
-export { SearchableSelect, type SearchableSelectProps, type SearchableSelectOption } from './SearchableSelect'
-export { SearchInput, type SearchInputProps } from './SearchInput'
-export { Toggle, type ToggleProps } from './Toggle'
+export { Select } from './Select'
+export { Dropdown } from './Dropdown'
+export { OverflowMenu } from './OverflowMenu'
+export { SearchableSelect, type SearchableSelectOption } from './SearchableSelect'
+export { SearchInput } from './SearchInput'
+export { Toggle } from './Toggle'
 export { JsonEditor } from './JsonEditor'
 
 // Navigation components
-export { Tabs, type TabsProps } from './Tabs'
+export { Tabs } from './Tabs'
 export { tabPanelProps } from './tabPanel'
 export { scrollWithin, usePopupPlacement } from './popupPlacement'
 export { useListKeys } from './useListKeys'
 
 // Action components
-export { CopyButton, type CopyButtonProps } from './CopyButton'
-export { RowActionButton, type RowActionButtonProps } from './RowActionButton'
+export { CopyButton } from './CopyButton'
+export { RowActionButton } from './RowActionButton'
 
 // Data display components
-export { DataTable, type DataTableProps, type DataTableColumn } from './DataTable'
+export { DataTable, type DataTableColumn } from './DataTable'
 
 // Status components
-export { FilterChip, FilterChipsGroup, type FilterChipProps, type FilterChipsGroupProps } from './FilterChip'
+export { FilterChip, FilterChipsGroup } from './FilterChip'
 
 export {
   ChevronDownIcon,
@@ -87,7 +87,6 @@ export {
   StarIcon,
   StarSolidIcon,
   DragHandleIcon,
-  DotsHorizontalIcon,
   MinusIcon,
   FitViewIcon,
   RelationsIcon,

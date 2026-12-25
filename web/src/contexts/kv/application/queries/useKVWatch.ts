@@ -9,7 +9,7 @@ import type { KVChange } from '@/types/management'
 import { kvKeys } from './kvKeys'
 import { changeKeyLists } from './useKVKeys'
 
-export type KVWatchStatus = 'off' | 'starting' | 'live' | 'offline' | 'reconnecting' | 'stopped'
+type KVWatchStatus = 'off' | 'starting' | 'live' | 'offline' | 'reconnecting' | 'stopped'
 
 /** The watch did not run for a while before this time, so changes may be missing here. */
 export interface WatchGap {

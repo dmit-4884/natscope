@@ -1,4 +1,4 @@
-export { useSettings, settingsKeys } from './useSettings'
+export { useSettings } from './useSettings'
 export { useMessagesPolicy } from './useMessagesPolicy'
 export { useLivePolicy } from './useLivePolicy'
 export { useDisplayPreferences } from './useDisplayPreferences'

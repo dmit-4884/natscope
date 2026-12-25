@@ -1,7 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { publishCoreMessage, type CorePublishRequest } from '@/api/publish'
-
-export type { CorePublishRequest }
+import { publishCoreMessage } from '@/api/publish'
 
 export function useCorePublish() {
   return useMutation({

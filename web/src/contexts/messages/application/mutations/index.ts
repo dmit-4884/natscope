@@ -7,5 +7,5 @@ export {
   type RequestMessageRequest,
   type RequestReply,
 } from './useRequestMessage'
-export { useCorePublish, type CorePublishRequest } from './useCorePublish'
-export { useDeleteMessage, type DeleteOutcome } from './useDeleteMessage'
+export { useCorePublish } from './useCorePublish'
+export { useDeleteMessage } from './useDeleteMessage'

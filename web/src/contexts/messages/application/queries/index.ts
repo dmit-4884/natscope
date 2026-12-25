@@ -1,4 +1,3 @@
-export { dropCachedMessage } from './dropCachedMessage'
 export { isMessageGone, OtherMessageError, readStored, type MessageIdentity } from './storedMessage'
 export { useLinkedMessage } from './useLinkedMessage'
 export { useMessages } from './useMessages'

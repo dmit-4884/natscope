@@ -5,7 +5,7 @@ import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import { isDenied } from '@/shared/domain/access'
 import { discoveryKeys } from './discoveryKeys'
 
-export const MICRO_REFRESH_MS = 5000
+const MICRO_REFRESH_MS = 5000
 
 export function useMicroServices(connectionId: string | null, { autoRefresh }: { autoRefresh: boolean }) {
   const queryClient = useQueryClient()

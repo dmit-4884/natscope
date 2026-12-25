@@ -2,9 +2,6 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "project": ["src/**/*.{ts,tsx}"],
   "entry": [
-    "src/contexts/**/index.ts",
-    "src/components/ui/index.ts",
-    "src/components/common/forms/index.ts",
     "src/test/utils.tsx"
   ],
   "ignoreDependencies": ["@eslint/js", "@types/diff"],

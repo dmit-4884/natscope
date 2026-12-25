@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { listSchemaTypes, searchSchemaTypes, describeSchemaType, getProtoMessageExample, getSchemaStatus } from '@/api/proto'
 import { decodeMessage, decodeWire, detectMessageType, type TypeCandidate } from '@/api/decode'
 
-export const protoKeys = {
+const protoKeys = {
   all: ['proto'] as const,
   types: (sourceId?: string) => [...protoKeys.all, 'types', sourceId ?? ''] as const,
   search: (query: string) => [...protoKeys.all, 'search', query] as const,

@@ -5,5 +5,4 @@ export {
   useSetBookmarkNote,
   useStreamBookmarks,
   type Bookmark,
-  type StreamBookmarks,
 } from './hooks'

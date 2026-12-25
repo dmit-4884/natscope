@@ -8,7 +8,6 @@ export {
   useDecodedAs,
   useTypeCandidates,
   useSchemaStatus,
-  protoKeys,
 } from './useProto'
 
 export {

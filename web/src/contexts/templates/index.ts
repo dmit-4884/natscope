@@ -8,5 +8,4 @@ export {
   useDeleteAllTemplates,
   type MessageTemplate,
   type TemplateInput,
-  type TemplateSearchResult,
 } from './hooks'

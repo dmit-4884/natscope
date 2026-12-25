@@ -1,4 +1,4 @@
-export type ReportedHealthStatus = 'connected' | 'not_responding' | 'reconnecting' | 'disconnected'
+type ReportedHealthStatus = 'connected' | 'not_responding' | 'reconnecting' | 'disconnected'
 
 /** `natscope_down`: natscope itself does not answer, so nothing is known about NATS. */
 export type ConnectionStatus = 'connecting' | 'natscope_down' | ReportedHealthStatus

@@ -7,4 +7,4 @@ export {
   usePurgeKVKey,
   isKeyChanged,
 } from './useKVMutations'
-export { useSaveKVKey, type KeyWrite } from './useSaveKVKey'
+export { useSaveKVKey } from './useSaveKVKey'
