@@ -74,23 +74,11 @@ export default {
             text: '#B91C1C',      // red-700
             light: '#FEE2E2',     // red-100
           },
-          info: {
-            bg: '#EFF6FF',        // blue-50
-            border: '#3B82F6',    // blue-500
-            text: '#2563EB',      // blue-600
-            light: '#DBEAFE',     // blue-100
-          },
         },
-      },
-      spacing: {
-        'panel': '12px',
-        'section': '16px',
-        'modal': '24px',
       },
       borderRadius: {
         'button': '6px',
         'card': '8px',
-        'badge': '4px',
       },
       zIndex: {
         'dropdown': 'var(--z-dropdown)',
@@ -103,7 +91,6 @@ export default {
         'dropdown': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
         'modal': '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
         'card': '0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06)',
-        'card-hover': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
       },
       fontSize: {
         // Micro size for overlines/pills — the one legal step below text-xs.
@@ -112,10 +99,7 @@ export default {
       animation: {
         'fade-in': 'fadeIn 200ms ease-out',
         'slide-up': 'slideUp 200ms ease-out',
-        'slide-in-right': 'slideInRight 200ms ease-out',
-        'slide-out-right': 'slideOutRight 150ms ease-in',
         'shimmer': 'shimmer 2s infinite linear',
-        'flash-green': 'flashGreen 300ms ease-out',
       },
       keyframes: {
         fadeIn: {
@@ -126,21 +110,9 @@ export default {
           '0%': { opacity: '0', transform: 'translateY(10px)' },
           '100%': { opacity: '1', transform: 'translateY(0)' },
         },
-        slideInRight: {
-          '0%': { opacity: '0', transform: 'translateX(20px)' },
-          '100%': { opacity: '1', transform: 'translateX(0)' },
-        },
-        slideOutRight: {
-          '0%': { opacity: '1', transform: 'translateX(0)' },
-          '100%': { opacity: '0', transform: 'translateX(20px)' },
-        },
         shimmer: {
           '0%': { backgroundPosition: '-200% 0' },
           '100%': { backgroundPosition: '200% 0' },
-        },
-        flashGreen: {
-          '0%': { backgroundColor: 'rgb(187 247 208)' },
-          '100%': { backgroundColor: 'transparent' },
         },
       },
     },

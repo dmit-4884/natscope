@@ -1,6 +1,5 @@
 import { useEffect, type MouseEvent } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { useDisplayPreferences } from '@/contexts/settings'
 import { useSharedData } from '@/contexts/connection'
 import { useSourceChanges } from '@/contexts/proto'
 import { useVisibleHeight } from '@/hooks/useVisibleHeight'
@@ -33,7 +32,6 @@ function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 export default function RootLayout() {
-  const density = useDisplayPreferences().density
   useDismissToastsOnRouteChange()
   useDocumentTitle()
   useVisibleHeight()
@@ -42,7 +40,7 @@ export default function RootLayout() {
 
   return (
     <UnsavedChangesProvider>
-      <div className="h-[var(--visible-height)] bg-surface-tertiary flex flex-col overflow-hidden" data-density={density}>
+      <div className="h-[var(--visible-height)] bg-surface-tertiary flex flex-col overflow-hidden">
         {/* Skip link for keyboard users */}
         <a href={`#${MAIN_CONTENT_ID}`} onClick={skipToMain} className="skip-link">
           Skip to main content
