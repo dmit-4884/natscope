@@ -121,3 +121,22 @@ func TestCliContexts_ImportTakesTheFirstOfTwoUploadsWithOneName(t *testing.T) {
 	require.Len(t, res.Created, 1)
 	assert.Equal(t, []string{"nats://first:4222"}, res.Created[0].URLs)
 }
+
+func TestCliContexts_AnAddressWithAnUnreadablePasswordIsNotImported(t *testing.T) {
+	t.Parallel()
+	store := &mockStorage{}
+	svc := New(store, &mockLayouts{}, nil, false)
+	files := []entities.CliContextFile{{Name: "prod.json", Content: []byte(`{"url":"nats://ann:pa/s3cr3t@prod:4222"}`)}}
+
+	found, err := svc.ListCliContexts(t.Context(), files)
+	require.NoError(t, err)
+	require.Len(t, found.Contexts, 1)
+	assert.Nil(t, found.Contexts[0].Connection)
+
+	res, err := svc.ImportCliContexts(t.Context(), []string{"prod"}, files)
+	require.NoError(t, err)
+	assert.False(t, store.saveCalled)
+	require.Len(t, res.Skipped, 1)
+	assert.Contains(t, res.Skipped[0].Reason, "nats://***@prod:4222")
+	assert.NotContains(t, res.Skipped[0].Reason, "s3cr3t")
+}

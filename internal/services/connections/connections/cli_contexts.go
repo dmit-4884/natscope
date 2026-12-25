@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/altessa-s/go-atlas-core/collections/maps"
 
@@ -68,7 +69,7 @@ func (s *Service) ImportCliContexts(
 			continue
 		}
 		if c.Connection == nil {
-			skip(name, "not a nats CLI context")
+			skip(name, strings.Join(c.Warnings, "; "))
 			continue
 		}
 		conn, createErr := s.Create(ctx, c.Connection)
@@ -114,12 +115,18 @@ func (s *Service) cliContexts(files []entities.CliContextFile) (*entities.CliCon
 	return found, nil
 }
 
-// liftContextCredentials moves credentials a context embeds in its URLs into its auth, as Create would.
+// liftContextCredentials moves credentials a context embeds in its URLs into its auth, as Create would. One with a URL
+// that Create would refuse is not importable.
 func liftContextCredentials(c *entities.CliContext) {
 	if c.Connection == nil {
 		return
 	}
 	urls, auth, err := liftURLCredentials(c.Connection.URLs, c.Connection.Auth)
+	if errors.Is(err, errs.ErrConnectionURLInvalid) { // nobody can tell its server from its password
+		c.Connection = nil
+		c.Warnings = append(c.Warnings, err.Error())
+		return
+	}
 	if err != nil {
 		c.Connection.URLs = natsutil.StripCredentials(c.Connection.URLs)
 		c.Warnings = append(c.Warnings, err.Error())

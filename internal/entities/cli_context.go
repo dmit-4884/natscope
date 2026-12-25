@@ -20,7 +20,8 @@ type CliContext struct {
 	// Exists reports a saved connection with the same name.
 	Exists bool
 
-	// Connection is the connection the context becomes, credentials included; nil when the file is not a context.
+	// Connection is the connection the context becomes, credentials included; nil when Warnings say why it
+	// cannot be one.
 	Connection *SavedConnectionCreate
 
 	// Warnings name the settings that could not be carried over.
