@@ -127,7 +127,7 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 	}
 
 	u, err := url.Parse(target)
-	if err != nil || hasStrayCredentials(u) {
+	if err != nil || HasStrayAt(u) {
 		return "", nil, invalidURL(MaskURL(raw))
 	}
 	if u.User == nil {
@@ -156,14 +156,14 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 var wordAsPort = regexp.MustCompile(`^((?:[a-zA-Z]+://)?[^:/?#\[\]]+:)[^/?#]*[^0-9/?#]`)
 
 func invalidURL(masked string) error {
-	return fmt.Errorf("%w: %q (write , / ? # and @ in a password as %%2C %%2F %%3F %%23 and %%40)", errs.ErrConnectionURLInvalid, masked)
+	return fmt.Errorf("%w: %q (write , / ? # and @ in a password as %%2C %%2F %%3F %%23 and %%40, and @ in a path as %%40)",
+		errs.ErrConnectionURLInvalid, masked)
 }
 
-// hasStrayCredentials reports an "@" behind the host. Only a WebSocket address has a path, so in any other one a "/", "?"
-// or "#" in the password has cut it in two, and what u takes for the host is its beginning.
-func hasStrayCredentials(u *url.URL) bool {
-	isWebSocket := u.Scheme == "ws" || u.Scheme == "wss"
-	return !isWebSocket && strings.Contains(u.Path+u.RawQuery+u.Fragment, "@")
+// HasStrayAt reports an "@" behind the host that is not written as %40. A "/", "?" or "#" in a password cuts it in two, and
+// what u takes for the host and the port is then the user name and the beginning of the password.
+func HasStrayAt(u *url.URL) bool {
+	return strings.Contains(u.EscapedPath()+u.RawQuery+u.EscapedFragment(), "@")
 }
 
 var natsScheme = regexp.MustCompile(`(?i)(?:nats|tls|wss?)://`)

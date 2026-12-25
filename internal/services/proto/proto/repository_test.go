@@ -41,6 +41,7 @@ func TestLiftRepositoryToken(t *testing.T) {
 		{"a user name with a stored token", "https://ann@host/shop.git", nil, true, "https://ann@host/shop.git", nil},
 		{"an empty password keeps the stored token", "https://ann:@host/shop.git", nil, true, "https://ann:@host/shop.git", nil},
 		{"an empty user name", "https://@host/shop.git", nil, false, "https://@host/shop.git", nil},
+		{"an @ in the path", "https://host/a%40b/shop.git", nil, false, "https://host/a%40b/shop.git", nil},
 		{"scp-like", "git@host:team/shop.git", nil, false, "git@host:team/shop.git", nil},
 		{"ssh", "ssh://git@host/shop.git", nil, false, "ssh://git@host/shop.git", nil},
 	}
@@ -70,6 +71,11 @@ func TestLiftRepositoryToken_Refuses(t *testing.T) {
 		{"a query over http in capitals", "HTTP://host/shop.git?private_token=SECRET", nil, "no query"},
 		{"a password over ssh", "ssh://git:SECRET@host/shop.git", nil, "ssh agent"},
 		{"a password over ssh in capitals", "SSH://git:SECRET@host/shop.git", nil, "ssh agent"},
+		{"a password with a slash", "https://ann:12/SECRET@host/shop.git", nil, "%2F"},
+		{"a password with a hash", "https://ann:12#SECRET@host/shop.git", nil, "%23"},
+		{"a password with a question mark", "https://ann:12?SECRET@host/shop.git", nil, "%3F"},
+		{"a password with an @ and a slash", "https://ann:x@y/SECRET@host/shop.git", nil, "%40"},
+		{"a password with a slash over ssh", "ssh://git:12/SECRET@host/shop.git", nil, "%2F"},
 		{"a URL that does not parse", "https://ann:SEC%RET@host/shop.git", nil, "cannot be read"},
 	}
 	for _, tt := range tests {

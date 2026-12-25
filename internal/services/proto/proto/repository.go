@@ -10,7 +10,18 @@ import (
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 )
+
+// checkNoStrayAt refuses a URL whose path may hold a part of a password.
+func checkNoStrayAt(repository string) error {
+	u, err := url.Parse(repository)
+	if err != nil || !strings.Contains(repository, "://") || !natsutil.HasStrayAt(u) {
+		return nil //nolint:nilerr // whoever reads the URL says that it does not parse
+	}
+	return errs.InvalidRequest("the repository URL has an @ behind its host: " +
+		"write / ? # and @ in a password as %%2F %%3F %%23 and %%40, and @ in a path as %%40")
+}
 
 // liftRepositoryToken moves the password of an http(s) repository URL into the token, which the vault keeps; left in the
 // URL it would be stored and exported as plain text. A user name with no password and no token is a token itself, the
@@ -26,6 +37,9 @@ func liftRepositoryToken(repository string, token *string, named bool) (string, 
 	u, err := url.Parse(repository)
 	if err != nil {
 		return "", nil, errs.InvalidRequest("the repository URL cannot be read")
+	}
+	if err := checkNoStrayAt(repository); err != nil {
+		return "", nil, err
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		if _, hasPassword := u.User.Password(); hasPassword {

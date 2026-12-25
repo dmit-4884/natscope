@@ -29,7 +29,7 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
   private static readonly DEFAULT_PORTS = { nats: 4222, tls: 4222, ws: 80, wss: 443 }
   private static readonly MAX_PORT = 65535
   private static readonly URL_PATTERN =
-    /^(?:(nats|tls|ws|wss):\/\/)?(?:[^\s<>/@]*@)?(\[[0-9A-Fa-f:.]+\]|[^\s<>:/?#@[\]]+)(?::(\d{1,5}))?([/?#][^\s<>]*)?$/
+    /^(?:(nats|tls|ws|wss):\/\/)?(?:[^\s<>/?#@]*@)?(\[[0-9A-Fa-f:.]+\]|[^\s<>:/?#@[\]]+)(?::(\d{1,5}))?([/?#][^\s<>]*)?$/
 
   static create(value: string): Result<NatsUrl, NatsUrlValidationError> {
     const trimmed = value.trim()
@@ -51,6 +51,12 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
     }
 
     const [, scheme = 'nats', host, portStr, path = ''] = match
+    // A "/", "?" or "#" in a password cuts it in two: the user name is taken for the host then.
+    if (path.includes('@')) {
+      return Result.err(
+        new NatsUrlValidationError('Write , / ? # and @ in a password as %2C %2F %3F %23 and %40, and @ in a path as %40', 'INVALID_FORMAT')
+      )
+    }
     const protocol = scheme as NatsUrlProps['protocol']
     const port = portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORTS[protocol]
     if (port < 1 || port > NatsUrl.MAX_PORT) {

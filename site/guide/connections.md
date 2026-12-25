@@ -22,7 +22,8 @@ same form.
    connects to one of them and goes over to another when it stops. Give separate systems, such as dev and
    prod, a connection each. Supported schemes: `nats://`, `tls://`, `ws://`, `wss://`.
    A WebSocket behind a proxy can have a path, such as `wss://nats.example.com/ws`. When you paste an address with a
-   password in it, write `,` `/` `?` `#` and `@` of the password as `%2C` `%2F` `%3F` `%23` and `%40`.
+   password in it, write `,` `/` `?` `#` and `@` of the password as `%2C` `%2F` `%3F` `%23` and `%40`. An `@` in the path
+   is `%40` too.
 3. Choose an auth method:
    - **None**
    - **User/Pass**: username and password

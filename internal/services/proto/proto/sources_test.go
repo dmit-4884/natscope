@@ -932,6 +932,17 @@ func TestValidateLocalPath(t *testing.T) {
 	}
 }
 
+func TestValidateRepository_AsksNobodyWithAPasswordInThePath(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	got, err := env.svc.ValidateRepository(t.Context(), entities.RepositoryProbe{SourceType: entities.SourceTypeGit, Repository: "https://bob:12/SECRET@host/x.git"})
+	require.NoError(t, err)
+	assert.False(t, got.Valid)
+	assert.Contains(t, *got.Error, "%2F")
+	assert.NotContains(t, *got.Error, "SECRET")
+	assert.Empty(t, env.git.validated)
+}
+
 func TestValidateRepository(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)

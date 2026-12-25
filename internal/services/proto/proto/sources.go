@@ -286,6 +286,9 @@ func (s *Service) ValidateRepository(
 		}
 		return &entities.RepositoryValidation{Valid: true}, nil
 	}
+	if err := checkNoStrayAt(in.Repository); err != nil {
+		return &entities.RepositoryValidation{Error: new(err.Error())}, nil
+	}
 	source := &entities.ProtoSource{Repository: in.Repository, Token: token}
 	if err := s.gitFetcher.ValidateRepository(ctx, source.AuthenticatedURL()); err != nil {
 		msg := "Repository is not accessible: " + err.Error()

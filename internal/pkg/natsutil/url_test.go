@@ -88,8 +88,8 @@ func TestSplitCredentials(t *testing.T) {
 		},
 		{
 			name:     "WebsocketPathWithAt",
-			urls:     []string{"wss://h1:443/a@b"},
-			wantURLs: []string{"wss://h1:443/a@b"},
+			urls:     []string{"wss://h1:443/a%40b?to=c%40d"},
+			wantURLs: []string{"wss://h1:443/a%40b?to=c%40d"},
 		},
 		{
 			name:      "ServersInOneEntry",
@@ -156,6 +156,11 @@ func TestSplitCredentialsUnparseableWithUserinfoIsRejected(t *testing.T) {
 		"nats://bob:123/" + secret + "@h1:4222",
 		"tls://bob:123?" + secret + "@h1:4222",
 		"nats://token/" + secret + "@h1:4222",
+		"wss://bob:12/" + secret + "@h1/nats",
+		"ws://bob:12#" + secret + "@h1",
+		"ws://bob:12?" + secret + "@h1",
+		"wss://" + secret + "/x@h1/nats",
+		"wss://bob:x@y/" + secret + "@h1/nats",
 		"token#" + secret + "@h1:4222",
 	} {
 		_, _, err := SplitCredentials([]string{raw})
@@ -241,6 +246,7 @@ func TestMaskURL(t *testing.T) {
 		{name: "SchemeLess", raw: "bob:s3cr3t@h1:4222", want: "***@h1:4222"},
 		{name: "ServersInOneEntry", raw: "nats://bob:s3cr3t@h1,h2,tok3n@h3", want: "nats://***@h1,h2,***@h3"},
 		{name: "AtInPathMayEndAPassword", raw: "wss://h1:443/a@b", want: "wss://***@b"},
+		{name: "SlashInAPasswordOfAWebSocket", raw: "wss://bob:12/s3cr3t@h1/nats", want: "wss://***@h1/nats"},
 		{name: "SlashInPassword", raw: "nats://bob:s3/cr3t@h1:4222", want: "nats://***@h1:4222"},
 		{name: "InsideAnErrorText", raw: `dial "tls://bob:s3?cr3t@h1:4222": refused`, want: `dial "tls://***@h1:4222": refused`},
 		{name: "AtInTokenKeepsHostIntact", raw: "nats://to@ken@h1:4222", want: "nats://***@h1:4222"},

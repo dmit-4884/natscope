@@ -88,6 +88,15 @@ describe('NatsUrl', () => {
       expect(result.value).toMatchObject({ protocol, host, port, value: url })
     })
 
+    it.each(['wss://ann:12/SECRET@h/nats', 'ws://ann:12#SECRET@h', 'nats://ann:12?SECRET@h', 'wss://h/a@b'])('says how to write the @ of %s', (url) => {
+      const result = NatsUrl.create(url)
+      expect(result.isErr() && result.error.message).toContain('%40')
+    })
+
+    it('takes an escaped @ in the path', () => {
+      expect(NatsUrl.create('wss://h/a%40b').isOk()).toBe(true)
+    })
+
     it.each(['host/nats', 'nats://user:pa/ss@host', 'nats://user:pa', 'wss:///nats'])('rejects %s', (url) => {
       expect(NatsUrl.create(url).isErr()).toBe(true)
     })
