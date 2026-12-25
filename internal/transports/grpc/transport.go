@@ -84,7 +84,7 @@ func New(
 	loopback bool,
 	allowedHosts []string,
 	connectOpts ...connect.HandlerOption,
-) (*Transport, error) {
+) *Transport {
 	csrf := http.NewCrossOriginProtection()
 	// The Vite dev server (:5173) is only relevant to a loopback dev setup; a
 	// remote deployment must not trust it for cross-origin state changes.
@@ -97,7 +97,7 @@ func New(
 		}
 	}
 
-	t := &Transport{
+	return &Transport{
 		mux:          http.NewServeMux(),
 		logger:       logger,
 		address:      address,
@@ -108,7 +108,6 @@ func New(
 		allowedHosts: allowedHosts,
 		drainTimeout: defaultDrainTimeout,
 	}
-	return t, nil
 }
 
 // RegisterHandlers mounts every Connect handler then installs the SPA fallback

@@ -20,8 +20,7 @@ import (
 func start(t *testing.T, loopback bool, user string, allowedHosts ...string) string {
 	t.Helper()
 	page := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
-	transport, err := New("127.0.0.1:0", page, slog.New(slog.DiscardHandler), loopback, allowedHosts)
-	require.NoError(t, err)
+	transport := New("127.0.0.1:0", page, slog.New(slog.DiscardHandler), loopback, allowedHosts)
 	transport.RegisterHandlers(nil)
 	if user != "" {
 		transport.SetBasicAuth(user, "password")
@@ -118,8 +117,7 @@ func TestTransport_SetsSecurityHeaders(t *testing.T) {
 // not.
 func TestGracefulStop_LeavesARequestThatDoesNotEnd(t *testing.T) {
 	t.Parallel()
-	transport, err := New("127.0.0.1:0", nil, slog.New(slog.DiscardHandler), true, nil)
-	require.NoError(t, err)
+	transport := New("127.0.0.1:0", nil, slog.New(slog.DiscardHandler), true, nil)
 	release, running := make(chan struct{}), make(chan struct{}, 2)
 	t.Cleanup(func() { close(release) })
 	ended := make(chan struct{})

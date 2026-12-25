@@ -211,10 +211,7 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 		compressionOption(cfg.BindsLoopback()),
 	}
 
-	t, err := grpctransport.New(cfg.GRPCWebAddress, frontendFS, lgr, cfg.BindsLoopback(), cfg.AllowedHostsList(), connectOpts...)
-	if err != nil {
-		return nil, errors.WrapOperation(err, "create connect transport")
-	}
+	t := grpctransport.New(cfg.GRPCWebAddress, frontendFS, lgr, cfg.BindsLoopback(), cfg.AllowedHostsList(), connectOpts...)
 
 	if cfg.WebAuth.Enabled() {
 		t.SetBasicAuth(cfg.WebAuth.Username, cfg.WebAuth.Password)
