@@ -22,7 +22,7 @@ export function StreamSourceEditor({ value, onChange, hideRemove, onRemove }: Pr
   const unnamed = !v.name.trim() && !!(v.filter_subject || v.opt_start_seq)
 
   return (
-    <div className="space-y-3 p-3 border rounded-md bg-surface-primary">
+    <div className="space-y-3 p-3 border rounded-md bg-surface-primary" data-row>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Source stream name</label>

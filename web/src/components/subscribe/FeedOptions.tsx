@@ -16,13 +16,16 @@ interface Props {
 export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, preferredRate, onDisplayRateChange }: Props) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useClickOutside(open, () => setOpen(false), containerRef)
 
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false)
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      setOpen(false)
+      triggerRef.current?.focus()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -31,6 +34,7 @@ export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, preferr
   return (
     <div ref={containerRef} className="relative">
       <Button
+        ref={triggerRef}
         size="sm"
         variant="secondary"
         aria-expanded={open}

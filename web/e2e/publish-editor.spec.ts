@@ -133,4 +133,34 @@ test.describe('Publish editor', () => {
     await page.keyboard.press('Tab')
     await expect(editor).not.toBeFocused()
   })
+
+  test('the keyboard keeps its place when the templates close and a header goes', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/publish`))
+    const templates = page.getByTestId('templates-trigger')
+    await templates.click()
+    await expect(page.getByLabel('Search templates')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Templates' })).toBeHidden()
+    await expect(templates).toBeFocused()
+
+    await page.locator('#main-content button', { hasText: /Select Subject Pattern|e2e_editor/ }).first().click()
+    await page.getByRole('option', { name: `${subject}.>`, exact: true }).click()
+    const add = page.getByTestId('add-header')
+    for (const row of [1, 2, 3]) {
+      await add.click()
+      await page.getByLabel(`Name of header ${row}`).fill(`X-${row}`)
+    }
+    const removeWithEnter = async (row: number) => {
+      await page.getByLabel(`Value of header ${row}`).focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Enter')
+    }
+    await removeWithEnter(1)
+    await expect(page.getByLabel('Name of header 1')).toBeFocused()
+    await expect(page.getByLabel('Name of header 1')).toHaveValue('X-2')
+    await removeWithEnter(2)
+    await expect(page.getByLabel('Name of header 1')).toBeFocused()
+    await removeWithEnter(1)
+    await expect(add).toBeFocused()
+  })
 })

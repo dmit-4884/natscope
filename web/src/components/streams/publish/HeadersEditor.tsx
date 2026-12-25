@@ -91,7 +91,7 @@ export function HeadersEditor({ headers, onChange, knownHeaders = KNOWN_HEADERS 
             const nameError = headerNameError(header)
             const isInvalid = nameError !== null
             return (
-              <div key={rowKeys.keys[index]}>
+              <div key={rowKeys.keys[index]} data-row>
                 <div className="flex items-center gap-2">
                   <input
                     value={header.key}

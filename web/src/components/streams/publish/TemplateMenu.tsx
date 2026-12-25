@@ -52,6 +52,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   const [showSaveModal, setShowSaveModal] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   const close = () => {
     setOpen(false)
@@ -62,9 +63,10 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.defaultPrevented) return
       setOpen(false)
       setQuery('')
+      triggerRef.current?.focus()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -140,6 +142,7 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
     <div ref={containerRef} className="relative flex items-center gap-1.5">
       <Tooltip content="Load a saved template into the form">
         <Button
+          ref={triggerRef}
           onClick={() => {
             setOpen((v) => !v)
             if (open) setQuery('')

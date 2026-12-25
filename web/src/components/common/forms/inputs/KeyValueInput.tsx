@@ -90,7 +90,7 @@ export function KeyValueInput({
   return (
     <div className="space-y-2">
       {rows.map(([k, v], i) => (
-        <div key={rowKeys.keys[i]} className="flex gap-2">
+        <div key={rowKeys.keys[i]} data-row className="flex gap-2">
           <Input
             value={k}
             onChange={(e) => setKey(i, e.target.value)}

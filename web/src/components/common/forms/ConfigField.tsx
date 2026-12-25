@@ -180,7 +180,7 @@ function SubjectsInput({ value, readOnly, onChange }: SubjectsInputProps) {
   return (
     <div className="space-y-2">
       {list.map((subject, index) => (
-        <div key={rowKeys.keys[index]} className="flex gap-2 items-start">
+        <div key={rowKeys.keys[index]} data-row className="flex gap-2 items-start">
           <div className="flex-1 min-w-0">
             <Input
               value={subject}

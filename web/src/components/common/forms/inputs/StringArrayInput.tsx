@@ -35,7 +35,7 @@ export function StringArrayInput({ label, value, onChange, placeholder, disabled
   return (
     <div className="space-y-2">
       {items.map((s, i) => (
-        <div key={rowKeys.keys[i]} className="flex gap-2">
+        <div key={rowKeys.keys[i]} data-row className="flex gap-2">
           <Input
             value={s}
             aria-label={`${label} ${i + 1}`}

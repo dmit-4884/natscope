@@ -18,7 +18,7 @@ export function DurationListInput({ label, value = [], onChange }: Props) {
   return (
     <div className="space-y-2">
       {value.map((ns, i) => (
-        <div key={rowKeys.keys[i]} className="flex gap-2">
+        <div key={rowKeys.keys[i]} data-row className="flex gap-2">
           <div className="flex-1">
             <DurationField
               aria-label={`${label} ${i + 1}`}

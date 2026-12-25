@@ -200,7 +200,7 @@ export function ConnectionForm({
           <legend className="block text-sm font-medium text-gray-700 mb-1">Servers</legend>
           <p className="mb-2 text-xs text-content-tertiary">{SERVERS_HINT}</p>
           {value.urls.map((url, i) => (
-            <div key={urlKeys.keys[i]} className="flex gap-2 mb-2 items-start">
+            <div key={urlKeys.keys[i]} data-row className="flex gap-2 mb-2 items-start">
               <div className="flex-1 min-w-0">
                 <Input
                   type="text"
