@@ -115,11 +115,11 @@ func (t *Toolset) decode(ctx context.Context, _ *mcp.CallToolRequest, in decodeI
 	var res *entities.DecodeResult
 	switch {
 	case in.Type != "":
-		info, lookupErr := t.schemas.LookupType(ctx, in.Type, in.SourceID)
-		if lookupErr != nil {
-			return nil, decodeOutput{}, lookupErr
+		info, err := t.schemas.LookupType(ctx, in.Type, in.SourceID)
+		if err != nil {
+			return nil, decodeOutput{}, err
 		}
-		res, err = t.codec.Decode(ctx, entities.CodecRequest{Data: data, SourceID: info.SourceID, MessageType: info.FullName})
+		res = t.codec.Decode(ctx, entities.CodecRequest{Data: data, SourceID: info.SourceID, MessageType: info.FullName})
 	case in.Subject != "":
 		if res = t.codec.NewDecoder(ctx, false).Decode(ctx, in.Subject, data); res == nil {
 			return nil, decodeOutput{}, mcptransport.Errorf("subject %q has no mapping; pass type instead", in.Subject)
@@ -129,9 +129,6 @@ func (t *Toolset) decode(ctx context.Context, _ *mcp.CallToolRequest, in decodeI
 		return nil, decodeOutput{
 			Decoding: mcptransport.Decoding{DecodeError: dump.Error}, Wire: wireViews(dump.Fields), ValidBytes: dump.ValidBytes,
 		}, nil
-	}
-	if err != nil {
-		return nil, decodeOutput{}, err
 	}
 	return nil, decodeOutput{
 		Decoding: mcptransport.NewDecoding(res), ValidBytes: res.ValidBytes, FramingKind: string(res.Framing.Kind),
@@ -187,10 +184,7 @@ func (t *Toolset) validate(ctx context.Context, _ *mcp.CallToolRequest, in valid
 	if err != nil {
 		return nil, validateOutput{}, mcptransport.Errorf("payload is not serializable JSON: %v", err)
 	}
-	res, err := t.codec.ValidateJSON(ctx, entities.CodecRequest{JSON: payload, SourceID: info.SourceID, MessageType: info.FullName})
-	if err != nil {
-		return nil, validateOutput{}, err
-	}
+	res := t.codec.ValidateJSON(ctx, entities.CodecRequest{JSON: payload, SourceID: info.SourceID, MessageType: info.FullName})
 	return nil, *convert.Convert(res, &validateOutput{}), nil
 }
 

@@ -48,16 +48,13 @@ func (h *Handler) DecodeMessage(
 	req *connect.Request[codecpb.DecodeMessageRequest],
 ) (*connect.Response[codecpb.DecodeMessageResponse], error) {
 	in := req.Msg
-	result, err := h.protoService.Decode(ctx, entities.CodecRequest{
+	result := h.protoService.Decode(ctx, entities.CodecRequest{
 		Data:        in.Data,
 		SourceID:    in.SourceId,
 		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
 		MessageType: in.MessageType,
 		Framing:     grpchelpers.FramingFromProto(in.Framing),
 	})
-	if err != nil {
-		return nil, err
-	}
 	return connect.NewResponse(&codecpb.DecodeMessageResponse{Result: grpchelpers.DecodeResultToProto(result)}), nil
 }
 
@@ -115,16 +112,13 @@ func (h *Handler) EncodeMessage(
 	req *connect.Request[codecpb.EncodeMessageRequest],
 ) (*connect.Response[codecpb.EncodeMessageResponse], error) {
 	in := req.Msg
-	result, err := h.protoService.Encode(ctx, entities.CodecRequest{
+	result := h.protoService.Encode(ctx, entities.CodecRequest{
 		JSON:        []byte(in.Data),
 		SourceID:    in.SourceId,
 		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
 		MessageType: in.MessageType,
 		Framing:     grpchelpers.FramingFromProto(in.Framing),
 	})
-	if err != nil {
-		return nil, err
-	}
 
 	pbResult := &protopb.EncodeResult{Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error)}
 	return connect.NewResponse(&codecpb.EncodeMessageResponse{Result: pbResult}), nil
@@ -137,15 +131,12 @@ func (h *Handler) ValidateMessage(
 	req *connect.Request[codecpb.ValidateMessageRequest],
 ) (*connect.Response[codecpb.ValidateMessageResponse], error) {
 	in := req.Msg
-	result, err := h.protoService.Validate(ctx, entities.CodecRequest{
+	result := h.protoService.Validate(ctx, entities.CodecRequest{
 		Data:        in.Data,
 		SourceID:    in.SourceId,
 		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
 		MessageType: in.MessageType,
 	})
-	if err != nil {
-		return nil, err
-	}
 
 	pbResult := &protopb.ValidationResult{Valid: result.Valid}
 	pbResult.Error = ptr.WrapNonZero(result.Error)

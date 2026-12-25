@@ -44,7 +44,7 @@ type Registry interface {
 // snapshots.
 type Codec interface {
 	// Decode decodes via the schema picked by req.SourceID and req.Fingerprint.
-	Decode(ctx context.Context, req entities.CodecRequest) (*entities.DecodeResult, error)
+	Decode(ctx context.Context, req entities.CodecRequest) *entities.DecodeResult
 
 	// DecodeWire reads a payload without a schema.
 	DecodeWire(data []byte) *entities.WireDump
@@ -60,25 +60,18 @@ type Codec interface {
 	DetectTypes(ctx context.Context, data []byte, sourceID string, limit int) ([]entities.TypeCandidate, error)
 
 	// Encode converts JSON data to protobuf binary format using the resolved
-	// snapshot.
-	Encode(ctx context.Context, req entities.CodecRequest) (*entities.EncodeResult, error)
+	// snapshot. Like Decode and the validations, it puts a failure into the result.
+	Encode(ctx context.Context, req entities.CodecRequest) *entities.EncodeResult
 
 	// EncodeRaw converts JSON data to raw protobuf bytes using the resolved
 	// snapshot.
 	EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]byte, error)
 
 	// Validate validates req.Data against buf.validate rules within a snapshot.
-	Validate(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error)
+	Validate(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult
 
-	// EncodeWithValidation encodes JSON to protobuf and validates the result.
-	EncodeWithValidation(
-		ctx context.Context,
-		req entities.CodecRequest,
-	) (*entities.EncodeResult, []*entities.ValidationViolation, error)
-
-	// ValidateJSON is the one-shot encode+validate pipeline;
-	// encode/snapshot/message-type errors surface in the result, not the error.
-	ValidateJSON(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error)
+	// ValidateJSON encodes JSON and validates the message.
+	ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult
 }
 
 // SourceManager handles proto-source CRUD, validation, fetching, and

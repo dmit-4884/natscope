@@ -70,12 +70,12 @@ func (s *Service) encode(ctx context.Context, req entities.CodecRequest) (*encod
 }
 
 // Encode converts JSON data to framed protobuf binary using the resolved snapshot.
-func (s *Service) Encode(ctx context.Context, req entities.CodecRequest) (*entities.EncodeResult, error) {
+func (s *Service) Encode(ctx context.Context, req entities.CodecRequest) *entities.EncodeResult {
 	out, err := s.encode(ctx, req)
 	if err != nil {
-		return &entities.EncodeResult{Error: err.Error()}, nil
+		return &entities.EncodeResult{Error: err.Error()}
 	}
-	return &entities.EncodeResult{Data: out.framed}, nil
+	return &entities.EncodeResult{Data: out.framed}
 }
 
 // EncodeRaw converts JSON data to framed protobuf bytes using the resolved snapshot.
@@ -88,43 +88,24 @@ func (s *Service) EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]b
 }
 
 // Validate validates req.Data against buf.validate rules within the resolved snapshot.
-func (s *Service) Validate(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error) {
+func (s *Service) Validate(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult {
 	snap, err := s.snapshotForRequest(ctx, req)
 	if err != nil {
-		return &entities.ValidationResult{Valid: false, Error: err.Error()}, nil
+		return &entities.ValidationResult{Error: err.Error()}
 	}
 	md, ok := snap.Schema.Message(req.MessageType)
 	if !ok {
-		return &entities.ValidationResult{Valid: false, Error: typeMissing(snap, req.MessageType).Error()}, nil
+		return &entities.ValidationResult{Error: typeMissing(snap, req.MessageType).Error()}
 	}
-	return snap.Schema.Validate(md, req.Data), nil
+	return snap.Schema.Validate(md, req.Data)
 }
 
-// EncodeWithValidation encodes JSON to framed protobuf and validates the message.
-func (s *Service) EncodeWithValidation(
-	ctx context.Context,
-	req entities.CodecRequest,
-) (*entities.EncodeResult, []*entities.ValidationViolation, error) {
+// ValidateJSON encodes JSON and validates the message; a failure to encode it is in the result.
+func (s *Service) ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult {
 	out, err := s.encode(ctx, req)
 	if err != nil {
-		return &entities.EncodeResult{Error: err.Error()}, nil, nil
+		return &entities.ValidationResult{Error: err.Error()}
 	}
-	return &entities.EncodeResult{Data: out.framed}, out.schema.Validate(out.md, out.message).Violations, nil
-}
-
-// ValidateJSON is the one-shot encode+validate pipeline; encode, snapshot,
-// and message-type failures surface as Valid:false, not error.
-func (s *Service) ValidateJSON(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error) {
-	result, violations, err := s.EncodeWithValidation(ctx, req)
-	if err != nil {
-		msg := "Failed to encode/validate message: " + err.Error()
-		return &entities.ValidationResult{Valid: false, Error: msg}, nil
-	}
-	if result.Error != "" {
-		return &entities.ValidationResult{Valid: false, Error: result.Error}, nil
-	}
-	return &entities.ValidationResult{
-		Valid:      len(violations) == 0,
-		Violations: violations,
-	}, nil
+	violations := out.schema.Validate(out.md, out.message).Violations
+	return &entities.ValidationResult{Valid: len(violations) == 0, Violations: violations}
 }

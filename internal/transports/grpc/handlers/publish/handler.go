@@ -104,10 +104,7 @@ func (h *Handler) EncodeMessage(
 	if in.SchemaFingerprint != nil {
 		cr.Fingerprint = *in.SchemaFingerprint
 	}
-	result, err := h.protoService.Encode(ctx, cr)
-	if err != nil {
-		return nil, err
-	}
+	result := h.protoService.Encode(ctx, cr)
 
 	return connect.NewResponse(&publishpb.EncodeMessageResponse{
 		Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error),
@@ -128,10 +125,7 @@ func (h *Handler) ValidateJson(
 	if in.SchemaFingerprint != nil {
 		cr.Fingerprint = *in.SchemaFingerprint
 	}
-	result, err := h.protoService.ValidateJSON(ctx, cr)
-	if err != nil {
-		return nil, err
-	}
+	result := h.protoService.ValidateJSON(ctx, cr)
 	return connect.NewResponse(&publishpb.ValidateJsonResponse{
 		Result: convert.Convert(result, &protopb.ValidationResult{}),
 	}), nil

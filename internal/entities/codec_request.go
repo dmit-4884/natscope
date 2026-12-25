@@ -7,7 +7,7 @@ package entities
 type CodecRequest struct {
 	// Data carries protobuf wire bytes for Decode / Validate.
 	Data []byte
-	// JSON carries protojson bytes for Encode / EncodeWithValidation.
+	// JSON carries protojson bytes for Encode / ValidateJSON.
 	JSON []byte
 	// SourceID identifies the proto source whose snapshot to use. Required.
 	SourceID string

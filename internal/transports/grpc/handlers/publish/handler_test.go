@@ -54,17 +54,15 @@ type stubProtoService struct {
 	protosvc.Codec
 
 	encodeResult   *entities.EncodeResult
-	encodeErr      error
 	validateResult *entities.ValidationResult
-	validateErr    error
 }
 
-func (s *stubProtoService) Encode(_ context.Context, _ entities.CodecRequest) (*entities.EncodeResult, error) {
-	return s.encodeResult, s.encodeErr
+func (s *stubProtoService) Encode(_ context.Context, _ entities.CodecRequest) *entities.EncodeResult {
+	return s.encodeResult
 }
 
-func (s *stubProtoService) ValidateJSON(_ context.Context, _ entities.CodecRequest) (*entities.ValidationResult, error) {
-	return s.validateResult, s.validateErr
+func (s *stubProtoService) ValidateJSON(_ context.Context, _ entities.CodecRequest) *entities.ValidationResult {
+	return s.validateResult
 }
 
 // --- Tests ---
@@ -239,19 +237,6 @@ func TestHandler_EncodeMessage(t *testing.T) {
 		assert.Equal(t, int64(5), resp.Msg.DataSize)
 		assert.Equal(t, []byte("hello"), resp.Msg.Data)
 	})
-
-	t.Run("ServiceError", func(t *testing.T) {
-		t.Parallel()
-		proto := &stubProtoService{encodeErr: errs.ErrProtoMessageNotFound}
-		handler := New(&mockPublishService{}, proto)
-
-		_, err := handler.EncodeMessage(t.Context(), connect.NewRequest(&publishpb.EncodeMessageRequest{
-			SourceId:    "src-1",
-			MessageType: "api.v1.Unknown",
-			Data:        `{}`,
-		}))
-		assert.ErrorIs(t, err, errs.ErrProtoMessageNotFound)
-	})
 }
 
 func TestHandler_ValidateJson(t *testing.T) {
@@ -270,18 +255,5 @@ func TestHandler_ValidateJson(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp.Msg.Result)
 		assert.True(t, resp.Msg.Result.Valid)
-	})
-
-	t.Run("ServiceError", func(t *testing.T) {
-		t.Parallel()
-		proto := &stubProtoService{validateErr: errs.ErrProtoMessageNotFound}
-		handler := New(&mockPublishService{}, proto)
-
-		_, err := handler.ValidateJson(t.Context(), connect.NewRequest(&publishpb.ValidateJsonRequest{
-			SourceId:    "src-1",
-			MessageType: "api.v1.Order",
-			Data:        `{}`,
-		}))
-		assert.ErrorIs(t, err, errs.ErrProtoMessageNotFound)
 	})
 }

@@ -27,15 +27,15 @@ const (
 )
 
 // Decode decodes protobuf data with the schema picked by req.SourceID and req.Fingerprint.
-func (s *Service) Decode(ctx context.Context, req entities.CodecRequest) (*entities.DecodeResult, error) {
+func (s *Service) Decode(ctx context.Context, req entities.CodecRequest) *entities.DecodeResult {
 	snap, err := s.snapshotForRequest(ctx, req)
 	if err != nil {
 		return &entities.DecodeResult{
 			Status: entities.DecodeFailed, MessageType: req.MessageType, SourceID: req.SourceID,
 			Error: err.Error(),
-		}, nil
+		}
 	}
-	return decodeWith(snap, req.Data, req.MessageType, req.Framing), nil
+	return decodeWith(snap, req.Data, req.MessageType, req.Framing)
 }
 
 // DecodeWire reads a payload without a schema.
