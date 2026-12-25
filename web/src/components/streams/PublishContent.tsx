@@ -599,9 +599,7 @@ export default function PublishContent({
 
           <HeadersEditor
             headers={headers}
-            onAdd={() => setHeaders([...headers, { key: '', value: '' }])}
-            onRemove={(index) => setHeaders(headers.filter((_, i) => i !== index))}
-            onUpdate={(index, field, value) => setHeaders(headers.map((h, i) => (i === index ? { ...h, [field]: value } : h)))}
+            onChange={setHeaders}
           />
 
           <JetStreamOptions value={publishOptions} onChange={(options) => onDraftChange({ options })} {...jetStreamOptions} />

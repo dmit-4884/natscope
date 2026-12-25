@@ -12,9 +12,7 @@ export type KnownHeaders = Record<string, { hint: string; valuePlaceholder?: str
 
 interface Props {
   headers: HeaderEntry[]
-  onAdd: () => void
-  onRemove: (index: number) => void
-  onUpdate: (index: number, field: 'key' | 'value', value: string) => void
+  onChange: (headers: HeaderEntry[]) => void
   knownHeaders?: KnownHeaders
 }
 
@@ -47,16 +45,17 @@ const KNOWN_HEADERS: KnownHeaders = {
 
 const DATALIST_ID = 'nats-standard-headers'
 
-export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders = KNOWN_HEADERS }: Props) {
+export function HeadersEditor({ headers, onChange, knownHeaders = KNOWN_HEADERS }: Props) {
   const rowKeys = useRowKeys(headers.length)
   const handleAdd = () => {
     rowKeys.registerAdd()
-    onAdd()
+    onChange([...headers, { key: '', value: '' }])
   }
   const handleRemove = (index: number) => {
     rowKeys.registerRemove(index)
-    onRemove(index)
+    onChange(headers.filter((_, i) => i !== index))
   }
+  const update = (index: number, change: Partial<HeaderEntry>) => onChange(headers.map((h, i) => (i === index ? { ...h, ...change } : h)))
 
   const labelId = useId()
   const repeatedKeys = useMemo(() => {
@@ -96,7 +95,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                 <div className="flex items-center gap-2">
                   <input
                     value={header.key}
-                    onChange={(e) => onUpdate(index, 'key', e.target.value)}
+                    onChange={(e) => update(index, { key: e.target.value })}
                     placeholder="Key"
                     aria-label={`Name of header ${index + 1}`}
                     list={DATALIST_ID}
@@ -109,7 +108,7 @@ export function HeadersEditor({ headers, onAdd, onRemove, onUpdate, knownHeaders
                   />
                   <input
                     value={header.value}
-                    onChange={(e) => onUpdate(index, 'value', e.target.value)}
+                    onChange={(e) => update(index, { value: e.target.value })}
                     placeholder={known?.valuePlaceholder ?? 'Value'}
                     aria-label={`Value of header ${index + 1}`}
                     className="min-w-0 flex-1 rounded-md border border-border-field px-3 py-2 text-sm focus:border-border-focus focus:ring-1 focus:ring-border-focus focus:outline-none"

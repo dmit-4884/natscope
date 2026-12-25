@@ -354,11 +354,7 @@ export default function RequestPage() {
 
         <HeadersEditor
           headers={draft.headers}
-          onAdd={() => setHeaders([...draft.headers, { key: '', value: '' }])}
-          onRemove={(index) => setHeaders(draft.headers.filter((_, i) => i !== index))}
-          onUpdate={(index, field, value) =>
-            setHeaders(draft.headers.map((h, i) => (i === index ? { ...h, [field]: value } : h)))
-          }
+          onChange={setHeaders}
           knownHeaders={NO_KNOWN_HEADERS}
         />
 

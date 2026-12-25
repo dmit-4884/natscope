@@ -219,11 +219,7 @@ export function TemplateEditModal({ isOpen, mode, initial, onClose, onSave }: Pr
 
         <HeadersEditor
           headers={headerEntries}
-          onAdd={() => setHeaderEntries([...headerEntries, { key: '', value: '' }])}
-          onRemove={(i) => setHeaderEntries(headerEntries.filter((_, idx) => idx !== i))}
-          onUpdate={(i, field, val) =>
-            setHeaderEntries(headerEntries.map((h, idx) => (idx === i ? { ...h, [field]: val } : h)))
-          }
+          onChange={setHeaderEntries}
         />
       </div>
       <DestructiveConfirm
