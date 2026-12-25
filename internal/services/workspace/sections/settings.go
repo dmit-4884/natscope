@@ -78,8 +78,8 @@ func (s *SettingsSection) Plan(ctx context.Context, in workspacesvc.SectionImpor
 	if p.Settings == nil {
 		return workspacesvc.Plan{}, nil
 	}
-	if err := s.rules.Settings(p.Settings); err != nil {
-		return refused(err.Error()), nil
+	if problems := s.problems(p.Settings); len(problems) > 0 {
+		return workspacesvc.Plan{Report: entities.WorkspaceSectionReport{Problems: problems}}, nil
 	}
 
 	current, err := s.svc.Get(ctx)
@@ -104,6 +104,27 @@ func (s *SettingsSection) Plan(ctx context.Context, in workspacesvc.SectionImpor
 		}
 		return func(context.Context) []entities.WorkspaceNote { finish(); return nil }, nil
 	}}, nil
+}
+
+// problems checks each setting by itself, as the rules name only the first value they refuse.
+func (s *SettingsSection) problems(settings *entities.UserSettingsUpdate) []entities.WorkspaceNote {
+	var problems []entities.WorkspaceNote
+	groups := reflect.ValueOf(settings).Elem()
+	for group, section := range groups.Fields() {
+		if section.IsNil() {
+			continue
+		}
+		for field, value := range section.Elem().Fields() {
+			alone := &entities.UserSettingsUpdate{}
+			only := reflect.New(section.Type().Elem())
+			only.Elem().FieldByIndex(field.Index).Set(value)
+			reflect.ValueOf(alone).Elem().FieldByIndex(group.Index).Set(only)
+			if err := s.rules.Settings(alone); err != nil {
+				problems = append(problems, entities.WorkspaceNote{Text: err.Error()})
+			}
+		}
+	}
+	return problems
 }
 
 func settingsUpdate(settings *entities.UserSettings) *entities.UserSettingsUpdate {

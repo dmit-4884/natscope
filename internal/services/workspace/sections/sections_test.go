@@ -555,6 +555,27 @@ func TestSettings_NameWhatChanges(t *testing.T) {
 	}
 }
 
+// TestSettings_EveryValueOutOfRangeIsNamed imports settings that several rules refuse, next to one that is fine.
+func TestSettings_EveryValueOutOfRangeIsNamed(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	payload := []byte(`{"version":1,"sections":{"settings":{"version":1,"settings":{"Messages":{"DefaultPageSize":10000,"DefaultDirection":"forward",` +
+		`"ExportRangeLimit":0},"Display":{"JsonIndentSize":8}}}}}`)
+
+	preview, err := w.Validate(t.Context(), entities.WorkspaceImport{Payload: payload, Strategy: merge})
+
+	require.NoError(t, err)
+	var texts []string
+	for _, problem := range preview.Reports[0].Problems {
+		texts = append(texts, problem.Text)
+	}
+	assert.Equal(t, []string{
+		"messages default page size: must be greater than or equal to 1 and less than or equal to 500",
+		"messages export range limit: must be greater than or equal to 1 and less than or equal to 10000000",
+		"display json indent size: must be in list [2, 4]",
+	}, texts)
+}
+
 // TestBadEntries_AreNamedAndNothingIsSaved puts one bad entry next to a good one, in a file with another good section.
 func TestBadEntries_AreNamedAndNothingIsSaved(t *testing.T) {
 	t.Parallel()
