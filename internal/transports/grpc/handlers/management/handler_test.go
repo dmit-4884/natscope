@@ -17,22 +17,16 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // --- Mocks ---
 
-// mockNatsService embeds the management handler's narrow NATS roles so only the
-// management-exercised methods need overriding; unset methods panic if ever called.
+// mockNatsService embeds the client so only the methods the handler calls
+// need overriding; unset methods panic if ever called.
 type mockNatsService struct {
-	natsclient.StreamReader
-	natsclient.StreamManager
-	natsclient.ConsumerManager
-	natsclient.KVReader
-	natsclient.KVManager
-	natssvc.ObjectStore
+	natsclient.Client
 
 	streamInfo *entities.StreamInfo
 	streamErr  error
@@ -99,38 +93,28 @@ func (m *mockNatsService) DeleteKVBucket(_ context.Context, bucket string) error
 	return m.kvErr
 }
 
-func (m *mockNatsService) CreateObjectBucket(
-	_ context.Context,
-	_ string,
-	cfg entities.ObjectBucketConfig,
-) (*entities.ObjectBucketInfo, error) {
+func (m *mockNatsService) CreateObjectBucket(_ context.Context, cfg entities.ObjectBucketConfig) (*entities.ObjectBucketInfo, error) {
 	m.createdObject = cfg
 	return m.objInfo, m.objErr
 }
 
-func (m *mockNatsService) GetObjectBucket(_ context.Context, _ string, _ string) (*entities.ObjectBucketInfo, error) {
+func (m *mockNatsService) GetObjectBucket(_ context.Context, _ string) (*entities.ObjectBucketInfo, error) {
 	return m.objInfo, m.objErr
 }
 
-func (m *mockNatsService) DeleteObjectBucket(_ context.Context, _ string, bucket string) error {
+func (m *mockNatsService) DeleteObjectBucket(_ context.Context, bucket string) error {
 	m.deletedBucket = bucket
 	return m.objErr
 }
 
-// natsRoles is what the doubles of these tests stand in for.
-type natsRoles interface {
-	natsclient.StreamReader
-	natsclient.StreamManager
-	natsclient.ConsumerManager
-	natsclient.KVReader
-	natsclient.KVManager
-	natssvc.ObjectStore
-}
-
-func newHandler(svc natsRoles) *Handler {
-	return New(clienttest.Always[natsclient.StreamReader](svc), clienttest.Always[natsclient.StreamManager](svc),
-		clienttest.Always[natsclient.ConsumerManager](svc),
-		clienttest.Always[natsclient.KVReader](svc), clienttest.Always[natsclient.KVManager](svc), svc, nil, nil)
+func newHandler(client natsclient.Client) *Handler {
+	return New(
+		clienttest.Always[natsclient.StreamReader](client), clienttest.Always[natsclient.StreamManager](client),
+		clienttest.Always[natsclient.ConsumerManager](client),
+		clienttest.Always[natsclient.KVReader](client), clienttest.Always[natsclient.KVManager](client),
+		clienttest.Always[natsclient.ObjectReader](client), clienttest.Always[natsclient.ObjectManager](client),
+		nil, nil,
+	)
 }
 
 // --- Stream tests ---

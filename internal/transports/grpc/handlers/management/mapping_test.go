@@ -14,22 +14,22 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 type objectStoreStub struct {
-	natssvc.ObjectStore
+	natsclient.Client
 
 	info *entities.ObjectInfo
 }
 
-func (s *objectStoreStub) GetObject(_ context.Context, _ string, _ string, _ string) ([]byte, *entities.ObjectInfo, error) {
+func (s *objectStoreStub) GetObject(_ context.Context, _ string, _ string) ([]byte, *entities.ObjectInfo, error) {
 	return nil, s.info, nil
 }
 
@@ -251,7 +251,7 @@ func TestHandler_GetObject_MapsLink(t *testing.T) {
 			ModTime: modTime,
 			Link:    &entities.ObjectLink{Bucket: "b", Name: "n"},
 		}}
-		handler := New(nil, nil, nil, nil, nil, store, nil, nil)
+		handler := newHandler(store)
 
 		resp, err := handler.GetObject(t.Context(), connect.NewRequest(&managementpb.GetObjectRequest{ConnectionId: "conn-1", Bucket: "b", Name: "o"}))
 		require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestHandler_GetObject_MapsLink(t *testing.T) {
 	t.Run("WithoutLink", func(t *testing.T) {
 		t.Parallel()
 		store := &objectStoreStub{info: &entities.ObjectInfo{Name: "o", ModTime: modTime}}
-		handler := New(nil, nil, nil, nil, nil, store, nil, nil)
+		handler := newHandler(store)
 
 		resp, err := handler.GetObject(t.Context(), connect.NewRequest(&managementpb.GetObjectRequest{ConnectionId: "conn-1", Bucket: "b", Name: "o"}))
 		require.NoError(t, err)

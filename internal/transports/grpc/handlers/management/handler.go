@@ -18,13 +18,6 @@ import (
 	managementconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management/grpc_nats_managementconnect"
 )
 
-// natsDeps bundles the narrow NATS roles the management handler needs: stream
-// and consumer CRUD plus KV and object-store management. The roles are injected
-// separately so fx can resolve each, then embedded here for internal use.
-type natsDeps struct {
-	natssvc.ObjectStore
-}
-
 // Handler implements the Connect ManagementServiceHandler interface.
 type Handler struct {
 	streams         natssvc.ClientAs[natsclient.StreamReader]
@@ -32,7 +25,8 @@ type Handler struct {
 	consumerManager natssvc.ClientAs[natsclient.ConsumerManager]
 	kv              natssvc.ClientAs[natsclient.KVReader]
 	kvManager       natssvc.ClientAs[natsclient.KVManager]
-	natsService     natsDeps
+	objects         natssvc.ClientAs[natsclient.ObjectReader]
+	objectManager   natssvc.ClientAs[natsclient.ObjectManager]
 	codec           protosvc.Codec
 	settings        settingssvc.Service
 }
@@ -44,7 +38,8 @@ func New(
 	consumerManager natssvc.ClientAs[natsclient.ConsumerManager],
 	kv natssvc.ClientAs[natsclient.KVReader],
 	kvManager natssvc.ClientAs[natsclient.KVManager],
-	objectStore natssvc.ObjectStore,
+	objects natssvc.ClientAs[natsclient.ObjectReader],
+	objectManager natssvc.ClientAs[natsclient.ObjectManager],
 	codec protosvc.Codec,
 	settings settingssvc.Service,
 ) *Handler {
@@ -54,7 +49,8 @@ func New(
 		consumerManager: consumerManager,
 		kv:              kv,
 		kvManager:       kvManager,
-		natsService:     natsDeps{objectStore},
+		objects:         objects,
+		objectManager:   objectManager,
 		codec:           codec,
 		settings:        settings,
 	}

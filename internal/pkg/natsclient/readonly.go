@@ -14,17 +14,16 @@ import (
 
 // readOnlyClient serves reads from the wrapped client and refuses every write
 // with [errs.ErrConnectionReadOnly]. Only the read-only interfaces are
-// embedded, so a method added to a write or mixed interface does not compile
-// until it is classified here.
+// embedded, so a method added to a writing one does not compile
+// until it is refused here.
 type readOnlyClient struct {
 	ConnectionInfo
 	StreamReader
 	Subscriber
 	ServiceDiscoverer
 	StatsReader
+	ObjectReader
 	KVReader
-
-	inner Client
 }
 
 var _ Client = (*readOnlyClient)(nil)
@@ -42,8 +41,8 @@ func newReadOnlyClient(c Client) *readOnlyClient {
 		Subscriber:        c,
 		ServiceDiscoverer: c,
 		StatsReader:       c,
+		ObjectReader:      c,
 		KVReader:          c,
-		inner:             c,
 	}
 }
 
@@ -143,36 +142,12 @@ func (r *readOnlyClient) PurgeKVKey(context.Context, string, string, uint64) err
 	return errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) ListObjectBuckets(ctx context.Context) ([]entities.ObjectBucketInfo, error) {
-	return r.inner.ListObjectBuckets(ctx)
-}
-
 func (r *readOnlyClient) CreateObjectBucket(context.Context, entities.ObjectBucketConfig) (*entities.ObjectBucketInfo, error) {
 	return nil, errs.ErrConnectionReadOnly
 }
 
 func (r *readOnlyClient) DeleteObjectBucket(context.Context, string) error {
 	return errs.ErrConnectionReadOnly
-}
-
-func (r *readOnlyClient) GetObjectBucket(ctx context.Context, bucket string) (*entities.ObjectBucketInfo, error) {
-	return r.inner.GetObjectBucket(ctx, bucket)
-}
-
-func (r *readOnlyClient) ListObjects(ctx context.Context, bucket string) ([]*entities.ObjectInfo, error) {
-	return r.inner.ListObjects(ctx, bucket)
-}
-
-func (r *readOnlyClient) GetObject(ctx context.Context, bucket, name string) ([]byte, *entities.ObjectInfo, error) {
-	return r.inner.GetObject(ctx, bucket, name)
-}
-
-func (r *readOnlyClient) OpenObject(ctx context.Context, bucket, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
-	return r.inner.OpenObject(ctx, bucket, name)
-}
-
-func (r *readOnlyClient) CheckObject(ctx context.Context, bucket, name, nuid string) error {
-	return r.inner.CheckObject(ctx, bucket, name, nuid)
 }
 
 func (r *readOnlyClient) PutObjectStream(context.Context, string, entities.ObjectMeta, io.Reader, int64) (*entities.ObjectInfo, error) {

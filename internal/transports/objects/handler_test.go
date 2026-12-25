@@ -21,12 +21,13 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 type fakeObjects struct {
-	natssvc.ObjectStore
+	natsclient.ObjectReader
+	natsclient.ObjectManager
 	content  string
 	openErr  error
 	putErr   error
@@ -34,18 +35,18 @@ type fakeObjects struct {
 	putMeta  entities.ObjectMeta
 	putSize  int64
 	putWhere [2]string
+	// connection is the one the last client for an upload was asked for.
+	connection string
 }
 
-func (f *fakeObjects) OpenObject(_ context.Context, _, _, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
+func (f *fakeObjects) OpenObject(_ context.Context, _, name string) (io.ReadCloser, *entities.ObjectInfo, error) {
 	if f.openErr != nil {
 		return nil, nil, f.openErr
 	}
 	return io.NopCloser(strings.NewReader(f.content)), &entities.ObjectInfo{Name: name, Size: uint64(len(f.content))}, nil
 }
 
-func (f *fakeObjects) PutObjectStream(
-	_ context.Context, connectionID, bucket string, meta entities.ObjectMeta, r io.Reader, size int64,
-) (*entities.ObjectInfo, error) {
+func (f *fakeObjects) PutObjectStream(_ context.Context, bucket string, meta entities.ObjectMeta, r io.Reader, size int64) (*entities.ObjectInfo, error) {
 	if f.putErr != nil {
 		return nil, f.putErr
 	}
@@ -53,15 +54,20 @@ func (f *fakeObjects) PutObjectStream(
 	if err != nil {
 		return nil, err
 	}
-	f.put, f.putMeta, f.putSize, f.putWhere = string(data), meta, size, [2]string{connectionID, bucket}
+	f.put, f.putMeta, f.putSize, f.putWhere = string(data), meta, size, [2]string{f.connection, bucket}
 	return &entities.ObjectInfo{Name: meta.Name, Size: uint64(len(data))}, nil
+}
+
+func (f *fakeObjects) manager(_ context.Context, connectionID string) (natsclient.ObjectManager, error) {
+	f.connection = connectionID
+	return f, nil
 }
 
 func serve(t *testing.T, objects *fakeObjects, method, query, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, Path+"?"+query, strings.NewReader(body))
 	rec := httptest.NewRecorder()
-	New(objects).ServeHTTP(rec, req)
+	New(clienttest.Always[natsclient.ObjectReader](objects), objects.manager).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -160,7 +166,7 @@ type damagedObject struct {
 	err  error
 }
 
-func (d *damagedObject) OpenObject(context.Context, string, string, string) (io.ReadCloser, *entities.ObjectInfo, error) {
+func (d *damagedObject) OpenObject(context.Context, string, string) (io.ReadCloser, *entities.ObjectInfo, error) {
 	return io.NopCloser(io.MultiReader(strings.NewReader(d.content), iotest.ErrReader(d.err))), &entities.ObjectInfo{Name: "o", Size: d.size}, nil
 }
 
@@ -184,7 +190,8 @@ func TestHandler_ADamagedObjectIsNoSuccess(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			handler := New(&damagedObject{fakeObjects: fakeObjects{content: tt.content}, size: uint64(tt.size), err: tt.err})
+			damaged := &damagedObject{fakeObjects: fakeObjects{content: tt.content}, size: uint64(tt.size), err: tt.err}
+			handler := New(clienttest.Always[natsclient.ObjectReader](damaged), damaged.manager)
 			for _, http2 := range []bool{false, true} {
 				srv := httptest.NewUnstartedServer(handler)
 				srv.EnableHTTP2 = http2
@@ -223,7 +230,7 @@ func TestHandler_DownloadsContentOfAnySize(t *testing.T) {
 func TestHandler_AStalledUploadEnds(t *testing.T) {
 	t.Parallel()
 	const timeout = 200 * time.Millisecond
-	srv := httptest.NewServer(newHandler(&fakeObjects{}, timeout))
+	srv := httptest.NewServer(newHandler(clienttest.Always[natsclient.ObjectReader](&fakeObjects{}), (&fakeObjects{}).manager, timeout))
 	t.Cleanup(srv.Close)
 	body, feed := io.Pipe()
 	t.Cleanup(func() { _ = feed.Close() })

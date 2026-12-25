@@ -248,16 +248,10 @@ type KVManager interface {
 	PurgeKVKey(ctx context.Context, bucket string, key string, expectedRevision uint64) error
 }
 
-// ObjectStore manages JetStream Object Store buckets and objects.
-type ObjectStore interface {
+// ObjectReader reads Object Store buckets and objects.
+type ObjectReader interface {
 	// ListObjectBuckets returns all Object Store buckets.
 	ListObjectBuckets(ctx context.Context) ([]entities.ObjectBucketInfo, error)
-
-	// CreateObjectBucket creates an Object Store bucket.
-	CreateObjectBucket(ctx context.Context, config entities.ObjectBucketConfig) (*entities.ObjectBucketInfo, error)
-
-	// DeleteObjectBucket deletes a bucket and its objects.
-	DeleteObjectBucket(ctx context.Context, bucket string) error
 
 	// GetObjectBucket returns info for one Object Store bucket.
 	GetObjectBucket(ctx context.Context, bucket string) (*entities.ObjectBucketInfo, error)
@@ -275,6 +269,15 @@ type ObjectStore interface {
 	// CheckObject fails when a download of the version nuid of an object would: the object is gone, was replaced, or a
 	// part of its content is missing.
 	CheckObject(ctx context.Context, bucket, name, nuid string) error
+}
+
+// ObjectManager creates, changes and deletes Object Store buckets and objects.
+type ObjectManager interface {
+	// CreateObjectBucket creates an Object Store bucket.
+	CreateObjectBucket(ctx context.Context, config entities.ObjectBucketConfig) (*entities.ObjectBucketInfo, error)
+
+	// DeleteObjectBucket deletes a bucket and its objects.
+	DeleteObjectBucket(ctx context.Context, bucket string) error
 
 	// PutObjectStream stores an object read from r; size, when not negative, is its length. A failed upload leaves the
 	// object of that name as it was. With meta.Create an existing one is errs.ErrObjectAlreadyExists.
@@ -303,5 +306,6 @@ type Client interface {
 	StatsReader
 	KVReader
 	KVManager
-	ObjectStore
+	ObjectReader
+	ObjectManager
 }

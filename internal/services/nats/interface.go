@@ -5,7 +5,6 @@ package nats
 
 import (
 	"context"
-	"io"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
@@ -97,59 +96,4 @@ type Subscriber interface {
 
 	// Reconnects counts how often the pooled connection for connectionID came back after it had lost its server.
 	Reconnects(connectionID string) uint64
-}
-
-// ObjectStore manages JetStream Object Store buckets and objects.
-type ObjectStore interface {
-	// ListObjectBuckets returns all Object Store buckets.
-	ListObjectBuckets(ctx context.Context, connectionID string) ([]entities.ObjectBucketInfo, error)
-
-	// CreateObjectBucket creates an Object Store bucket.
-	CreateObjectBucket(
-		ctx context.Context,
-		connectionID string,
-		config entities.ObjectBucketConfig,
-	) (*entities.ObjectBucketInfo, error)
-
-	// DeleteObjectBucket deletes a bucket and its objects.
-	DeleteObjectBucket(ctx context.Context, connectionID string, bucket string) error
-
-	// GetObjectBucket returns info for one Object Store bucket.
-	GetObjectBucket(ctx context.Context, connectionID string, bucket string) (*entities.ObjectBucketInfo, error)
-
-	// ListObjects returns all objects in a bucket.
-	ListObjects(ctx context.Context, connectionID string, bucket string) ([]*entities.ObjectInfo, error)
-
-	// GetObject returns content + metadata of an object.
-	GetObject(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		name string,
-	) ([]byte, *entities.ObjectInfo, error)
-
-	// OpenObject streams an object's content for as long as ctx lives; the caller closes the reader. A read at the end of
-	// content that does not match its digest is errs.ErrObjectDamaged.
-	OpenObject(ctx context.Context, connectionID string, bucket string, name string) (io.ReadCloser, *entities.ObjectInfo, error)
-
-	// CheckObject fails when a download of the version nuid of an object would: the object is gone, was replaced, or a
-	// part of its content is missing.
-	CheckObject(ctx context.Context, connectionID, bucket, name, nuid string) error
-
-	// PutObjectStream stores an object read from r; size, when not negative, is its length. A failed upload leaves the
-	// object of that name as it was. With meta.Create an existing one is errs.ErrObjectAlreadyExists.
-	PutObjectStream(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		meta entities.ObjectMeta,
-		r io.Reader,
-		size int64,
-	) (*entities.ObjectInfo, error)
-
-	// DeleteObject deletes an object.
-	DeleteObject(ctx context.Context, connectionID string, bucket string, name string) error
-
-	// SealObjectBucket makes a bucket read-only (irreversible).
-	SealObjectBucket(ctx context.Context, connectionID string, bucket string) error
 }

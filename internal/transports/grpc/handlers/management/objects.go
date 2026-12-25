@@ -21,7 +21,11 @@ func (h *Handler) ListObjectBuckets(
 	ctx context.Context,
 	req *connect.Request[managementpb.ListObjectBucketsRequest],
 ) (*connect.Response[managementpb.ListObjectBucketsResponse], error) {
-	buckets, err := h.natsService.ListObjectBuckets(ctx, req.Msg.GetConnectionId())
+	client, err := h.objects(ctx, req.Msg.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	buckets, err := client.ListObjectBuckets(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +47,11 @@ func (h *Handler) CreateObjectBucket(
 		replicasMappingToEntity,
 	)
 
-	bucket, err := h.natsService.CreateObjectBucket(ctx, in.GetConnectionId(), *cr)
+	client, err := h.objectManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := client.CreateObjectBucket(ctx, *cr)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +66,11 @@ func (h *Handler) GetObjectBucket(
 	req *connect.Request[managementpb.GetObjectBucketRequest],
 ) (*connect.Response[managementpb.GetObjectBucketResponse], error) {
 	in := req.Msg
-	info, err := h.natsService.GetObjectBucket(ctx, in.GetConnectionId(), in.GetBucket())
+	client, err := h.objects(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	info, err := client.GetObjectBucket(ctx, in.GetBucket())
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +85,11 @@ func (h *Handler) DeleteObjectBucket(
 	req *connect.Request[managementpb.DeleteObjectBucketRequest],
 ) (*connect.Response[managementpb.DeleteObjectBucketResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteObjectBucket(ctx, in.GetConnectionId(), in.GetBucket()); err != nil {
+	client, err := h.objectManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteObjectBucket(ctx, in.GetBucket()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteObjectBucketResponse{}), nil
@@ -85,7 +101,11 @@ func (h *Handler) SealObjectBucket(
 	req *connect.Request[managementpb.SealObjectBucketRequest],
 ) (*connect.Response[managementpb.SealObjectBucketResponse], error) {
 	in := req.Msg
-	if err := h.natsService.SealObjectBucket(ctx, in.GetConnectionId(), in.GetBucket()); err != nil {
+	client, err := h.objectManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.SealObjectBucket(ctx, in.GetBucket()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.SealObjectBucketResponse{}), nil
@@ -97,7 +117,11 @@ func (h *Handler) ListObjects(
 	req *connect.Request[managementpb.ListObjectsRequest],
 ) (*connect.Response[managementpb.ListObjectsResponse], error) {
 	in := req.Msg
-	objects, err := h.natsService.ListObjects(ctx, in.GetConnectionId(), in.GetBucket())
+	client, err := h.objects(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	objects, err := client.ListObjects(ctx, in.GetBucket())
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +136,11 @@ func (h *Handler) GetObject(
 	req *connect.Request[managementpb.GetObjectRequest],
 ) (*connect.Response[managementpb.GetObjectResponse], error) {
 	in := req.Msg
-	data, info, err := h.natsService.GetObject(ctx, in.GetConnectionId(), in.GetBucket(), in.GetName())
+	client, err := h.objects(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	data, info, err := client.GetObject(ctx, in.GetBucket(), in.GetName())
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +156,11 @@ func (h *Handler) DeleteObject(
 	req *connect.Request[managementpb.DeleteObjectRequest],
 ) (*connect.Response[managementpb.DeleteObjectResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteObject(ctx, in.GetConnectionId(), in.GetBucket(), in.GetName()); err != nil {
+	client, err := h.objectManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteObject(ctx, in.GetBucket(), in.GetName()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteObjectResponse{}), nil

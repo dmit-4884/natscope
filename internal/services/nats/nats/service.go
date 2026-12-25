@@ -77,5 +77,4 @@ var (
 	_ natssvc.Publisher         = (*Service)(nil)
 	_ natssvc.Requester         = (*Service)(nil)
 	_ natssvc.Subscriber        = (*Service)(nil)
-	_ natssvc.ObjectStore       = (*Service)(nil)
 )

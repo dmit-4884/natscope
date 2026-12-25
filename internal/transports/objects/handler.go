@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/transports/deadline"
 	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
@@ -56,16 +57,23 @@ const clientTimeout = time.Minute
 // another one. An id=<nuid> names the new version, so the client can look for it when the answer is lost; one the bucket
 // holds already fails with 409.
 type Handler struct {
-	objects natssvc.ObjectStore
+	reader  natssvc.ClientAs[natsclient.ObjectReader]
+	manager natssvc.ClientAs[natsclient.ObjectManager]
 	logger  *slog.Logger
 	limited http.Handler
 }
 
-// New creates a Handler over the Object Store service.
-func New(objects natssvc.ObjectStore) *Handler { return newHandler(objects, clientTimeout) }
+// New creates a Handler that downloads with reader and uploads with manager.
+func New(reader natssvc.ClientAs[natsclient.ObjectReader], manager natssvc.ClientAs[natsclient.ObjectManager]) *Handler {
+	return newHandler(reader, manager, clientTimeout)
+}
 
-func newHandler(objects natssvc.ObjectStore, timeout time.Duration) *Handler {
-	h := &Handler{objects: objects, logger: slog.Default().With(slogx.Module("transport:objects"))}
+func newHandler(
+	reader natssvc.ClientAs[natsclient.ObjectReader],
+	manager natssvc.ClientAs[natsclient.ObjectManager],
+	timeout time.Duration,
+) *Handler {
+	h := &Handler{reader: reader, manager: manager, logger: slog.Default().With(slogx.Module("transport:objects"))}
 	h.limited = deadline.Reads(deadline.Writes(http.HandlerFunc(h.serve), timeout), timeout)
 	return h
 }
@@ -102,15 +110,20 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		writeMessage(w, http.StatusBadRequest, errMissingTarget.Error())
 		return
 	}
+	client, err := h.reader(r.Context(), t.connection)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	if nuid := r.URL.Query().Get("check"); nuid != "" {
-		if err := h.objects.CheckObject(r.Context(), t.connection, t.bucket, t.name, nuid); err != nil {
+		if err = client.CheckObject(r.Context(), t.bucket, t.name, nuid); err != nil {
 			h.fail(w, r, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	body, info, err := h.objects.OpenObject(r.Context(), t.connection, t.bucket, t.name)
+	body, info, err := client.OpenObject(r.Context(), t.bucket, t.name)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -159,7 +172,12 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 		writeMessage(w, http.StatusBadRequest, "create and replace exclude each other")
 		return
 	}
-	if _, err := h.objects.PutObjectStream(r.Context(), t.connection, t.bucket, meta, r.Body, r.ContentLength); err != nil {
+	client, err := h.manager(r.Context(), t.connection)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if _, err := client.PutObjectStream(r.Context(), t.bucket, meta, r.Body, r.ContentLength); err != nil {
 		h.fail(w, r, err)
 		return
 	}
