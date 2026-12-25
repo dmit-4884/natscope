@@ -10,6 +10,7 @@ import { toast } from '@/utils/toast'
 import { describeFailure, getErrorMessage, isOutcomeUnknown, stripErrorCodePrefix } from '@/api/errors'
 import {
   connectionMoved,
+  leadsElsewhere,
   useConnections,
   useCreateConnection,
   useUpdateConnection,
@@ -26,7 +27,7 @@ import {
   type ConnectionErrors,
   type ConnectionFormData,
 } from '@/components/connections/manager/connectionFormData'
-import { changesDestination, connectionPatch, connectionTest, newConnection } from '@/components/connections/manager/connectionPatch'
+import { connectionPatch, connectionTest, newConnection } from '@/components/connections/manager/connectionPatch'
 import { connectionChecks, type TestConnectionResponse } from '@/api/connections'
 import { CHOOSE_CONNECTION, connectionPaths, HOME_PATH, type OPEN_WHEN_SAVED } from '@/utils/paths'
 
@@ -140,9 +141,8 @@ export default function ConnectionEditPage({ mode }: Props) {
     if (!check()) return
     try {
       if (isEdit && id) {
-        const patch = connectionPatch(form, snapshot, existing?.connection)
-        await updateMutation.mutateAsync({ id, connection: patch })
-        if (changesDestination(patch)) connectionMoved(queryClient, id)
+        await updateMutation.mutateAsync({ id, connection: connectionPatch(form, snapshot, existing?.connection) })
+        if (leadsElsewhere(connectionTest(snapshot, existing), connectionTest(form, existing))) connectionMoved(queryClient, id)
         toast.success('Connection updated')
       } else {
         const tested = opens && !anyway ? await runTest() : null

@@ -8,7 +8,7 @@ import { loadPublishDraft, unsentMessages } from '@/stores/drafts/publishDraft'
 import { getRequestDraft, patchRequestDraft } from '@/stores/drafts/requestDraft'
 import * as connectionsApi from '@/api/connections'
 import type { SavedConnection } from '@/api/connections'
-import { connectionMoved, forgetMovedConnections } from './connectionData'
+import { connectionMoved, forgetMovedConnections, leadsElsewhere } from './connectionData'
 
 vi.mock('@/api/connections', async (original) => ({ ...(await original<object>()), getConnections: vi.fn() }))
 
@@ -74,5 +74,37 @@ describe('a connection that leads elsewhere now', () => {
 
     expect(moved().isEditing).toBe(false)
     expect(other().isEditing).toBe(true)
+  })
+})
+
+describe('leadsElsewhere', () => {
+  const before = {
+    urls: ['nats://a:4222', 'nats://b:4222'],
+    auth: { method: 'userpass', username: 'ann' },
+    tls: { clientCert: 'CERT', caCert: 'CA' },
+    connection: { jetstreamDomain: 'hub', connectTimeout: 5_000 },
+  }
+
+  it.each([
+    ['another timeout', { connection: { jetstreamDomain: 'hub', connectTimeout: 30_000, inboxPrefix: '_INBOX_ann' } }],
+    ['another order of the servers', { urls: ['nats://b:4222', 'nats://a:4222'] }],
+    ['a server written in another way', { urls: ['a', 'nats://b'] }],
+    ['another CA certificate', { tls: { clientCert: 'CERT', caCert: 'CA2', skipVerify: true } }],
+    ['an empty API prefix', { connection: { jetstreamDomain: 'hub', jetstreamApiPrefix: '' } }],
+  ])('is false for %s', (_, change) => {
+    expect(leadsElsewhere(before, { ...before, ...change })).toBe(false)
+  })
+
+  it.each([
+    ['another server', { urls: ['nats://c:4222', 'nats://b:4222'] }],
+    ['one more server', { urls: [...before.urls, 'nats://c:4222'] }],
+    ['another user', { auth: { method: 'userpass', username: 'bob' } }],
+    ['a new password', { auth: { ...before.auth, password: 'typed' } }],
+    ['no authentication', { auth: undefined }],
+    ['another client certificate', { tls: { clientCert: 'CERT2' } }],
+    ['another JetStream domain', { connection: { jetstreamDomain: 'leaf' } }],
+    ['a JetStream API prefix', { connection: { jetstreamDomain: 'hub', jetstreamApiPrefix: 'JS.other.API' } }],
+  ])('is true for %s', (_, change) => {
+    expect(leadsElsewhere(before, { ...before, ...change })).toBe(true)
   })
 })

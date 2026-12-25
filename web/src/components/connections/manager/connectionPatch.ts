@@ -90,8 +90,3 @@ export function connectionPatch(
   if (differs(labelOf)) patch.label = labelOf(form)
   return patch
 }
-
-/** Whether the connection may reach another server or account after the update. */
-export function changesDestination(patch: UpdateConnectionRequest): boolean {
-  return !!(patch.urls ?? patch.auth ?? patch.tls ?? patch.connection)
-}

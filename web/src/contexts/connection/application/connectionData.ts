@@ -5,6 +5,8 @@ import { tellTabs } from '@/hooks/sharedData'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { dropConfigEdits } from '@/stores/drafts/editorDrafts'
 import { closeOpenMessages } from '@/stores/drafts/messagesView'
+import { stableJson } from '@/utils/stableJson'
+import { serverOf } from '../domain'
 import { connectionKeys } from './queries/connectionKeys'
 
 /**
@@ -19,7 +21,7 @@ export function forgetConnectionData(queryClient: QueryClient, connectionId: str
   void queryClient.resetQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
 }
 
-/** Call it after an edit that changes where the connection leads. */
+/** Call it after an edit that `leadsElsewhere`. */
 export function connectionMoved(queryClient: QueryClient, connectionId: string): void {
   forgetConnectionData(queryClient, connectionId)
   tellTabs({ moved: connectionId })
@@ -30,10 +32,27 @@ export async function forgetMovedConnections(queryClient: QueryClient, before: S
   const after = await queryClient.fetchQuery({ queryKey: connectionKeys.all, queryFn: getConnections }).catch(() => null)
   for (const old of before) {
     const now = after?.find(({ id }) => id === old.id)
-    if (now && destination(now) !== destination(old)) connectionMoved(queryClient, old.id)
+    if (now && leadsElsewhere(old, now)) connectionMoved(queryClient, old.id)
   }
 }
 
-function destination({ urls, auth, tls, connection }: SavedConnection): string {
-  return JSON.stringify([urls, auth, tls, connection])
+/** The settings of a connection that tell where it leads, saved or on their way to the server. */
+interface Destination {
+  urls: string[]
+  auth?: object
+  tls?: { clientCert?: string; clientKey?: string }
+  connection?: { jetstreamDomain?: string; jetstreamApiPrefix?: string }
+}
+
+/** Whether a connection with other settings may reach another server, account or JetStream. */
+export function leadsElsewhere(before: Destination, after: Destination): boolean {
+  return destination(before) !== destination(after)
+}
+
+function destination({ urls, auth, tls, connection }: Destination): string {
+  return stableJson([
+    urls.map(serverOf).sort(),
+    auth ?? null,
+    [tls?.clientCert, tls?.clientKey, connection?.jetstreamDomain, connection?.jetstreamApiPrefix].map((text) => text || null),
+  ])
 }

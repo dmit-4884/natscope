@@ -1,5 +1,5 @@
 import { call, deleteConnectionsByPrefix, findConnectionByName } from './api'
-import { test, expect, pageOf } from './fixtures'
+import { test, expect, pageOf, STREAM } from './fixtures'
 
 test.describe('Connections management (Settings > Connections)', () => {
   test('list shows the seeded "local" connection with ping/edit/delete controls', async ({ page, env }) => {
@@ -70,6 +70,28 @@ test.describe('Connections management (Settings > Connections)', () => {
       await page.getByRole('button', { name: 'None' }).click()
       await page.getByRole('button', { name: 'Test' }).click()
       await expect(page.getByText('Success')).toBeVisible()
+    } finally {
+      await deleteConnectionsByPrefix(name)
+    }
+  })
+
+  test('edit: another connect timeout leaves the unsaved edit of a stream alone', async ({ page, env }) => {
+    const name = `e2e-timeout-${Date.now()}`
+    const service = 'natscope.nats.connections.v1.ConnectionsService'
+    const { connection } = await call<{ connection: { id: string } }>(service, 'CreateConnection', { name, urls: [env.connectionUrl] })
+    try {
+      const config = pageOf(connection.id, `/streams/${STREAM}/config`)
+      await page.goto(config)
+      await page.getByRole('button', { name: 'Edit' }).first().click()
+      await page.getByLabel('Description').fill('typed and not saved')
+
+      await page.goto(pageOf(connection.id, `/settings/connections/${connection.id}/edit`))
+      await page.getByLabel('Connect timeout').fill('21s')
+      await page.getByRole('button', { name: 'Save changes' }).click()
+      await expect(page).toHaveURL(/\/settings\/connections$/)
+
+      await page.goto(config)
+      await expect(page.getByLabel('Description')).toHaveValue('typed and not saved')
     } finally {
       await deleteConnectionsByPrefix(name)
     }

@@ -20,7 +20,8 @@ interface NatsUrlProps {
 
 /** NATS server URL with protocol, host, and port. The scheme may be left out, and an IPv6 host stands in brackets. */
 export class NatsUrl extends ValueObject<NatsUrlProps> {
-  private static readonly DEFAULT_PORT = 4222
+  /** The ports nats.go dials for an address without one. */
+  private static readonly DEFAULT_PORTS = { nats: 4222, tls: 4222, ws: 80, wss: 443 }
   private static readonly MAX_PORT = 65535
   private static readonly URL_PATTERN =
     /^(?:(nats|tls|ws|wss):\/\/)?(?:[^\s<>/@]*@)?(\[[0-9A-Fa-f:.]+\]|[^\s<>:/@[\]]+)(?::(\d{1,5}))?$/
@@ -44,8 +45,9 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
       )
     }
 
-    const [, protocol = 'nats', host, portStr] = match
-    const port = portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORT
+    const [, scheme = 'nats', host, portStr] = match
+    const protocol = scheme as NatsUrlProps['protocol']
+    const port = portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORTS[protocol]
     if (port < 1 || port > NatsUrl.MAX_PORT) {
       return Result.err(new NatsUrlValidationError(`A port is a number from 1 to ${NatsUrl.MAX_PORT}`, 'INVALID_PORT'))
     }
@@ -53,7 +55,7 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
     return Result.ok(
       new NatsUrl({
         value: trimmed,
-        protocol: protocol as 'nats' | 'tls' | 'ws' | 'wss',
+        protocol,
         host,
         port,
       })
@@ -63,20 +65,16 @@ export class NatsUrl extends ValueObject<NatsUrlProps> {
   static fromTrusted(value: string): NatsUrl {
     const match = NatsUrl.URL_PATTERN.exec(value)
     if (match) {
-      const [, protocol = 'nats', host, portStr] = match
-      return new NatsUrl({
-        value,
-        protocol: protocol as 'nats' | 'tls' | 'ws' | 'wss',
-        host,
-        port: portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORT,
-      })
+      const [, scheme = 'nats', host, portStr] = match
+      const protocol = scheme as NatsUrlProps['protocol']
+      return new NatsUrl({ value, protocol, host, port: portStr ? parseInt(portStr, 10) : NatsUrl.DEFAULT_PORTS[protocol] })
     }
 
     return new NatsUrl({
       value,
       protocol: 'nats',
       host: 'unknown',
-      port: NatsUrl.DEFAULT_PORT,
+      port: NatsUrl.DEFAULT_PORTS.nats,
     })
   }
 

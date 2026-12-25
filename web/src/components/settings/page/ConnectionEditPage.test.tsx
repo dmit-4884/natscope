@@ -264,8 +264,12 @@ describe('ConnectionEditPage: Save of a connection with stored secrets', () => {
     await waitFor(() => expect(connectionMoved).toHaveBeenCalledWith(expect.anything(), 'conn-1'))
   })
 
-  it('keeps it when only the name changed', async () => {
-    await saveAfter(() => fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } }))
+  it.each([
+    ['name', 'Name', 'x'],
+    ['connect timeout', 'Connect timeout', '30s'],
+    ['inbox prefix', 'Inbox prefix', '_INBOX_app'],
+  ])('keeps it when only the %s changed', async (_, field, value) => {
+    await saveAfter(() => fireEvent.change(screen.getByLabelText(field), { target: { value } }))
     await screen.findByText('saved')
     expect(connectionMoved).not.toHaveBeenCalled()
   })
