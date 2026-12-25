@@ -104,12 +104,13 @@ func openWith(t *testing.T, path string, names ...string) *sqlitedb.DB {
 	return db
 }
 
-// TestSettingsWithinBounds_KeepsWhatTheRulesTake opens a database whose settings came past the settings page.
-func TestSettingsWithinBounds_KeepsWhatTheRulesTake(t *testing.T) {
+// TestValuesWithinRules_Settings opens a database whose settings came past the settings page.
+func TestValuesWithinRules_Settings(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct{ stored, want [5]*int64 }{
 		"too large":     {[5]*int64{new(int64(10_000)), new(int64(1 << 30)), new(int64(1 << 30)), new(int64(8)), new(int64(3600))}, [5]*int64{new(int64(500)), new(int64(64 << 20)), new(int64(10_000_000)), nil, new(int64(300))}},
-		"zero":          {[5]*int64{new(int64(1)), new(int64(0)), nil, new(int64(0)), new(int64(0))}, [5]*int64{new(int64(1)), new(int64(0)), nil, nil, nil}},
+		"zero":          {[5]*int64{new(int64(0)), new(int64(0)), new(int64(0)), new(int64(0)), new(int64(0))}, [5]*int64{nil, new(int64(0)), nil, nil, nil}},
+		"smallest":      {[5]*int64{new(int64(1)), new(int64(0)), new(int64(1)), new(int64(2)), new(int64(1))}, [5]*int64{new(int64(1)), new(int64(0)), new(int64(1)), new(int64(2)), new(int64(1))}},
 		"within bounds": {[5]*int64{new(int64(75)), new(int64(4096)), new(int64(50_000)), new(int64(4)), new(int64(10))}, [5]*int64{new(int64(75)), new(int64(4096)), new(int64(50_000)), new(int64(4)), new(int64(10))}},
 		"unset":         {},
 	} {
@@ -139,8 +140,8 @@ func TestSettingsWithinBounds_KeepsWhatTheRulesTake(t *testing.T) {
 	}
 }
 
-// TestSourcePaths_ReadsOneEmptyPathAsNone opens a database with sources saved in a form without paths.
-func TestSourcePaths_ReadsOneEmptyPathAsNone(t *testing.T) {
+// TestValuesWithinRules_OneEmptyPathIsNone opens a database with sources saved in a form without paths.
+func TestValuesWithinRules_OneEmptyPathIsNone(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "natscope.db")
 	db := openWith(t, path, "000001_init.sql", "000002_drop_subscription_mode.sql", "000003_bookmarks.sql")
