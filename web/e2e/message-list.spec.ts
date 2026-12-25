@@ -72,4 +72,16 @@ test.describe('the message list', () => {
     await expect.poll(height).toBeGreaterThanOrEqual(usual * 1.4)
     expect(await row.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true)
   })
+
+  test('Load more keeps the focus while it loads', async ({ page, env }) => {
+    await page.goto(env.at(`/streams/${STREAM}/messages`))
+    await page.getByRole('combobox', { name: 'Messages at a time' }).click()
+    await page.getByRole('option', { name: '25', exact: true }).click()
+    const more = page.getByTestId('load-more')
+    await expect(page.getByText('Showing 25 messages.')).toBeVisible()
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Showing 50 messages.')).toBeVisible()
+    await expect(more).toBeFocused()
+  })
 })

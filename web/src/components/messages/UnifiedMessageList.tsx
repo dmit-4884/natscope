@@ -14,7 +14,6 @@ import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
 import { Alert, Button, StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { RefreshIcon } from '@/components/ui'
 import {
   useDisplayPreferences,
   useMessagesPolicy,
@@ -435,13 +434,12 @@ export default function UnifiedMessageList({
                 <Button
                   data-repeatable
                   onClick={loadMore}
-                  disabled={isFetchingNextPage}
+                  loading={isFetchingNextPage}
                   data-testid="load-more"
                   variant="secondary"
                   size="sm"
-                  icon={isFetchingNextPage && <RefreshIcon className="w-3.5 h-3.5 animate-spin" />}
                 >
-                  {isFetchingNextPage ? 'Loading…' : 'Load more'}
+                  Load more
                 </Button>
               </div>
             )}
