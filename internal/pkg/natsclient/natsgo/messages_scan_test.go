@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
@@ -60,27 +59,6 @@ func throttle(t *testing.T, upstream string, bytesPerSecond int) string {
 		}
 	}()
 	return "nats://" + lis.Addr().String()
-}
-
-func jetStreamServer(t *testing.T) (*server.Server, string) {
-	t.Helper()
-	opts := &server.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true, JetStream: true, StoreDir: t.TempDir()}
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
-	return srv, srv.ClientURL()
-}
-
-func dialClient(t *testing.T, url string) *Client {
-	t.Helper()
-	c, err := NewDialer().Dial(t.Context(), &entities.SavedConnection{URLs: []string{url}})
-	require.NoError(t, err)
-	t.Cleanup(c.Close)
-	client, ok := c.(*Client)
-	require.True(t, ok)
-	return client
 }
 
 func scanAll(t *testing.T, c *Client, stream string, opts entities.ScanOptions) []*entities.Message {

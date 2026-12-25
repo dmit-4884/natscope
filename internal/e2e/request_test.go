@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
@@ -112,7 +114,7 @@ func TestRequestReply(t *testing.T) {
 	})
 
 	t.Run("publish permission denied", func(t *testing.T) {
-		srv := startNATSWithOptions(t, func(o *server.Options) {
+		srv := natstest.Start(t, func(o *server.Options) {
 			o.Users = []*server.User{{
 				Username:    "req",
 				Password:    "pw",
@@ -138,7 +140,7 @@ func TestRequestReply(t *testing.T) {
 	})
 
 	t.Run("a denied reply inbox names the inbox namespace", func(t *testing.T) {
-		srv := startNATSWithOptions(t, func(o *server.Options) {
+		srv := natstest.Start(t, func(o *server.Options) {
 			o.Users = []*server.User{{
 				Username:    "req",
 				Password:    "pw",

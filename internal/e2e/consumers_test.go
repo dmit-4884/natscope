@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
@@ -125,7 +127,7 @@ func TestConsumersOverview(t *testing.T) {
 
 func TestConsumersOverviewAccess(t *testing.T) {
 	env := setupE2E(t)
-	srv := startNATSWithOptions(t, func(o *server.Options) {
+	srv := natstest.Start(t, func(o *server.Options) {
 		o.JetStream = true
 		o.StoreDir = t.TempDir()
 		o.Users = []*server.User{

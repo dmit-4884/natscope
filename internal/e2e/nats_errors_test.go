@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
@@ -71,7 +73,7 @@ func TestNATSErrors_JetStreamDisabled(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	srv := startNATSWithOptions(t, func(*server.Options) {})
+	srv := natstest.Start(t, func(*server.Options) {})
 	connID := createTestConnection(t, env, "no-jetstream", srv.ClientURL(), nil)
 
 	cases := []struct {
@@ -106,7 +108,7 @@ func TestNATSErrors_AuthorizationViolation(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	srv := startNATSWithOptions(t, func(o *server.Options) {
+	srv := natstest.Start(t, func(o *server.Options) {
 		o.Username = "qa"
 		o.Password = "right-password"
 	})
@@ -197,7 +199,7 @@ func TestNATSErrors_HealthWhileReconnecting(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	srv := startNATSWithOptions(t, func(*server.Options) {})
+	srv := natstest.Start(t, func(*server.Options) {})
 	connID := createTestConnection(t, env, "reconnecting", srv.ClientURL(), nil)
 
 	resp, err := env.stats.GetHealth(ctx, connect.NewRequest(&statspb.GetHealthRequest{ConnectionId: connID}))
@@ -219,7 +221,7 @@ func TestHealth_NamesTheServerOfTheMoment(t *testing.T) {
 
 	servers := map[string]*server.Server{}
 	for range 2 {
-		srv := startNATSWithOptions(t, func(*server.Options) {})
+		srv := natstest.Start(t, func(*server.Options) {})
 		servers[srv.ClientURL()] = srv
 	}
 	urls := slices.Collect(maps.Keys(servers))
@@ -240,29 +242,6 @@ func TestHealth_NamesTheServerOfTheMoment(t *testing.T) {
 	servers[first].Shutdown()
 
 	require.Eventually(t, func() bool { return health() == second }, 10*time.Second, 100*time.Millisecond)
-}
-
-func startNATSWithOptions(t *testing.T, configure func(*server.Options)) *server.Server {
-	t.Helper()
-
-	opts := &server.Options{
-		Host:   "127.0.0.1",
-		Port:   -1,
-		NoLog:  true,
-		NoSigs: true,
-	}
-	configure(opts)
-
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err, "create embedded NATS server")
-
-	go srv.Start()
-
-	if !srv.ReadyForConnections(10 * time.Second) {
-		t.Fatal("embedded NATS server not ready within 10s")
-	}
-	t.Cleanup(srv.Shutdown)
-	return srv
 }
 
 func createTestConnection(t *testing.T, env *e2eEnv, name, url string, auth *natspb.AuthConfig) string {

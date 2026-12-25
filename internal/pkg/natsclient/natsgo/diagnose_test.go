@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
 )
 
 type testCA struct {
@@ -163,20 +164,6 @@ func freePort(t *testing.T) int {
 	port := lis.Addr().(*net.TCPAddr).Port
 	require.NoError(t, lis.Close())
 	return port
-}
-
-func startTestServer(t *testing.T, configure func(*server.Options)) string {
-	t.Helper()
-	opts := &server.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true}
-	if configure != nil {
-		configure(opts)
-	}
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
-	return srv.ClientURL()
 }
 
 func diagnoseURL(t *testing.T, in *entities.TestConnectionRequest) *entities.TestConnectionResult {
@@ -843,12 +830,7 @@ func TestDiagnose_ADefaultUserIsNotIgnoredCredentials(t *testing.T) {
 
 func TestDiagnose_WrongPortsAreProtocolFailures(t *testing.T) {
 	t.Parallel()
-	opts := &server.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true, Cluster: server.ClusterOpts{Name: "c", Host: "127.0.0.1", Port: -1}}
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
+	srv := natstest.Start(t, func(o *server.Options) { o.Cluster = server.ClusterOpts{Name: "c", Host: "127.0.0.1", Port: -1} })
 
 	for name, url := range map[string]string{
 		"route port":            "nats://" + srv.ClusterAddr().String(),
@@ -887,14 +869,10 @@ func TestDiagnose_JetStreamWithoutPermission(t *testing.T) {
 
 func TestDiagnose_WebSocketCredentialsTheServerDoesNotNeed(t *testing.T) {
 	t.Parallel()
-	opts := &server.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true}
 	wsPort := freePort(t)
-	opts.Websocket.Host, opts.Websocket.Port, opts.Websocket.NoTLS = "127.0.0.1", wsPort, true
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
+	startTestServer(t, func(o *server.Options) {
+		o.Websocket.Host, o.Websocket.Port, o.Websocket.NoTLS = "127.0.0.1", wsPort, true
+	})
 
 	res := diagnoseURL(t, &entities.TestConnectionRequest{
 		URLs: []string{"ws://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(wsPort))},

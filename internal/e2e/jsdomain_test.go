@@ -5,17 +5,16 @@ package e2e
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
 
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
@@ -47,27 +46,12 @@ jetstream { store_dir: %q, domain: leaf }
 leafnodes { remotes: [ { url: "nats-leaf://owner:owner@%s" } ] }
 `
 
-func startConfNATS(t *testing.T, conf string) *server.Server {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "nats.conf")
-	require.NoError(t, os.WriteFile(path, []byte(conf), 0o600))
-	opts, err := server.ProcessConfigFile(path)
-	require.NoError(t, err)
-	opts.NoLog, opts.NoSigs = true, true
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
-	return srv
-}
-
 // startHubAndLeaf starts a hub in JetStream domain "hub" and a leaf node in domain "leaf" connected to it.
 func startHubAndLeaf(t *testing.T) (hubURL, leafURL string) {
 	t.Helper()
 	leafAddr := freeLocalAddr(t)
-	hub := startConfNATS(t, fmt.Sprintf(hubConf, t.TempDir(), leafAddr))
-	leaf := startConfNATS(t, fmt.Sprintf(leafConf, t.TempDir(), leafAddr))
+	hub := natstest.StartConf(t, fmt.Sprintf(hubConf, t.TempDir(), leafAddr))
+	leaf := natstest.StartConf(t, fmt.Sprintf(leafConf, t.TempDir(), leafAddr))
 	require.Eventually(t, func() bool { return leaf.NumLeafNodes() == 1 }, 10*time.Second, 50*time.Millisecond)
 	return hub.ClientURL(), leaf.ClientURL()
 }

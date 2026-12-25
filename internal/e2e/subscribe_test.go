@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
@@ -258,7 +260,7 @@ func TestSubscribePermissionDenied(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	srv := startNATSWithOptions(t, func(o *server.Options) {
+	srv := natstest.Start(t, func(o *server.Options) {
 		o.Users = []*server.User{
 			{
 				Username: "viewer",

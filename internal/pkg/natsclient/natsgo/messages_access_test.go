@@ -4,8 +4,6 @@
 package natsgo
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
 )
 
 // requireReadable reads the 3 messages of stream S in every way there is: a page, a filtered page, a page from a time, a
@@ -98,21 +97,12 @@ func TestReads_TakeNoPlaceFromAnApplication(t *testing.T) {
 // limitedAccount starts a server with an account of two consumers at most, both taken, and stream S with 3 messages.
 func limitedAccount(t *testing.T) *Client {
 	t.Helper()
-	conf := filepath.Join(t.TempDir(), "nats.conf")
-	require.NoError(t, os.WriteFile(conf, []byte(`
+	srv := natstest.StartConf(t, `
 listen: "127.0.0.1:-1"
 jetstream: {store_dir: "`+t.TempDir()+`"}
 accounts: {APP: {jetstream: {max_consumers: 2}, users: [{user: app, password: pw}]}}
 no_auth_user: app
-`), 0o600))
-	opts, err := server.ProcessConfigFile(conf)
-	require.NoError(t, err)
-	opts.NoLog, opts.NoSigs = true, true
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err)
-	go srv.Start()
-	require.True(t, srv.ReadyForConnections(10*time.Second))
-	t.Cleanup(srv.Shutdown)
+`)
 
 	js := rawJetStream(t, srv.ClientURL())
 	stream, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "S", Subjects: []string{"s.>"}})

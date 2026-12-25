@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	discoverypb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/discovery"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
@@ -37,7 +39,7 @@ func listServices(t *testing.T, env *e2eEnv, connID string) *discoverypb.ListSer
 
 func restrictedConnection(t *testing.T, env *e2eEnv, name string, perms *server.Permissions) string {
 	t.Helper()
-	srv := startNATSWithOptions(t, func(o *server.Options) {
+	srv := natstest.Start(t, func(o *server.Options) {
 		o.Users = []*server.User{{Username: "u", Password: "pw", Permissions: perms}}
 	})
 	return createTestConnection(t, env, name, srv.ClientURL(), &natspb.AuthConfig{

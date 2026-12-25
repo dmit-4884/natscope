@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
+
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
@@ -24,7 +26,7 @@ import (
 // it and create consumers but not receive a message, with either fetch method of the settings.
 func TestListMessages_AnAccountThatMayNotReadGetsThePermission(t *testing.T) {
 	env := setupE2E(t)
-	srv := startNATSWithOptions(t, func(o *server.Options) {
+	srv := natstest.Start(t, func(o *server.Options) {
 		o.JetStream = true
 		o.StoreDir = t.TempDir()
 		o.Users = []*server.User{
@@ -61,14 +63,14 @@ func TestListMessages_AnAccountThatMayNotReadGetsThePermission(t *testing.T) {
 // without JetStream.
 func TestGetServerInfo_TellsNoPermissionFromNoJetStream(t *testing.T) {
 	env := setupE2E(t)
-	with := startNATSWithOptions(t, func(o *server.Options) {
+	with := natstest.Start(t, func(o *server.Options) {
 		o.JetStream = true
 		o.StoreDir = t.TempDir()
 		o.Users = []*server.User{{Username: "u", Password: "pw", Permissions: &server.Permissions{
 			Publish: &server.SubjectPermission{Deny: []string{">"}},
 		}}}
 	})
-	without := startNATSWithOptions(t, func(*server.Options) {})
+	without := natstest.Start(t, func(*server.Options) {})
 	info := func(connID string) *natspb.ServerInfo {
 		resp, err := env.stats.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{ConnectionId: connID}))
 		require.NoError(t, err)

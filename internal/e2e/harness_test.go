@@ -24,13 +24,13 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
-	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/require"
 	"github.com/zalando/go-keyring"
 	"go.uber.org/fx"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
 
 	fxmodules "github.com/dmit-4884/natscope/internal/fx"
 	bookmarksconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/bookmarks/v1/bookmarks/grpc_bookmarksconnect"
@@ -96,7 +96,7 @@ func setupE2EWith(t *testing.T, configure func(*appconfig.Config)) *e2eEnv {
 	keyring.MockInit()
 
 	// 2. Embedded NATS server with JetStream on a random port.
-	natsSrv := startEmbeddedNATS(t)
+	natsSrv := natstest.StartJetStream(t)
 	natsURL := natsSrv.ClientURL()
 
 	// 3. Boot the real app (same fx modules as the production entrypoint) on a
@@ -177,31 +177,6 @@ func setupE2EWith(t *testing.T, configure func(*appconfig.Config)) *e2eEnv {
 		sources:     sourcesconnect.NewSourcesServiceClient(hc, baseURL),
 		workspace:   workspaceconnect.NewWorkspaceServiceClient(hc, baseURL),
 	}
-}
-
-// startEmbeddedNATS boots a NATS server with JetStream enabled on a random
-// port, storing state under a temp dir, and waits until it is ready.
-func startEmbeddedNATS(t *testing.T) *server.Server {
-	t.Helper()
-
-	opts := &server.Options{
-		Host:      "127.0.0.1",
-		Port:      -1, // random free port
-		JetStream: true,
-		StoreDir:  t.TempDir(),
-		NoLog:     true,
-		NoSigs:    true,
-	}
-	srv, err := server.NewServer(opts)
-	require.NoError(t, err, "create embedded NATS server")
-
-	go srv.Start()
-
-	if !srv.ReadyForConnections(10 * time.Second) {
-		t.Fatal("embedded NATS server not ready within 10s")
-	}
-	t.Cleanup(srv.Shutdown)
-	return srv
 }
 
 // freeLocalAddr returns a 127.0.0.1:<port> address that was free when bound
