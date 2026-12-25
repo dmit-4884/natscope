@@ -5,3 +5,4 @@ export { FEED_LIMITS, LiveFeed, type FeedLimit, type FeedState } from './applica
 export { useLiveFeed } from './application/useLiveFeed'
 export { streamFeed } from './application/streamFeeds'
 export { liveBrowser } from './application/browser'
+export { isFinalRefusal, lostPlace, retryDelay } from './application/reconnect'

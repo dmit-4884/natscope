@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Code } from '@connectrpc/connect'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import * as api from '@/api/management'
-import { getErrorMessage, getErrorReason, isErrorCode } from '@/api/errors'
-import { liveBrowser } from '@/contexts/live'
+import { getErrorMessage } from '@/api/errors'
+import { isFinalRefusal, liveBrowser, lostPlace, retryDelay } from '@/contexts/live'
 import { usePageVisible } from '@/hooks/usePageVisible'
 import type { KVChange } from '@/types/management'
 import { kvKeys } from './kvKeys'
@@ -25,11 +24,7 @@ const BUCKET_REFRESH_MS = 5_000
 /** A list of a large bucket takes NATS a moment, and in a busy one there is always a reason to read it again. */
 const LISTS_REREAD_MS = 5_000
 const TOTALS_REREAD_MS = 30_000
-const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 15_000
-const FINAL_CODES = [Code.NotFound, Code.PermissionDenied, Code.InvalidArgument, Code.FailedPrecondition, Code.Unauthenticated]
-/** The browser has a few live views, and other tabs hold them. */
-const PLACE_REASONS = ['LIVE_TOO_MANY', 'LIVE_TAKEN_OVER']
 const NO_CHANGES: WatchedChange[] = []
 
 /** The attempt of a state whose watch has ended. */
@@ -44,10 +39,6 @@ interface WatchState {
   /** Other tabs are live instead; a restart takes the place of one. */
   crowdedOut?: boolean
   changes: WatchedChange[]
-}
-
-function isFinal(err: unknown): boolean {
-  return FINAL_CODES.some((code) => isErrorCode(err, code))
 }
 
 /** Reads again what the page shows of a bucket: it may have changed without a word. */
@@ -90,9 +81,8 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
       setState((prev) => ({ scope, attempt, ...next(prev?.scope === scope ? prev.changes : NO_CHANGES) }))
     const reconnect = (error: string) => {
       failuresRef.current += 1
-      const delay = Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** (failuresRef.current - 1))
       update((changes) => ({ status: 'reconnecting', error, changes }))
-      retryTimer = setTimeout(() => setAttempt((n) => n + 1), delay)
+      retryTimer = setTimeout(() => setAttempt((n) => n + 1), retryDelay(failuresRef.current, RETRY_MAX_MS))
     }
     const rereadLists = (spacingMs: number) => {
       const due = listsReadAt + spacingMs
@@ -141,9 +131,9 @@ export function useKVWatch(connectionId: string | undefined, bucket: string | un
         if (!controller.signal.aborted) reconnect('The watch ended')
       } catch (err) {
         if (controller.signal.aborted) return
-        if (PLACE_REASONS.includes(getErrorReason(err) ?? '')) {
+        if (lostPlace(err)) {
           update((changes) => ({ status: 'stopped', crowdedOut: true, error: getErrorMessage(err), changes }))
-        } else if (isFinal(err)) {
+        } else if (isFinalRefusal(err)) {
           update((changes) => ({ status: 'stopped', error: getErrorMessage(err), changes }))
           rereadBucket(queryClient, connectionId, bucket)
         } else reconnect(getErrorMessage(err))
