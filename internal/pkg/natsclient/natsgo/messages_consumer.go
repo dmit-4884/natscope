@@ -37,17 +37,22 @@ const (
 	emptyWindowGrowth = 16
 )
 
-// browseConsumer is the configuration of a consumer that reads the messages of filter from seq on.
-func browseConsumer(filter string, seq uint64) jetstream.ConsumerConfig {
+// temporaryConsumer is the configuration of a consumer for one reading. The server removes it once nobody has pulled for
+// inactive.
+func temporaryConsumer(prefix string, inactive time.Duration) jetstream.ConsumerConfig {
 	return jetstream.ConsumerConfig{
-		Name:              browseConsumerPrefix + nats.NewInbox()[7:],
-		DeliverPolicy:     jetstream.DeliverByStartSequencePolicy,
-		OptStartSeq:       seq,
-		FilterSubject:     filter,
+		Name:              prefix + nats.NewInbox()[7:],
 		AckPolicy:         jetstream.AckNonePolicy,
-		InactiveThreshold: browseConsumerInactiveThreshold,
+		InactiveThreshold: inactive,
 		MemoryStorage:     true,
 	}
+}
+
+// browseConsumer is the configuration of a consumer that reads the messages of filter from seq on.
+func browseConsumer(filter string, seq uint64) jetstream.ConsumerConfig {
+	cfg := temporaryConsumer(browseConsumerPrefix, browseConsumerInactiveThreshold)
+	cfg.DeliverPolicy, cfg.OptStartSeq, cfg.FilterSubject = jetstream.DeliverByStartSequencePolicy, seq, filter
+	return cfg
 }
 
 // pageViaConsumer reads a page through ephemeral consumers. A consumer only goes forward, so a backward page is the end
@@ -270,8 +275,7 @@ func (c *Client) pullWindow(
 				return messages, nil
 			}
 		}
-		if batchErr := batch.Error(); batchErr != nil && !coreerrs.IsContextDeadlineExceeded(batchErr) &&
-			!errors.Is(batchErr, nats.ErrTimeout) {
+		if batchErr := batch.failure(); batchErr != nil {
 			return nil, batchErr
 		}
 		if got > 0 {

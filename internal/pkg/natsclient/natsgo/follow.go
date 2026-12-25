@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -19,7 +18,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (
@@ -310,18 +308,11 @@ func (f *follower) byConsumer(ctx context.Context) error {
 
 // readConsumer reads from next through one consumer. It returns nil when a delivery never arrived.
 func (f *follower) readConsumer(ctx context.Context) error {
-	name := liveConsumerPrefix + nats.NewInbox()[7:]
-	consumer, release, err := f.c.readConsumer(ctx, f.stream, jetstream.ConsumerConfig{
-		Name:              name,
-		DeliverPolicy:     jetstream.DeliverByStartSequencePolicy,
-		OptStartSeq:       f.next,
-		FilterSubject:     f.opts.SubjectFilter,
-		AckPolicy:         jetstream.AckNonePolicy,
-		InactiveThreshold: ephemeralConsumerInactiveThreshold,
-		MemoryStorage:     true,
-	})
+	cfg := temporaryConsumer(liveConsumerPrefix, ephemeralConsumerInactiveThreshold)
+	cfg.DeliverPolicy, cfg.OptStartSeq, cfg.FilterSubject = jetstream.DeliverByStartSequencePolicy, f.next, f.opts.SubjectFilter
+	consumer, release, err := f.c.readConsumer(ctx, f.stream, cfg)
 	if err != nil {
-		return anyConsumer(err, name)
+		return anyConsumer(err, cfg.Name)
 	}
 	defer release()
 
@@ -330,7 +321,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 	for size := scanFetchFirst; ; {
 		batch, err := f.c.fetchPull(ctx, consumer, size, followWait)
 		if err != nil {
-			return anyConsumer(err, name)
+			return anyConsumer(err, cfg.Name)
 		}
 		got := 0
 		for msg := range batch.All() {
@@ -349,7 +340,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 			msgsRead++
 			bytesRead += len(msg.Data())
 		}
-		if batchErr := batch.Error(); batchErr != nil && !coreerrs.IsContextDeadlineExceeded(batchErr) && !errors.Is(batchErr, nats.ErrTimeout) {
+		if batchErr := batch.failure(); batchErr != nil {
 			return batchErr
 		}
 		if got > 0 {

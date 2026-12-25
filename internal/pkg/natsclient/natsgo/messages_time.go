@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -134,15 +133,10 @@ func (c *Client) resolveSeqByTimeConsumer(
 		return info.State.LastSeq + 1, nil
 	}
 
-	startTime := target
-	ephCfg := jetstream.ConsumerConfig{
-		DeliverPolicy:     jetstream.DeliverByStartTimePolicy,
-		OptStartTime:      &startTime,
-		AckPolicy:         jetstream.AckNonePolicy,
-		InactiveThreshold: browseConsumerInactiveThreshold,
-		Name:              timeResConsumerPrefix + nats.NewInbox()[7:],
-	}
-	consumer, release, err := c.readConsumer(ctx, stream, ephCfg)
+	cfg := temporaryConsumer(timeResConsumerPrefix, browseConsumerInactiveThreshold)
+	cfg.DeliverPolicy, cfg.OptStartTime = jetstream.DeliverByStartTimePolicy, &target
+	cfg.MemoryStorage = false // so that an account without memory for JetStream finds a time too
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
 		return 0, wrapErr(err)
 	}
@@ -163,8 +157,7 @@ func (c *Client) resolveSeqByTimeConsumer(
 		}
 		return meta.Sequence.Stream, nil
 	}
-	if batchErr := batch.Error(); batchErr != nil && !coreerrs.IsContextDeadlineExceeded(batchErr) &&
-		!errors.Is(batchErr, nats.ErrTimeout) {
+	if batchErr := batch.failure(); batchErr != nil {
 		return 0, wrapErr(batchErr)
 	}
 	return 0, wrapErr(fmt.Errorf("%w: the server sent no message although some follow the time", errs.ErrNATSTimeout))

@@ -16,6 +16,8 @@ import (
 	"github.com/altessa-s/go-atlas-core/retry"
 
 	"github.com/dmit-4884/natscope/internal/errs"
+
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // pullRetries is how many times a pull that found no responder is repeated.
@@ -57,6 +59,14 @@ func (b pulledBatch) All() iter.Seq[jetstream.Msg] {
 // Error is the batch's error once All has yielded every message.
 func (b pulledBatch) Error() error {
 	return b.batch.Error()
+}
+
+// failure is Error without the timeouts: that fewer messages came than wanted is no failure.
+func (b pulledBatch) failure() error {
+	if err := b.Error(); !coreerrs.IsContextDeadlineExceeded(err) && !errors.Is(err, nats.ErrTimeout) {
+		return err
+	}
+	return nil
 }
 
 // fetchPull is consumer.Fetch that pulls again while the pull request finds no responder. It fails at once when the

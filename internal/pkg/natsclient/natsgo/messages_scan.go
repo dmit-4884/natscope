@@ -6,7 +6,6 @@ package natsgo
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"iter"
 	"math"
@@ -18,8 +17,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 // Consumer scans pull adaptive batches of about scanFetchBytes, waiting up to scanFetchWait for each; a pull that
@@ -190,8 +187,7 @@ func (c *Client) scanConsumerFrom(
 			msgsRead++
 			bytesRead += len(msg.Data())
 		}
-		if batchErr := batch.Error(); batchErr != nil && !coreerrs.IsContextDeadlineExceeded(batchErr) &&
-			!errors.Is(batchErr, nats.ErrTimeout) {
+		if batchErr := batch.failure(); batchErr != nil {
 			return 0, false, batchErr
 		}
 		if err := ctx.Err(); err != nil {
