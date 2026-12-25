@@ -22,6 +22,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	mappingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings"
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
@@ -99,7 +100,7 @@ func check(req proto.Message) error {
 		return errs.InvalidRequest("%s: %s", field, violation.GetMessage())
 	}
 	if err != nil {
-		return fmt.Errorf("check request rules: %w", err)
+		return coreerrs.WrapOperation(err, "check request rules")
 	}
 	return nil
 }

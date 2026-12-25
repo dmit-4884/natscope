@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	coreio "github.com/altessa-s/go-atlas-core/io"
 )
 
@@ -89,7 +90,7 @@ func unframeGRPC(data []byte) ([]byte, int, error) {
 			return nil, 0, ErrInflatedTooLarge
 		}
 		if err != nil {
-			return nil, 0, fmt.Errorf("inflate gRPC frame: %w", err)
+			return nil, 0, coreerrs.WrapOperation(err, "inflate the gRPC frame")
 		}
 		return inflated, -1, nil
 	default:
