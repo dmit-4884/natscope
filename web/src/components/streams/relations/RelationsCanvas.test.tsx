@@ -1,6 +1,6 @@
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
-import { fireEvent, render, screen } from '@/test/utils'
+import { act, fireEvent, render, screen } from '@/test/utils'
 import type { StreamRelationEdge, StreamRelations } from '@/types/nats'
 import { layoutGraph, neighborhood } from './graph'
 import { RelationsCanvas } from './RelationsCanvas'
@@ -19,8 +19,12 @@ function hub(sources: number): StreamRelations {
   return { nodes: ['HUB', ...names].map((id) => ({ id, name: id, kind: 'stream' })), edges }
 }
 
+function mockSize(width: number, height: number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width, height } as DOMRect)
+}
+
 function renderHub(sources: number) {
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: WIDTH, height: HEIGHT } as DOMRect)
+  mockSize(WIDTH, HEIGHT)
   const layout = layoutGraph(neighborhood(hub(sources), 'HUB', 1, new Set()))
   render(
     <MemoryRouter>
@@ -75,5 +79,48 @@ describe('RelationsCanvas with many streams', () => {
   it('needs no search among a few', () => {
     renderHub(3)
     expect(screen.queryByTestId('relations-find')).not.toBeInTheDocument()
+  })
+})
+
+describe('RelationsCanvas in a window that changes', () => {
+  let report: (size: { width: number; height: number }) => void
+
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) {
+        report = (size) => {
+          mockSize(size.width, size.height)
+          act(() => callback([{ contentRect: size } as ResizeObserverEntry], this as unknown as ResizeObserver))
+        }
+      }
+      observe() {}
+      disconnect() {}
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  const middle = ({ layout, view }: ReturnType<typeof renderHub>) => {
+    const { x, y, k } = view()
+    return [x + (layout.width * k) / 2, y + (layout.height * k) / 2].map(Math.round)
+  }
+
+  it('centers the graph when the window changed before the first report of the observer', () => {
+    const hub = renderHub(3)
+    expect(middle(hub)).toEqual([600, 350])
+    report({ width: 1600, height: 900 })
+    expect(middle(hub)).toEqual([800, 450])
+    report({ width: 1000, height: 600 })
+    expect(middle(hub)).toEqual([500, 300])
+  })
+
+  it('keeps what the user moved where it was from the middle', () => {
+    const hub = renderHub(3)
+    fireEvent.keyDown(screen.getByTestId('relations-canvas'), { key: 'ArrowLeft' })
+    expect(middle(hub)).toEqual([660, 350])
+    report({ width: 1600, height: 900 })
+    expect(middle(hub)).toEqual([860, 450])
   })
 })

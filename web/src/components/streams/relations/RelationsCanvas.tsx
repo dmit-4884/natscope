@@ -67,7 +67,8 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
   const layoutRef = useRef(layout)
   const drag = useRef<{ x: number; y: number } | null>(null)
   const userMoved = useRef(false)
-  const lastSize = useRef<{ width: number; height: number } | null>(null)
+  /** The size of the canvas the view was placed for. */
+  const placedFor = useRef({ width: 0, height: 0 })
   const [view, setView] = useState<View>({ x: PADDING, y: PADDING, k: 1 })
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [foundId, setFoundId] = useState<string | null>(null)
@@ -90,6 +91,7 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
     const el = containerRef.current
     if (!el) return
     const { width, height } = el.getBoundingClientRect()
+    placedFor.current = { width, height }
     const content = layoutRef.current
     if (width === 0 || height === 0) {
       setView({ x: PADDING, y: PADDING, k: 1 })
@@ -138,13 +140,13 @@ export function RelationsCanvas({ layout, rootId, fitKey, hidden, onToggleKind }
     if (!el || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
-      const previous = lastSize.current
-      lastSize.current = { width, height }
-      if (!previous || (previous.width === width && previous.height === height)) return
+      const previous = placedFor.current
+      if (previous.width === width && previous.height === height) return
       if (!userMoved.current) {
         fit()
         return
       }
+      placedFor.current = { width, height }
       setView((v) => ({ ...v, x: v.x + (width - previous.width) / 2, y: v.y + (height - previous.height) / 2 }))
     })
     observer.observe(el)
