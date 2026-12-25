@@ -13,7 +13,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 )
@@ -123,7 +123,7 @@ func TestVersions_ChangeWithTheSources(t *testing.T) {
 
 func TestLostToken_StopsTheSourceUntilItIsEnteredAgain(t *testing.T) {
 	t.Parallel()
-	vault := secrets.NewMemory()
+	vault := storagetest.NewVault()
 	env := newTestEnvWithVault(t, vault)
 	env.git.commit("aaa", orderV1)
 	env.git.point("main", entities.RefKindBranch, "aaa")

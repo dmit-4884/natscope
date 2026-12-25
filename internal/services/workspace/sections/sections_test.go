@@ -19,7 +19,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/importrules"
@@ -87,7 +86,7 @@ func (noWatcher) SetCallback(fwsvc.ChangeCallback) {}
 type workspace struct {
 	t           *testing.T
 	db          *sqlitedb.DB
-	vault       *secrets.Memory
+	vault       *storagetest.MemoryVault
 	pool        *pool
 	connections *connectionsService.Service
 	sources     *protoService.Service
@@ -100,7 +99,7 @@ type workspace struct {
 
 func newWorkspace(t *testing.T, more ...workspacesvc.Section) *workspace {
 	t.Helper()
-	db, vault, natsPool := storagetest.Open(t), secrets.NewMemory(), &pool{}
+	db, vault, natsPool := storagetest.Open(t), storagetest.NewVault(), &pool{}
 	w := &workspace{t: t, db: db, vault: vault, pool: natsPool, descriptors: descriptorssqlite.New(db)}
 	w.connections = connectionsService.New(connectionssqlite.New(db, vault), layoutssqlite.New(db), natsPool, false)
 	w.mappings = mappingsService.New(mappingssqlite.New(db))

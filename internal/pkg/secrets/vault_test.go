@@ -11,6 +11,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 )
 
 // TestVaults checks what every vault promises. It is not parallel: the keychain mock is global.
@@ -21,7 +22,7 @@ func TestVaults(t *testing.T) {
 	inFile, err := secrets.NewFile(t.TempDir(), "")
 	require.NoError(t, err)
 
-	for name, vault := range map[string]secrets.Vault{"keyring": inKeychain, "file": inFile, "memory": secrets.NewMemory()} {
+	for name, vault := range map[string]secrets.Vault{"keyring": inKeychain, "file": inFile, "memory": storagetest.NewVault()} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			get := func(id string) map[string]string {

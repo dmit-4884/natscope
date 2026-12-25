@@ -12,7 +12,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/storages/bookmarks/sqlite"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
@@ -29,7 +28,7 @@ func openStorage(t *testing.T) (*sqlite.Storage, *sqlitedb.DB, string) {
 		c.Name = "local"
 		c.URLs = []string{"nats://a:4222"}
 	})
-	require.NoError(t, connectionssqlite.New(db, secrets.NewMemory()).Save(t.Context(), connection))
+	require.NoError(t, connectionssqlite.New(db, storagetest.NewVault()).Save(t.Context(), connection))
 	return sqlite.New(db), db, connection.Id
 }
 
@@ -83,7 +82,7 @@ func TestBookmarks_GoWithTheirConnection(t *testing.T) {
 	_, err := storage.Add(t.Context(), bookmark(connectionID, born, 7))
 	require.NoError(t, err)
 
-	require.NoError(t, connectionssqlite.New(db, secrets.NewMemory()).Delete(t.Context(), connectionID))
+	require.NoError(t, connectionssqlite.New(db, storagetest.NewVault()).Delete(t.Context(), connectionID))
 	list, err := storage.List(t.Context(), connectionID)
 	require.NoError(t, err)
 	assert.Empty(t, list)

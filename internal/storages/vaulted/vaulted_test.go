@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 	"github.com/dmit-4884/natscope/internal/storages/vaulted"
 
@@ -26,14 +25,14 @@ func secret(value string) map[string]string { return map[string]string{"secret":
 
 // failingVault stores a set and then fails when the set holds bad, as a keychain does that breaks off halfway.
 type failingVault struct {
-	*secrets.Memory
+	*storagetest.MemoryVault
 	bad   string
 	calls int
 }
 
 func (v *failingVault) Put(ctx context.Context, namespace, id string, values map[string]string) error {
 	v.calls++
-	if err := v.Memory.Put(ctx, namespace, id, values); err != nil {
+	if err := v.MemoryVault.Put(ctx, namespace, id, values); err != nil {
 		return err
 	}
 	if values["secret"] == v.bad {
@@ -60,11 +59,11 @@ func TestChange(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			vault := &failingVault{Memory: secrets.NewMemory(), bad: tt.bad}
+			vault := &failingVault{MemoryVault: storagetest.NewVault(), bad: tt.bad}
 			rows := vaulted.Rows{DB: storagetest.Open(t), Vault: vault, Namespace: namespace}
 			stored := map[string]vaulted.Set{}
 			for _, value := range []string{"same", "old", "gone"} {
-				require.NoError(t, vault.Memory.Put(t.Context(), namespace, value, secret(value)))
+				require.NoError(t, vault.MemoryVault.Put(t.Context(), namespace, value, secret(value)))
 				stored[value] = vaulted.Set{Key: &value, Values: secret(value)}
 			}
 
@@ -105,7 +104,7 @@ func TestChange(t *testing.T) {
 
 func TestChange_ARowThatLosesItsSecretsLosesItsKey(t *testing.T) {
 	t.Parallel()
-	vault := secrets.NewMemory()
+	vault := storagetest.NewVault()
 	rows := vaulted.Rows{DB: storagetest.Open(t), Vault: vault, Namespace: namespace}
 	require.NoError(t, vault.Put(t.Context(), namespace, "k", secret("old")))
 
@@ -122,7 +121,7 @@ func TestChange_ARowThatLosesItsSecretsLosesItsKey(t *testing.T) {
 func TestRead(t *testing.T) {
 	t.Parallel()
 	itself := func(key *string) *string { return key }
-	vault := secrets.NewMemory()
+	vault := storagetest.NewVault()
 	require.NoError(t, vault.Put(t.Context(), namespace, "new", secret("new")))
 	rows := vaulted.Rows{Vault: vault, Namespace: namespace}
 
@@ -152,7 +151,7 @@ func TestRead(t *testing.T) {
 
 func TestLost_NamesTheRowsWithoutTheirSecrets(t *testing.T) {
 	t.Parallel()
-	db, vault := storagetest.Open(t), secrets.NewMemory()
+	db, vault := storagetest.Open(t), storagetest.NewVault()
 	connections, protoSources := connectionssqlite.New(db, vault), sourcessqlite.New(db, vault)
 	withToken := func(name string) *entities.SavedConnection {
 		return entities.SavedConnectionNew(func(c *entities.SavedConnection) {

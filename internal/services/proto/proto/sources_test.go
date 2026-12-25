@@ -178,7 +178,7 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
-	return newTestEnvWithVault(t, secrets.NewMemory())
+	return newTestEnvWithVault(t, storagetest.NewVault())
 }
 
 func newTestEnvWithVault(t *testing.T, vault secrets.Vault) *testEnv {
@@ -635,7 +635,7 @@ func (v slowVault) Get(ctx context.Context, namespace, id string) (map[string]st
 
 func TestConcurrentUpdatesOfASourceAllStay(t *testing.T) {
 	t.Parallel()
-	env := newTestEnvWithVault(t, slowVault{secrets.NewMemory()})
+	env := newTestEnvWithVault(t, slowVault{storagetest.NewVault()})
 	src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{Name: "old", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git", Token: new("secret")})
 	require.NoError(t, err)
 

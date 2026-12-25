@@ -12,7 +12,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/storages/proto/sources/sqlite"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
@@ -24,9 +23,9 @@ import (
 // tokenSet is what the vault holds for a source(name).
 var tokenSet = map[string]string{"token": "token"}
 
-func newStorage(t *testing.T) (*sqlite.Storage, *secrets.Memory) {
+func newStorage(t *testing.T) (*sqlite.Storage, *storagetest.MemoryVault) {
 	t.Helper()
-	vault := secrets.NewMemory()
+	vault := storagetest.NewVault()
 	return sqlite.New(storagetest.Open(t), vault), vault
 }
 
@@ -105,7 +104,7 @@ func TestSave_StoresAllOrNone(t *testing.T) {
 
 func TestApply(t *testing.T) {
 	t.Parallel()
-	db, vault := storagetest.Open(t), secrets.NewMemory()
+	db, vault := storagetest.Open(t), storagetest.NewVault()
 	storage, schemas := sqlite.New(db, vault), descriptorssqlite.New(db)
 	kept, gone := source("kept"), source("shop")
 	require.NoError(t, storage.Save(t.Context(), kept, gone))
@@ -187,7 +186,7 @@ func TestLists(t *testing.T) {
 
 func TestDelete_TakesEverythingOfTheSource(t *testing.T) {
 	t.Parallel()
-	db, vault := storagetest.Open(t), secrets.NewMemory()
+	db, vault := storagetest.Open(t), storagetest.NewVault()
 	storage := sqlite.New(db, vault)
 	schemas, files, conflicts := descriptorssqlite.New(db), filesetssqlite.New(db), conflictssqlite.New(db)
 	gone, kept := source("gone"), source("kept")
@@ -256,7 +255,7 @@ func TestLostToken_StaysMarkedUntilEnteredAgain(t *testing.T) {
 
 func TestLockedVault_KeepsSourceAndTokenTogether(t *testing.T) {
 	t.Parallel()
-	db, vault := storagetest.Open(t), secrets.NewMemory()
+	db, vault := storagetest.Open(t), storagetest.NewVault()
 	in := source("shop")
 	require.NoError(t, sqlite.New(db, vault).Save(t.Context(), in))
 	locked := sqlite.New(db, storagetest.LockedVault{Vault: vault})

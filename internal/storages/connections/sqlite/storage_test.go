@@ -15,7 +15,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/storages/connections/sqlite"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 )
@@ -23,9 +22,9 @@ import (
 // passwordSet is what the vault holds for a connection(name).
 var passwordSet = map[string]string{"auth.password": "secret password"}
 
-func newStorage(t *testing.T) (*sqlite.Storage, *secrets.Memory) {
+func newStorage(t *testing.T) (*sqlite.Storage, *storagetest.MemoryVault) {
 	t.Helper()
-	vault := secrets.NewMemory()
+	vault := storagetest.NewVault()
 	return sqlite.New(storagetest.Open(t), vault), vault
 }
 
@@ -367,7 +366,7 @@ func TestDelete(t *testing.T) {
 
 func TestLockedVault_KeepsConnectionAndSecretsTogether(t *testing.T) {
 	t.Parallel()
-	db, vault := storagetest.Open(t), secrets.NewMemory()
+	db, vault := storagetest.Open(t), storagetest.NewVault()
 	in := connection("prod")
 	require.NoError(t, sqlite.New(db, vault).Save(t.Context(), in))
 	locked := sqlite.New(db, storagetest.LockedVault{Vault: vault})

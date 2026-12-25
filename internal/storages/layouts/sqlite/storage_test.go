@@ -12,7 +12,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/secrets"
 	"github.com/dmit-4884/natscope/internal/storages/layouts/sqlite"
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
@@ -23,7 +22,7 @@ import (
 func newStorage(t *testing.T) (*sqlite.Storage, *connectionssqlite.Storage) {
 	t.Helper()
 	db := storagetest.Open(t)
-	return sqlite.New(db), connectionssqlite.New(db, secrets.NewMemory())
+	return sqlite.New(db), connectionssqlite.New(db, storagetest.NewVault())
 }
 
 func saveConnection(t *testing.T, connections *connectionssqlite.Storage, name string) string {

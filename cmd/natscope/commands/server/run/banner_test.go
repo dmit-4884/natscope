@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
+	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 )
 
 func TestRenderBanner(t *testing.T) {
@@ -109,7 +110,7 @@ func TestSecretsLabel(t *testing.T) {
 
 	require.Equal(t, keyringLabel(runtime.GOOS), secretsLabel(&secrets.Keyring{}))
 	require.Equal(t, "encrypted file vault", secretsLabel(fileVault))
-	require.Equal(t, "unknown", secretsLabel(secrets.NewMemory()))
+	require.Equal(t, "unknown", secretsLabel(storagetest.NewVault()))
 }
 
 func TestKeyringLabel(t *testing.T) {
