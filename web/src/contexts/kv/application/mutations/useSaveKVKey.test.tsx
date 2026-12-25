@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import * as api from '@/api/management'
 import { NoAnswerError } from '@/api/grpc/noAnswer'
 import type { KVEntry } from '@/types/management'
+import { createQueryClient } from '@/hooks/queryClient'
 import { toast } from '@/utils/toast'
 import { useKVKey } from '../queries'
 import { useSaveKVKey, type KeyWrite } from './useSaveKVKey'
@@ -25,7 +26,7 @@ const lostAnswer = () => new ConnectError('lost', Code.Unavailable, undefined, u
 const noKey = () => new ConnectError('none', Code.NotFound, undefined, [{ desc: ErrorInfoSchema, value: { reason: 'NATS_KEY_NOT_FOUND' } }])
 
 async function save(write: KeyWrite) {
-  const client = new QueryClient()
+  const client = createQueryClient()
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   const { result } = renderHook(() => useSaveKVKey('c1', 'CONFIG'), { wrapper })
   return act(() => result.current.mutateAsync(write).catch(() => null))
@@ -39,7 +40,7 @@ describe('useSaveKVKey', () => {
   it('loads the current value after a refused save, so the edit can be redone on it', async () => {
     vi.mocked(api.getKVKey).mockResolvedValueOnce(entry('v1', 1)).mockResolvedValue(entry('v2', 2))
     vi.mocked(api.putKVKey).mockRejectedValue(new Error('The value changed since you loaded it'))
-    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })
+    const client = createQueryClient()
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     const { result } = renderHook(() => ({ entry: useKVKey('c1', 'CONFIG', 'flag'), save: useSaveKVKey('c1', 'CONFIG') }), { wrapper })
     await waitFor(() => expect(result.current.entry.data?.revision).toBe(1))

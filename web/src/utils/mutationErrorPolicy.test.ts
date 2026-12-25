@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest'
 import type { Mutation } from '@tanstack/react-query'
 import { shouldToastMutationError } from './mutationErrorPolicy'
 
-function fakeMutation(options: { onError?: () => void; silent?: boolean }): Mutation<unknown, unknown, unknown, unknown> {
+function fakeMutation({ onError, ...meta }: { onError?: () => void; silent?: boolean; action?: string }): Mutation<unknown, unknown, unknown, unknown> {
   return {
-    options: { onError: options.onError },
-    meta: options.silent === undefined ? undefined : { silent: options.silent },
+    options: { onError },
+    meta,
   } as unknown as Mutation<unknown, unknown, unknown, unknown>
 }
 
@@ -18,8 +18,13 @@ describe('shouldToastMutationError', () => {
     expect(shouldToastMutationError(fakeMutation({ onError: () => {} }))).toBe(false)
   })
 
+  it('toasts a mutation that names its action, whatever its own onError does', () => {
+    expect(shouldToastMutationError(fakeMutation({ action: 'save the note', onError: () => {} }))).toBe(true)
+  })
+
   it('does not toast when the mutation opts out via meta.silent', () => {
     expect(shouldToastMutationError(fakeMutation({ silent: true }))).toBe(false)
+    expect(shouldToastMutationError(fakeMutation({ silent: true, action: 'save the note' }))).toBe(false)
   })
 
   it('toasts when meta.silent is explicitly false', () => {

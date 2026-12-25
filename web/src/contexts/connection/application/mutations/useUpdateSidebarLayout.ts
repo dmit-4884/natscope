@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { describeFailure } from '@/api/errors'
 import { updateSidebarLayout, type SidebarChange, type SidebarLayout, type SidebarSection } from '@/api/connections'
 import { tellTabs } from '@/hooks/sharedData'
-import { toast } from '@/utils/toast'
 import { applySidebarChange } from '../../domain/sidebarLayout'
 import { connectionKeys } from '../queries/connectionKeys'
 import { EMPTY_SIDEBAR_LAYOUT } from '../queries/useSidebarLayout'
@@ -28,9 +26,7 @@ export function useUpdateSidebarLayout(connectionId: string, section: SidebarSec
       if (queryClient.isMutating({ mutationKey: queryKey }) === 1) queryClient.setQueryData(queryKey, layout)
       tellTabs({ changed: ['connections'] })
     },
-    onError: (error) => {
-      void queryClient.invalidateQueries({ queryKey })
-      toast.error(describeFailure('save the sidebar order', error))
-    },
+    onError: () => queryClient.invalidateQueries({ queryKey }),
+    meta: { action: 'save the sidebar order' },
   })
 }

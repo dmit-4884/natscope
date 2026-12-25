@@ -1,5 +1,6 @@
 import { test, expect, STREAM, PLAIN_SUBJECT } from './fixtures'
 import {
+  call,
   publishRaw,
   streamLastSeq,
   messageExists,
@@ -71,4 +72,28 @@ test.describe('Delete message', () => {
     await expect(page.locator('[data-sonner-toast]').getByText(`Message #${seq} deleted`)).toBeVisible()
     expect(await messageExists(env.connectionId, STREAM, seq)).toBe(false)
   })
+
+  for (const asks of [true, false]) {
+    test(`a stream that denies it → the refusal is shown ${asks ? 'over the dialog' : 'without a dialog'}`, async ({ page, env }) => {
+      const connectionId = env.connectionId
+      const management = 'natscope.nats.management.v1.ManagementService'
+      const name = `E2E_DENIED_${asks ? 'ASKS' : 'QUIET'}`
+      await updateBehavior({ confirmDeleteMessage: asks })
+      await call(management, 'CreateStream', { connectionId, name, subjects: [`denied.${name}`], denyDelete: true })
+      try {
+        await publishRaw(connectionId, `denied.${name}`, `denied.${name}`, '{"keep":true}')
+        await page.goto(env.at(`/streams/${name}/messages`))
+        await page.locator('[role="row"]').filter({ hasText: `denied.${name}` }).first().click()
+        await page.getByTestId('delete-message').click()
+        if (asks) await page.getByTestId('confirm-delete-message-btn').click()
+
+        const toasts = page.locator('[data-sonner-toast]')
+        await expect(toasts).toContainText('Failed to delete the message: Message deletion is disabled on this stream')
+        await expect(toasts).toHaveCount(1)
+        expect(await messageExists(connectionId, name, 1)).toBe(true)
+      } finally {
+        await call(management, 'DeleteStream', { connectionId, streamName: name })
+      }
+    })
+  }
 })

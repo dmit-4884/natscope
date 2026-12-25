@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import * as api from '@/api/management'
-import { describeFailure, isKeyNotFound, isOutcomeUnknown } from '@/api/errors'
+import { isKeyNotFound, isOutcomeUnknown } from '@/api/errors'
 import type { KVEntry } from '@/types/management'
 import { parseJson } from '@/utils/json'
 import { stableJson } from '@/utils/stableJson'
@@ -68,11 +68,11 @@ export function useSaveKVKey(connectionId: string | undefined, bucket: string | 
       void queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
       keyChanged(queryClient, connectionId!, bucket!, { key, operation: 'put' })
     },
-    onError: (error: Error, { key }) => {
-      toast.error(describeFailure('save key', error))
+    onError: (_error, { key }) => {
       // A refused write usually means the value moved on; load it so the user can see and rebase on it.
       void queryClient.invalidateQueries({ queryKey: kvKeys.key(connectionId, bucket, key) })
       void queryClient.invalidateQueries({ queryKey: kvKeys.lists(connectionId, bucket) })
     },
+    meta: { action: 'save key' },
   })
 }

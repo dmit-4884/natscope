@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { create, toBinary } from '@bufbuild/protobuf'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ createStream: vi.fn(), toastError: vi.fn() }))
 vi.mock('@/api/management', () => ({ createStream: mocks.createStream }))
 vi.mock('@/utils/toast', () => ({ toast: { error: mocks.toastError, success: vi.fn() } }))
 
+import { createQueryClient } from '@/hooks/queryClient'
 import { useCreateStream } from './useStreamMutations'
 
 function overlapError(): ConnectError {
@@ -27,7 +28,7 @@ function overlapError(): ConnectError {
 describe('useCreateStream', () => {
   it('passes on which streams the subjects overlap with', async () => {
     mocks.createStream.mockRejectedValue(overlapError())
-    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={createQueryClient()}>{children}</QueryClientProvider>
     const { result } = renderHook(() => useCreateStream('c1'), { wrapper })
 
     await act(async () => {

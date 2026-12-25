@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
-import { describeFailure } from '@/api/errors'
 import type { ObjectBucketConfig } from '@/types/management'
 import { objectKeys, rereadObjects } from '../queries/objectKeys'
 
@@ -16,9 +15,7 @@ export function useCreateObjectBucket(connectionId: string | undefined) {
       toast.success(`Object bucket "${bucket.bucket}" created`)
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('create object bucket', error))
-    },
+    meta: { action: 'create object bucket' },
   })
 }
 
@@ -35,9 +32,7 @@ export function useDeleteObjectBucket(connectionId: string | undefined) {
       queryClient.removeQueries({ queryKey: objectKeys.list(connectionId, bucket) })
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('delete object bucket', error))
-    },
+    meta: { action: 'delete object bucket' },
   })
 }
 
@@ -53,9 +48,7 @@ export function useSealObjectBucket(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: objectKeys.buckets(connectionId) })
       queryClient.invalidateQueries({ queryKey: objectKeys.bucket(connectionId, bucket) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('seal object bucket', error))
-    },
+    meta: { action: 'seal object bucket' },
   })
 }
 
@@ -71,8 +64,6 @@ export function useDeleteObject(connectionId: string | undefined, bucket: string
       queryClient.removeQueries({ queryKey: objectKeys.object(connectionId, bucket, name) })
       rereadObjects(queryClient, connectionId, bucket)
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('delete object', error))
-    },
+    meta: { action: 'delete object' },
   })
 }

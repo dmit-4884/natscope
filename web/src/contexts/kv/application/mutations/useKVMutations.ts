@@ -30,9 +30,7 @@ export function useCreateKVBucket(connectionId: string | undefined) {
       toast.success(`KV bucket "${bucket.bucket}" created`)
       invalidateAllKVViews(queryClient, connectionId, bucket.bucket)
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('create KV bucket', error))
-    },
+    meta: { action: 'create KV bucket' },
   })
 }
 
@@ -69,9 +67,7 @@ export function usePurgeKVBucket(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: kvKeys.histories(connectionId, bucket) })
       invalidateAllKVViews(queryClient, connectionId, bucket)
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('clear KV bucket', error))
-    },
+    meta: { action: 'clear KV bucket' },
   })
 }
 
@@ -88,9 +84,7 @@ export function useDeleteKVBucket(connectionId: string | undefined) {
       queryClient.removeQueries({ queryKey: kvKeys.lists(connectionId, bucket) })
       invalidateAllKVViews(queryClient, connectionId)
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('delete KV bucket', error))
-    },
+    meta: { action: 'delete KV bucket' },
   })
 }
 

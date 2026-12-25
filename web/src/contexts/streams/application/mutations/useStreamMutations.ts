@@ -4,7 +4,6 @@ import { plural } from '@/utils/plural'
 import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
 import { describeUpdateFailure } from '@/api/configChanged'
-import { describeFailure } from '@/api/errors'
 import type { StreamPurgeRequest } from '@/types/management'
 import type { StreamConfig, StreamConfigPatch } from '@/types/nats'
 import { streamKeys } from '../queries/streamKeys'
@@ -20,9 +19,7 @@ export function useCreateStream(connectionId: string | undefined) {
       toast.success(`Stream "${stream.name}" created`)
       queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('create stream', error))
-    },
+    meta: { action: 'create stream' },
   })
 }
 
@@ -57,9 +54,7 @@ export function useDeleteStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
       queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, name) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('delete stream', error))
-    },
+    meta: { action: 'delete stream' },
   })
 }
 
@@ -76,9 +71,7 @@ export function usePurgeStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, name) })
       queryClient.invalidateQueries({ queryKey: streamKeys.messages(connectionId, name) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('purge stream', error))
-    },
+    meta: { action: 'purge stream' },
   })
 }
 
@@ -94,8 +87,6 @@ export function useSealStream(connectionId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
       queryClient.invalidateQueries({ queryKey: streamKeys.detail(connectionId, name) })
     },
-    onError: (error: Error) => {
-      toast.error(describeFailure('seal stream', error))
-    },
+    meta: { action: 'seal stream' },
   })
 }
