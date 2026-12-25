@@ -1,4 +1,5 @@
-import { useRef, useState, useEffect, useCallback } from 'react'
+import { useRef, useState, useCallback } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { copyText } from '@/utils/clipboard'
 import { helpers } from '@/utils/helpers'
 import { usePopupPlacement } from '@/components/ui'
@@ -10,17 +11,7 @@ export default function HelpersDropdown() {
   const popupRef = useRef<HTMLDivElement>(null)
   const placement = usePopupPlacement(showHelpers, helpersRef, popupRef)
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (helpersRef.current && !helpersRef.current.contains(e.target as Node)) {
-        setShowHelpers(false)
-      }
-    }
-    if (showHelpers) {
-      document.addEventListener('mousedown', handleClickOutside)
-      return () => document.removeEventListener('mousedown', handleClickOutside)
-    }
-  }, [showHelpers])
+  useClickOutside(showHelpers, () => setShowHelpers(false), helpersRef)
 
   const copyHelper = useCallback(async (template: string) => {
     await copyText(template, `Copied ${template}`)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { describeFailure } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import { DestructiveConfirm, ChevronDownIcon, PencilIcon, TrashIcon, ClipboardIcon } from '@/components/ui'
@@ -52,26 +53,21 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  const close = () => {
+    setOpen(false)
+    setQuery('')
+  }
+  useClickOutside(open, close, containerRef)
+
   useEffect(() => {
     if (!open) return
-    const onMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-        setQuery('')
-      }
-    }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false)
-        setQuery('')
-      }
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      setQuery('')
     }
-    document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [open])
 
   const { data: templates = [] } = useTemplates()

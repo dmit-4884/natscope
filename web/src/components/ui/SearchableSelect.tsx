@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useId, useMemo } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { cn } from '@/utils/cn'
 import { holdsText } from '@/utils/holdsText'
 import { ChevronDownIcon, CheckIcon } from './icons'
@@ -73,18 +74,14 @@ export function SearchableSelect({
 
   const { highlighted, setHighlighted, move } = useListKeys(filteredOptions)
 
-  // Close on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-        setSearch('')
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  useClickOutside(
+    isOpen,
+    () => {
+      setIsOpen(false)
+      setSearch('')
+    },
+    containerRef,
+  )
 
   // Focus input when opened
   useEffect(() => {

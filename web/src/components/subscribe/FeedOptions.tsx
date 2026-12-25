@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { Button, ChevronDownIcon, Dropdown } from '@/components/ui'
 import { formatCount } from '@/utils/formatters'
 import { FEED_LIMITS, type FeedLimit } from '@/contexts/live'
@@ -16,20 +17,15 @@ export function FeedOptions({ liveLimit, onLiveLimitChange, displayRate, preferr
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  useClickOutside(open, () => setOpen(false), containerRef)
+
   useEffect(() => {
     if (!open) return
-    const onMouseDown = (e: MouseEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false)
-    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !e.defaultPrevented) setOpen(false)
     }
-    document.addEventListener('mousedown', onMouseDown)
     document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
+    return () => document.removeEventListener('keydown', onKeyDown)
   }, [open])
 
   return (

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, Suspense } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { getErrorMessage } from '@/api/errors'
 import { getServerInfo } from '@/api/stats'
 import {
@@ -77,16 +78,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const dropdownTriggerRef = useRef<HTMLButtonElement>(null)
 
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setShowConnectionDropdown(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  useClickOutside(showConnectionDropdown, () => setShowConnectionDropdown(false), dropdownRef)
 
   useEffect(() => {
     if (!showConnectionDropdown) return

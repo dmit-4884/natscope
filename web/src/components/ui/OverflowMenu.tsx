@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import Tooltip from '@/components/common/Tooltip'
 import { DotsHorizontalIcon } from './icons'
 import { usePopupPlacement } from './popupPlacement'
@@ -38,14 +39,7 @@ export function OverflowMenu({ items, label = 'More actions', className = '', ic
     if (open) menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[focused]?.focus()
   }, [open, focused])
 
-  useEffect(() => {
-    if (!open) return
-    const onMouseDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onMouseDown)
-    return () => document.removeEventListener('mousedown', onMouseDown)
-  }, [open])
+  useClickOutside(open, () => setOpen(false), containerRef)
 
   const openAt = (index: number) => {
     setFocused(index)

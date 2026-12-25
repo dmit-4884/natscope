@@ -1,5 +1,6 @@
 import { useState, useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { ChevronDownIcon, scrollWithin, useListKeys } from '@/components/ui'
 
 interface Props {
@@ -89,16 +90,7 @@ export function SubjectDropdown({ value, options, placeholder, onChange }: Props
     if (item && listRef.current) scrollWithin(listRef.current, item as HTMLElement)
   }, [open, highlighted])
 
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (btnRef.current?.contains(target) || popupRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  useClickOutside(open, () => setOpen(false), btnRef, popupRef)
 
   return (
     <>

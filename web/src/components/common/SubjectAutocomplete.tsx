@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { usePopupPlacement } from '@/components/ui'
 
 interface Props {
@@ -38,17 +39,7 @@ export function SubjectAutocomplete({
   const listRef = useRef<HTMLUListElement>(null)
   const listId = useId()
 
-  // Close on outside click.
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
+  useClickOutside(open, () => setOpen(false), wrapRef)
 
   const filtered = useMemo(() => {
     const q = value.trim().toLowerCase()

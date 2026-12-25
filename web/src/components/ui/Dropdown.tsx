@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useId, type KeyboardEvent } from 'react'
+import { useClickOutside } from '@/hooks/useClickOutside'
 import { cn } from '@/utils/cn'
 import { ChevronDownIcon } from './icons'
 import { scrollWithin, usePopupPlacement } from './popupPlacement'
@@ -83,17 +84,7 @@ export function Dropdown({
   const selectedIndex = options.findIndex((opt) => opt.value === value)
   const selectedOption = options[selectedIndex]
 
-  // Close on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  useClickOutside(isOpen, () => setIsOpen(false), containerRef)
 
   // Scroll highlighted option into view
   useEffect(() => {
