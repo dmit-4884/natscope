@@ -74,7 +74,7 @@ func (s *Service) buildFiles(
 	diskRoot, digest string,
 ) (*build, error) {
 	b := &build{files: len(fileSet.Files), diags: diags}
-	out, err := s.compile(ctx, src, fileSet, diskRoot)
+	out, err := compile(ctx, src, fileSet, diskRoot)
 	if err != nil {
 		b.problem = err.Error()
 		return b, coreerrs.WrapOperation(err, "compile proto files")
@@ -85,13 +85,13 @@ func (s *Service) buildFiles(
 		b.problem = summarizeDiagnostics(b.diags)
 		return b, nil
 	}
-	set, err := s.serialize(out.FDS)
+	set, err := out.descriptorSet()
 	if err != nil {
 		b.problem = err.Error()
 		return b, coreerrs.WrapOperation(err, "serialize descriptors")
 	}
 	b.files = len(out.FDS)
-	b.schema = newSchema(src.Id, fileSet.Revision, set, s.extractTypes(out.FDS), slices.To(out.FDS, protoreflect.FileDescriptor.Path))
+	b.schema = newSchema(src.Id, fileSet.Revision, set, out.messageTypes(), slices.To(out.FDS, protoreflect.FileDescriptor.Path))
 	b.schema.CompileSettings, b.schema.FilesDigest = compileSettings(src), digest
 	return b, nil
 }

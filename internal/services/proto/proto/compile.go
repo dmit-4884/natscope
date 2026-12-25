@@ -31,6 +31,7 @@ import (
 	atlasslices "github.com/altessa-s/go-atlas-core/collections/slices"
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	coreio "github.com/altessa-s/go-atlas-core/io"
+	slogx "github.com/altessa-s/go-slogx"
 )
 
 // compileOutput is everything one compile pass produced.
@@ -53,7 +54,7 @@ func (o *compileOutput) HasErrors() bool {
 
 // compile resolves the import layout and runs protocompile; error
 // diagnostics mean no descriptors, err is reserved for non-compile failures.
-func (s *Service) compile(
+func compile(
 	ctx context.Context,
 	src *entities.ProtoSource,
 	fileSet *entities.ProtoFileSet,
@@ -113,7 +114,7 @@ func (s *Service) compile(
 		Reporter:       rep,
 	}
 
-	s.logger.Debug("[proto-compile] resolved layout",
+	slog.Default().With(slogx.Module("service:proto")).DebugContext(ctx, "resolved the layout of the proto files",
 		slog.String("origin", string(layout.Origin)),
 		slog.Any("roots", layout.Roots),
 		slog.Int("targets", len(layout.Targets)),
@@ -122,7 +123,7 @@ func (s *Service) compile(
 	compiled, compileErr := compiler.Compile(ctx, layout.Targets...)
 
 	for _, e := range rep.errs {
-		out.Diags = append(out.Diags, s.enrichHint(errorWithPosToDiagnostic(e, entities.DiagnosticError), layout))
+		out.Diags = append(out.Diags, enrichHint(errorWithPosToDiagnostic(e, entities.DiagnosticError), layout))
 	}
 	for _, w := range rep.warnings {
 		out.Diags = append(out.Diags, errorWithPosToDiagnostic(w, entities.DiagnosticWarning))
@@ -130,7 +131,7 @@ func (s *Service) compile(
 	if compileErr != nil && !errors.Is(compileErr, reporter.ErrInvalidSource) {
 		switch ewp, ok := errors.AsType[reporter.ErrorWithPos](compileErr); {
 		case ok:
-			out.Diags = append(out.Diags, s.enrichHint(errorWithPosToDiagnostic(ewp, entities.DiagnosticError), layout))
+			out.Diags = append(out.Diags, enrichHint(errorWithPosToDiagnostic(ewp, entities.DiagnosticError), layout))
 		case len(out.Diags) == 0:
 			return nil, compileErr
 		default:
@@ -175,7 +176,7 @@ func confinedAccessor(roots []string) func(string) (io.ReadCloser, error) {
 }
 
 // enrichHint swaps in the auto-walk-aware hint for missing-import diagnostics.
-func (s *Service) enrichHint(
+func enrichHint(
 	d entities.CompileDiagnostic,
 	layout *protosource.ResolvedLayout,
 ) entities.CompileDiagnostic {
@@ -206,8 +207,8 @@ func filterExcluded(files []entities.ProtoFileEntry, prefixes []string) ([]entit
 	return kept, excluded
 }
 
-// serialize serializes file descriptors to FileDescriptorSet bytes.
-func (s *Service) serialize(fds []protoreflect.FileDescriptor) ([]byte, error) {
+// descriptorSet serializes the compiled files and everything they import.
+func (o *compileOutput) descriptorSet() ([]byte, error) {
 	descSet := &descriptorpb.FileDescriptorSet{}
 
 	// Collect all file descriptors including dependencies.
@@ -233,7 +234,7 @@ func (s *Service) serialize(fds []protoreflect.FileDescriptor) ([]byte, error) {
 		descSet.File = append(descSet.File, fdp)
 	}
 
-	for _, fd := range fds {
+	for _, fd := range o.FDS {
 		addFile(fd)
 	}
 
@@ -245,8 +246,8 @@ func (s *Service) serialize(fds []protoreflect.FileDescriptor) ([]byte, error) {
 	return data, nil
 }
 
-// extractTypes extracts all message type full names from file descriptors.
-func (s *Service) extractTypes(fds []protoreflect.FileDescriptor) []string {
+// messageTypes returns the full names of all messages of the compiled files, nested ones included.
+func (o *compileOutput) messageTypes() []string {
 	var types []string
 	seen := make(map[string]bool)
 
@@ -266,7 +267,7 @@ func (s *Service) extractTypes(fds []protoreflect.FileDescriptor) []string {
 		}
 	}
 
-	for _, fd := range fds {
+	for _, fd := range o.FDS {
 		msgs := fd.Messages()
 		for i := range msgs.Len() {
 			addMessage(msgs.Get(i))

@@ -15,7 +15,6 @@ import (
 
 func TestCompile_Edition2024(t *testing.T) {
 	t.Parallel()
-	s := newBareService()
 	src := &entities.ProtoSource{Name: "t", SourceType: entities.SourceTypeLocal, Enabled: true}
 	const options = `syntax = "proto2";
 package opts;
@@ -51,11 +50,11 @@ local enum Kind { KIND_UNKNOWN = 0; KIND_BIG = 1; }
 		{Path: "old.proto", Content: "syntax = \"proto3\";\nimport \"ed/v1/ed.proto\";\nmessage Old { ed.v1.Order order = 1; }\n"},
 	}
 
-	out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
+	out, err := compile(t.Context(), src, &entities.ProtoFileSet{Files: files}, "")
 	require.NoError(t, err)
 	require.False(t, out.HasErrors(), "%v", out.Diags)
 
-	set, err := s.serialize(out.FDS)
+	set, err := out.descriptorSet()
 	require.NoError(t, err)
 	schema, err := protoschema.ParseSchema(set)
 	require.NoError(t, err)
@@ -67,14 +66,14 @@ local enum Kind { KIND_UNKNOWN = 0; KIND_BIG = 1; }
 	assert.JSONEq(t, `{"id":"o1","count":null,"sizes":[1,2],"price":null,"kind":"KIND_BIG","inner":{"on":true}}`, string(got.JSON))
 
 	files[0].Content = "edition = \"2024\";\npackage ed.v1;\nmessage Order {\n  Missing id = 1;\n}\n"
-	broken, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files[:1]}, "")
+	broken, err := compile(t.Context(), src, &entities.ProtoFileSet{Files: files[:1]}, "")
 	require.NoError(t, err)
 	require.Len(t, broken.Diags, 1, "only what is wrong with the file: %v", broken.Diags)
 	assert.Contains(t, broken.Diags[0].Message, "Missing")
 	assert.Equal(t, 4, broken.Diags[0].Line)
 
 	files[0].Content = "edition = \"2024\";\npackage ed.v1;\nmessage Order {\n  string id = ;\n}\n"
-	syntax, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files[:1]}, "")
+	syntax, err := compile(t.Context(), src, &entities.ProtoFileSet{Files: files[:1]}, "")
 	require.NoError(t, err)
 	require.Len(t, syntax.Diags, 1, "%v", syntax.Diags)
 	assert.Equal(t, 4, syntax.Diags[0].Line)
