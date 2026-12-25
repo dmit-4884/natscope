@@ -80,13 +80,3 @@ func validateStreamNameChars(name string) error {
 	}
 	return nil
 }
-
-// containsWildcard checks if a subject pattern contains NATS wildcards.
-func containsWildcard(pattern string) bool {
-	for _, c := range pattern {
-		if c == '*' || c == '>' {
-			return true
-		}
-	}
-	return false
-}

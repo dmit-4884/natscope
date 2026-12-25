@@ -79,16 +79,12 @@ func TestEmptyPulls_AreAnErrorOnlyWhileMessagesAreLeft(t *testing.T) {
 	t.Parallel()
 	c := newPullClient()
 	browse := func(consumer jetstream.Consumer) error {
-		_, err := c.fetchBrowseWindow(t.Context(), consumer, 1, time.Millisecond, func(uint64) bool { return false })
+		_, err := c.pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Millisecond)
 		return err
 	}
 	scan := func(consumer jetstream.Consumer) error {
-		var err error
-		c.scanConsumerFrom(t.Context(), anyConsumerStream{consumer: consumer}, entities.ScanOptions{FromSeq: 1, ToSeq: 9}, 1, time.Millisecond,
-			func(_ *entities.Message, scanErr error) bool {
-				err = scanErr
-				return false
-			})
+		_, _, err := c.scanConsumerFrom(t.Context(), anyConsumerStream{consumer: consumer}, entities.ScanOptions{FromSeq: 1, ToSeq: 9}, 1, time.Millisecond,
+			func(*entities.Message) bool { return false })
 		return err
 	}
 	for name, read := range map[string]func(jetstream.Consumer) error{"browse": browse, "scan": scan} {

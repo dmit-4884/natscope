@@ -45,7 +45,7 @@ unbounded scan. When it reaches one of these limits, or you stop it, **Search fu
 without skipping or repeating a match, and it counts no message twice. The arrow keys
 in the message details step through the matches.
 
-Searching a work queue stream reads the messages one by one instead of through a consumer, which would remove them.
+A search reads the stream the same way as the list, see [Paging and direction](#paging-and-direction).
 
 ## What the list shows
 
@@ -77,7 +77,19 @@ NATS headers sit alongside the payload, sorted by name. A header sent several ti
 ## Paging and direction
 
 The toolbar page-size dropdown offers 25, 50, 100, 250 and 500 messages per page. Paging works forward
-and backward from any sequence. **Settings → Preferences → Messages** sets the defaults for both.
+and backward from any sequence. A page is full as long as the stream has messages for it: Natscope passes over
+the numbers of deleted and consumed messages, so you find a job stuck in a work queue however many came after it.
+**Settings → Preferences → Messages** sets the defaults for both.
+
+Natscope reads through a short-lived consumer, or message by message when you set **Fetch method** to **Direct**. It
+reads these message by message too:
+
+- a work queue and an interest stream, whose consumers decide what the stream keeps
+- a stream with a limited number of consumers, so that Natscope takes no place from your applications
+- any stream of an account that has no consumer left
+
+To read message by message, your NATS user needs the right to publish to `$JS.API.STREAM.MSG.GET.<stream>`, or to
+`$JS.API.DIRECT.GET.<stream>` for a stream with direct access.
 
 ## Compare two messages
 

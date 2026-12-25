@@ -62,15 +62,12 @@ func TestForwardPage_ContinuesPastAnOutdatedStreamInfo(t *testing.T) {
 	require.NoError(t, err)
 	publish(5)
 
-	viaConsumer, err := c.consumeBrowseBatch(t.Context(), stream, info, 1, 0, nil, 5, "forward")
-	require.NoError(t, err)
-	bySubject, err := c.getMessagesForExactSubjectForward(t.Context(), stream, info, "s.a", 1, 5)
-	require.NoError(t, err)
-
-	for name, resp := range map[string]*entities.MessagesResponse{"consumer": viaConsumer, "subject": bySubject} {
-		assert.Equal(t, []uint64{1, 2, 3, 4, 5}, browseSeqs(resp), name)
-		assert.True(t, resp.HasMore, name)
-		assert.Equal(t, uint64(6), resp.NextSeq, name)
+	for _, method := range []string{fetchMethodConsumer, "direct"} {
+		for _, filter := range []string{"", "s.a"} {
+			messages, err := c.readPage(t.Context(), stream, info, method, pageRead{filter: filter, from: 1, want: 6})
+			require.NoError(t, err)
+			assert.Equal(t, []uint64{1, 2, 3, 4, 5, 6}, sequences(messages), "%s %q", method, filter)
+		}
 	}
 }
 
@@ -107,18 +104,18 @@ func (f *failingStream) GetMsg(ctx context.Context, seq uint64, opts ...jetstrea
 	return f.Stream.GetMsg(ctx, seq, opts...)
 }
 
-func TestExactSubjectBackward_AFailedReadIsNotAMissingMessage(t *testing.T) {
+func TestPageByNumber_AFailedReadIsNotAMissingMessage(t *testing.T) {
 	t.Parallel()
 	c, stream, _ := numberedStream(t, 6)
 	info, err := stream.Info(t.Context())
 	require.NoError(t, err)
-
 	failure := errors.New("read refused")
-	_, err = c.getMessagesForExactSubjectBackward(t.Context(), &failingStream{Stream: stream, seq: 4, err: failure}, info, "s.a", 0, 50)
-	require.ErrorIs(t, err, failure)
 
-	resp, err := c.getMessagesForExactSubjectBackward(
-		t.Context(), &failingStream{Stream: stream, seq: 4, err: jetstream.ErrMsgNotFound}, info, "s.a", 0, 50)
-	require.NoError(t, err)
-	assert.Equal(t, []uint64{6, 5, 3, 2, 1}, browseSeqs(resp), "a deleted message is skipped")
+	for _, filter := range []string{"", "s.a"} {
+		for _, backward := range []bool{true, false} {
+			read := pageRead{filter: filter, want: 51, backward: backward}
+			_, err = c.readPage(t.Context(), &failingStream{Stream: stream, seq: 4, err: failure}, info, "direct", read)
+			require.ErrorIs(t, err, failure)
+		}
+	}
 }

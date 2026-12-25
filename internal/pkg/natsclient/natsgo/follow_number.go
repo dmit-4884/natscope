@@ -20,6 +20,9 @@ const (
 	// numberPoll is how often a stream is asked for new messages when nothing says that there are some.
 	numberPoll = time.Second
 
+	// numberBatch is how many sequences are read at once.
+	numberBatch = 200
+
 	// numberPollFirst is the wait before the stream is asked again about a message that was published but is not stored
 	// yet; it doubles up to numberPoll.
 	numberPollFirst = 20 * time.Millisecond
@@ -86,7 +89,7 @@ func (f *follower) readTo(ctx context.Context, info *jetstream.StreamInfo, shelf
 		return err
 	}
 	for last := info.State.LastSeq; f.next <= last; {
-		end := min(last, f.next+scanDirectBatch-1)
+		end := min(last, f.next+numberBatch-1)
 		seqs := make([]uint64, 0, end-f.next+1)
 		for seq := f.next; seq <= end; seq++ {
 			seqs = append(seqs, seq)
@@ -116,7 +119,7 @@ func (f *follower) readTo(ctx context.Context, info *jetstream.StreamInfo, shelf
 
 // lastMissing finds where a run of missing messages that reaches end stops, no further than last.
 func (f *follower) lastMissing(ctx context.Context, end, last uint64) (uint64, error) {
-	next, err := f.c.nextMsgWithRetry(ctx, f.stream, end+1, ">")
+	next, err := f.c.nextMsgWithRetry(ctx, f.stream, end+1, everySubject)
 	switch {
 	case errors.Is(err, jetstream.ErrMsgNotFound):
 		return last, nil

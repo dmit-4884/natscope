@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"math"
 	"strconv"
 	"time"
 
@@ -17,13 +18,9 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
-
-// fetchMethodConsumer reads messages through a short-lived consumer; any other method reads them one by one.
-const fetchMethodConsumer = "consumer"
 
 // Consumer scans pull adaptive batches of about scanFetchBytes, waiting up to scanFetchWait for each; a pull that
 // keeps coming back empty while the consumer still has messages ends the scan with an error after scanEmptyFetches.
@@ -37,8 +34,8 @@ const (
 	scanEmptyFetches = 3
 )
 
-// scanDirectBatch is how many sequences a direct scan reads per parallel round.
-const scanDirectBatch = 200
+// scanNumberBatch is how many messages a scan by number reads per parallel round, unless they are large.
+const scanNumberBatch = 200
 
 // directReadHeaders are the headers the server appends to a single direct read; they describe the read, and come
 // after any value of the same name the message itself carries.
@@ -76,9 +73,8 @@ func fromDirectRead(stream jetstream.Stream, msg *jetstream.RawStreamMsg) *jetst
 	return msg
 }
 
-// ScanMessages reads the stored messages from opts.FromSeq to opts.ToSeq oldest first. It reads through a
-// short-lived consumer, or with single-message reads for the "direct" fetch method and for work queues, which a
-// consumer would drain. Stopping the iteration releases the consumer.
+// ScanMessages reads the stored messages from opts.FromSeq to opts.ToSeq oldest first, through a short-lived consumer or
+// by number. Stopping the iteration releases the consumer.
 func (c *Client) ScanMessages(ctx context.Context, streamName string, opts entities.ScanOptions) iter.Seq2[*entities.Message, error] {
 	return func(yield func(*entities.Message, error) bool) {
 		if err := validateNATSNameLength("stream name", streamName); err != nil {
@@ -100,37 +96,42 @@ func (c *Client) ScanMessages(ctx context.Context, streamName string, opts entit
 		}
 
 		info := stream.CachedInfo()
-		workQueue := info != nil && info.Config.Retention == jetstream.WorkQueuePolicy
-		switch {
-		case opts.FetchMethod == fetchMethodConsumer && !workQueue:
-			c.scanViaConsumer(ctx, stream, opts, yield)
-		case opts.SubjectFilter != "":
-			c.scanBySubject(ctx, stream, opts, yield)
-		default:
-			c.scanDirect(ctx, stream, opts, yield)
+		stopped := false
+		take := func(msg *entities.Message) bool {
+			opts.FromSeq = msg.Sequence + 1
+			stopped = !yield(msg, nil)
+			return !stopped
+		}
+		err = readStored(info.Config, opts.FetchMethod, func() error {
+			return c.scanViaConsumer(ctx, stream, opts, take)
+		}, func() error {
+			return c.scanByNumber(ctx, stream, info, opts, take)
+		})
+		if err != nil && !stopped {
+			yield(nil, wrapErr(err))
 		}
 	}
 }
 
-// scanViaConsumer streams the range through ephemeral consumers that the server filters by subject. A delivery that
+// scanViaConsumer reads the range through ephemeral consumers that the server filters by subject. A delivery that
 // never reached this client shows as a gap in the consumer sequence; the scan then starts a new consumer after the
 // last message it did receive, so a slow link costs time, never messages.
-func (c *Client) scanViaConsumer(ctx context.Context, stream jetstream.Stream, opts entities.ScanOptions, yield func(*entities.Message, error) bool) {
+func (c *Client) scanViaConsumer(ctx context.Context, stream jetstream.Stream, opts entities.ScanOptions, take func(*entities.Message) bool) error {
 	wait := scanFetchWait
 	for from := opts.FromSeq; from <= opts.ToSeq; {
-		next, ok := c.scanConsumerFrom(ctx, stream, opts, from, wait, yield)
-		if !ok {
-			return
+		next, ok, err := c.scanConsumerFrom(ctx, stream, opts, from, wait, take)
+		if err != nil || !ok {
+			return err
 		}
 		if next == from {
 			if wait >= scanFetchWaitMax {
-				yield(nil, wrapErr(fmt.Errorf("%w: message %d does not arrive within %s on this link", errs.ErrNATSTimeout, from, wait)))
-				return
+				return fmt.Errorf("%w: message %d does not arrive within %s on this link", errs.ErrNATSTimeout, from, wait)
 			}
 			wait *= 2
 		}
 		from = next
 	}
+	return nil
 }
 
 // scanConsumerFrom reads from seq through one consumer, waiting up to wait for each pull; ok with the next sequence
@@ -141,25 +142,15 @@ func (c *Client) scanConsumerFrom(
 	opts entities.ScanOptions,
 	from uint64,
 	wait time.Duration,
-	yield func(*entities.Message, error) bool,
-) (next uint64, ok bool) {
-	cfg := jetstream.ConsumerConfig{
-		Name:              browseConsumerPrefix + nats.NewInbox()[7:],
-		DeliverPolicy:     jetstream.DeliverByStartSequencePolicy,
-		OptStartSeq:       from,
-		FilterSubject:     opts.SubjectFilter,
-		AckPolicy:         jetstream.AckNonePolicy,
-		InactiveThreshold: browseConsumerInactiveThreshold,
-		MemoryStorage:     true,
-	}
-	consumer, release, err := c.readConsumer(ctx, stream, cfg)
+	take func(*entities.Message) bool,
+) (next uint64, ok bool, err error) {
+	consumer, release, err := c.readConsumer(ctx, stream, browseConsumer(opts.SubjectFilter, from))
 	if err != nil {
-		yield(nil, wrapErr(err))
-		return 0, false
+		return 0, false, err
 	}
 	defer release()
 	if info := consumer.CachedInfo(); info != nil && info.NumPending == 0 {
-		return 0, false
+		return 0, false, nil
 	}
 
 	var lastConsumerSeq, lastStreamSeq uint64
@@ -174,8 +165,7 @@ func (c *Client) scanConsumerFrom(
 	for {
 		batch, err := c.fetchPull(ctx, consumer, batchSize, wait)
 		if err != nil {
-			yield(nil, wrapErr(err))
-			return 0, false
+			return 0, false, err
 		}
 		got := 0
 		for msg := range batch.All() {
@@ -185,29 +175,27 @@ func (c *Client) scanConsumerFrom(
 				continue
 			}
 			if meta.Sequence.Consumer != lastConsumerSeq+1 {
-				return resume(), true
+				return resume(), true, nil
 			}
 			lastConsumerSeq, lastStreamSeq = meta.Sequence.Consumer, meta.Sequence.Stream
 			if meta.Sequence.Stream > opts.ToSeq {
-				return 0, false
+				return 0, false, nil
 			}
-			if !yield(scannedMessage(meta.Sequence.Stream, msg.Subject(), meta.Timestamp, msg.Data(), msg.Headers()), nil) {
-				return 0, false
+			if !take(scannedMessage(meta.Sequence.Stream, msg.Subject(), meta.Timestamp, msg.Data(), msg.Headers())) {
+				return 0, false, nil
 			}
 			if meta.Sequence.Stream == opts.ToSeq || meta.NumPending == 0 {
-				return 0, false
+				return 0, false, nil
 			}
 			msgsRead++
 			bytesRead += len(msg.Data())
 		}
 		if batchErr := batch.Error(); batchErr != nil && !coreerrs.IsContextDeadlineExceeded(batchErr) &&
 			!errors.Is(batchErr, nats.ErrTimeout) {
-			yield(nil, wrapErr(batchErr))
-			return 0, false
+			return 0, false, batchErr
 		}
 		if err := ctx.Err(); err != nil {
-			yield(nil, wrapErr(err))
-			return 0, false
+			return 0, false, err
 		}
 		if got > 0 {
 			empty = 0
@@ -218,14 +206,13 @@ func (c *Client) scanConsumerFrom(
 		}
 		lost, done := drained(ctx, consumer, lastConsumerSeq)
 		if lost {
-			return resume(), true
+			return resume(), true, nil
 		}
 		if done {
-			return 0, false
+			return 0, false, nil
 		}
 		if empty++; empty >= scanEmptyFetches {
-			yield(nil, c.silentConsumer(wait))
-			return 0, false
+			return 0, false, c.silentConsumer(wait)
 		}
 	}
 }
@@ -235,84 +222,25 @@ func fetchSize(msgs, bytes int) int {
 	return min(scanFetchMax, max(1, scanFetchBytes/max(1, bytes/max(1, msgs))))
 }
 
-// scanBySubject walks the range with next-by-subject reads, so the server skips other subjects.
-func (c *Client) scanBySubject(ctx context.Context, stream jetstream.Stream, opts entities.ScanOptions, yield func(*entities.Message, error) bool) {
-	for cursor := opts.FromSeq; cursor <= opts.ToSeq; {
-		msg, err := c.nextMsgWithRetry(ctx, stream, cursor, opts.SubjectFilter)
-		if errors.Is(err, jetstream.ErrMsgNotFound) {
-			return
-		}
+// scanByNumber reads the range with single-message reads, about scanFetchBytes at a time.
+func (c *Client) scanByNumber(
+	ctx context.Context,
+	stream jetstream.Stream,
+	info *jetstream.StreamInfo,
+	opts entities.ScanOptions,
+	take func(*entities.Message) bool,
+) error {
+	r := c.readByNumber(stream, info, allSubjects(opts.SubjectFilter), toMessage)
+	batch := min(scanNumberBatch, fetchSize(int(info.State.Msgs), int(info.State.Bytes)))
+	for msg, err := range r.forward(ctx, max(opts.FromSeq, r.first), opts.ToSeq, batch, math.MaxInt, r.window(batch)) {
 		if err != nil {
-			yield(nil, err)
-			return
+			return err
 		}
-		if msg.Sequence > opts.ToSeq {
-			return
+		if !take(msg) {
+			return nil
 		}
-		if msg.Sequence < cursor {
-			yield(nil, wrapErr(fmt.Errorf("the server answered with message %d for a read from %d", msg.Sequence, cursor)))
-			return
-		}
-		if !yield(toMessage(msg), nil) {
-			return
-		}
-		cursor = msg.Sequence + 1
 	}
-}
-
-// scanDirect reads every sequence of the range in parallel rounds, skipping deleted ones.
-func (c *Client) scanDirect(ctx context.Context, stream jetstream.Stream, opts entities.ScanOptions, yield func(*entities.Message, error) bool) {
-	for cursor := opts.FromSeq; cursor <= opts.ToSeq; {
-		end := min(opts.ToSeq, cursor+scanDirectBatch-1)
-		seqs := make([]uint64, 0, end-cursor+1)
-		for seq := cursor; seq <= end; seq++ {
-			seqs = append(seqs, seq)
-		}
-		found, err := c.fetchMessagesParallel(ctx, stream, seqs)
-		if err != nil {
-			yield(nil, wrapErr(err))
-			return
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			yield(nil, wrapErr(ctxErr))
-			return
-		}
-		for _, seq := range seqs {
-			msg, ok := found[seq]
-			if !ok || (opts.SubjectFilter != "" && !natsutil.MatchSubject(opts.SubjectFilter, msg.Subject)) {
-				continue
-			}
-			if !yield(toMessage(msg), nil) {
-				return
-			}
-		}
-		if end == opts.ToSeq {
-			return
-		}
-		cursor = end + 1
-		if len(found) > 0 {
-			continue
-		}
-		next, err := c.nextMsgWithRetry(ctx, stream, cursor, ">")
-		if errors.Is(err, jetstream.ErrMsgNotFound) {
-			return
-		}
-		if err != nil {
-			yield(nil, err)
-			return
-		}
-		if next.Sequence > opts.ToSeq {
-			return
-		}
-		if next.Sequence < cursor {
-			yield(nil, wrapErr(fmt.Errorf("the server answered with message %d for a read from %d", next.Sequence, cursor)))
-			return
-		}
-		if !yield(toMessage(next), nil) {
-			return
-		}
-		cursor = next.Sequence + 1
-	}
+	return nil
 }
 
 // scannedMessage builds the entity a scan yields from a delivered consumer message.
@@ -326,6 +254,31 @@ func scannedMessage(seq uint64, subject string, at time.Time, data []byte, heade
 		ContentType: entities.DetectContentType(data),
 		Headers:     header,
 	}
+}
+
+// payloadCut shortens the payloads longer than over to their first bytes; the zero value keeps every payload whole. A
+// message says that it was cut, and keeps the size and the content type of the whole payload.
+type payloadCut struct {
+	over int64
+	to   int
+}
+
+func (p payloadCut) message(seq uint64, subject string, at time.Time, data []byte, header nats.Header) *entities.Message {
+	if p.over <= 0 || int64(len(data)) <= p.over {
+		return scannedMessage(seq, subject, at, data, header)
+	}
+	// Without a part of a base64 group the text needs no padding.
+	kept := max(p.to/base64Group, 1) * base64Group
+	msg := scannedMessage(seq, subject, at, data[:min(kept, len(data))], header)
+	msg.DataSize, msg.ContentType, msg.Truncated = len(data), entities.DetectContentType(data), true
+	return msg
+}
+
+// base64Group is how many bytes one group of base64 characters holds.
+const base64Group = 3
+
+func (p payloadCut) stored(msg *jetstream.RawStreamMsg) *entities.Message {
+	return p.message(msg.Sequence, msg.Subject, msg.Time, msg.Data, msg.Header)
 }
 
 // SeqAtTime returns the first sequence stored at or after t, or the last sequence plus one when none is.

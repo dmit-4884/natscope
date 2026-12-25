@@ -23,10 +23,14 @@ type GetMessagesOptions struct {
 	// Direction is the fetch direction (forward, backward).
 	Direction string
 
-	// FetchMethod is "direct" (parallel GetMsg) or "consumer" (ordered consumer).
+	// FetchMethod is "direct" (single-message reads) or "consumer" (a short-lived consumer).
 	FetchMethod string
 
 	// MaxPayloadBytes caps each preview payload; 0 = unlimited. On cap,
 	// Message.Truncated=true and DataSize keeps the original count.
 	MaxPayloadBytes int32
+
+	// CutPayloadsOver lets the read cut every payload longer than this to MaxPayloadBytes as soon as it arrives; 0 hands
+	// over every payload whole.
+	CutPayloadsOver int64
 }

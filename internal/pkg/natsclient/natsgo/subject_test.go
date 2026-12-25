@@ -12,16 +12,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 )
 
-func TestContainsWildcard(t *testing.T) {
-	t.Parallel()
-
-	assert.True(t, containsWildcard("orders.*"))
-	assert.True(t, containsWildcard("orders.>"))
-	assert.True(t, containsWildcard("*"))
-	assert.False(t, containsWildcard("orders.created"))
-	assert.False(t, containsWildcard(""))
-}
-
 func TestValidateLengths(t *testing.T) {
 	t.Parallel()
 

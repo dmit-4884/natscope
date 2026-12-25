@@ -16,8 +16,6 @@ import (
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
-const everySubject = ">"
-
 func checkPurge(req entities.StreamPurgeRequest) error {
 	if req.Sequence > 0 && req.Keep > 0 {
 		return &errs.NATSValidationError{Description: "a purge takes either a sequence or a number of messages to keep, not both"}
@@ -131,22 +129,38 @@ func (c *Client) streamToCount(ctx context.Context, name string) (jetstream.Stre
 }
 
 // countBefore counts the messages before seq on the subjects of filter.
-func (c *Client) countBefore(ctx context.Context, stream jetstream.Stream, info *jetstream.StreamInfo, filter string, seq uint64) (uint64, error) {
+func (c *Client) countBefore(ctx context.Context, stream jetstream.Stream, info *jetstream.StreamInfo, filter string, seq uint64) (count uint64, err error) {
 	if info.State.Msgs == 0 || seq <= info.State.FirstSeq {
 		return 0, nil
 	}
-	if info.Config.Retention != jetstream.WorkQueuePolicy {
-		all, err := c.pendingFrom(ctx, stream, filter, info.State.FirstSeq)
-		if err != nil {
-			return 0, err
+	if allSubjects(filter) != "" {
+		// Without a consumer the server counts by subject only over the whole stream.
+		if info.Config.Retention == jetstream.WorkQueuePolicy {
+			return 0, errs.ErrWorkQueueConsumerNotAllowed
 		}
-		rest, err := c.pendingFrom(ctx, stream, filter, seq)
-		return overflow(all, rest), err
+		return c.countViaConsumer(ctx, stream, info, filter, seq)
 	}
-	// A consumer would take messages from the queue, and the server counts by subject only over the whole stream.
-	if filter != "" && filter != everySubject {
-		return 0, errs.ErrWorkQueueConsumerNotAllowed
+	err = readStored(info.Config, fetchMethodConsumer, func() (err error) {
+		count, err = c.countViaConsumer(ctx, stream, info, filter, seq)
+		return err
+	}, func() (err error) {
+		count, err = countByNumber(ctx, stream, info, seq)
+		return err
+	})
+	return count, err
+}
+
+func (c *Client) countViaConsumer(ctx context.Context, stream jetstream.Stream, info *jetstream.StreamInfo, filter string, seq uint64) (uint64, error) {
+	all, err := c.pendingFrom(ctx, stream, filter, info.State.FirstSeq)
+	if err != nil {
+		return 0, err
 	}
+	rest, err := c.pendingFrom(ctx, stream, filter, seq)
+	return overflow(all, rest), err
+}
+
+// countByNumber counts the messages before seq from the list of the deleted ones.
+func countByNumber(ctx context.Context, stream jetstream.Stream, info *jetstream.StreamInfo, seq uint64) (uint64, error) {
 	if seq > info.State.LastSeq {
 		return info.State.Msgs, nil
 	}

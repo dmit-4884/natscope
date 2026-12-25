@@ -90,9 +90,6 @@ func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequ
 	if info.State == nil || info.State.Msgs == 0 {
 		return plan, nil
 	}
-	if info.Config.Retention == entities.RetentionWorkQueue {
-		plan.fetchMethod = "direct"
-	}
 
 	lo, hi := info.State.FirstSeq, info.State.LastSeq
 	if in.FromSeq != nil {
@@ -218,7 +215,7 @@ func (r *searchRun) accept(msg *entities.Message) bool {
 
 // prepare decodes and trims a match for display.
 func (r *searchRun) prepare(msg *entities.Message) *entities.Message {
-	if msg.Decoding == nil && (r.plan.maxPayload <= 0 || int64(msg.DataSize) <= int64(r.plan.maxPayload)*skipDecodeMultiplier) {
+	if msg.Decoding == nil && (r.plan.maxPayload <= 0 || int64(msg.DataSize) <= decodeLimit(r.plan.maxPayload)) {
 		if data, err := base64.StdEncoding.DecodeString(msg.DataBase64); err == nil {
 			msg.Decoding = r.decoder.Decode(r.ctx, msg.Subject, data)
 		}

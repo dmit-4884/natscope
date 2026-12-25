@@ -47,9 +47,9 @@ so it takes nothing from yours. It also listens to the subjects of the stream: a
 workers finish before Natscope can read it still shows, with a dash in place of its number, and is not in
 **History**.
 
-Natscope reads a stream with a limited number of consumers the same way, and any stream when
-**Settings → Preferences → Messages → Fetch method** is **Direct**. Choose that when your NATS user may not
-create consumers.
+Natscope reads a stream with a limited number of consumers the same way. It does so for any stream when your account
+has no consumer left, or when **Settings → Preferences → Messages → Fetch method** is **Direct**. Choose that when your
+NATS user may not create consumers.
 
 ## Control the flow
 

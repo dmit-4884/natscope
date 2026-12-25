@@ -85,10 +85,15 @@ func (c *Client) resolveSeqByTime(
 		return 0, nil
 	}
 
-	if fetchMethod == fetchMethodConsumer && info.Config.Retention != jetstream.WorkQueuePolicy {
-		return c.resolveSeqByTimeConsumer(ctx, stream, info, target)
-	}
-	return c.resolveSeqByTimeDirect(ctx, stream, info, target)
+	var seq uint64
+	err = readStored(info.Config, fetchMethod, func() (err error) {
+		seq, err = c.resolveSeqByTimeConsumer(ctx, stream, info, target)
+		return err
+	}, func() (err error) {
+		seq, err = c.resolveSeqByTimeDirect(ctx, stream, info, target)
+		return err
+	})
+	return seq, err
 }
 
 // resolveSeqByTimeDirect binary-searches via next-by-subject GetMsg(">") reads
@@ -100,7 +105,7 @@ func (c *Client) resolveSeqByTimeDirect(
 	target time.Time,
 ) (uint64, error) {
 	nextPresent := func(seq uint64) (uint64, time.Time, bool, error) {
-		msg, err := c.nextMsgWithRetry(ctx, stream, seq, ">")
+		msg, err := c.nextMsgWithRetry(ctx, stream, seq, everySubject)
 		if err != nil {
 			// No present message at/after seq — treat as past the end.
 			if errors.Is(err, jetstream.ErrMsgNotFound) {
@@ -142,7 +147,7 @@ func (c *Client) nextMsgWithRetry(
 		retry.WithShouldRetry(fetchRetryable(ctx)),
 	)
 	if err != nil {
-		return nil, wrapErr(err)
+		return nil, wrapErr(noAnswer(err))
 	}
 	return msg, nil
 }
@@ -155,11 +160,6 @@ func (c *Client) resolveSeqByTimeConsumer(
 	info *jetstream.StreamInfo,
 	target time.Time,
 ) (uint64, error) {
-	if info.Config.Retention == jetstream.WorkQueuePolicy {
-		// AckNone consumer would drain a WorkQueue stream just by reading it.
-		return 0, errs.ErrWorkQueueConsumerNotAllowed
-	}
-
 	// No message follows LastTime, and a far-future target can overflow UnixNano server-side.
 	if !info.State.LastTime.IsZero() && target.After(info.State.LastTime) {
 		return info.State.LastSeq + 1, nil

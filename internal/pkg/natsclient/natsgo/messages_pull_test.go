@@ -94,11 +94,11 @@ func (c *refusingConsumer) CachedInfo() *jetstream.ConsumerInfo {
 	return &jetstream.ConsumerInfo{NumPending: 1}
 }
 
-func TestFetchBrowseWindow_ReadsPastARefusedPull(t *testing.T) {
+func TestPullWindow_ReadsPastARefusedPull(t *testing.T) {
 	t.Parallel()
 	consumer := &refusingConsumer{refusals: 1, msgs: []jetstream.Msg{seqMsg{seq: 7}}}
 
-	got, err := newPullClient().fetchBrowseWindow(t.Context(), consumer, 1, time.Second, func(uint64) bool { return false })
+	got, err := newPullClient().pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Second)
 
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -109,14 +109,9 @@ func TestScanConsumerFrom_ReadsPastARefusedPull(t *testing.T) {
 	t.Parallel()
 	stream := consumerStream{consumer: &refusingConsumer{refusals: 1, msgs: []jetstream.Msg{seqMsg{seq: 7}}}}
 	var seqs []uint64
-	var scanErr error
 
-	newPullClient().scanConsumerFrom(t.Context(), stream, entities.ScanOptions{FromSeq: 7, ToSeq: 7}, 7, time.Second,
-		func(msg *entities.Message, err error) bool {
-			if err != nil {
-				scanErr = err
-				return false
-			}
+	_, _, scanErr := newPullClient().scanConsumerFrom(t.Context(), stream, entities.ScanOptions{FromSeq: 7, ToSeq: 7}, 7, time.Second,
+		func(msg *entities.Message) bool {
 			seqs = append(seqs, msg.Sequence)
 			return true
 		})
@@ -138,13 +133,9 @@ func TestNoAnswer_IsATimeoutNotADisabledJetStream(t *testing.T) {
 	c := newPullClient()
 	always := &refusingConsumer{refusals: 1 << 30}
 
-	_, browseErr := c.fetchBrowseWindow(t.Context(), always, 1, time.Second, func(uint64) bool { return false })
-	var scanErr error
-	c.scanConsumerFrom(t.Context(), consumerStream{consumer: always}, entities.ScanOptions{FromSeq: 1, ToSeq: 1}, 1, time.Second,
-		func(_ *entities.Message, err error) bool {
-			scanErr = err
-			return false
-		})
+	_, browseErr := c.pullWindow(t.Context(), always, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Second)
+	_, _, scanErr := c.scanConsumerFrom(t.Context(), consumerStream{consumer: always}, entities.ScanOptions{FromSeq: 1, ToSeq: 1}, 1, time.Second,
+		func(*entities.Message) bool { return false })
 	_, getErr := c.getMsgWithRetry(t.Context(), refusingStream{}, 1)
 
 	for name, err := range map[string]error{"browse": browseErr, "scan": scanErr, "get": getErr} {

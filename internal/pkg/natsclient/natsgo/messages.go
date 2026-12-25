@@ -5,19 +5,30 @@ package natsgo
 
 import (
 	"context"
+	"errors"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas-core/errors"
-
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
+	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
-// GetMessages picks a fetch strategy: "consumer" → ephemeral consumer
-// (sparse/filtered), subject filter → direct GetMsg, else parallel GetMsg.
+// pageRead is one page to read: up to want messages of the subjects of filter, "" for every subject, from sequence from
+// on in the direction of backward.
+type pageRead struct {
+	filter   string
+	from     uint64
+	want     int
+	backward bool
+	cut      payloadCut
+}
+
+// GetMessages reads a page. The page is full unless the stream has no more messages for it, however far apart their
+// sequences are, and HasMore tells whether the next one has any.
 func (c *Client) GetMessages(
 	ctx context.Context,
 	streamName string,
@@ -36,11 +47,6 @@ func (c *Client) GetMessages(
 	}
 	limit = min(limit, DefaultMaxMessageLimit)
 
-	direction := opts.Direction
-	if direction == "" {
-		direction = DefaultDirection
-	}
-
 	// Jump-to-time: resolve target time to a start sequence, then page as a
 	// start_seq request would.
 	if opts.StartTime != nil {
@@ -53,23 +59,30 @@ func (c *Client) GetMessages(
 
 	stream, err := c.jetStream.Stream(ctx, streamName)
 	if err != nil {
-		return nil, wrapErr(errors.WrapOperation(err, "get stream"))
+		return nil, wrapErr(coreerrs.WrapOperation(err, "get stream"))
 	}
 	info := stream.CachedInfo()
 
-	read := c.getMessagesByGet
-	if opts.FetchMethod == fetchMethodConsumer {
-		read = c.getMessagesViaConsumer
+	read := pageRead{
+		filter: allSubjects(opts.SubjectFilter), from: opts.StartSeq, want: limit + 1, backward: opts.Direction != directionForward,
+		cut: payloadCut{over: opts.CutPayloadsOver, to: int(opts.MaxPayloadBytes)},
 	}
-	page, err := read(ctx, stream, info, opts.SubjectFilter, opts.StartSeq, limit, direction)
+	messages, err := c.readPage(ctx, stream, info, opts.FetchMethod, read)
 	if err != nil {
-		return nil, err
+		return nil, wrapErr(err)
 	}
-	if info == nil {
-		return page, nil
+	page := &entities.MessagesResponse{Messages: messages, HasMore: len(messages) > limit}
+	if page.HasMore {
+		page.Messages = messages[:limit]
+		if last := page.Messages[limit-1].Sequence; read.backward {
+			page.NextSeq = last - 1
+		} else {
+			page.NextSeq = last + 1
+		}
 	}
+
 	// A forward page that starts later than asked may have lost its start while it was read.
-	if from := max(opts.StartSeq, info.State.FirstSeq); direction == directionForward && opts.StartSeq > 0 &&
+	if from := max(opts.StartSeq, info.State.FirstSeq); !read.backward && opts.StartSeq > 0 &&
 		(len(page.Messages) == 0 || page.Messages[0].Sequence > from) {
 		if now, infoErr := stream.Info(ctx); infoErr == nil {
 			info = now
@@ -79,20 +92,43 @@ func (c *Client) GetMessages(
 	return page, nil
 }
 
-// getMessagesByGet reads a page with per-sequence gets, which never consume a message.
-func (c *Client) getMessagesByGet(
+// readPage reads the messages of a page in its direction.
+func (c *Client) readPage(
 	ctx context.Context,
 	stream jetstream.Stream,
 	info *jetstream.StreamInfo,
-	subjectFilter string,
-	startSeq uint64,
-	limit int,
-	direction string,
-) (*entities.MessagesResponse, error) {
-	if subjectFilter != "" {
-		return c.getMessagesWithSubjectFilter(ctx, stream, info, subjectFilter, startSeq, limit, direction)
+	fetchMethod string,
+	read pageRead,
+) (messages []*entities.Message, err error) {
+	first, last := max(info.State.FirstSeq, 1), info.State.LastSeq
+	if info.State.Msgs == 0 {
+		return []*entities.Message{}, nil
 	}
-	return c.getMessagesParallel(ctx, stream, info, startSeq, limit, direction)
+	switch {
+	case !read.backward:
+		read.from = max(read.from, first)
+	case read.from == 0:
+		read.from = last
+	default:
+		// Nothing is stored past last, so a later start reads the newest page.
+		read.from = min(read.from, last)
+	}
+	err = readStored(info.Config, fetchMethod, func() (err error) {
+		messages, err = c.pageViaConsumer(ctx, stream, info, read)
+		return err
+	}, func() (err error) {
+		messages, err = c.pageByNumber(ctx, stream, info, read)
+		return err
+	})
+	return messages, err
+}
+
+// allSubjects is filter, or "" when it takes every subject.
+func allSubjects(filter string) string {
+	if filter == everySubject {
+		return ""
+	}
+	return filter
 }
 
 // GetMessage fetches a single message by sequence number.
@@ -103,15 +139,56 @@ func (c *Client) GetMessage(ctx context.Context, streamName string, sequence uin
 
 	stream, err := c.jetStream.Stream(ctx, streamName)
 	if err != nil {
-		return nil, wrapErr(errors.WrapOperation(err, "get stream"))
+		return nil, wrapErr(coreerrs.WrapOperation(err, "get stream"))
 	}
 
 	msg, err := stream.GetMsg(ctx, sequence)
 	if err != nil {
-		return nil, wrapErr(errors.WrapOperation(err, "get message"))
+		return nil, wrapErr(coreerrs.WrapOperation(err, "get message"))
 	}
 
 	return toMessage(msg), nil
+}
+
+// GetNextMessage asks the server for the next message on each subject (next_by_subj) and keeps the earliest.
+func (c *Client) GetNextMessage(ctx context.Context, streamName string, startSeq uint64, subjects []string) (*entities.Message, error) {
+	if err := validateNATSNameLength("stream name", streamName); err != nil {
+		return nil, wrapErr(err)
+	}
+	for _, subject := range subjects {
+		if err := validateNATSSubjectLength("subject", subject); err != nil {
+			return nil, wrapErr(err)
+		}
+		if err := natsutil.ValidateSubjectPattern(subject); err != nil {
+			return nil, wrapErr(err)
+		}
+	}
+	if len(subjects) == 0 {
+		subjects = []string{everySubject}
+	}
+
+	stream, err := c.jetStream.Stream(ctx, streamName)
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+
+	var next *jetstream.RawStreamMsg
+	for _, subject := range subjects {
+		msg, err := stream.GetMsg(ctx, startSeq, jetstream.WithGetMsgSubject(subject))
+		if errors.Is(err, jetstream.ErrMsgNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, wrapErr(err)
+		}
+		if next == nil || msg.Sequence < next.Sequence {
+			next = msg
+		}
+	}
+	if next == nil {
+		return nil, nil //nolint:nilnil // nil, nil means no message matches
+	}
+	return toMessage(next), nil
 }
 
 // Publish sends a core NATS message and flushes it.
@@ -158,7 +235,7 @@ func (c *Client) PublishToStream(
 		return nil, err
 	}
 	if _, err := c.jetStream.StreamNameBySubject(ctx, subject); err != nil && !publishDenied(err) {
-		return nil, wrapErr(errors.WrapOperation(err, "resolve stream for subject"))
+		return nil, wrapErr(coreerrs.WrapOperation(err, "resolve stream for subject"))
 	}
 
 	msg := &nats.Msg{Subject: subject, Data: data, Header: headers}

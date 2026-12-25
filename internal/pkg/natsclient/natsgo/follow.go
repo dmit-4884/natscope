@@ -42,9 +42,8 @@ var errFollowStopped = errors.New("the caller stopped following")
 // takes the messages and loses none in between, across reconnects too; it ends with ctx or with an error.
 //
 // A limits stream is read through an ordered consumer: short-lived, without acks, made anew after the last message
-// received once a delivery is missing. On the other retentions every consumer has a say in what the stream keeps, so
-// there the messages are read by their sequence, and no consumer of the stream notices. So are those of a stream with a
-// limited number of consumers, where one more would take the place of another.
+// received once a delivery is missing. Where a consumer would be a burden or finds no place, the messages are read by
+// their sequence, and no consumer of the stream notices.
 func (c *Client) FollowStream(ctx context.Context, streamName string, opts entities.FollowOptions) iter.Seq2[entities.FollowEvent, error] {
 	return func(yield func(entities.FollowEvent, error) bool) {
 		if err := validateNATSNameLength("stream name", streamName); err != nil {
@@ -55,9 +54,7 @@ func (c *Client) FollowStream(ctx context.Context, streamName string, opts entit
 			yield(entities.FollowEvent{}, wrapErr(err))
 			return
 		}
-		if opts.SubjectFilter == ">" {
-			opts.SubjectFilter = ""
-		}
+		opts.SubjectFilter = allSubjects(opts.SubjectFilter)
 		f := &follower{c: c, name: streamName, opts: opts, next: opts.FromSequence, created: opts.StreamCreatedAt, seen: opts.SeenAt, yield: yield}
 		if err := f.run(ctx); err != nil && !errors.Is(err, errFollowStopped) && ctx.Err() == nil {
 			yield(entities.FollowEvent{}, wrapErr(err))
@@ -107,29 +104,35 @@ func (f *follower) run(ctx context.Context) error {
 	}
 	f.stream = stream
 	info := stream.CachedInfo()
-	byNumber := f.opts.WithoutConsumer || info.Config.Retention != jetstream.LimitsPolicy || info.Config.MaxConsumers > 0
+	byNumber := f.opts.WithoutConsumer || !consumerIsNoBurden(info.Config)
 
 	gaps, err := f.locate(ctx, info)
 	if err != nil {
 		return err
 	}
 	passed, err := f.passOver(ctx, info, byNumber)
+	if noConsumerLeft(err) {
+		byNumber = true
+		passed, err = f.passOver(ctx, info, byNumber)
+	}
 	if err != nil {
 		return err
 	}
 	if passed != nil {
 		gaps = append(gaps, *passed)
 	}
-	if err := f.emitStarted(); err != nil {
+	if err = f.emitStarted(); err != nil {
 		return err
 	}
-	if err := f.emitGaps(gaps); err != nil {
+	if err = f.emitGaps(gaps); err != nil {
 		return err
 	}
-	if byNumber {
-		return f.byNumber(ctx)
+	if !byNumber {
+		if err = f.byConsumer(ctx); !noConsumerLeft(err) {
+			return err
+		}
 	}
-	return f.byConsumer(ctx)
+	return f.byNumber(ctx)
 }
 
 func (f *follower) emitStarted() error {
@@ -235,7 +238,7 @@ func (f *follower) passOver(ctx context.Context, info *jetstream.StreamInfo, byN
 	}
 	start := last - limit + 1
 	if f.opts.SubjectFilter != "" {
-		start, _, err = f.c.filteredBackwardStart(ctx, f.stream, info, f.opts.SubjectFilter, last, int(limit/backwardFilterSlack))
+		start, _, err = f.c.backwardWindow(ctx, f.stream, info, f.opts.SubjectFilter, last, int(limit/backwardMost))
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +263,8 @@ func (f *follower) goOn(ctx context.Context, err error) error {
 		return err
 	}
 	err = wrapErr(err)
-	if errors.Is(err, errs.ErrNATSPermissionViolation) || errors.Is(err, errs.ErrStreamNotFound) || errors.Is(err, errs.ErrNATSInvalidArgument) {
+	if noConsumerLeft(err) || errors.Is(err, errs.ErrNATSPermissionViolation) || errors.Is(err, errs.ErrStreamNotFound) ||
+		errors.Is(err, errs.ErrNATSInvalidArgument) {
 		return err
 	}
 	if f.c.IsConnected() {
