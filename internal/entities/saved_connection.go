@@ -492,14 +492,6 @@ func (c *SavedConnection) DropEmptyGroups() {
 	}
 }
 
-// PrimaryURL returns the first URL or empty string.
-func (c *SavedConnection) PrimaryURL() string {
-	if len(c.URLs) > 0 {
-		return c.URLs[0]
-	}
-	return ""
-}
-
 // URLsString returns comma-separated URLs for nats.Connect.
 func (c *SavedConnection) URLsString() string {
 	return strings.Join(c.URLs, ",")

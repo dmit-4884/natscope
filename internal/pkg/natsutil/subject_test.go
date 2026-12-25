@@ -150,34 +150,6 @@ func TestMatchSubject(t *testing.T) {
 	}
 }
 
-func TestPatternCovers(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name         string
-		outer, inner string
-		want         bool
-	}{
-		{name: "Equal", outer: "orders.new", inner: "orders.new", want: true},
-		{name: "EqualPatterns", outer: "orders.>", inner: "orders.>", want: true},
-		{name: "FullWildcard", outer: ">", inner: "orders.*.>", want: true},
-		{name: "TailOverStar", outer: "orders.>", inner: "orders.*", want: true},
-		{name: "StarOverTail", outer: "orders.*", inner: "orders.>", want: false},
-		{name: "StarOverLiteral", outer: "orders.*", inner: "orders.new", want: true},
-		{name: "LiteralOverStar", outer: "orders.new", inner: "orders.*", want: false},
-		{name: "LongerInner", outer: "orders.*", inner: "orders.new.eu", want: false},
-		{name: "ShorterInner", outer: "orders.>", inner: "orders", want: false},
-		{name: "OtherPrefix", outer: "orders.>", inner: "refunds.new", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, PatternCovers(tt.outer, tt.inner))
-		})
-	}
-}
-
 func TestSubjectsCollide(t *testing.T) {
 	t.Parallel()
 

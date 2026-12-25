@@ -89,20 +89,6 @@ func (r *MappingResolver) Resolve(subject string) *entities.SubjectMapping {
 	return found
 }
 
-// Mappings returns all mappings the resolver was built from (exact + wildcard).
-// The returned slice is a fresh copy and may be sorted by the caller.
-func (r *MappingResolver) Mappings() entities.SubjectMappings {
-	if r == nil {
-		return nil
-	}
-	out := make(entities.SubjectMappings, 0, len(r.exact)+len(r.wild))
-	for _, m := range r.exact {
-		out = append(out, m)
-	}
-	out = append(out, r.wild...)
-	return out
-}
-
 // hasWildcard reports whether the NATS pattern contains a wildcard token.
 func hasWildcard(pattern string) bool {
 	return slices.ContainsFunc(strings.Split(pattern, "."), func(t string) bool {

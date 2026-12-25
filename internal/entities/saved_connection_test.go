@@ -305,24 +305,6 @@ func TestSavedConnection_ApplyUpdate_AnotherServerTakesSecretsEnteredAnew(t *tes
 	}
 }
 
-func TestSavedConnection_PrimaryURL(t *testing.T) {
-	t.Parallel()
-
-	t.Run("WithURLs", func(t *testing.T) {
-		t.Parallel()
-		c := SavedConnectionNew(func(c *SavedConnection) {
-			c.URLs = []string{"nats://a:4222", "nats://b:4222"}
-		})
-		assert.Equal(t, "nats://a:4222", c.PrimaryURL())
-	})
-
-	t.Run("Empty", func(t *testing.T) {
-		t.Parallel()
-		c := SavedConnectionNew()
-		assert.Empty(t, c.PrimaryURL())
-	})
-}
-
 func TestSavedConnection_URLsString(t *testing.T) {
 	t.Parallel()
 

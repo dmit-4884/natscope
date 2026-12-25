@@ -20,16 +20,6 @@ const (
 	ContentTypeText   ContentType = "text"
 )
 
-// IsValid checks if the content type is a known value.
-func (ct ContentType) IsValid() bool {
-	switch ct {
-	case ContentTypeBinary, ContentTypeJSON, ContentTypeText:
-		return true
-	default:
-		return false
-	}
-}
-
 // detectScanLimit caps classification scan; 4KB spots JSON
 // prefix/non-printables, full-payload scan dominated CPU on multi-MB messages.
 const detectScanLimit = 4 * 1024

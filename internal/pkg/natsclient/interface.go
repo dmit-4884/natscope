@@ -54,9 +54,6 @@ type ConnectionInfo interface {
 	// Health returns health (RTT + state) for the connection.
 	Health(ctx context.Context) (*entities.ConnectionHealth, error)
 
-	// RTT measures round-trip time to the server via a flush.
-	RTT() (time.Duration, error)
-
 	// Close closes the underlying connection; idempotent.
 	Close()
 }

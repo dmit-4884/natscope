@@ -221,32 +221,6 @@ func TestProtoSource_AuthenticatedURL_NonGitTypes(t *testing.T) {
 	})
 }
 
-func TestProtoSources_IDs(t *testing.T) {
-	t.Parallel()
-
-	t.Run("MultipleItems", func(t *testing.T) {
-		t.Parallel()
-		sources := ProtoSources{
-			{Id: "a"},
-			{Id: "b"},
-			{Id: "c"},
-		}
-		assert.Equal(t, []string{"a", "b", "c"}, sources.IDs())
-	})
-
-	t.Run("Empty", func(t *testing.T) {
-		t.Parallel()
-		sources := ProtoSources{}
-		assert.Empty(t, sources.IDs())
-	})
-
-	t.Run("Nil", func(t *testing.T) {
-		t.Parallel()
-		var sources ProtoSources
-		assert.Empty(t, sources.IDs())
-	})
-}
-
 func TestProtoSource_FullRef(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

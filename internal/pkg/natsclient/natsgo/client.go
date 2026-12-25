@@ -24,13 +24,11 @@ import (
 )
 
 const (
-	DefaultTimeout           = 30 * time.Second
-	DefaultMessageLimit      = 50
-	DefaultMaxMessageLimit   = 500
-	DefaultStreamConcurrency = 10
-	DefaultSearchRange       = 5000
-	DefaultDirection         = "backward"
-	directionForward         = "forward"
+	DefaultTimeout         = 30 * time.Second
+	DefaultMessageLimit    = 50
+	DefaultMaxMessageLimit = 500
+	DefaultDirection       = "backward"
+	directionForward       = "forward"
 
 	// Server's ephemeral-consumer idle TTL; reused as the post-CreateConsumer
 	// async-error wait so a permissions violation isn't missed.
@@ -157,9 +155,6 @@ func (c *Client) Status() string {
 
 // Close closes the underlying connection; idempotent.
 func (c *Client) Close() { c.conn.Close() }
-
-// RTT measures round-trip time to the server via a flush.
-func (c *Client) RTT() (time.Duration, error) { return c.ping() }
 
 // ping waits for the server to answer, no longer than pingTimeout.
 func (c *Client) ping() (time.Duration, error) {

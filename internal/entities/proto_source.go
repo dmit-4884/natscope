@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/altessa-s/go-atlas-core/collections/slices"
 	"github.com/altessa-s/go-convert"
 )
 
@@ -215,11 +214,6 @@ type ProtoVersions struct {
 
 // ProtoSources is a slice of ProtoSource pointers.
 type ProtoSources []*ProtoSource
-
-// IDs returns a slice of source IDs.
-func (s ProtoSources) IDs() []string {
-	return slices.To(s, func(source *ProtoSource) string { return source.Id })
-}
 
 // ProtoSourcesList is the listing criteria for sources.
 type ProtoSourcesList struct {

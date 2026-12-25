@@ -11,31 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestContentType_IsValid(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		ct   ContentType
-		want bool
-	}{
-		{name: "Binary", ct: ContentTypeBinary, want: true},
-		{name: "JSON", ct: ContentTypeJSON, want: true},
-		{name: "Text", ct: ContentTypeText, want: true},
-		{name: "Empty", ct: "", want: false},
-		{name: "Unknown", ct: "application/xml", want: false},
-		{name: "CaseSensitive_BINARY", ct: "BINARY", want: false},
-		{name: "CaseSensitive_Json", ct: "Json", want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, tt.ct.IsValid())
-		})
-	}
-}
-
 func TestDetectContentType(t *testing.T) {
 	t.Parallel()
 
