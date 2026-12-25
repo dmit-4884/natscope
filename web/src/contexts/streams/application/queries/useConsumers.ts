@@ -4,12 +4,12 @@ import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import { CONSUMERS_REFRESH_MS } from './useConsumersOverview'
 
 export function useConsumers(
-  connectionId: string | undefined,
+  connectionId: string | null,
   streamName: string | undefined,
 ) {
   return useConnectionQuery({
     key: ['consumers', streamName],
-    connectionId: connectionId ?? null,
+    connectionId,
     enabled: !!streamName,
     fetcher: (signal) => api.listConsumers(connectionId!, streamName!, signal),
     // The numbers move by themselves; a refused list stays refused.

@@ -75,7 +75,7 @@ export default function StreamView() {
 
   const { data: streamDetail, error: streamError } = useStreamDetail(streamName ?? null, connectionId)
   useStreamRelations(connectionId)
-  useConsumers(connectionId ?? undefined, streamName)
+  useConsumers(connectionId, streamName)
 
   const location = useLocation()
   /** On a narrow screen an open message covers the list, so it is a step of its own that Back leaves. */
@@ -177,7 +177,7 @@ export default function StreamView() {
   const isMessagesTab = !isPublishTab && !isFullWidthTab
   const navigation = useMessageNavigation({
     streamName: streamName ?? null,
-    connectionId: connectionId ?? null,
+    connectionId,
     selectedMessage,
     navQuery,
     onSelectMessage: handleSelectMessage,

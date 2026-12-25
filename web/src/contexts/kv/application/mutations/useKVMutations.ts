@@ -9,7 +9,7 @@ import { keyChanged } from '../keyChanged'
 import { kvKeys } from '../queries/kvKeys'
 
 /** The buckets are in the overview, on their own page and, as streams, in the sidebar. */
-function invalidateAllKVViews(queryClient: QueryClient, connectionId: string | undefined, bucket?: string) {
+function invalidateAllKVViews(queryClient: QueryClient, connectionId: string | null, bucket?: string) {
   queryClient.invalidateQueries({ queryKey: kvKeys.buckets(connectionId) })
   if (bucket) {
     queryClient.invalidateQueries({ queryKey: kvKeys.bucket(connectionId, bucket) })
@@ -17,7 +17,7 @@ function invalidateAllKVViews(queryClient: QueryClient, connectionId: string | u
   queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
 }
 
-export function useCreateKVBucket(connectionId: string | undefined) {
+export function useCreateKVBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (config: KVBucketConfig) => {
@@ -32,7 +32,7 @@ export function useCreateKVBucket(connectionId: string | undefined) {
   })
 }
 
-export function useUpdateKVBucket(connectionId: string | undefined) {
+export function useUpdateKVBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ bucket, changes, expectedInfo }: { bucket: string; changes: KVBucketUpdate; expectedInfo: string }) => {
@@ -51,7 +51,7 @@ export function useUpdateKVBucket(connectionId: string | undefined) {
   })
 }
 
-export function usePurgeKVBucket(connectionId: string | undefined) {
+export function usePurgeKVBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (bucket: string) => {
@@ -69,7 +69,7 @@ export function usePurgeKVBucket(connectionId: string | undefined) {
   })
 }
 
-export function useDeleteKVBucket(connectionId: string | undefined) {
+export function useDeleteKVBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (bucket: string) => {
@@ -92,7 +92,7 @@ export function isKeyChanged(error: unknown): boolean {
 }
 
 function useRemoveKVKey(
-  connectionId: string | undefined,
+  connectionId: string | null,
   bucket: string | undefined,
   { remove, operation, verb, done }: { remove: typeof api.deleteKVKey; operation: 'delete' | 'purge'; verb: string; done: string },
 ) {
@@ -114,10 +114,10 @@ function useRemoveKVKey(
   })
 }
 
-export function useDeleteKVKey(connectionId: string | undefined, bucket: string | undefined) {
+export function useDeleteKVKey(connectionId: string | null, bucket: string | undefined) {
   return useRemoveKVKey(connectionId, bucket, { remove: api.deleteKVKey, operation: 'delete', verb: 'delete', done: 'deleted' })
 }
 
-export function usePurgeKVKey(connectionId: string | undefined, bucket: string | undefined) {
+export function usePurgeKVKey(connectionId: string | null, bucket: string | undefined) {
   return useRemoveKVKey(connectionId, bucket, { remove: api.purgeKVKey, operation: 'purge', verb: 'purge', done: 'purged' })
 }

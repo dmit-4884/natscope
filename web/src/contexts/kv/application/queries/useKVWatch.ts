@@ -54,7 +54,7 @@ function rereadBucket(queryClient: QueryClient, connectionId: string, bucket: st
 }
 
 /** Follows the changes of the keys that match `filter`, a NATS pattern or ''. Stops while the tab is hidden. */
-export function useKVWatch(connectionId: string | undefined, bucket: string | undefined, filter: string, enabled: boolean) {
+export function useKVWatch(connectionId: string | null, bucket: string | undefined, filter: string, enabled: boolean) {
   const queryClient = useQueryClient()
   const visible = usePageVisible()
   const on = enabled && visible

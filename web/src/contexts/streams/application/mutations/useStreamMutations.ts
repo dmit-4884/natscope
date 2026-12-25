@@ -8,7 +8,7 @@ import type { StreamPurgeRequest } from '@/types/management'
 import type { StreamConfig, StreamConfigPatch } from '@/types/nats'
 import { streamKeys } from '../queries/streamKeys'
 
-export function useCreateStream(connectionId: string | undefined) {
+export function useCreateStream(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (config: StreamConfig) => {
@@ -23,7 +23,7 @@ export function useCreateStream(connectionId: string | undefined) {
   })
 }
 
-export function useUpdateStream(connectionId: string | undefined) {
+export function useUpdateStream(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ name, config, expectedInfo }: { name: string; config: StreamConfigPatch; expectedInfo?: string }) => {
@@ -42,7 +42,7 @@ export function useUpdateStream(connectionId: string | undefined) {
   })
 }
 
-export function useDeleteStream(connectionId: string | undefined) {
+export function useDeleteStream(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (name: string) => {
@@ -58,7 +58,7 @@ export function useDeleteStream(connectionId: string | undefined) {
   })
 }
 
-export function usePurgeStream(connectionId: string | undefined) {
+export function usePurgeStream(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({ name, options }: { name: string; options?: StreamPurgeRequest }) => {
@@ -75,7 +75,7 @@ export function usePurgeStream(connectionId: string | undefined) {
   })
 }
 
-export function useSealStream(connectionId: string | undefined) {
+export function useSealStream(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (name: string) => {

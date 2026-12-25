@@ -9,8 +9,8 @@ export const CONNECTION_QUERY_PREFIX = 'conn' as const
 export interface UseConnectionQueryOptions<T> {
   /** Connection-scoped key suffix, e.g. ['streams'] or ['messages', streamName, params]. */
   key: readonly unknown[]
-  /** Active connection id. Query is disabled while null/empty. */
-  connectionId: string | null | undefined
+  /** Active connection id. The query waits while it is null. */
+  connectionId: string | null
   /** Fetcher that MUST forward the AbortSignal to the gRPC client. */
   fetcher: (signal: AbortSignal) => Promise<T>
   /** AND-combined with a non-empty connectionId; null check not needed. */
@@ -34,7 +34,7 @@ export interface UseConnectionQueryOptions<T> {
  * wrapper injects it.
  */
 export function useConnectionQuery<T>(opts: UseConnectionQueryOptions<T>): UseQueryResult<T> {
-  const connectionId = opts.connectionId ?? null
+  const { connectionId } = opts
   const queryKey: QueryKey = [CONNECTION_QUERY_PREFIX, connectionId, ...opts.key]
   const interval = opts.refetchInterval
   const keepPreviousWhen = opts.keepPreviousWhen

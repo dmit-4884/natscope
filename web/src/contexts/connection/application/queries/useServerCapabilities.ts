@@ -50,9 +50,9 @@ const CAPABILITIES_STALE_TIME_MS = 5 * 60_000
  * Version-gated feature support of the active connection's server.
  */
 export function useServerCapabilities(
-  connectionId: string | null | undefined,
+  connectionId: string | null,
 ): UseServerCapabilitiesResult {
-  const { data } = useServerInfo(connectionId ?? null, CAPABILITIES_STALE_TIME_MS)
+  const { data } = useServerInfo(connectionId, CAPABILITIES_STALE_TIME_MS)
 
   const caps = data?.capabilities
   const capabilities: ServerCapabilities | undefined = caps

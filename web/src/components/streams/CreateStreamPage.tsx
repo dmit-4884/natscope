@@ -29,7 +29,7 @@ export default function CreateStreamPage() {
   const { connectionId } = useOutletContext<ConnectionOutletContext>()
   const navigate = useNavigate()
   const [formValue, setFormValue] = useState<StreamConfig>(defaultStreamConfig)
-  const createStream = useCreateStream(connectionId || undefined)
+  const createStream = useCreateStream(connectionId)
   const refusal = useRefusal(STREAM_FIELDS, formValue)
   const issues = streamIssues(formValue, null)
   const [issue] = issues

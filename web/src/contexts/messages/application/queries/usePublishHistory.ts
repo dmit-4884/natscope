@@ -10,14 +10,14 @@ interface PublishHistoryOptions {
 }
 
 export function usePublishHistory(
-  connectionId: string | null | undefined,
+  connectionId: string | null,
   { stream, all }: PublishHistoryOptions,
 ) {
   return useConnectionQuery({
     key: ['publishHistory', stream ?? null, all],
     // The entries on screen stay while the older ones come.
     keepPreviousWhen: ([, previousStream]) => previousStream === (stream ?? null),
-    connectionId: connectionId ?? null,
+    connectionId,
     fetcher: (signal) => getPublishHistory(connectionId!, { stream, all }, signal),
   })
 }

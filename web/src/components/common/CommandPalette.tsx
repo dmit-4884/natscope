@@ -89,7 +89,7 @@ export default function CommandPalette() {
   const settingsPaths = useSettingsPaths()
   const wanted = open ? connectionId : null
   const streams = useStreamNames(wanted)
-  const objectBuckets = useObjectBuckets(wanted ?? undefined)
+  const objectBuckets = useObjectBuckets(wanted)
   const loadingResources = streams.isLoading || objectBuckets.isLoading
   const unlisted = streams.isError ? { what: 'Streams and buckets', ...streams } : objectBuckets.isError ? { what: 'Object buckets', ...objectBuckets } : null
 

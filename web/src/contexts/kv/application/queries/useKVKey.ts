@@ -21,7 +21,7 @@ export function recheckExpiry(entry: KVEntry | undefined, error: unknown, bucket
 }
 
 /** `bucketTtl` is how long the bucket keeps any key, in nanoseconds. */
-export function useKVKey(connectionId: string | undefined, bucket: string | undefined, key: string | undefined, bucketTtl?: number) {
+export function useKVKey(connectionId: string | null, bucket: string | undefined, key: string | undefined, bucketTtl?: number) {
   const queryClient = useQueryClient()
   return useConnectionQuery({
     key: ['kv', 'key', bucket, key],
@@ -41,7 +41,7 @@ export function useKVKey(connectionId: string | undefined, bucket: string | unde
 }
 
 /** Reads a key as it is now, for an action on a value the page may not show or show an older one of. */
-export function useReadKVKey(connectionId: string | undefined, bucket: string | undefined) {
+export function useReadKVKey(connectionId: string | null, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useCallback(
     (key: string) =>
@@ -56,7 +56,7 @@ export function useReadKVKey(connectionId: string | undefined, bucket: string | 
 }
 
 /** Pass a key only while its revisions are on the screen: the server reads them one by one. */
-export function useKVKeyHistory(connectionId: string | undefined, bucket: string | undefined, key: string | undefined) {
+export function useKVKeyHistory(connectionId: string | null, bucket: string | undefined, key: string | undefined) {
   return useConnectionQuery({
     key: ['kv', 'history', bucket, key],
     connectionId,

@@ -6,7 +6,7 @@ import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import type { ObjectInfo } from '@/types/management'
 import { objectKeys, rereadObjects } from './objectKeys'
 
-export function useObjectBuckets(connectionId: string | undefined) {
+export function useObjectBuckets(connectionId: string | null) {
   return useConnectionQuery({
     key: ['objects', 'buckets'],
     connectionId,
@@ -15,7 +15,7 @@ export function useObjectBuckets(connectionId: string | undefined) {
   })
 }
 
-export function useObjectBucket(connectionId: string | undefined, bucket: string | undefined) {
+export function useObjectBucket(connectionId: string | null, bucket: string | undefined) {
   return useConnectionQuery({
     key: ['objects', 'bucket', bucket],
     connectionId,
@@ -24,7 +24,7 @@ export function useObjectBucket(connectionId: string | undefined, bucket: string
   })
 }
 
-export function useObjects(connectionId: string | undefined, bucket: string | undefined) {
+export function useObjects(connectionId: string | null, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useConnectionQuery({
     key: ['objects', 'list', bucket],

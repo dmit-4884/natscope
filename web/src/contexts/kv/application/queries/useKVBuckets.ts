@@ -1,7 +1,7 @@
 import * as api from '@/api/management'
 import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 
-export function useKVBuckets(connectionId: string | undefined) {
+export function useKVBuckets(connectionId: string | null) {
   return useConnectionQuery({
     key: ['kv', 'buckets'],
     connectionId,
@@ -9,7 +9,7 @@ export function useKVBuckets(connectionId: string | undefined) {
   })
 }
 
-export function useKVBucket(connectionId: string | undefined, bucket: string | undefined) {
+export function useKVBucket(connectionId: string | null, bucket: string | undefined) {
   return useConnectionQuery({
     key: ['kv', 'bucket', bucket],
     connectionId,

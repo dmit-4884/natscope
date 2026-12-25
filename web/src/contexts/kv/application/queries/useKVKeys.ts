@@ -7,7 +7,7 @@ import { changeList, type KeyChange } from '../../domain/keyList'
 import { kvKeys } from './kvKeys'
 
 /** Null reads nothing: the search is no query yet. */
-export function useKVKeys(connectionId: string | undefined, bucket: string | undefined, query: KVKeysQuery | null) {
+export function useKVKeys(connectionId: string | null, bucket: string | undefined, query: KVKeysQuery | null) {
   const queryClient = useQueryClient()
   return useConnectionQuery({
     key: ['kv', 'keys', bucket, query],

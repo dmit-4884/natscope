@@ -4,7 +4,7 @@ import * as api from '@/api/management'
 import type { ObjectBucketConfig } from '@/types/management'
 import { objectKeys, rereadObjects } from '../queries/objectKeys'
 
-export function useCreateObjectBucket(connectionId: string | undefined) {
+export function useCreateObjectBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (config: ObjectBucketConfig) => {
@@ -19,7 +19,7 @@ export function useCreateObjectBucket(connectionId: string | undefined) {
   })
 }
 
-export function useDeleteObjectBucket(connectionId: string | undefined) {
+export function useDeleteObjectBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (bucket: string) => {
@@ -36,7 +36,7 @@ export function useDeleteObjectBucket(connectionId: string | undefined) {
   })
 }
 
-export function useSealObjectBucket(connectionId: string | undefined) {
+export function useSealObjectBucket(connectionId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (bucket: string) => {
@@ -52,7 +52,7 @@ export function useSealObjectBucket(connectionId: string | undefined) {
   })
 }
 
-export function useDeleteObject(connectionId: string | undefined, bucket: string | undefined) {
+export function useDeleteObject(connectionId: string | null, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (name: string) => {

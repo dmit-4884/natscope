@@ -43,7 +43,7 @@ function describeLostWrite({ value, expectedRevision }: KeyWrite, entry: KVEntry
  * Writes a key. A write that fails looks at the key first: when it holds the value, an answer got lost on the way, and to
  * blame somebody else for the new revision would be wrong.
  */
-export function useSaveKVKey(connectionId: string | undefined, bucket: string | undefined) {
+export function useSaveKVKey(connectionId: string | null, bucket: string | undefined) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (write: KeyWrite) => {
