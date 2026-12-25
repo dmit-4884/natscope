@@ -40,7 +40,11 @@ func (t *Toolset) serverInfo(ctx context.Context, _ *mcp.CallToolRequest, in mcp
 	if err != nil {
 		return nil, serverView{}, err
 	}
-	info, err := t.stats.GetServerInfo(ctx, connID)
+	client, err := t.stats(ctx, connID)
+	if err != nil {
+		return nil, serverView{}, err
+	}
+	info, err := client.GetServerInfo(ctx)
 	if err != nil {
 		return nil, serverView{}, err
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
@@ -20,22 +21,15 @@ import (
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
-// natsDeps bundles the narrow NATS roles the stats handler needs: stream/consumer
-// statistics plus connection health. The roles are injected separately so fx can
-// resolve each, then embedded here for internal use.
-type natsDeps struct {
-	natssvc.StatsReader
-	natssvc.ConnectionManager
-}
-
 // Handler implements the Connect StatsServiceHandler interface.
 type Handler struct {
-	natsService natsDeps
+	stats       natssvc.ClientAs[natsclient.StatsReader]
+	connections natssvc.ConnectionManager
 }
 
 // New creates a new StatsService handler.
-func New(statsReader natssvc.StatsReader, connManager natssvc.ConnectionManager) *Handler {
-	return &Handler{natsService: natsDeps{statsReader, connManager}}
+func New(stats natssvc.ClientAs[natsclient.StatsReader], connections natssvc.ConnectionManager) *Handler {
+	return &Handler{stats: stats, connections: connections}
 }
 
 // HTTPHandler returns the Connect route and handler.
@@ -48,7 +42,11 @@ func (h *Handler) GetAllConsumers(
 	ctx context.Context,
 	req *connect.Request[statspb.GetAllConsumersRequest],
 ) (*connect.Response[statspb.GetAllConsumersResponse], error) {
-	overview, err := h.natsService.GetConsumersOverview(ctx, req.Msg.ConnectionId)
+	client, err := h.stats(ctx, req.Msg.ConnectionId)
+	if err != nil {
+		return nil, err
+	}
+	overview, err := client.GetConsumersOverview(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +64,7 @@ func (h *Handler) GetHealth(
 	ctx context.Context,
 	req *connect.Request[statspb.GetHealthRequest],
 ) (*connect.Response[statspb.GetHealthResponse], error) {
-	health, err := h.natsService.GetConnectionHealth(ctx, req.Msg.ConnectionId)
+	health, err := h.connections.GetConnectionHealth(ctx, req.Msg.ConnectionId)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +78,11 @@ func (h *Handler) GetServerInfo(
 	ctx context.Context,
 	req *connect.Request[statspb.GetServerInfoRequest],
 ) (*connect.Response[statspb.GetServerInfoResponse], error) {
-	info, err := h.natsService.GetServerInfo(ctx, req.Msg.ConnectionId)
+	client, err := h.stats(ctx, req.Msg.ConnectionId)
+	if err != nil {
+		return nil, err
+	}
+	info, err := client.GetServerInfo(ctx)
 	if err != nil {
 		return nil, err
 	}

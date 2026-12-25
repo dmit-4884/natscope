@@ -7,6 +7,8 @@ package connections
 import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
@@ -14,11 +16,11 @@ import (
 // Toolset serves list_connections and get_server_info.
 type Toolset struct {
 	conns *mcptransport.Connections
-	stats natssvc.StatsReader
+	stats natssvc.ClientAs[natsclient.StatsReader]
 }
 
 // New creates the connections toolset.
-func New(conns *mcptransport.Connections, stats natssvc.StatsReader) *Toolset {
+func New(conns *mcptransport.Connections, stats natssvc.ClientAs[natsclient.StatsReader]) *Toolset {
 	return &Toolset{conns: conns, stats: stats}
 }
 

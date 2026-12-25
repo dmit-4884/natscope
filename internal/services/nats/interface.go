@@ -275,17 +275,6 @@ type Subscriber interface {
 	Reconnects(connectionID string) uint64
 }
 
-// StatsReader reports aggregated stream/consumer statistics and server info.
-type StatsReader interface {
-	// GetConsumersOverview returns every readable consumer across all streams, the streams, and the streams
-	// whose consumers could not be listed.
-	GetConsumersOverview(ctx context.Context, connectionID string) (*entities.ConsumersOverview, error)
-
-	// GetServerInfo returns server detail incl. cluster and JetStream account
-	// stats.
-	GetServerInfo(ctx context.Context, connectionID string) (*entities.ServerInfo, error)
-}
-
 // KVStore manages JetStream KeyValue buckets and keys.
 type KVStore interface {
 	// ListKVBuckets returns all KeyValue buckets.

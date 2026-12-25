@@ -9,15 +9,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// GetConsumersOverview returns every readable consumer across all streams, with the streams.
-func (s *Service) GetConsumersOverview(ctx context.Context, connectionID string) (*entities.ConsumersOverview, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.GetConsumersOverview(ctx)
-}
-
 // CreateConsumer creates a new consumer on a stream.
 func (s *Service) CreateConsumer(
 	ctx context.Context,

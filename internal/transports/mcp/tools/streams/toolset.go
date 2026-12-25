@@ -7,6 +7,8 @@ package streams
 import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
@@ -20,11 +22,11 @@ const (
 type Toolset struct {
 	conns   *mcptransport.Connections
 	streams natssvc.StreamReader
-	stats   natssvc.StatsReader
+	stats   natssvc.ClientAs[natsclient.StatsReader]
 }
 
 // New creates the streams toolset.
-func New(conns *mcptransport.Connections, streams natssvc.StreamReader, stats natssvc.StatsReader) *Toolset {
+func New(conns *mcptransport.Connections, streams natssvc.StreamReader, stats natssvc.ClientAs[natsclient.StatsReader]) *Toolset {
 	return &Toolset{conns: conns, streams: streams, stats: stats}
 }
 

@@ -16,6 +16,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
@@ -26,13 +28,13 @@ import (
 
 // serverInfoNATSSvc is a minimal mock for GetServerInfo testing.
 type serverInfoNATSSvc struct {
-	natssvc.StatsReader
+	natsclient.StatsReader
 	natssvc.ConnectionManager
 	getServerInfoResult *entities.ServerInfo
 	getServerInfoErr    error
 }
 
-func (m *serverInfoNATSSvc) GetServerInfo(_ context.Context, _ string) (*entities.ServerInfo, error) {
+func (m *serverInfoNATSSvc) GetServerInfo(_ context.Context) (*entities.ServerInfo, error) {
 	return m.getServerInfoResult, m.getServerInfoErr
 }
 
@@ -67,7 +69,7 @@ func TestHandler_GetServerInfo(t *testing.T) {
 				},
 			},
 		}
-		h := New(svc, svc)
+		h := New(clienttest.Always[natsclient.StatsReader](svc), svc)
 
 		resp, err := h.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{
 			ConnectionId: "conn1",
@@ -109,7 +111,7 @@ func TestHandler_GetServerInfo(t *testing.T) {
 				},
 			},
 		}
-		h := New(svc, svc)
+		h := New(clienttest.Always[natsclient.StatsReader](svc), svc)
 
 		resp, err := h.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{
 			ConnectionId: "conn1",
@@ -142,7 +144,7 @@ func TestHandler_GetServerInfo(t *testing.T) {
 				Jetstream: false,
 			},
 		}
-		h := New(svc, svc)
+		h := New(clienttest.Always[natsclient.StatsReader](svc), svc)
 
 		resp, err := h.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{
 			ConnectionId: "conn1",
@@ -160,7 +162,7 @@ func TestHandler_GetServerInfo(t *testing.T) {
 		svc := &serverInfoNATSSvc{
 			getServerInfoErr: assert.AnError,
 		}
-		h := New(svc, svc)
+		h := New(clienttest.Always[natsclient.StatsReader](svc), svc)
 
 		resp, err := h.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{
 			ConnectionId: "conn1",
@@ -172,12 +174,12 @@ func TestHandler_GetServerInfo(t *testing.T) {
 }
 
 type overviewNATSSvc struct {
-	natssvc.StatsReader
+	natsclient.StatsReader
 	natssvc.ConnectionManager
 	overview *entities.ConsumersOverview
 }
 
-func (m *overviewNATSSvc) GetConsumersOverview(_ context.Context, _ string) (*entities.ConsumersOverview, error) {
+func (m *overviewNATSSvc) GetConsumersOverview(_ context.Context) (*entities.ConsumersOverview, error) {
 	return m.overview, nil
 }
 
@@ -198,7 +200,7 @@ func TestHandler_GetAllConsumers(t *testing.T) {
 		},
 	}}
 
-	resp, err := New(svc, svc).GetAllConsumers(t.Context(), connect.NewRequest(&statspb.GetAllConsumersRequest{ConnectionId: "conn1"}))
+	resp, err := New(clienttest.Always[natsclient.StatsReader](svc), svc).GetAllConsumers(t.Context(), connect.NewRequest(&statspb.GetAllConsumersRequest{ConnectionId: "conn1"}))
 	require.NoError(t, err)
 
 	require.Len(t, resp.Msg.GetConsumers(), 1)

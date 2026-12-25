@@ -110,7 +110,11 @@ func (t *Toolset) consumers(ctx context.Context, connID, stream string) ([]consu
 		}
 		return slices.To(infos, consumerViewOf), nil, nil
 	}
-	overview, err := t.stats.GetConsumersOverview(ctx, connID)
+	client, err := t.stats(ctx, connID)
+	if err != nil {
+		return nil, nil, err
+	}
+	overview, err := client.GetConsumersOverview(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
