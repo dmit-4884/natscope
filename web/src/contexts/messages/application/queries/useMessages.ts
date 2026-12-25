@@ -28,7 +28,8 @@ export function useMessages(connectionId: string | null, streamName: string | nu
     placeholderData: (previous, last) =>
       last?.queryKey[1] === connectionId && last.queryKey[3] === streamName && JSON.stringify(last.queryKey[5]) === JSON.stringify(query) ? previous : undefined,
     staleTime: 0,
-    refetchOnWindowFocus: true,
+    // Each loaded page costs NATS a consumer, so a longer list is read again only when asked for or changed.
+    refetchOnWindowFocus: ({ state }) => (state.data?.pages.length ?? 0) <= 1,
   })
 
   const messages = useMemo<Message[]>(() => {

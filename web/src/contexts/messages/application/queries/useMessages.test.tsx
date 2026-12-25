@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { getMessages, type StreamPage } from '@/api/messages'
 import { streamKeys } from '@/contexts/streams'
@@ -42,6 +42,7 @@ describe('useMessages', () => {
     stream = [1, 2, 3, 4, 5, 6]
     vi.mocked(getMessages).mockReset().mockImplementation(serve)
   })
+  afterEach(() => focusManager.setFocused(undefined))
 
   it('keeps the messages on screen while only the page size changes, and drops them with another filter', async () => {
     const list = setup().open()
@@ -76,5 +77,30 @@ describe('useMessages', () => {
 
     act(() => void client.invalidateQueries({ queryKey: streamKeys.messages('conn-1', 'ORDERS') }))
     await waitFor(() => expect(shown(list)).toEqual([7, 6, 5, 3]))
+  })
+
+  it('reads again on a return to the window while one page is loaded, and leaves a longer list to Refresh', async () => {
+    const { open } = setup()
+    const list = open()
+    const returnToWindow = async () => {
+      act(() => focusManager.setFocused(false))
+      act(() => focusManager.setFocused(true))
+      await waitFor(() => expect(list.result.current.isFetching).toBe(false))
+    }
+    await waitFor(() => expect(shown(list)).toEqual([6, 5]))
+    stream.push(7)
+    await returnToWindow()
+    expect(shown(list)).toEqual([7, 6])
+
+    await act(() => list.result.current.fetchNextPage())
+    await waitFor(() => expect(shown(list)).toEqual([7, 6, 5, 4]))
+    stream.push(8)
+    vi.mocked(getMessages).mockClear()
+    await returnToWindow()
+    expect(getMessages).not.toHaveBeenCalled()
+
+    await act(() => list.result.current.refetch())
+    expect(getMessages).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(shown(list)).toEqual([8, 7, 6, 5]))
   })
 })
