@@ -12,7 +12,6 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	microsvc "github.com/dmit-4884/natscope/internal/services/micro"
@@ -32,9 +31,6 @@ func New(micro microsvc.Service) *Handler {
 
 // HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return discoveryconnect.NewDiscoveryServiceHandler(h, opts...)
 }
 

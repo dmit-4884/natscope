@@ -13,7 +13,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
@@ -32,12 +31,8 @@ func New(historyService historysvc.Service) *Handler {
 	return &Handler{historyService: historyService}
 }
 
-// HTTPHandler returns the Connect route + handler; uses the shared error
-// interceptor since history surfaces only common storage errors.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return historyconnect.NewHistoryServiceHandler(h, opts...)
 }
 

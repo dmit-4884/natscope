@@ -14,7 +14,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
@@ -33,12 +32,8 @@ func New(service messagessvc.Service) *Handler {
 	return &Handler{service: service}
 }
 
-// HTTPHandler returns the Connect route + handler; uses the shared error
-// interceptor (no handler-private domain errors).
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return messagesconnect.NewMessagesServiceHandler(h, opts...)
 }
 

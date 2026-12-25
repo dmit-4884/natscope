@@ -18,7 +18,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
 	"github.com/dmit-4884/natscope/internal/transports/deadline"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -51,12 +50,8 @@ func New(service livesvc.Service) *Handler {
 	return &Handler{service: service}
 }
 
-// HTTPHandler returns the Connect route + handler; live errors use the shared
-// interceptor. A client that stops reading loses its stream.
+// HTTPHandler returns the Connect route and handler. A client that stops reading loses its stream.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	path, handler := liveconnect.NewLiveServiceHandler(h, opts...)
 	return path, deadline.Writes(handler, writeTimeout)
 }

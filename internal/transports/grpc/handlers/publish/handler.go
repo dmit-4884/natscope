@@ -13,7 +13,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/errstatus"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -37,12 +36,8 @@ func New(publishService publishsvc.Service, protoService protosvc.Codec) *Handle
 	}
 }
 
-// HTTPHandler returns the Connect route + handler; uses the shared error
-// interceptor.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return publishconnect.NewPublishServiceHandler(h, opts...)
 }
 

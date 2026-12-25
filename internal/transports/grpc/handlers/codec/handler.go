@@ -14,7 +14,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -33,12 +32,8 @@ func New(protoService protosvc.Codec) *Handler {
 	return &Handler{protoService: protoService}
 }
 
-// HTTPHandler returns the Connect route + handler; proto codec errors use the
-// shared interceptor.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return codecconnect.NewCodecServiceHandler(h, opts...)
 }
 

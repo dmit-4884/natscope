@@ -11,7 +11,6 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -30,12 +29,8 @@ func New(natsService natssvc.StreamReader) *Handler {
 	return &Handler{natsService: natsService}
 }
 
-// HTTPHandler returns the Connect route + handler; uses the shared error
-// interceptor.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return streamsconnect.NewStreamsServiceHandler(h, opts...)
 }
 

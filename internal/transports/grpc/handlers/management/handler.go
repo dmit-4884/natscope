@@ -10,8 +10,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
-
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
@@ -53,11 +51,7 @@ func New(
 	}
 }
 
-// HTTPHandler returns the Connect route + handler; registers the shared error
-// interceptor (all errors are NATS-domain).
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return managementconnect.NewManagementServiceHandler(h, opts...)
 }

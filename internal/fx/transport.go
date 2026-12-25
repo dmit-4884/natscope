@@ -204,9 +204,8 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 		connect.WithCodec(interceptors.VTCodec{}),
 		connect.WithReadMaxBytes(maxRequestBytes),
 		connect.WithInterceptors(
-			// Validation runs once globally for every RPC; per-handler error
-			// conversion is registered separately by each Handler.HTTPHandler.
-			interceptors.NewValidationConnectInterceptor(),
+			interceptors.NewValidationInterceptor(),
+			interceptors.NewErrorInterceptor(),
 		),
 		compressionOption(cfg.BindsLoopback()),
 	}

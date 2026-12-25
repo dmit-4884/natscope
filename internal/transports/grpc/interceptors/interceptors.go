@@ -29,9 +29,9 @@ var validator = bufhelpers.BuildValidator(
 	bufhelpers.WithResolver(reasoncodes.NewResolver(reasoncodes.Catalog, reasoncodes.Prefix)),
 )
 
-// NewValidationConnectInterceptor validates proto messages via buf-validate,
+// NewValidationInterceptor validates proto messages via buf-validate,
 // covering streaming RPCs too since a plain interceptor only wraps unary calls.
-func NewValidationConnectInterceptor() connect.Interceptor {
+func NewValidationInterceptor() connect.Interceptor {
 	return &validationInterceptor{}
 }
 
@@ -77,60 +77,39 @@ func (c *validatingStreamingHandlerConn) Receive(msg any) error {
 	return nil
 }
 
-// ErrorConverter converts a service-layer error into a gRPC status; each
-// handler exposes one via StatusErrorConvert.
-type ErrorConverter func(ctx context.Context, err error) error
+// NewErrorInterceptor turns the errors of the handlers into *connect.Error with the status errstatus has for them.
+func NewErrorInterceptor() connect.Interceptor { return errorInterceptor{} }
 
-// NewHandlerErrorInterceptor translates handler errors via the per-handler
-// converter into *connect.Error (unary+streaming).
-func NewHandlerErrorInterceptor(convert ErrorConverter) connect.Interceptor {
-	if convert == nil {
-		convert = errstatus.Convert
-	}
-	return &handlerErrorMapper{convert: convert}
-}
+type errorInterceptor struct{}
 
-type handlerErrorMapper struct {
-	convert ErrorConverter
-}
-
-func (m *handlerErrorMapper) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
+func (errorInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
 		resp, err := next(ctx, req)
 		if err != nil {
-			return resp, statusErrToConnectWith(ctx, err, m.convert)
+			return resp, toConnectError(ctx, err)
 		}
 		return resp, nil
 	}
 }
 
-func (m *handlerErrorMapper) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
+func (errorInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
 	return next
 }
 
-func (m *handlerErrorMapper) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
+func (errorInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
 	return func(ctx context.Context, conn connect.StreamingHandlerConn) error {
 		if err := next(ctx, conn); err != nil {
-			return statusErrToConnectWith(ctx, err, m.convert)
+			return toConnectError(ctx, err)
 		}
 		return nil
 	}
 }
 
-// statusErrToConnectWith translates a service-layer error into *connect.Error;
-// handler converter runs first, falling through to errstatus.Convert.
-func statusErrToConnectWith(ctx context.Context, err error, convert ErrorConverter) error {
-	if err == nil {
-		return nil
-	}
-	// Already a connect.Error: pass through.
+func toConnectError(ctx context.Context, err error) error {
 	if ce, _ := errors.AsType[*connect.Error](err); ce != nil {
 		return err
 	}
-
-	// Converters fall through to errstatus.Convert for the common set (or it's
-	// the default).
-	return statusToConnectError(convert(ctx, err))
+	return statusToConnectError(errstatus.Convert(ctx, err))
 }
 
 // statusToConnectError rebuilds a gRPC status error as *connect.Error

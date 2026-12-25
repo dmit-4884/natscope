@@ -17,7 +17,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
@@ -36,12 +35,8 @@ func New(connService connectionssvc.Service) *Handler {
 	return &Handler{connService: connService}
 }
 
-// HTTPHandler returns the Connect route + handler, registering
-// StatusErrorConvert as an interceptor to map domain errors before the wire.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return connectionsconnect.NewConnectionsServiceHandler(h, opts...)
 }
 

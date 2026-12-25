@@ -13,7 +13,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
@@ -37,12 +36,8 @@ func New(mappingsService mappingssvc.Service, protoService protosvc.Registry) *H
 	}
 }
 
-// HTTPHandler returns the Connect route + handler, registering
-// StatusErrorConvert as an interceptor.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
 	return mappingsconnect.NewMappingsServiceHandler(h, opts...)
 }
 

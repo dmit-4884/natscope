@@ -14,7 +14,6 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
@@ -34,12 +33,9 @@ func New(service workspacesvc.Service) *Handler {
 	return &Handler{service: service}
 }
 
-// HTTPHandler returns the Connect route + handler, registering
-// StatusErrorConvert as the per-handler error interceptor.
+// HTTPHandler returns the Connect route and handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithReadMaxBytes(maxRequestBytes), connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(nil),
-	))
+	opts = append(opts, connect.WithReadMaxBytes(maxRequestBytes))
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)
 }
 
