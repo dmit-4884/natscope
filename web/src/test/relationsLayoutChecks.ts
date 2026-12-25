@@ -1,4 +1,4 @@
-import { NODE_HEIGHT, NODE_WIDTH, type GraphLayout } from './graph'
+import { NODE_HEIGHT, NODE_WIDTH, type GraphLayout } from '@/components/streams/relations/graph'
 
 interface Point {
   x: number

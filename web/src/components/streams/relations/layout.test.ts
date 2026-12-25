@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { StreamNodeKind, StreamRelationEdge, StreamRelationKind, StreamRelations } from '@/types/nats'
+import { checkLayout, parsePath } from '@/test/relationsLayoutChecks'
 import { layoutGraph, neighborhood, type Neighborhood } from './graph'
-import { checkLayout, parsePath } from './layoutChecks'
 
 const none = new Set<StreamRelationKind>()
 
@@ -121,7 +121,7 @@ function expectClean(layout: ReturnType<typeof layoutGraph>) {
   return report
 }
 
-describe('layoutChecks', () => {
+describe('relationsLayoutChecks', () => {
   it('samples lines and curves of a path', () => {
     const points = parsePath('M 0 0 C 10 0, 10 10, 20 10 L 30 10')
     expect(points[0]).toEqual({ x: 0, y: 0 })
