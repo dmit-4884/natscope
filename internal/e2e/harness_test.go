@@ -52,6 +52,7 @@ import (
 	settingsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings/grpc_settingsconnect"
 	templatesconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates/grpc_templatesconnect"
 	workspaceconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace/grpc_workspaceconnect"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // e2eEnv bundles the running embedded NATS server, the booted natscope app, and
@@ -211,10 +212,7 @@ func waitForHTTP(t *testing.T, baseURL string) {
 func encodeMessage(t *testing.T, env *e2eEnv, sourceID, messageType, payload string) []byte {
 	t.Helper()
 	const subject = "encoded.message"
-	conn, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "encode " + rand.Text(), Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
+	connID := connectTo(t, env, "encode "+rand.Text())
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)
 	defer nc.Close()
@@ -222,11 +220,29 @@ func encodeMessage(t *testing.T, env *e2eEnv, sourceID, messageType, payload str
 	require.NoError(t, err)
 	require.NoError(t, nc.Flush())
 	_, err = env.publish.PublishMessage(t.Context(), connect.NewRequest(&publishpb.PublishMessageRequest{
-		ConnectionId: conn.Msg.GetConnection().GetId(), Subject: subject, Core: true,
+		ConnectionId: connID, Subject: subject, Core: true,
 		MessageType: &messageType, SourceId: &sourceID, Data: payload,
 	}))
 	require.NoError(t, err)
 	msg, err := sub.NextMsg(5 * time.Second)
 	require.NoError(t, err)
 	return msg.Data
+}
+
+// connectTo saves a connection to the server of env and returns its id.
+func connectTo(t *testing.T, env *e2eEnv, name string) string {
+	t.Helper()
+	return createTestConnection(t, env, name, env.natsURL, nil)
+}
+
+func createTestConnection(t *testing.T, env *e2eEnv, name, url string, auth *natspb.AuthConfig) string {
+	t.Helper()
+
+	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
+		Name: name,
+		Urls: []string{url},
+		Auth: auth,
+	}))
+	require.NoError(t, err)
+	return resp.Msg.GetConnection().GetId()
 }

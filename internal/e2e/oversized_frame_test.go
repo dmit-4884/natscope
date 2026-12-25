@@ -25,7 +25,7 @@ import (
 func TestOversizedFrame_IsShownAsItCame(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "oversized", env.natsURL, nil)
+	connID := connectTo(t, env, "oversized")
 	js := jetStreamFor(t, env.natsURL)
 
 	var packed bytes.Buffer

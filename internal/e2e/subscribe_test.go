@@ -107,7 +107,7 @@ func publishUntil(t *testing.T, stop <-chan struct{}, publish func()) {
 func TestSubscribeCoreSubjects(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "subscribe-core", env.natsURL, nil)
+	connID := connectTo(t, env, "subscribe-core")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)

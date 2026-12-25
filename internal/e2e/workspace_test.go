@@ -224,7 +224,7 @@ func TestWorkspaceValidate_RejectsInvalidVersion(t *testing.T) {
 func TestWorkspaceReplace_ABadItemKeepsWhatIsSaved(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	createTestConnection(t, env, "kept", env.natsURL, nil)
+	connectTo(t, env, "kept")
 	sourceID := createLocalSource(t, env, "kept", map[string]string{"flow.proto": testProtoContent})
 	_, err := env.mappings.CreateMapping(ctx, connect.NewRequest(&mappingspb.CreateMappingRequest{Pattern: "kept.>", MessageType: "x.Y", SourceId: sourceID}))
 	require.NoError(t, err)

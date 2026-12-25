@@ -18,7 +18,7 @@ import (
 func TestListStreamNames(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "stream-names", env.natsURL, nil)
+	connID := connectTo(t, env, "stream-names")
 
 	for _, name := range []string{"ZETA", "ALPHA", "MIDDLE"} {
 		_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -35,7 +35,7 @@ func TestListStreamNames(t *testing.T) {
 func TestSidebarLayout(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "sidebar-layout", env.natsURL, nil)
+	connID := connectTo(t, env, "sidebar-layout")
 
 	get := func(t *testing.T) *connectionspb.SidebarLayout {
 		t.Helper()

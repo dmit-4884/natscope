@@ -32,7 +32,6 @@ import (
 	mcpcmd "github.com/dmit-4884/natscope/cmd/natscope/commands/mcp"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 	mappingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings"
-	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
@@ -134,14 +133,10 @@ func TestMCPReadOnly(t *testing.T) {
 		assert.Contains(t, callToolError(t, cs, "list_streams", nil), "no saved connections")
 	})
 
-	connResp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "mcp-local", Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	connID := connResp.Msg.GetConnection().GetId()
+	connID := connectTo(t, env, "mcp-local")
 
 	const stream = "MCP_ORDERS"
-	_, err = env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
+	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: stream, Subjects: []string{"mcp.orders.>"},
 	}))
 	require.NoError(t, err)
@@ -396,12 +391,8 @@ func TestMCPProtoPublishAndDecode(t *testing.T) {
 
 	sourceID := createLocalSource(t, env, "mcp-flow", map[string]string{"flow.proto": testProtoContent})
 
-	connResp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "mcp-proto", Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	connID := connResp.Msg.GetConnection().GetId()
-	_, err = env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
+	connID := connectTo(t, env, "mcp-proto")
+	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: "MCP_FLOW", Subjects: []string{"mcpflow.>"},
 	}))
 	require.NoError(t, err)
@@ -692,7 +683,7 @@ func TestMCPKeepsLargeNumbers(t *testing.T) {
 		payload     = `{"id":` + above53Bits + `}`
 	)
 	createLocalSource(t, env, "big", map[string]string{"big.proto": "syntax = \"proto3\";\npackage big;\nmessage Big { int64 id = 1; }\n"})
-	connID := createTestConnection(t, env, "big", env.natsURL, nil)
+	connID := connectTo(t, env, "big")
 	_, err := env.management.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: "BIG", Subjects: []string{"big.>"},
 	}))

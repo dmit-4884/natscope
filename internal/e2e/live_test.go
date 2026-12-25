@@ -31,15 +31,11 @@ func TestLiveSubscribe(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	createResp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "live-conn", Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	connID := createResp.Msg.GetConnection().GetId()
+	connID := connectTo(t, env, "live-conn")
 
 	const stream = "LIVE_FLOW"
 	const subject = "live.msg"
-	_, err = env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
+	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: stream, Subjects: []string{subject},
 	}))
 	require.NoError(t, err)
@@ -95,7 +91,7 @@ func TestLiveSubscribe(t *testing.T) {
 func TestLiveEndsWhenConnectionReplaced(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "live-replaced", env.natsURL, nil)
+	connID := connectTo(t, env, "live-replaced")
 
 	const subject = "live.replaced"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -165,7 +161,7 @@ func TestLiveEndsWhenConnectionReplaced(t *testing.T) {
 func TestLiveSubscribeStreamWithoutOwnSubjects(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "live-derived", env.natsURL, nil)
+	connID := connectTo(t, env, "live-derived")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)
@@ -276,7 +272,7 @@ func watchLive(t *testing.T, env *e2eEnv, req *livepb.SubscribeRequest, onStart 
 
 func TestLiveStream_LosesNothing(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "live-burst", env.natsURL, nil)
+	connID := connectTo(t, env, "live-burst")
 	js := jetStreamFor(t, env.natsURL)
 	addStream(t, js, "BURST", "burst.>")
 	publish := func(from, to int) {
@@ -314,7 +310,7 @@ func TestLiveStream_LosesNothing(t *testing.T) {
 // TestLiveStream_FiltersLikeTheSearch compares the live view with the search on the same messages.
 func TestLiveStream_FiltersLikeTheSearch(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "live-filter", env.natsURL, nil)
+	connID := connectTo(t, env, "live-filter")
 	js := jetStreamFor(t, env.natsURL)
 	addStream(t, js, "EVENTS", "events.>")
 	for i, payload := range []string{`{"user":"Ann","n":1}`, `{ "user" : "ann" }`, `plain ANN`, `{"user":"bob"}`, `caf\u00e9`, `{"at":"caf\u00e9"}`} {
@@ -371,7 +367,7 @@ func TestLiveStream_FiltersLikeTheSearch(t *testing.T) {
 
 func TestLive_ABrowserKeepsConnectionsForItsPages(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "live-slots", env.natsURL, nil)
+	connID := connectTo(t, env, "live-slots")
 	open := func(takeOver bool) *connect.ServerStreamForClient[livepb.LiveEvent] {
 		ctx, cancel := context.WithCancel(t.Context())
 		t.Cleanup(cancel)

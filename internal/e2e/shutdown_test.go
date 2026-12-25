@@ -16,7 +16,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 
-	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -27,11 +26,7 @@ func TestGracefulShutdown_ClosesOpenLiveStream(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
 
-	createResp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "shutdown-conn", Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	connID := createResp.Msg.GetConnection().GetId()
+	connID := connectTo(t, env, "shutdown-conn")
 
 	subCtx, subCancel := context.WithTimeout(ctx, 20*time.Second)
 	defer subCancel()

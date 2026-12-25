@@ -22,7 +22,7 @@ import (
 func TestWatchKV(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvwatch")
+	connID := connectTo(t, env, "qa-kvwatch")
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "watched"},
 	}))

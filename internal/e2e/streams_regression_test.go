@@ -26,7 +26,7 @@ import (
 func TestStreamRepublishClearDoesNotLoop(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "republish-clear", env.natsURL, nil)
+	connID := connectTo(t, env, "republish-clear")
 
 	const stream = "RPL"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -63,7 +63,7 @@ func TestStreamRepublishClearDoesNotLoop(t *testing.T) {
 func TestStreamConsumerLimitsInactiveThresholdPersists(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "consumer-limits", env.natsURL, nil)
+	connID := connectTo(t, env, "consumer-limits")
 
 	const stream = "CL"
 	limits := &natspb.ConsumerLimits{InactiveThreshold: durationpb.New(30 * time.Second), MaxAckPending: 100}
@@ -87,7 +87,7 @@ func TestStreamConsumerLimitsInactiveThresholdPersists(t *testing.T) {
 func TestStreamSubjectTransformRoundTrips(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "subject-transform", env.natsURL, nil)
+	connID := connectTo(t, env, "subject-transform")
 
 	const stream = "TR"
 	create, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -121,7 +121,7 @@ func TestStreamSubjectTransformRoundTrips(t *testing.T) {
 func TestStreamSourcesReplaceNotAppend(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "sources-replace", env.natsURL, nil)
+	connID := connectTo(t, env, "sources-replace")
 
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: "ORIG", Storage: 1, Subjects: []string{"orig.>"},
@@ -146,7 +146,7 @@ func TestStreamSourcesReplaceNotAppend(t *testing.T) {
 func TestConsumerUpdateKeepsBackoffWhenOmitted(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "consumer-backoff", env.natsURL, nil)
+	connID := connectTo(t, env, "consumer-backoff")
 
 	const stream = "CB"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -175,7 +175,7 @@ func TestConsumerUpdateKeepsBackoffWhenOmitted(t *testing.T) {
 func TestStreamDollarPrefixRejected(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "dollar-prefix", env.natsURL, nil)
+	connID := connectTo(t, env, "dollar-prefix")
 
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: "$hidden", Subjects: []string{"hid.>"},
@@ -188,7 +188,7 @@ func TestStreamDollarPrefixRejected(t *testing.T) {
 func TestConsumerBlankNameRejected(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "blank-consumer-name", env.natsURL, nil)
+	connID := connectTo(t, env, "blank-consumer-name")
 
 	const stream = "BN"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -207,7 +207,7 @@ func TestConsumerBlankNameRejected(t *testing.T) {
 func TestMessageMultiValueHeadersPreserved(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "multi-headers", env.natsURL, nil)
+	connID := connectTo(t, env, "multi-headers")
 
 	const stream = "HD"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -252,7 +252,7 @@ func TestMessageMultiValueHeadersPreserved(t *testing.T) {
 func TestStreamNameNotSilentlyTrimmed(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "padded-name", env.natsURL, nil)
+	connID := connectTo(t, env, "padded-name")
 
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: " padded ", Subjects: []string{"pad.>"},
@@ -265,7 +265,7 @@ func TestStreamNameNotSilentlyTrimmed(t *testing.T) {
 func TestConsumerOptStartTimeReflectedInResponses(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "opt-start-time", env.natsURL, nil)
+	connID := connectTo(t, env, "opt-start-time")
 
 	const stream = "OT"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -293,7 +293,7 @@ func TestConsumerOptStartTimeReflectedInResponses(t *testing.T) {
 func TestConsumerPauseValidationAndPrecision(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "pause-validation", env.natsURL, nil)
+	connID := connectTo(t, env, "pause-validation")
 
 	const stream = "PZ"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -324,7 +324,7 @@ func TestConsumerPauseValidationAndPrecision(t *testing.T) {
 func TestStreamStateCountsSubjects(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "stream-subjects-stats", env.natsURL, nil)
+	connID := connectTo(t, env, "stream-subjects-stats")
 
 	const stream = "SF"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -348,7 +348,7 @@ func TestStreamStateCountsSubjects(t *testing.T) {
 // into it silently.
 func TestStreamLimits_RefuseOtherNegativeNumbers(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "negative-limits", env.natsURL, nil)
+	connID := connectTo(t, env, "negative-limits")
 	const stream = "NEGATIVE"
 	create := func(req *managementpb.CreateStreamRequest) error {
 		req.ConnectionId, req.Name, req.Subjects = connID, stream, []string{"negative"}

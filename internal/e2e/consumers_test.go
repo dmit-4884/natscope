@@ -69,7 +69,7 @@ func findConsumer(t *testing.T, consumers []*natspb.ConsumerInfo, stream, name s
 
 func TestConsumersOverview(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "consumers", env.natsURL, nil)
+	connID := connectTo(t, env, "consumers")
 	js := jetStreamFor(t, env.natsURL)
 	ctx := t.Context()
 
@@ -181,7 +181,7 @@ func TestConsumersOverviewAccess(t *testing.T) {
 
 func TestGetNextMessage(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "next-message", env.natsURL, nil)
+	connID := connectTo(t, env, "next-message")
 	js := jetStreamFor(t, env.natsURL)
 	addStream(t, js, "NEXT", "next.>")
 	publishAll(t, js, "next.created", "next.paid", "next.created", "next.shipped")
@@ -248,7 +248,7 @@ func TestGetNextMessage(t *testing.T) {
 
 func TestConsumersOverviewHidesOnlyItsOwnLiveConsumer(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "consumers-own", env.natsURL, nil)
+	connID := connectTo(t, env, "consumers-own")
 	js := jetStreamFor(t, env.natsURL)
 	ctx := t.Context()
 	stream := addStream(t, js, "OWN", "own.>")

@@ -26,25 +26,15 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
-
-func kvObjTestConn(t *testing.T, env *e2eEnv, name string) string {
-	t.Helper()
-	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: name, Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	return resp.Msg.GetConnection().GetId()
-}
 
 // TestKVBucketHistoryRejectsOutOfRange checks that a history above 64 is rejected.
 func TestKVBucketHistoryRejectsOutOfRange(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kv-history")
+	connID := connectTo(t, env, "qa-kv-history")
 
 	for _, history := range []uint32{65, 256, 300} {
 		t.Run(fmt.Sprintf("history=%d", history), func(t *testing.T) {
@@ -69,7 +59,7 @@ func TestKVBucketHistoryRejectsOutOfRange(t *testing.T) {
 func TestKVBucketDescriptionRoundTrips(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kv-desc")
+	connID := connectTo(t, env, "qa-kv-desc")
 
 	created, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID,
@@ -89,7 +79,7 @@ func TestKVBucketDescriptionRoundTrips(t *testing.T) {
 func TestKVKeyValidation(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kv-keys")
+	connID := connectTo(t, env, "qa-kv-keys")
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "keys1"},
@@ -154,7 +144,7 @@ func TestKVKeyValidation(t *testing.T) {
 func TestEmptyBucketsReturnEmptyList(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-empty")
+	connID := connectTo(t, env, "qa-empty")
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "emptykv"},
@@ -185,7 +175,7 @@ func keyNames(list *managementpb.ListKVKeysResponse) []string {
 func TestListKVKeysFindsAndLimits(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvfilter")
+	connID := connectTo(t, env, "qa-kvfilter")
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "filtered"},
@@ -229,7 +219,7 @@ func TestListKVKeysFindsAndLimits(t *testing.T) {
 func TestKVBucketSettingsRoundTrip(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvsettings")
+	connID := connectTo(t, env, "qa-kvsettings")
 
 	created, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{
@@ -263,7 +253,7 @@ func TestKVBucketSettingsRoundTrip(t *testing.T) {
 func TestKVBucketCreateCarriesMirrorSourcesAndRepublish(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvlinks")
+	connID := connectTo(t, env, "qa-kvlinks")
 	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 
 	for _, cfg := range []*natspb.KVBucketConfig{
@@ -306,7 +296,7 @@ func TestKVBucketCreateCarriesMirrorSourcesAndRepublish(t *testing.T) {
 func TestKVKeyTTL(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvttl")
+	connID := connectTo(t, env, "qa-kvttl")
 	value := base64.StdEncoding.EncodeToString([]byte("v"))
 	for _, cfg := range []*natspb.KVBucketConfig{
 		{Bucket: "sessions", LimitMarkerTtl: durationpb.New(time.Second)},
@@ -353,7 +343,7 @@ func TestKVKeyTTL(t *testing.T) {
 func TestPurgeKVBucket(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kvpurge")
+	connID := connectTo(t, env, "qa-kvpurge")
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "clear"},
 	}))
@@ -380,7 +370,7 @@ func TestPurgeKVBucket(t *testing.T) {
 func TestBucketDeleteSealRefusesPlainStream(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-badbucket")
+	connID := connectTo(t, env, "qa-badbucket")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)
@@ -426,7 +416,7 @@ func TestBucketDeleteSealRefusesPlainStream(t *testing.T) {
 func TestObjectUploadCapacityGuardPreservesOriginal(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-obj-capacity")
+	connID := connectTo(t, env, "qa-obj-capacity")
 
 	_, err := env.management.CreateObjectBucket(ctx, connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 		ConnectionId: connID, Config: &natspb.ObjectBucketConfig{Bucket: "qow", MaxBytes: 100_000},
@@ -458,7 +448,7 @@ func TestObjectUploadCapacityGuardPreservesOriginal(t *testing.T) {
 func TestConcurrentObjectUploadsSameName(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-obj-concurrent")
+	connID := connectTo(t, env, "qa-obj-concurrent")
 
 	_, err := env.management.CreateObjectBucket(ctx, connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 		ConnectionId: connID, Config: &natspb.ObjectBucketConfig{Bucket: "orph"},
@@ -512,7 +502,7 @@ func TestConcurrentObjectUploadsSameName(t *testing.T) {
 func TestObjectLinkReflectedInAPI(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-obj-link")
+	connID := connectTo(t, env, "qa-obj-link")
 
 	_, err := env.management.CreateObjectBucket(ctx, connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 		ConnectionId: connID, Config: &natspb.ObjectBucketConfig{Bucket: "qa_lb"},
@@ -560,7 +550,7 @@ func TestObjectLinkReflectedInAPI(t *testing.T) {
 func TestKVBucketMirrorSourcesMutuallyExclusive(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kv-mirror-sources")
+	connID := connectTo(t, env, "qa-kv-mirror-sources")
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "kvbase"},
@@ -584,7 +574,7 @@ func TestKVBucketMirrorSourcesMutuallyExclusive(t *testing.T) {
 // TestObjectUpload_AClientThatGoesAwayLeavesNoChunks cancels a PUT once its first chunks are stored.
 func TestObjectUpload_AClientThatGoesAwayLeavesNoChunks(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "aborted-upload")
+	connID := connectTo(t, env, "aborted-upload")
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)
 	defer nc.Close()

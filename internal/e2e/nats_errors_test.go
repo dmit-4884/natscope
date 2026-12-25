@@ -127,7 +127,7 @@ func TestNATSErrors_AuthorizationViolation(t *testing.T) {
 func TestNATSErrors_ServerErrorClasses(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "error-classes", env.natsURL, nil)
+	connID := connectTo(t, env, "error-classes")
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID,
@@ -178,7 +178,7 @@ func TestNATSErrors_ServerErrorClasses(t *testing.T) {
 func TestNATSErrors_OversizedSubjectKeepsConnection(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "oversized", env.natsURL, nil)
+	connID := connectTo(t, env, "oversized")
 
 	_, err := env.streams.ListStreams(ctx, connect.NewRequest(&streamspb.ListStreamsRequest{ConnectionId: connID}))
 	require.NoError(t, err)
@@ -244,18 +244,6 @@ func TestHealth_NamesTheServerOfTheMoment(t *testing.T) {
 	require.Eventually(t, func() bool { return health() == second }, 10*time.Second, 100*time.Millisecond)
 }
 
-func createTestConnection(t *testing.T, env *e2eEnv, name, url string, auth *natspb.AuthConfig) string {
-	t.Helper()
-
-	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: name,
-		Urls: []string{url},
-		Auth: auth,
-	}))
-	require.NoError(t, err)
-	return resp.Msg.GetConnection().GetId()
-}
-
 func errorReason(t *testing.T, err error) string {
 	t.Helper()
 
@@ -293,7 +281,7 @@ func errorMetadata(t *testing.T, err error) map[string]string {
 func TestNATSErrors_PublishRequestErrors(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "publish-errors", env.natsURL, nil)
+	connID := connectTo(t, env, "publish-errors")
 
 	_, err := env.publish.PublishMessage(ctx, connect.NewRequest(&publishpb.PublishMessageRequest{
 		ConnectionId: connID, Subject: "orders.a", Data: "{}", MessageType: new("pkg.Order"),

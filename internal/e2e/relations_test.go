@@ -20,7 +20,7 @@ import (
 func TestGetStreamRelations(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "stream-relations", env.natsURL, nil)
+	connID := connectTo(t, env, "stream-relations")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)

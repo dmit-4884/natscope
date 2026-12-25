@@ -196,7 +196,7 @@ func walkMessages(
 func TestMessagesPaginationSurvivesDeletionGap(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "pagination-gap", env.natsURL, nil)
+	connID := connectTo(t, env, "pagination-gap")
 
 	const stream = "GAPPED"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -245,7 +245,7 @@ func TestMessagesPaginationSurvivesDeletionGap(t *testing.T) {
 func TestMessagesPaginationSubjectFilterFindsOldMatches(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "pagination-subject-filter", env.natsURL, nil)
+	connID := connectTo(t, env, "pagination-subject-filter")
 
 	const stream = "SPARSE"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -287,7 +287,7 @@ func TestMessagesPaginationSubjectFilterFindsOldMatches(t *testing.T) {
 func TestMessagesPaginationLargeStream(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "pagination-large", env.natsURL, nil)
+	connID := connectTo(t, env, "pagination-large")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)
@@ -339,7 +339,7 @@ func TestMessagesPaginationLargeStream(t *testing.T) {
 func TestMessagesPaginationDirectModeBoundaries(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "pagination-direct-boundaries", env.natsURL, nil)
+	connID := connectTo(t, env, "pagination-direct-boundaries")
 	setMessagesFetchMethod(t, env, "direct")
 
 	t.Run("off-by-one on the last page", func(t *testing.T) {
@@ -453,7 +453,7 @@ func TestMessagesPaginationDirectModeBoundaries(t *testing.T) {
 func TestMessagesPaginationStartTimeFarFuture(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "start-time-future", env.natsURL, nil)
+	connID := connectTo(t, env, "start-time-future")
 
 	const stream = "FT"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -488,7 +488,7 @@ func TestMessagesPaginationStartTimeFarFuture(t *testing.T) {
 func TestMessagesPaginationEmptyStream(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "empty-stream", env.natsURL, nil)
+	connID := connectTo(t, env, "empty-stream")
 
 	const stream = "EMPTY"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{

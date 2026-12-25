@@ -15,28 +15,17 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
-	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
-
-// newFeatureConnection creates a saved connection to the harness NATS server.
-func newFeatureConnection(t *testing.T, env *e2eEnv, name string) string {
-	t.Helper()
-	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: name, Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	return resp.Msg.GetConnection().GetId()
-}
 
 // TestStreamFeatureFlags creates and updates streams with the NATS 2.11–2.14
 // flags against the embedded server.
 func TestStreamFeatureFlags(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := newFeatureConnection(t, env, "stream-flags")
+	connID := connectTo(t, env, "stream-flags")
 
 	t.Run("counter stream", func(t *testing.T) {
 		resp, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -102,7 +91,7 @@ func TestStreamFeatureFlags(t *testing.T) {
 func TestConsumerReset(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := newFeatureConnection(t, env, "consumer-reset")
+	connID := connectTo(t, env, "consumer-reset")
 
 	const stream = "RESET_FLOW"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -201,7 +190,7 @@ func TestConsumerReset(t *testing.T) {
 func TestConsumerPriorityGroups(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := newFeatureConnection(t, env, "priority-groups")
+	connID := connectTo(t, env, "priority-groups")
 
 	const stream = "PRIO_FLOW"
 	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -291,7 +280,7 @@ func TestConsumerPriorityGroups(t *testing.T) {
 func TestPublishFeatureHeaders(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := newFeatureConnection(t, env, "publish-features")
+	connID := connectTo(t, env, "publish-features")
 
 	publish := func(subject, data string, values map[string]string) *publishpb.PublishMessageResponse {
 		t.Helper()

@@ -45,7 +45,7 @@ func uploadObject(t *testing.T, env *e2eEnv, connID, bucket, name string, data [
 // existing object stays, and an overwrite the bucket cannot hold next to the old version leaves that readable.
 func TestObjectUpload_ReplacesOnlyWhatItMay(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "object-uploads")
+	connID := connectTo(t, env, "object-uploads")
 	js := jetStreamFor(t, env.natsURL)
 	store, err := js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "SMALL", MaxBytes: 100_000})
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestObjectUpload_ReplacesOnlyWhatItMay(t *testing.T) {
 // TestObjectDownload_ADamagedObjectFails downloads an object whose metadata names another digest.
 func TestObjectDownload_ADamagedObjectFails(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "damaged-object")
+	connID := connectTo(t, env, "damaged-object")
 	js := jetStreamFor(t, env.natsURL)
 	store, err := js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "BAD"})
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestObjectDownload_ADamagedObjectFails(t *testing.T) {
 // browser that lost an answer, or is about to save a file, has nothing else to go by.
 func TestObjectTransfer_TellsWhichVersionIsStored(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "object-versions")
+	connID := connectTo(t, env, "object-versions")
 	js := jetStreamFor(t, env.natsURL)
 	store, err := js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "FILES"})
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestObjectTransfer_TellsWhichVersionIsStored(t *testing.T) {
 // TestBuckets_ABadNameIsRefusedInWords creates buckets under names NATS clients do not take.
 func TestBuckets_ABadNameIsRefusedInWords(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "bucket-names")
+	connID := connectTo(t, env, "bucket-names")
 	for _, name := range []string{"a b", "a.b", "корзина", "a*"} {
 		_, err := env.management.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
 			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: name},
@@ -174,7 +174,7 @@ func TestBuckets_ABadNameIsRefusedInWords(t *testing.T) {
 // TestKVBuckets_APlainStreamIsNoBucket asks to delete a stream that only has the name of a bucket.
 func TestKVBuckets_APlainStreamIsNoBucket(t *testing.T) {
 	env := setupE2E(t)
-	connID := kvObjTestConn(t, env, "plain-stream")
+	connID := connectTo(t, env, "plain-stream")
 	js := jetStreamFor(t, env.natsURL)
 	_, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "KV_orders", Subjects: []string{"orders.>"}, MaxMsgsPerSubject: 1})
 	require.NoError(t, err)

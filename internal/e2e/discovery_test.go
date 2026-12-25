@@ -51,7 +51,7 @@ func restrictedConnection(t *testing.T, env *e2eEnv, name string, perms *server.
 
 func TestDiscovery(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "discovery", env.natsURL, nil)
+	connID := connectTo(t, env, "discovery")
 
 	t.Run("no running service is an allowed empty list, answered at once", func(t *testing.T) {
 		start := time.Now()

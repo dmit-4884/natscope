@@ -23,7 +23,7 @@ import (
 func TestPutKVKeyCreateOnlyKeepsAnExistingValue(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-kv-create-only")
+	connID := connectTo(t, env, "qa-kv-create-only")
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "settings"},
 	}))
@@ -54,7 +54,7 @@ func TestPutKVKeyCreateOnlyKeepsAnExistingValue(t *testing.T) {
 func TestUpdateConsumerReplacesOnlyWhatIsSent(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-consumer-patch")
+	connID := connectTo(t, env, "qa-consumer-patch")
 	createStream(t, env, connID, &managementpb.CreateStreamRequest{Name: "JOBS", Subjects: []string{"jobs.>"}})
 	_, err := env.management.CreateConsumer(ctx, connect.NewRequest(&managementpb.CreateConsumerRequest{
 		ConnectionId: connID, StreamName: "JOBS", Name: "worker", MaxDeliver: 5,
@@ -82,7 +82,7 @@ func TestUpdateConsumerReplacesOnlyWhatIsSent(t *testing.T) {
 func TestUpdateStreamReplacesOnlyWhatIsSent(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := kvObjTestConn(t, env, "qa-stream-patch")
+	connID := connectTo(t, env, "qa-stream-patch")
 	createStream(t, env, connID, &managementpb.CreateStreamRequest{Name: "ORDERS", Subjects: []string{"orders.>"}})
 	createStream(t, env, connID, &managementpb.CreateStreamRequest{
 		Name: "ALL", Subjects: []string{"all.>"}, Metadata: map[string]string{"team": "core"},

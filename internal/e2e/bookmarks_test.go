@@ -46,7 +46,7 @@ func readMessage(t *testing.T, env *e2eEnv, connID, stream string, sequence uint
 func TestBookmarks_StayWithTheirMessage(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "bookmarks", env.natsURL, nil)
+	connID := connectTo(t, env, "bookmarks")
 	js, create := rawStream(t, env.natsURL, "MARKS", "marks.>")
 	_, err := js.Publish(ctx, "marks.old", []byte("old"))
 	require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestBookmarks_StayWithTheirMessage(t *testing.T) {
 func TestPublish_SendsTheStoredBytes(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "raw", env.natsURL, nil)
+	connID := connectTo(t, env, "raw")
 	js, _ := rawStream(t, env.natsURL, "RAW", "raw.>")
 
 	for i, raw := range [][]byte{{0xff, 0xfe, 0x00, 0x80}, {}} {

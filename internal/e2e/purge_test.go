@@ -19,7 +19,7 @@ import (
 func TestPurge_RefusesWhatWouldEmptyTheStream(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "purge", env.natsURL, nil)
+	connID := connectTo(t, env, "purge")
 	js := jetStreamFor(t, env.natsURL)
 	addStream(t, js, "PURGED", "purged")
 	for range 3 {

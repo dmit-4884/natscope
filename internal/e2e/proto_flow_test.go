@@ -18,7 +18,6 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	mappingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/mappings/v1/mappings"
-	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
@@ -165,15 +164,11 @@ func TestProtoFlow(t *testing.T) {
 
 	// Publish a raw (proto-encoded) message on a subject mapped to FlowMessage
 	// and verify it comes back decoded through ListMessages/GetMessage.
-	connResp, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
-		Name: "proto-flow-conn", Urls: []string{env.natsURL},
-	}))
-	require.NoError(t, err)
-	connID := connResp.Msg.GetConnection().GetId()
+	connID := connectTo(t, env, "proto-flow-conn")
 
 	const stream = "PROTO_FLOW"
 	const subject = "flow.msg"
-	_, err = env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
+	_, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: stream, Subjects: []string{subject},
 	}))
 	require.NoError(t, err)

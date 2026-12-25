@@ -27,7 +27,7 @@ import (
 func TestRequestReply(t *testing.T) {
 	env := setupE2E(t)
 	ctx := t.Context()
-	connID := createTestConnection(t, env, "request-reply", env.natsURL, nil)
+	connID := connectTo(t, env, "request-reply")
 
 	nc, err := nats.Connect(env.natsURL)
 	require.NoError(t, err)

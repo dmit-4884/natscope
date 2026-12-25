@@ -103,7 +103,7 @@ func seedSearchStream(t *testing.T, js jetstream.JetStream, name string) []time.
 
 func TestSearchMessages(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "search", env.natsURL, nil)
+	connID := connectTo(t, env, "search")
 	js := jetStreamFor(t, env.natsURL)
 	stamps := seedSearchStream(t, js, "S")
 
@@ -192,7 +192,7 @@ func TestSearchMessages(t *testing.T) {
 
 func TestSearchMessagesContinues(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "search-more", env.natsURL, nil)
+	connID := connectTo(t, env, "search-more")
 	js := jetStreamFor(t, env.natsURL)
 	addStream(t, js, "MANY", "many.>")
 	for i := 1; i <= 600; i++ {
@@ -236,7 +236,7 @@ func TestSearchMessagesContinues(t *testing.T) {
 
 func TestSearchMessagesWorkQueue(t *testing.T) {
 	env := setupE2E(t)
-	connID := createTestConnection(t, env, "search-wq", env.natsURL, nil)
+	connID := connectTo(t, env, "search-wq")
 	js := jetStreamFor(t, env.natsURL)
 	_, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "JOBS", Subjects: []string{"jobs.>"}, Retention: jetstream.WorkQueuePolicy})
 	require.NoError(t, err)
