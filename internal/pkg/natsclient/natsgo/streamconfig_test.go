@@ -137,8 +137,6 @@ func TestCountPurge_CountsWhatAPurgeRemoves(t *testing.T) {
 			assert.Equal(t, purged, count, "%s %+v", name, own)
 		}
 	}
-	_, err := c.CountPurge(t.Context(), "P0-0", entities.StreamPurgeRequest{Sequence: 3, Keep: 3})
-	require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
 }
 
 // TestCountOverLimits_CountsWhatTheServerRemoves saves the limits and compares.

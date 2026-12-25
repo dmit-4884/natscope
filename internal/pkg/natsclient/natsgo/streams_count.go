@@ -16,18 +16,8 @@ import (
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
-func checkPurge(req entities.StreamPurgeRequest) error {
-	if req.Sequence > 0 && req.Keep > 0 {
-		return &errs.NATSValidationError{Description: "a purge takes either a sequence or a number of messages to keep, not both"}
-	}
-	return nil
-}
-
 // CountPurge counts the messages PurgeStream would remove with the same options.
 func (c *Client) CountPurge(ctx context.Context, name string, req entities.StreamPurgeRequest) (uint64, error) {
-	if err := checkPurge(req); err != nil {
-		return 0, err
-	}
 	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
 	defer cancel()
 	stream, info, err := c.streamToCount(ctx, name)
