@@ -137,8 +137,9 @@ func mismatch(d *protoutils.Decoded, data []byte, messageType string) string {
 	}
 }
 
-// DecodeMessages decodes messages through their mappings and, with detect, detected types.
-func (s *Service) DecodeMessages(ctx context.Context, messages []*entities.Message, detect bool) {
+// DecodeMessages decodes messages through their mappings and, with detect, detected types. It hands each to done, unless
+// that is nil, as soon as it is decoded.
+func (s *Service) DecodeMessages(ctx context.Context, messages []*entities.Message, detect bool, done func(*entities.Message)) {
 	started := time.Now()
 	dec := s.newDecoder(ctx, detect)
 	decode := func(ctx context.Context, msg *entities.Message) error {
@@ -149,6 +150,9 @@ func (s *Service) DecodeMessages(ctx context.Context, messages []*entities.Messa
 			return nil
 		}
 		msg.Decoding = dec.Decode(ctx, msg.Subject, data)
+		if done != nil {
+			done(msg)
+		}
 		return nil
 	}
 	s.decodeEach(ctx, messages, decode)

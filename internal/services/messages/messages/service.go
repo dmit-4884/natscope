@@ -63,7 +63,10 @@ func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*e
 		toDecodeList = decodeableMessages(resp.Messages, opts.MaxPayloadBytes)
 	}
 
-	s.protoService.DecodeMessages(ctx, toDecodeList, s.detectsTypes(ctx))
+	// A small compressed payload may decode to megabytes, so no decoded form waits for the rest of the page.
+	s.protoService.DecodeMessages(ctx, toDecodeList, s.detectsTypes(ctx), func(m *entities.Message) {
+		previewDecoded(m, int(opts.MaxPayloadBytes))
+	})
 
 	if opts.MaxPayloadBytes > 0 {
 		truncateMessages(resp.Messages, int(opts.MaxPayloadBytes))
@@ -95,7 +98,7 @@ func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*ent
 	if err != nil {
 		return nil, err
 	}
-	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx))
+	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx), nil)
 	truncateMessages([]*entities.Message{msg}, int(in.MaxPayloadBytes))
 	return msg, nil
 }
@@ -106,7 +109,7 @@ func (s *Service) Next(ctx context.Context, in *entities.MessageNextRequest) (*e
 	if err != nil || msg == nil {
 		return nil, err
 	}
-	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx))
+	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx), nil)
 	return msg, nil
 }
 
@@ -189,18 +192,21 @@ func truncateMessages(messages []*entities.Message, maxBytes int) {
 			m.DataSize = base64DecodedLen(m.DataBase64)
 		}
 		dataTooBig := m.DataSize > maxBytes && len(m.DataBase64) > base64Cap
-		decodedTooBig := m.Decoding != nil && len(m.Decoding.Decoded) > maxBytes
-		if !dataTooBig && !decodedTooBig {
-			continue
-		}
-		m.Truncated = true
 		if dataTooBig {
+			m.Truncated = true
 			m.DataBase64 = strings.Clone(m.DataBase64[:base64Cap])
 		}
-		if decodedTooBig {
-			m.Decoding.Decoded = protoutils.PreviewJSON(m.Decoding.Decoded)
-		}
+		previewDecoded(m, maxBytes)
 	}
+}
+
+// previewDecoded keeps only a preview of a decoded form over maxBytes; 0 keeps it whole.
+func previewDecoded(m *entities.Message, maxBytes int) {
+	if maxBytes <= 0 || m.Decoding == nil || len(m.Decoding.Decoded) <= maxBytes {
+		return
+	}
+	m.Truncated = true
+	m.Decoding.Decoded = protoutils.PreviewJSON(m.Decoding.Decoded)
 }
 
 // base64 emits 4 chars per 3 raw bytes; group sizes for length math.

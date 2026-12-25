@@ -209,7 +209,7 @@ type sizesCodec struct {
 	decoded []int
 }
 
-func (c *sizesCodec) DecodeMessages(_ context.Context, messages []*entities.Message, _ bool) {
+func (c *sizesCodec) DecodeMessages(_ context.Context, messages []*entities.Message, _ bool, _ func(*entities.Message)) {
 	for _, message := range messages {
 		c.decoded = append(c.decoded, message.DataSize)
 	}
@@ -235,4 +235,37 @@ func TestList_LetsOnlyPayloadsItDoesNotDecodeBeCut(t *testing.T) {
 			assert.Equal(t, tt.decoded, codec.decoded)
 		})
 	}
+}
+
+// largeCodec decodes every message to size bytes of JSON and counts the bytes still held when it goes on to the next one.
+type largeCodec struct {
+	noCodec
+	size, held int
+}
+
+func (c *largeCodec) DecodeMessages(_ context.Context, messages []*entities.Message, _ bool, done func(*entities.Message)) {
+	for _, message := range messages {
+		message.Decoding = &entities.DecodeResult{Decoded: json.RawMessage(`"` + strings.Repeat("x", c.size-2) + `"`)}
+		if done != nil {
+			done(message)
+		}
+		c.held += len(message.Decoding.Decoded)
+	}
+}
+
+func TestList_HoldsNoDecodedFormLongerThanItShows(t *testing.T) {
+	t.Parallel()
+	codec := &largeCodec{size: 1 << 20}
+	page, err := New(&pageReader{sizes: make([]int, 50)}, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{})
+	require.NoError(t, err)
+	assert.Less(t, codec.held, 50*int(entities.DefaultMaxPayloadBytesInList))
+	for _, message := range page.Messages {
+		assert.True(t, message.Truncated)
+		assert.True(t, json.Valid(message.Decoding.Decoded))
+	}
+
+	codec = &largeCodec{size: 1 << 20}
+	page, err = New(&pageReader{sizes: []int{1}}, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: new(int32(0))})
+	require.NoError(t, err)
+	assert.Len(t, page.Messages[0].Decoding.Decoded, 1<<20, "whole bodies come with their whole decoded form")
 }

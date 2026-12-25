@@ -52,8 +52,9 @@ type Codec interface {
 	// NewDecoder makes a decoder for payloads that come with a subject; detect finds the types of unmapped ones.
 	NewDecoder(ctx context.Context, detect bool) Decoder
 
-	// DecodeMessages decodes the messages of a page; detect finds the types of unmapped ones.
-	DecodeMessages(ctx context.Context, messages []*entities.Message, detect bool)
+	// DecodeMessages decodes the messages of a page; detect finds the types of unmapped ones. done, if not nil, gets each
+	// message as soon as it is decoded, several at once.
+	DecodeMessages(ctx context.Context, messages []*entities.Message, detect bool, done func(*entities.Message))
 
 	// DetectTypes ranks the message types of one source, or of every enabled source, by how well data decodes as each.
 	DetectTypes(ctx context.Context, data []byte, sourceID string, limit int) ([]entities.TypeCandidate, error)

@@ -189,7 +189,7 @@ message Note { string text = 1; string author = 2; }
 	}
 	page = append(page, message("users.first", user))
 
-	env.svc.DecodeMessages(t.Context(), page, true)
+	env.svc.DecodeMessages(t.Context(), page, true, nil)
 	for _, msg := range page {
 		require.NotNil(t, msg.Decoding, msg.Subject)
 		assert.Equal(t, "page.User", msg.Decoding.MessageType, msg.Subject)
@@ -231,7 +231,7 @@ func TestDecodeMessages_Detect(t *testing.T) {
 
 	auto := newMsg("users.created", userWire("ann"))
 	text := newMsg("logs", []byte("plain text"))
-	env.svc.DecodeMessages(t.Context(), []*entities.Message{auto, text}, true)
+	env.svc.DecodeMessages(t.Context(), []*entities.Message{auto, text}, true, nil)
 
 	require.NotNil(t, auto.Decoding)
 	assert.True(t, auto.Decoding.Auto)
@@ -241,7 +241,7 @@ func TestDecodeMessages_Detect(t *testing.T) {
 	assert.Nil(t, text.Decoding)
 
 	off := newMsg("users.created", userWire("ann"))
-	env.svc.DecodeMessages(t.Context(), []*entities.Message{off}, false)
+	env.svc.DecodeMessages(t.Context(), []*entities.Message{off}, false, nil)
 	assert.Nil(t, off.Decoding)
 }
 
