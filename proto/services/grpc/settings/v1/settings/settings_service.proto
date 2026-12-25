@@ -40,12 +40,6 @@ message UpdateSettingsRequest {
 
   // Behavioral settings: confirm-toggles and destructive-op defaults.
   optional .natscope.types.settings.BehaviorSettings behavior = 5;
-
-  message Options {
-    reserved 1;
-  }
-
-  optional Options options = 99;
 }
 
 message UpdateSettingsResponse {

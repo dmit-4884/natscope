@@ -158,14 +158,6 @@ message UpdateConnectionRequest {
 
   // Optional. Updated label; an empty text removes it.
   optional .natscope.types.nats.ConnectionLabel label = 16;
-
-  // Defines options for the update operation.
-  message Options {
-    reserved 1;
-  }
-
-  // Optional. Additional options for the update operation.
-  optional Options options = 99;
 }
 
 // Defines the response message for updating a saved connection.
@@ -178,14 +170,6 @@ message UpdateConnectionResponse {
 message DeleteConnectionRequest {
   // Required. Unique identifier of the connection to delete. Format: UUID.
   string id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
-
-  // Defines options for the delete operation.
-  message Options {
-    reserved 1;
-  }
-
-  // Optional. Additional options for the delete operation.
-  optional Options options = 99;
 }
 
 // Defines the response message for deleting a saved connection.
