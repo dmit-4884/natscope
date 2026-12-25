@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { formatBytes } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { formatJsonText, minifyJsonText } from '@/utils/jsonText'
@@ -33,12 +34,6 @@ interface JsonEditorProps {
   height?: string
   /** Called on Cmd/Ctrl+Enter */
   onSubmit?: (event: SubmitEvent) => void
-}
-
-function formatByteSize(n: number): string {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`
 }
 
 /** Tailwind height classes mapped to pixel defaults. */
@@ -130,13 +125,13 @@ export default function TemplateJsonEditor({
               }`}
               title={
                 sizeLimitBytes && sizeLimitBytes > 0
-                  ? `Payload size / stream max message size (${formatByteSize(sizeLimitBytes)})`
+                  ? `Payload size / stream max message size (${formatBytes(sizeLimitBytes, 1)})`
                   : 'Payload size'
               }
               data-testid="payload-size"
             >
-              {formatByteSize(sizeBytes)}
-              {sizeLimitBytes && sizeLimitBytes > 0 ? ` / ${formatByteSize(sizeLimitBytes)}` : ''}
+              {formatBytes(sizeBytes, 1)}
+              {sizeLimitBytes && sizeLimitBytes > 0 ? ` / ${formatBytes(sizeLimitBytes, 1)}` : ''}
             </span>
           )}
         </div>

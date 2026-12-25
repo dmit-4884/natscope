@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  formatAgo,
+  formatAgoOrDate,
   formatBytes,
   formatBytesPerSecond,
   formatCount,
@@ -251,5 +253,24 @@ describe('formatters', () => {
     it('formats days with remaining hours', () => {
       expect(formatNsDuration(129600_000_000_000)).toBe('1d 12h')
     })
+  })
+})
+
+describe('formatAgo', () => {
+  const NOW = Date.UTC(2026, 0, 31)
+  const minutes = (n: number) => NOW - n * 60_000
+
+  it('says how long ago in the largest whole unit', () => {
+    expect(formatAgo(NOW + 5_000, NOW)).toBe('just now')
+    expect(formatAgo(NOW - 42_000, NOW)).toBe('42s ago')
+    expect(formatAgo(minutes(5), NOW)).toBe('5m ago')
+    expect(formatAgo(minutes(3 * 60), NOW)).toBe('3h ago')
+    expect(formatAgo(minutes(2 * 24 * 60), NOW)).toBe('2d ago')
+  })
+
+  it('leaves out the seconds and gives the date after a week', () => {
+    expect(formatAgoOrDate(NOW - 42_000, NOW)).toBe('just now')
+    expect(formatAgoOrDate(minutes(5), NOW)).toBe('5m ago')
+    expect(formatAgoOrDate(new Date(2026, 0, 2), new Date(2026, 0, 31).getTime())).toBe('2026-01-02')
   })
 })

@@ -22,7 +22,7 @@ import {
 } from '@/components/ui'
 import { useAddressState } from '@/hooks/useAddressState'
 import { datedFileName, downloadBlob } from '@/utils/download'
-import { formatCount, formatDateTime, formatTime } from '@/utils/formatters'
+import { formatAgo, formatCount, formatDateTime, formatTime } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { useConnectionPaths } from '@/contexts/connection'
 import { AccessDeniedState } from '../common/access/AccessDeniedState'
@@ -33,7 +33,6 @@ import { getFilterSubjectsArray } from '../streams/consumers/consumerUtils'
 import {
   buildRows,
   filterRows,
-  formatAgo,
   inOrder,
   isConsumerSortKey,
   nextSort,
@@ -138,7 +137,7 @@ function columns(now: number): DataTableColumn<ConsumerRow>[] {
         }
         return (
           <span className="text-xs text-content-secondary whitespace-nowrap" title={at != null ? formatDateTime(at) : undefined}>
-            {formatAgo(at, consumer.time_stamp ?? now)}
+            {at != null ? formatAgo(at, consumer.time_stamp ?? now) : 'never'}
           </span>
         )
       },

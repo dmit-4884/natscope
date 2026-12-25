@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import type { SavedConnection } from '@/api/connections'
 import { stripErrorCodePrefix } from '@/api/errors'
 import { Badge, LockClosedIcon, RowActionButton } from '@/components/ui'
-import { formatDate } from '@/utils/formatters'
+import { formatAgoOrDate } from '@/utils/formatters'
 import type { ConnectionStatus } from '@/contexts/connection'
 import { ConnectionBadges } from '../ConnectionBadges'
 import { STATUS_VIEW } from '../statusView'
@@ -19,22 +19,6 @@ interface Props {
   onDuplicate?: () => void
   onEdit?: () => void
   onDelete?: () => void
-}
-
-/** Render an absolute timestamp as "X seconds/minutes/hours/days ago". */
-function relativeTime(ms: number): string {
-  if (!ms) return ''
-  const diff = Date.now() - ms
-  if (diff < 0) return 'just now'
-  const sec = Math.round(diff / 1000)
-  if (sec < 60) return 'just now'
-  const min = Math.round(sec / 60)
-  if (min < 60) return `${min} min ago`
-  const hour = Math.round(min / 60)
-  if (hour < 24) return `${hour}h ago`
-  const day = Math.round(hour / 24)
-  if (day < 7) return `${day}d ago`
-  return formatDate(ms)
 }
 
 export function ConnectionCard({
@@ -143,7 +127,7 @@ export function ConnectionCard({
             {meta && meta.lastTestedAt > 0 && (
               <span className="text-2xs text-content-muted">
                 {meta.lastSuccess ? '' : 'fail · '}
-                {relativeTime(meta.lastTestedAt)}
+                {meta.lastTestedAt ? formatAgoOrDate(meta.lastTestedAt) : ''}
               </span>
             )}
           </div>

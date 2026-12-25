@@ -50,6 +50,27 @@ export function toDate(date: DateInput): Date {
   return new Date(date)
 }
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+/** How long before now a time was, such as "5m ago". */
+export function formatAgo(timestamp: DateInput, now = Date.now()): string {
+  const diff = now - toDate(timestamp).getTime()
+  if (diff < 0) return 'just now'
+  if (diff < MINUTE_MS) return `${Math.floor(diff / 1000)}s ago`
+  if (diff < HOUR_MS) return `${Math.floor(diff / MINUTE_MS)}m ago`
+  if (diff < DAY_MS) return `${Math.floor(diff / HOUR_MS)}h ago`
+  return `${Math.floor(diff / DAY_MS)}d ago`
+}
+
+/** How long ago a time was, without the seconds of a text that stands still; the date after a week. */
+export function formatAgoOrDate(timestamp: DateInput, now = Date.now()): string {
+  const diff = now - toDate(timestamp).getTime()
+  if (diff < MINUTE_MS) return 'just now'
+  return diff < 7 * DAY_MS ? formatAgo(timestamp, now) : formatDate(timestamp)
+}
+
 /** Format a timestamp per user's configurable format setting. */
 export function formatTimestamp(
   timestamp: DateInput,
@@ -57,15 +78,8 @@ export function formatTimestamp(
 ): string {
   const d = toDate(timestamp)
   switch (fmt) {
-    case 'relative': {
-      const now = Date.now()
-      const diff = now - d.getTime()
-      if (diff < 0) return 'just now'
-      if (diff < 60000) return `${Math.floor(diff / 1000)}s ago`
-      if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`
-      if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`
-      return `${Math.floor(diff / 86400000)}d ago`
-    }
+    case 'relative':
+      return formatAgo(d)
     case 'iso':
       return format(d, "yyyy-MM-dd'T'HH:mm:ssxxx")
     case 'absolute':

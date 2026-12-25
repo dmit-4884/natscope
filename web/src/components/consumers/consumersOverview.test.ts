@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { ConsumersOverview } from '@/api/stats'
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
-import { buildRows, filterRows, firstDirection, formatAgo, rowsToCsv, rowsToJson, sortRows } from './consumersOverview'
+import { buildRows, filterRows, firstDirection, rowsToCsv, rowsToJson, sortRows } from './consumersOverview'
 
 const NOW = Date.UTC(2026, 9, 5, 12, 0, 0)
 
@@ -95,16 +95,6 @@ describe('exports', () => {
   })
 })
 
-describe('formatAgo', () => {
-  it('says how long ago in the largest whole unit', () => {
-    expect(formatAgo(NOW - 2_000, NOW)).toBe('just now')
-    expect(formatAgo(NOW - 42_000, NOW)).toBe('42s ago')
-    expect(formatAgo(NOW - 5 * 60_000, NOW)).toBe('5m ago')
-    expect(formatAgo(NOW - 3 * 3_600_000, NOW)).toBe('3h ago')
-    expect(formatAgo(NOW - 2 * 86_400_000, NOW)).toBe('2d ago')
-    expect(formatAgo(undefined, NOW)).toBe('never')
-  })
-})
 
 describe('sortRows', () => {
   const rows = buildRows(overview, NOW)

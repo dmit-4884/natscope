@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { describeFailure, getErrorMessage } from '@/api/errors'
 import { saveEdit } from '@/hooks/saveEdit'
 import { toast } from '@/utils/toast'
-import { formatDate, formatDateTime } from '@/utils/formatters'
+import { formatAgoOrDate, formatDateTime } from '@/utils/formatters'
 import { holdsText } from '@/utils/holdsText'
 import { plural } from '@/utils/plural'
 import { toggled } from '@/utils/toggled'
@@ -40,15 +40,6 @@ type ModalState =
   | { kind: 'duplicate'; initial: TemplateValues }
 
 const sortByUpdatedDesc = (a: MessageTemplate, b: MessageTemplate) => b.updatedAt - a.updatedAt
-
-function formatRelative(ts: number): string {
-  const diff = Date.now() - ts
-  if (diff < 60_000) return 'just now'
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d ago`
-  return formatDate(ts)
-}
 
 function headerCount(headers?: Record<string, string[]>): number {
   return Object.values(headers ?? {}).flat().length
@@ -344,7 +335,7 @@ export default function TemplatesPage() {
       width: 'w-32',
       render: (t) => (
         <span className="text-xs text-content-tertiary" title={formatDateTime(t.updatedAt)}>
-          {formatRelative(t.updatedAt)}
+          {formatAgoOrDate(t.updatedAt)}
         </span>
       ),
     },
