@@ -1,5 +1,6 @@
 import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { NS_PER_MS } from '@/utils/duration'
 import type { ConsumerInfo, Message } from '@/types/nats'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
 import { changedSettings } from '@/api/configChanged'
@@ -236,7 +237,7 @@ export default function StreamConsumersTab() {
     if (confirmAction.type === 'delete') {
       await performDeleteConsumer(confirmAction.consumer)
     } else if (confirmAction.type === 'pause') {
-      const pauseUntil = new Date(Date.now() + (confirmAction.pauseNs ?? DEFAULT_PAUSE_NS) / 1_000_000)
+      const pauseUntil = new Date(Date.now() + (confirmAction.pauseNs ?? DEFAULT_PAUSE_NS) / NS_PER_MS)
       try {
         await pauseConsumer.mutateAsync({
           name: confirmAction.consumer.name,

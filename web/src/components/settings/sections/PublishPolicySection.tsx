@@ -1,9 +1,9 @@
+import { NS_PER_SECOND } from '@/utils/duration'
 import { DurationField } from '@/components/ui'
 import { SETTING_BOUNDS, type PublishPolicyInput } from '@/contexts/settings'
 import { Section, Field } from '../SettingsPrimitives'
 import type { HelpKey } from '../helpContent'
 
-const SECOND = 1_000_000_000
 
 interface Props {
   value: PublishPolicyInput
@@ -25,11 +25,11 @@ export function PublishPolicySection({ value, onChange, isOpen, onToggle, onHelp
         <DurationField
           size="sm"
           required
-          min={SETTING_BOUNDS.publishTimeoutSec.min * SECOND}
-          max={SETTING_BOUNDS.publishTimeoutSec.max * SECOND}
+          min={SETTING_BOUNDS.publishTimeoutSec.min * NS_PER_SECOND}
+          max={SETTING_BOUNDS.publishTimeoutSec.max * NS_PER_SECOND}
           wholeSeconds
-          value={(value.publishTimeoutSec ?? 10) * SECOND}
-          onChange={(ns) => onChange({ publishTimeoutSec: ns / SECOND })}
+          value={(value.publishTimeoutSec ?? 10) * NS_PER_SECOND}
+          onChange={(ns) => onChange({ publishTimeoutSec: ns / NS_PER_SECOND })}
         />
       </Field>
     </Section>

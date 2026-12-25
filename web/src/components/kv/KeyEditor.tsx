@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { NS_PER_MS } from '@/utils/duration'
 import { getErrorMessage, isKeyNotFound } from '@/api/errors'
 import { Alert, Badge, Button, QueryErrorState, Spinner, SubmitButton } from '@/components/ui'
 import { useKVKey, useSaveKVKey } from '@/contexts/kv'
@@ -149,7 +150,7 @@ export function KeyEditor({ connectionId, bucket, name, bucketTtl, draft, onDraf
             <span>Last updated: {formatDateTime(entry.created)}</span>
             {entry.ttl && (
               <span data-testid="kv-key-expiry">
-                TTL {formatNsDuration(entry.ttl)}, expires {formatDateTime(entry.created + entry.ttl / 1_000_000)}
+                TTL {formatNsDuration(entry.ttl)}, expires {formatDateTime(entry.created + entry.ttl / NS_PER_MS)}
               </span>
             )}
           </span>

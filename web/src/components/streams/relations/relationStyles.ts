@@ -1,3 +1,4 @@
+import { NS_PER_SECOND } from '@/utils/duration'
 import type { ExternalStreamRef, StreamRelationEdge, StreamRelationKind } from '@/types/nats'
 import { formatDuration, formatNumber } from '@/utils/formatters'
 
@@ -32,7 +33,7 @@ export const RELATION_STYLES: Record<
 
 export function lastSeen(activeNs: number): string {
   if (activeNs < 0) return 'never'
-  if (activeNs < 1_000_000_000) return 'just now'
+  if (activeNs < NS_PER_SECOND) return 'just now'
   return `${formatDuration(Math.floor(activeNs / 1_000_000_000))} ago`
 }
 

@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { NS_PER_MS } from '@/utils/duration'
 import * as api from '@/api/management'
 import { isBucketNotFound } from '@/api/errors'
 import { useConnectionQuery } from '@/hooks/useConnectionQuery'
 import type { KVEntry } from '@/types/management'
 import { kvKeys } from './kvKeys'
 
-const NS_PER_MS = 1_000_000
 /** The clocks of the browser and of NATS differ, and NATS takes its time to remove what expired. */
 const EXPIRED_RECHECK_MS = 5_000
 /** A timer of a browser does not run for longer than 24 days. */

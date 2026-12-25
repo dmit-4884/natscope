@@ -1,3 +1,4 @@
+import { NS_PER_MS } from '@/utils/duration'
 import { getAccessDenial } from '@/api/errors'
 import type { RequestEntry } from '@/contexts/messages'
 import type { MessageHeaders } from '@/types/messages'
@@ -22,7 +23,7 @@ export function serviceErrorOf(headers: MessageHeaders | undefined): ServiceErro
 }
 
 export function replyMeta(reply: { duration_ms: number; size: number }): string {
-  return `${formatNanoseconds(Math.round(reply.duration_ms * 1_000_000))} · ${formatBytes(reply.size)}`
+  return `${formatNanoseconds(Math.round(reply.duration_ms * NS_PER_MS))} · ${formatBytes(reply.size)}`
 }
 
 export function describeOutcome(state: RequestEntry['state']): { tone: OutcomeTone; text: string } {

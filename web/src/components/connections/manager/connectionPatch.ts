@@ -1,3 +1,4 @@
+import { NS_PER_MS } from '@/utils/duration'
 import type { AuthMethod, CreateConnectionRequest, SavedConnection, TestConnectionRequest, UpdateConnectionRequest } from '@/api/connections'
 import { leadsTo, parseServerUrls, toApiAuthConfig, toApiConnectionConfig, toApiTlsConfig, type AuthConfigInput } from '@/contexts/connection'
 import { stableJson } from '@/utils/stableJson'
@@ -18,7 +19,6 @@ function authFields(form: ConnectionFormData) {
   }
 }
 
-const NS_PER_MS = 1_000_000
 
 function connectionConfig(form: ConnectionFormData, saved: SavedConnection['connection']) {
   const connectTimeout = form.connectTimeout === DEFAULT_CONNECT_TIMEOUT ? undefined : form.connectTimeout / NS_PER_MS

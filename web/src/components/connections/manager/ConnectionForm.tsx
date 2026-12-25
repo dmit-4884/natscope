@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { NS_PER_SECOND } from '@/utils/duration'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { pickTextFile } from '@/utils/textFile'
 import { CloseIcon, DurationField, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Spinner, Toggle } from '@/components/ui'
@@ -32,7 +33,6 @@ interface Props {
   toReenter?: SecretsToReenter | null
 }
 
-const NS_PER_SECOND = 1_000_000_000
 
 const COLOR_NAMES: Record<LabelColor, string> = {
   gray: 'Gray',

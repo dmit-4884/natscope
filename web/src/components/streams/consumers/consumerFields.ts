@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { NS_PER_MS, NS_PER_SECOND } from '@/utils/duration'
 import type { FormSection } from '@/components/common/forms/ConfigForm'
 import { ONLY_AT_CREATION, schemaOf, type FieldDef, type FieldSet } from '@/components/common/forms/fields'
 import type { ConsumerCreateRequest } from '@/types/management'
@@ -20,8 +21,6 @@ export const CONSUMER_SECTIONS: Record<SectionKey, FormSection> = {
   metadata: { label: 'Metadata' },
 }
 
-const MS = 1_000_000
-const SECOND = 1000 * MS
 
 type Def = FieldDef<ConsumerCreateRequest>
 
@@ -83,7 +82,7 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
     locked: ONLY_AT_CREATION, cli: 'ack', cliOff: 'ack=explicit', refusal: /ack policy|explicit ack/i,
   },
   ack_wait: {
-    label: 'Ack Wait', kind: 'duration', section: 'ack', fallback: 30 * SECOND, help: 'How long a client may take to ack before the message goes out again. 0 for the default, 30s.',
+    label: 'Ack Wait', kind: 'duration', section: 'ack', fallback: 30 * NS_PER_SECOND, help: 'How long a client may take to ack before the message goes out again. 0 for the default, 30s.',
     cli: 'wait', refusal: /ack wait/i,
   },
   backoff: {
@@ -113,7 +112,7 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
   },
   deliver_group: { label: 'Deliver Group', kind: 'text', section: 'push', placeholder: 'Optional queue group', help: 'The members of this queue group share the messages.', cli: 'deliver-group', refusal: /deliver group/i },
   idle_heartbeat: {
-    label: 'Idle Heartbeat', kind: 'duration', section: 'push', min: 100 * MS, help: 'How often the server says that it is there while it has nothing to deliver. 0 for never.',
+    label: 'Idle Heartbeat', kind: 'duration', section: 'push', min: 100 * NS_PER_MS, help: 'How often the server says that it is there while it has nothing to deliver. 0 for never.',
     locked: ONLY_AT_CREATION, cli: 'heartbeat', refusal: /heart ?beat/i,
   },
   flow_control: {
@@ -127,7 +126,7 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
   },
   max_batch: pullLimit('Max Batch', 'max-pull-batch', 'Messages one pull request may ask for.', /max.*batch/i),
   max_bytes: pullLimit('Max Bytes', 'max-pull-bytes', 'Bytes one pull request may ask for.', /max.*bytes/i, { kind: 'bytes', max: INT64_MAX }),
-  max_expires: pullLimit('Max Expires', 'max-pull-expire', 'The longest a pull request may wait.', /expire/i, { kind: 'duration', min: MS, max: undefined }),
+  max_expires: pullLimit('Max Expires', 'max-pull-expire', 'The longest a pull request may wait.', /expire/i, { kind: 'duration', min: NS_PER_MS, max: undefined }),
   priority_policy: {
     label: 'Priority Policy', kind: 'choice', section: 'priority', requires: 'priorityGroups',
     help: 'Pull requests name a group. Pinned client sends everything to one client until it goes idle, Overflow serves a client only when others fall behind, Prioritized prefers clients with a lower number.',
@@ -144,11 +143,11 @@ export const CONSUMER_FIELDS: FieldSet<ConsumerCreateRequest> = {
     label: 'Groups', kind: 'texts', section: 'priority', placeholder: 'jobs', help: 'Up to 16 letters, digits or / _ = - each.', refusal: /priority ?groups?/i,
   },
   priority_timeout: {
-    label: 'Pinned TTL', kind: 'duration', section: 'priority', min: SECOND, fallback: 120 * SECOND, help: 'How long the pinned client may be idle before another one takes its place. 0 for the default, 2m.',
+    label: 'Pinned TTL', kind: 'duration', section: 'priority', min: NS_PER_SECOND, fallback: 120 * NS_PER_SECOND, help: 'How long the pinned client may be idle before another one takes its place. 0 for the default, 2m.',
     cli: 'pinned-ttl', refusal: /pinned ttl/i,
   },
   inactive_threshold: {
-    label: 'Inactive Threshold', kind: 'duration', section: 'storage', min: MS, help: 'Removes the consumer once nobody has used it for this long, a durable one too. 0 for the default: 5s for an ephemeral consumer, never for a durable one.',
+    label: 'Inactive Threshold', kind: 'duration', section: 'storage', min: NS_PER_MS, help: 'Removes the consumer once nobody has used it for this long, a durable one too. 0 for the default: 5s for an ephemeral consumer, never for a durable one.',
     cli: 'inactive-threshold', refusal: /inactive/i,
   },
   num_replicas: { label: 'Replicas', kind: 'number', section: 'storage', max: 5, help: 'Copies of its state in the cluster. 0 for as many as the stream has.', cli: 'replicas', refusal: /replica/i },

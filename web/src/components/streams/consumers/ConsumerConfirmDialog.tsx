@@ -1,3 +1,4 @@
+import { NS_PER_MINUTE } from '@/utils/duration'
 import { DurationField, Int64Field } from '@/components/ui'
 import { ConnectionConfirm } from '@/components/connections/ConnectionConfirm'
 import type { ConsumerInfo } from '@/types/nats'
@@ -5,9 +6,8 @@ import { formatCount } from '@/utils/formatters'
 import { UINT64_MAX, type Int } from '@/utils/numbers'
 import { plural } from '@/utils/plural'
 
-const MINUTE = 60_000_000_000
-export const DEFAULT_PAUSE_NS = 5 * MINUTE
-const MAX_PAUSE_NS = 365 * 24 * 60 * MINUTE
+export const DEFAULT_PAUSE_NS = 5 * NS_PER_MINUTE
+const MAX_PAUSE_NS = 365 * 24 * 60 * NS_PER_MINUTE
 
 const RESETTABLE_TO_SEQUENCE = new Set(['all', 'by_start_sequence', 'by_start_time'])
 
@@ -136,7 +136,7 @@ export function ConsumerConfirmDialog({ action, retention, onChange, onCancel, o
           <DurationField
             id="consumer-pause-duration"
             required
-            min={MINUTE}
+            min={NS_PER_MINUTE}
             max={MAX_PAUSE_NS}
             value={action.pauseNs ?? DEFAULT_PAUSE_NS}
             onChange={(pauseNs) => onChange({ ...action, pauseNs })}

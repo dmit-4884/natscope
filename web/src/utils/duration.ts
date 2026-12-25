@@ -1,11 +1,16 @@
 import type { Parsed } from './numbers'
 
+/** The durations of NATS are in nanoseconds. */
+export const NS_PER_MS = 1_000_000
+export const NS_PER_SECOND = 1_000 * NS_PER_MS
+export const NS_PER_MINUTE = 60 * NS_PER_SECOND
+
 const UNITS = [
   ['d', 86_400_000_000_000],
   ['h', 3_600_000_000_000],
-  ['m', 60_000_000_000],
-  ['s', 1_000_000_000],
-  ['ms', 1_000_000],
+  ['m', NS_PER_MINUTE],
+  ['s', NS_PER_SECOND],
+  ['ms', NS_PER_MS],
   ['us', 1_000],
   ['ns', 1],
 ] as const
@@ -30,13 +35,11 @@ export function parseDuration(text: string): Parsed<number> {
   return { value: Math.round(ns) }
 }
 
-const MIN_TTL_NS = 1_000_000_000
-
 /** The life of one message or key: at least a second, or no text for none of its own. */
 export function parseTtl(text: string): Parsed<number | undefined> {
   if (text.trim() === '') return { value: undefined }
   const parsed = parseDuration(text)
-  return parsed.error === undefined && parsed.value < MIN_TTL_NS ? { error: 'Enter 1s or more' } : parsed
+  return parsed.error === undefined && parsed.value < NS_PER_SECOND ? { error: 'Enter 1s or more' } : parsed
 }
 
 /** Nanoseconds as text that parseDuration reads back to the same value, like 7d, 1h30m or 250ms. */

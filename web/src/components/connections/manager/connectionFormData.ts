@@ -1,3 +1,4 @@
+import { NS_PER_MS } from '@/utils/duration'
 import type { AuthMethod, LabelColor, SavedConnection } from '@/api/connections'
 import { inboxPrefixError, jetStreamTargetErrors, parseServerUrls } from '@/contexts/connection'
 
@@ -72,7 +73,6 @@ export const AUTH_LABELS: Record<AuthMethod, string> = {
 /** The most characters the server takes. */
 export const MAX_CONNECTION_NAME = 256
 
-const NS_PER_MS = 1_000_000
 /** What the server takes when a connection sets none. */
 export const DEFAULT_CONNECT_TIMEOUT = 10_000 * NS_PER_MS
 

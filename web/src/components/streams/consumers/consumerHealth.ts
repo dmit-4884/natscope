@@ -1,3 +1,4 @@
+import { NS_PER_MS } from '@/utils/duration'
 import type { ConsumerInfo, StreamInfo } from '@/types/nats'
 import { formatCount, formatDateTime, formatDuration, formatNsDuration } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -60,7 +61,7 @@ function pausedIssue(consumer: ConsumerInfo): ConsumerIssue {
 function ackLimitIssue(consumer: ConsumerInfo, now: number): ConsumerIssue {
   const max = consumer.config?.max_ack_pending ?? 0
   const lastAck = consumer.ack_floor?.last_active
-  const ackWait = (consumer.config?.ack_wait ?? 0) / 1_000_000
+  const ackWait = (consumer.config?.ack_wait ?? 0) / NS_PER_MS
   const silence = lastAck == null ? Infinity : now - lastAck
   const atLimit = `${waiting(consumer.num_ack_pending)} for an ack, the most this consumer allows (max ack pending ${formatCount(max)}).`
   const atWork = { kind: 'at_ack_limit', severity: 'warning', label: 'At its ack limit' } as const

@@ -8,7 +8,7 @@ import {
 } from '@/components/common/forms/configSchemas'
 import { ONCE_ON, ONLY_AT_CREATION, schemaOf, type FieldDef, type FieldSet } from '@/components/common/forms/fields'
 import type { StreamConfig, StreamConsumerLimits, StreamPlacement, StreamRePublish, StreamSource, SubjectTransform } from '@/types/nats'
-import { goDuration } from '@/utils/duration'
+import { goDuration, NS_PER_MS, NS_PER_SECOND } from '@/utils/duration'
 import { acceptingInfo } from '@/utils/jsonConfig'
 import { INT32_MAX, INT64_MAX, UINT64_MAX } from '@/utils/numbers'
 import { shellQuote as sq } from '@/utils/shell'
@@ -27,7 +27,6 @@ export const STREAM_SECTIONS = {
   metadata: { label: 'Metadata' },
 } as const
 
-const MS = 1_000_000
 
 type Def = FieldDef<StreamConfig>
 
@@ -61,7 +60,7 @@ export const STREAM_FIELDS: FieldSet<StreamConfig> = {
   max_msgs: limit('Max Messages', 'max-msgs', /max_msgs\b/i),
   max_bytes: limit('Max Bytes', 'max-bytes', /max.?bytes|max stream bytes|storage resources|memory resources/i, { kind: 'bytes' }),
   max_age: {
-    label: 'Max Age', kind: 'duration', section: 'limits', min: 100 * MS, help: 'Like 7d, 12h or 30m. 0 for no limit.',
+    label: 'Max Age', kind: 'duration', section: 'limits', min: 100 * NS_PER_MS, help: 'Like 7d, 12h or 30m. 0 for no limit.',
     cli: 'max-age', refusal: /^(?!.*duplicates).*max age/i,
   },
   max_msg_size: limit('Max Message Size', 'max-msg-size', /max.?(message|msg).?size/i, { kind: 'bytes', max: INT32_MAX }),
@@ -98,7 +97,7 @@ export const STREAM_FIELDS: FieldSet<StreamConfig> = {
     cli: 'compression', refusal: /compression/i,
   },
   duplicate_window: {
-    label: 'Duplicate Window', kind: 'duration', section: 'advanced', min: 100 * MS,
+    label: 'Duplicate Window', kind: 'duration', section: 'advanced', min: 100 * NS_PER_MS,
     help: 'How long a repeated Nats-Msg-Id is dropped, 100ms or more. 0 means the default of the server: 2m, or Max Age if that is shorter. Only a stream with sources or a mirror has none at 0.',
     cli: 'dupe-window', cliOff: 'dupe-window=0', refusal: /duplicates? window/i,
   },
@@ -119,7 +118,7 @@ export const STREAM_FIELDS: FieldSet<StreamConfig> = {
     requires: 'messageTtl', locked: onceOn('allow_msg_ttl'), refusal: /message TTL/i,
   }),
   subject_delete_marker_ttl: {
-    label: 'Delete Marker TTL', kind: 'duration', section: 'advanced', min: 1000 * MS, requires: 'messageTtl',
+    label: 'Delete Marker TTL', kind: 'duration', section: 'advanced', min: NS_PER_SECOND, requires: 'messageTtl',
     help: 'Leaves a marker for this long when Max Age removes the last message of a subject; 1s or more, 0 for none. Turns on per-message TTL and rollups. Requires NATS 2.11+.',
     cli: 'subject-del-markers-ttl', refusal: /delete marker/i,
   },
