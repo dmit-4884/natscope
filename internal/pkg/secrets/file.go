@@ -184,16 +184,21 @@ func (f *File) persist(data map[string]map[string]string) error {
 	blob := append([]byte(fileMagic), nonce...)
 	blob = f.aead.Seal(blob, nonce, plain, nil)
 
-	tmp := f.path + ".tmp"
-	if err := writeFileSync(tmp, blob, filePerm); err != nil {
-		_ = os.Remove(tmp) //nolint:errcheck // best-effort cleanup
-		return coreerrs.WrapOperation(err, "write vault file")
+	return coreerrs.WrapOperation(replaceFile(f.path, blob), "write vault file")
+}
+
+// replaceFile gives path the content data as a whole or not at all, whenever the program or the power fails.
+func replaceFile(path string, data []byte) error {
+	tmp := path + ".tmp"
+	err := writeFileSync(tmp, data, filePerm)
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	if err := os.Rename(tmp, f.path); err != nil {
+	if err != nil {
 		_ = os.Remove(tmp) //nolint:errcheck // best-effort cleanup
-		return coreerrs.WrapOperation(err, "replace vault file")
+		return err
 	}
-	syncDir(filepath.Dir(f.path))
+	syncDir(filepath.Dir(path))
 	return nil
 }
 
@@ -252,7 +257,8 @@ func loadOrCreateKey(path, hexKey string) ([]byte, error) {
 		if _, rErr := rand.Read(key); rErr != nil {
 			return nil, coreerrs.WrapOperation(rErr, "generate vault key")
 		}
-		if wErr := os.WriteFile(path, []byte(hex.EncodeToString(key)+"\n"), filePerm); wErr != nil {
+		// Secrets are encrypted with the key from now on, and none of them opens without it.
+		if wErr := replaceFile(path, []byte(hex.EncodeToString(key)+"\n")); wErr != nil {
 			return nil, coreerrs.WrapOperation(wErr, "write vault key file")
 		}
 		return key, nil

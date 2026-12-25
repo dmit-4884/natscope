@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/pkg/secrets"
@@ -225,4 +226,30 @@ func TestFileFailedWriteChangesNothing(t *testing.T) {
 	got, err := v.Get(t.Context(), "conn", "id-1")
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"password": "pw"}, got)
+}
+
+// TestFileKeyIsWrittenWholeOrNotAtAll fails and interrupts the first start at the key: the next one has a vault that keeps
+// its secrets.
+func TestFileKeyIsWrittenWholeOrNotAtAll(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key, half := filepath.Join(dir, "vault.key"), filepath.Join(dir, "vault.key.tmp")
+
+	require.NoError(t, os.MkdirAll(filepath.Join(half, "in-the-way"), 0o700))
+	_, err := secrets.NewFile(dir, "")
+	require.Error(t, err)
+	assert.NoFileExists(t, key, "a key that cannot be written completely is no key")
+	require.NoError(t, os.RemoveAll(half))
+
+	require.NoError(t, os.WriteFile(half, []byte("abcdef"), 0o600))
+	vault, err := secrets.NewFile(dir, "")
+	require.NoError(t, err)
+	assert.NoFileExists(t, half)
+	require.NoError(t, vault.Put(t.Context(), "connections", "1", map[string]string{"password": "p"}))
+
+	reopened, err := secrets.NewFile(dir, "")
+	require.NoError(t, err)
+	kept, err := reopened.Get(t.Context(), "connections", "1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"password": "p"}, kept)
 }
