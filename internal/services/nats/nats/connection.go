@@ -61,24 +61,6 @@ func (s *Service) Subscribe(
 	return c.Subscribe(ctx, subject, handler, onDenied)
 }
 
-// MicroInfo collects every NATS Micro service instance's answer to $SRV.INFO.
-func (s *Service) MicroInfo(ctx context.Context, connectionID string) ([]entities.MicroReport, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.MicroInfo(ctx)
-}
-
-// MicroStats collects every NATS Micro service instance's answer to $SRV.STATS.
-func (s *Service) MicroStats(ctx context.Context, connectionID string) ([]entities.MicroReport, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.MicroStats(ctx)
-}
-
 // LinkDown reports whether the pooled connection for connectionID has lost its server.
 func (s *Service) LinkDown(connectionID string) bool {
 	c, ok := s.pool.Pooled(connectionID)

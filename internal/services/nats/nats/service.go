@@ -41,6 +41,19 @@ func New(dialer natsclient.Dialer, connStore connectionsStorage.Storage) *Servic
 	}
 }
 
+// As gives the clients of s in the role that narrow picks, such as func(c natsclient.Client) natsclient.KVStore { return c }.
+// It is the only way from the pool to a consumer, so what the pool puts around a client holds for every role.
+func As[Role any](s *Service, narrow func(natsclient.Client) Role) natssvc.ClientAs[Role] {
+	return func(ctx context.Context, connectionID string) (Role, error) {
+		c, err := s.pool.Client(ctx, connectionID)
+		if err != nil {
+			var none Role
+			return none, err
+		}
+		return narrow(c), nil
+	}
+}
+
 // client returns a live client for the connection ID.
 func (s *Service) client(ctx context.Context, connectionID string) (natsclient.Client, error) {
 	return s.pool.Client(ctx, connectionID)
@@ -66,7 +79,6 @@ var (
 	_ natssvc.Publisher         = (*Service)(nil)
 	_ natssvc.Requester         = (*Service)(nil)
 	_ natssvc.Subscriber        = (*Service)(nil)
-	_ natssvc.ServiceDiscoverer = (*Service)(nil)
 	_ natssvc.StatsReader       = (*Service)(nil)
 	_ natssvc.KVStore           = (*Service)(nil)
 	_ natssvc.ObjectStore       = (*Service)(nil)

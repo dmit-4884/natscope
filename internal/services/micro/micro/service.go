@@ -10,6 +10,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	slogx "github.com/altessa-s/go-slogx"
@@ -27,15 +28,15 @@ var _ microsvc.Service = (*Service)(nil)
 
 // Service implements microsvc.Service.
 type Service struct {
-	nats     natssvc.ServiceDiscoverer
+	clients  natssvc.ClientAs[natsclient.ServiceDiscoverer]
 	registry protosvc.Registry
 	logger   *slog.Logger
 }
 
 // New creates a discovery service.
-func New(nats natssvc.ServiceDiscoverer, registry protosvc.Registry) *Service {
+func New(clients natssvc.ClientAs[natsclient.ServiceDiscoverer], registry protosvc.Registry) *Service {
 	return &Service{
-		nats:     nats,
+		clients:  clients,
 		registry: registry,
 		logger:   slog.Default().With(slogx.Module("service:micro")),
 	}
@@ -43,7 +44,11 @@ func New(nats natssvc.ServiceDiscoverer, registry protosvc.Registry) *Service {
 
 // ListServices lists the running services with the user's access to their info and stats.
 func (s *Service) ListServices(ctx context.Context, connectionID string, skipStats bool) (*entities.MicroDiscovery, error) {
-	infos, err := s.nats.MicroInfo(ctx, connectionID)
+	client, err := s.clients(ctx, connectionID)
+	if err != nil {
+		return nil, coreerrs.WrapOperation(err, "discover services")
+	}
+	infos, err := client.MicroInfo(ctx)
 	infoAccess, err := accessOf(infoSubject, err)
 	if err != nil {
 		return nil, coreerrs.WrapOperation(err, "discover services")
@@ -55,7 +60,7 @@ func (s *Service) ListServices(ctx context.Context, connectionID string, skipSta
 
 	var stats []entities.MicroReport
 	if !skipStats {
-		stats, err = s.nats.MicroStats(ctx, connectionID)
+		stats, err = client.MicroStats(ctx)
 		statsAccess, accessErr := accessOf(statsSubject, err)
 		if accessErr != nil {
 			s.logger.WarnContext(ctx, "failed to read service statistics", slogx.Error(accessErr))

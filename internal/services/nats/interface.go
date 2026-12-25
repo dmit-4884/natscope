@@ -12,6 +12,11 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
+// ClientAs gives the live client of a connection in one of its roles, dialing first when there is none. The role is all a
+// consumer sees: with ClientAs[natsclient.StreamReader] it cannot write. Get the client once per request and do not keep
+// it: a connection may be edited, and its client is closed then.
+type ClientAs[Role any] func(ctx context.Context, connectionID string) (Role, error)
+
 // ConnectionManager manages the lifecycle and health of NATS connections.
 // Thread-safe; connection IDs are SavedConnection.Id, connected lazily via
 // getConnection.
@@ -268,15 +273,6 @@ type Subscriber interface {
 
 	// Reconnects counts how often the pooled connection for connectionID came back after it had lost its server.
 	Reconnects(connectionID string) uint64
-}
-
-// ServiceDiscoverer asks NATS Micro services about themselves over $SRV.
-type ServiceDiscoverer interface {
-	// MicroInfo collects every instance's answer to $SRV.INFO.
-	MicroInfo(ctx context.Context, connectionID string) ([]entities.MicroReport, error)
-
-	// MicroStats collects every instance's answer to $SRV.STATS.
-	MicroStats(ctx context.Context, connectionID string) ([]entities.MicroReport, error)
 }
 
 // StatsReader reports aggregated stream/consumer statistics and server info.

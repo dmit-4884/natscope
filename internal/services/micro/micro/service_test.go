@@ -14,23 +14,24 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
 
 type fakeDiscoverer struct {
-	natssvc.ServiceDiscoverer
+	natsclient.ServiceDiscoverer
 	infos, stats      []entities.MicroReport
 	infoErr, statsErr error
 	statsCalls        int
 }
 
-func (f *fakeDiscoverer) MicroInfo(context.Context, string) ([]entities.MicroReport, error) {
+func (f *fakeDiscoverer) MicroInfo(context.Context) ([]entities.MicroReport, error) {
 	return f.infos, f.infoErr
 }
 
-func (f *fakeDiscoverer) MicroStats(context.Context, string) ([]entities.MicroReport, error) {
+func (f *fakeDiscoverer) MicroStats(context.Context) ([]entities.MicroReport, error) {
 	f.statsCalls++
 	return f.stats, f.statsErr
 }
@@ -79,7 +80,7 @@ func TestListServices_GroupsInstancesAndSumsStats(t *testing.T) {
 				Stats: &entities.MicroEndpointStats{NumRequests: 1, ProcessingTime: 10 * time.Millisecond}}}},
 		},
 	}
-	svc := New(nats, &fakeRegistry{})
+	svc := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{})
 
 	got, err := svc.ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
@@ -112,7 +113,7 @@ func TestListServices_NoInfoAccessSkipsStats(t *testing.T) {
 	t.Parallel()
 
 	nats := &fakeDiscoverer{infoErr: denied("$SRV.INFO")}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	assert.Equal(t, entities.AccessCheck{Status: entities.AccessDenied, Operation: "publish", Subject: "$SRV.INFO"}, got.InfoAccess)
@@ -125,7 +126,7 @@ func TestListServices_DeniedReplyInboxReadsAsNoAccess(t *testing.T) {
 	t.Parallel()
 
 	nats := &fakeDiscoverer{infoErr: &errs.NATSPermissionError{Operation: errs.PermissionOperationSubscribe, Subject: "_INBOX.x.y"}}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	assert.Equal(t, entities.AccessCheck{Status: entities.AccessDenied, Operation: "subscribe", Subject: "_INBOX.x.y"}, got.InfoAccess)
@@ -138,7 +139,7 @@ func TestListServices_StatsDeniedKeepsServicesWithoutStats(t *testing.T) {
 		infos:    []entities.MicroReport{{Name: "orders", ID: "a", Endpoints: []entities.MicroEndpoint{{Name: "Create", Subject: "orders.create"}}}},
 		statsErr: denied("$SRV.STATS"),
 	}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	assert.Equal(t, entities.AccessAllowed, got.InfoAccess.Status)
@@ -155,7 +156,7 @@ func TestListServices_SkipStatsAsksOnlyForInfo(t *testing.T) {
 		infos: []entities.MicroReport{{Name: "orders", ID: "a", Endpoints: []entities.MicroEndpoint{{Name: "Create", Subject: "orders.create"}}}},
 		stats: []entities.MicroReport{{Name: "orders", ID: "a", Started: started}},
 	}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", true)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", true)
 	require.NoError(t, err)
 
 	assert.Zero(t, nats.statsCalls, "a refresh after STATS was denied does not ask again")
@@ -167,7 +168,7 @@ func TestListServices_SkipStatsAsksOnlyForInfo(t *testing.T) {
 func TestListServices_OtherFailuresAreErrors(t *testing.T) {
 	t.Parallel()
 
-	_, err := New(&fakeDiscoverer{infoErr: errs.ErrNATSConnectionClosed}, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	_, err := New(clienttest.Always[natsclient.ServiceDiscoverer](&fakeDiscoverer{infoErr: errs.ErrNATSConnectionClosed}), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
 
 }
@@ -176,7 +177,7 @@ func TestListServices_UnreadableStatsKeepTheServices(t *testing.T) {
 	t.Parallel()
 
 	nats := &fakeDiscoverer{infos: []entities.MicroReport{{Name: "orders", ID: "a"}}, statsErr: errors.New("boom")}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	require.NotNil(t, got.StatsAccess)
@@ -192,7 +193,7 @@ func TestListServices_UnknownStartTimeStaysUnset(t *testing.T) {
 		infos: []entities.MicroReport{{Name: "orders", ID: "a"}},
 		stats: []entities.MicroReport{{Name: "orders", ID: "a", Raw: `{}`}},
 	}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 	assert.Nil(t, got.Services[0].Instances[0].Started)
 }
@@ -206,7 +207,7 @@ func TestListServices_SortsVersionsBySemver(t *testing.T) {
 		{Name: "orders", ID: "c", Version: "1.9.0"},
 		{Name: "orders", ID: "d", Version: "1.2.0"},
 	}}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", true)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", true)
 	require.NoError(t, err)
 
 	require.Len(t, got.Services, 1)
@@ -220,7 +221,7 @@ func TestListServices_InstancesCarryRoundTripAndRawReplies(t *testing.T) {
 		infos: []entities.MicroReport{{Name: "orders", ID: "a", RTT: 3 * time.Millisecond, Raw: `{"info":1}`}},
 		stats: []entities.MicroReport{{Name: "orders", ID: "a", Started: started, Raw: `{"stats":1}`}},
 	}
-	got, err := New(nats, &fakeRegistry{}).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), &fakeRegistry{}).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	instance := got.Services[0].Instances[0]
@@ -256,7 +257,7 @@ func TestListServices_MatchesEndpointsToProtoMethods(t *testing.T) {
 		{Name: "list", Subject: "orders.list"},
 	}}}}
 
-	got, err := New(nats, registry).ListServices(t.Context(), "conn", false)
+	got, err := New(clienttest.Always[natsclient.ServiceDiscoverer](nats), registry).ListServices(t.Context(), "conn", false)
 	require.NoError(t, err)
 
 	endpoints := got.Services[0].Endpoints

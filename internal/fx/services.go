@@ -56,6 +56,7 @@ func ServicesModule() fx.Option {
 	return fx.Module("services",
 		fx.Provide(fx.Annotate(
 			newNATSService,
+			fx.As(fx.Self()),
 			fx.As(new(natssvc.ConnectionManager)),
 			fx.As(new(natssvc.StreamReader)),
 			fx.As(new(natssvc.StreamManager)),
@@ -63,11 +64,11 @@ func ServicesModule() fx.Option {
 			fx.As(new(natssvc.Publisher)),
 			fx.As(new(natssvc.Requester)),
 			fx.As(new(natssvc.Subscriber)),
-			fx.As(new(natssvc.ServiceDiscoverer)),
 			fx.As(new(natssvc.StatsReader)),
 			fx.As(new(natssvc.KVStore)),
 			fx.As(new(natssvc.ObjectStore)),
 		)),
+		fx.Provide(clientAs(func(c natsclient.Client) natsclient.ServiceDiscoverer { return c })),
 		fx.Provide(fx.Annotate(newFileWatcher, fx.As(new(fwsvc.Service)))),
 		fx.Provide(newBSRRegistry),
 		fx.Provide(fx.Annotate(
@@ -147,6 +148,11 @@ func newNATSService(lc fx.Lifecycle, dialer natsclient.Dialer, connStore connect
 	svc := natsService.New(dialer, connStore)
 	lc.Append(fx.StopHook(svc.Close))
 	return svc
+}
+
+// clientAs lets a consumer ask for the clients of the NATS service in one role alone.
+func clientAs[Role any](narrow func(natsclient.Client) Role) func(*natsService.Service) natssvc.ClientAs[Role] {
+	return func(svc *natsService.Service) natssvc.ClientAs[Role] { return natsService.As(svc, narrow) }
 }
 
 // newFileWatcher creates and starts the file watcher service.
