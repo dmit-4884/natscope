@@ -119,7 +119,10 @@ export function secretsToReenter(
   if (servers.length === 0) return null
 
   const hasLoginInAddress = addresses.some((url) => url.includes('@'))
-  const login = !hasLoginInAddress && !typedSecret(form) && saved.auth?.method === form.authMethod && hasLoginSecret(saved)
-  const clientKey = !!saved.tls?.hasClientKey && !!form.tls.clientCert.trim() && !form.tls.clientKey.trim()
+  // The vault with lost secrets may come back, so they count as stored.
+  const hasLogin = hasLoginSecret(saved) || (!!saved.secretsMissing && form.authMethod !== 'none')
+  const hasClientKey = saved.tls?.hasClientKey || (saved.secretsMissing && saved.tls?.clientCert)
+  const login = !hasLoginInAddress && !typedSecret(form) && saved.auth?.method === form.authMethod && hasLogin
+  const clientKey = !!hasClientKey && !!form.tls.clientCert.trim() && !form.tls.clientKey.trim()
   return login || clientKey ? { servers, login, clientKey } : null
 }

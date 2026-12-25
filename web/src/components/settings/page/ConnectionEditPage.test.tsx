@@ -392,6 +392,19 @@ describe('ConnectionEditPage: another server for a connection with stored secret
     expect(api.updateConnection.mock.lastCall![1]).toEqual({ name: 'renamed' })
   })
 
+  it('asks for lost secrets too, as their vault may come back', async () => {
+    await open({
+      ...saved,
+      auth: { ...saved.auth!, method: 'userpass', username: 'ann', hasCredentials: false },
+      tls: { ...saved.tls!, hasClientKey: false },
+      secretsMissing: true,
+    })
+    type('Server URL 1', 'nats://other:4222')
+
+    expect(notes()).toHaveLength(2)
+    expect(save()).toBeDisabled()
+  })
+
   it('takes a login typed into the address', async () => {
     await open({ ...saved, tls: undefined })
     type('Server URL 1', 'nats://ann:typed@other:4222')
