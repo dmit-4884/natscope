@@ -30,11 +30,9 @@ export interface ValidationViolation {
 }
 
 /**
- * Domain reason codes (`ErrorInfo.reason`) -> human-readable labels. Covers every
- * code the backend emits, from the central table in
- * `internal/transports/grpc/helpers/errors.go` and the per-handler `NewStatus`
- * calls. A code absent here falls back to the server's own message: for some codes it says more than any label could,
- * such as which server refused the connection or what is wrong with the request.
+ * Domain reason codes (`ErrorInfo.reason`) -> human-readable labels, for the codes whose text from the server
+ * (`internal/transports/grpc/helpers/errors.go` and the `NewStatus` calls of the handlers) does not suit a person. Any other
+ * code shows the text of the server.
  */
 const DOMAIN_REASON_LABELS: Record<string, string> = {
   // NATS
@@ -43,21 +41,9 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   NATS_TIMEOUT: 'NATS did not answer in time',
   NATS_NO_RESPONDERS: 'No responders on this subject',
   NATS_CONNECTION_CLOSED: 'The connection to NATS is down',
-  NATS_STREAM_NOT_FOUND: 'Stream not found',
-  NATS_STREAM_NAME_IN_USE: 'Stream name already in use',
-  NATS_CONSUMER_NOT_FOUND: 'Consumer not found',
-  NATS_CONSUMER_EXISTS: 'A consumer with this name already exists',
   NATS_JETSTREAM_NOT_ENABLED: 'JetStream not enabled',
-  NATS_MSG_NOT_FOUND: 'Message not found',
   NATS_MSG_DELETE_DENIED: 'Message deletion is disabled on this stream',
   NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED: 'Cannot read a WorkQueue stream this way — messages would be consumed',
-  NATS_BUCKET_NOT_FOUND: 'Bucket not found',
-  NATS_BUCKET_EXISTS: 'Bucket already exists',
-  NATS_KEY_NOT_FOUND: 'Key not found',
-  NATS_NO_KEYS: 'No keys found',
-  NATS_OBJECT_NOT_FOUND: 'Object not found',
-  NATS_OBJECT_EXISTS: 'Object already exists',
-  NATS_NO_OBJECTS: 'No objects found',
   NATS_STREAM_PURGE_DENIED: 'Purging is disabled on this stream',
   NATS_BUCKET_TYPE_MISMATCH: 'This stream is not a KV or Object Store bucket',
   NATS_OBJECT_BUCKET_CAPACITY_EXCEEDED: "The object does not fit within the bucket's size limit",
@@ -65,15 +51,11 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   NATS_OBJECT_LINK_TO_BUCKET: 'This entry links to a whole bucket, not a single object',
   LIVE_CONNECTION_LOST: 'The NATS connection was replaced; reconnecting the live stream',
   LIVE_TOO_MANY: 'Other tabs of this browser are live, and the browser has no connection to spare for one more',
-  LIVE_TAKEN_OVER: 'Another tab of this browser went live instead',
   // Connections
-  CONNECTION_NOT_FOUND: 'Connection not found',
   CONNECTION_SECRETS_MISSING: 'The credentials of this connection are lost. Enter them again in its settings',
   CONNECTION_SECRETS_FOR_SAVED_SERVERS: 'The stored credentials go to the saved servers only. Enter them again to use another server',
-  CONNECTION_NAME_ALREADY_IN_USE: 'Connection name already in use',
   CLI_CONTEXTS_HOST_DISABLED: "Other machines may reach this Natscope, so it does not read this host's nats CLI contexts: upload the files instead",
   CONNECTION_READ_ONLY: 'This connection is read-only. Turn it off in the connection settings to make changes',
-  CONNECTION_NAME_REQUIRED: 'Connection name is required',
   CONNECTION_URL_INVALID: 'A server URL is invalid. Write , / ? # and @ in a password as %2C %2F %3F %23 and %40, and @ in a path as %40',
   CONNECTION_LABEL_INVALID: 'A label is at most 16 characters, without control characters, in one of the offered colors',
   CONNECTION_URL_CREDENTIALS_MIXED:
@@ -82,31 +64,22 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
     'Credentials are set both in the server URL and in the auth fields — keep only one',
   // Proto
   PROTO_MESSAGE_NOT_FOUND: 'Proto message type not found',
-  PROTO_TYPE_NOT_FOUND: 'Proto type not found',
-  PROTO_SOURCE_NOT_FOUND: 'Proto source not found',
-  PROTO_SOURCE_NAME_ALREADY_IN_USE: 'Proto source name already in use',
   PROTO_SOURCE_SECRETS_MISSING: 'The access token of this source is lost. Enter it again in the settings of the source, or remove it',
   PROTO_REF_NOT_FOUND: 'Tag, branch, label or commit not found',
   BSR_NOT_FOUND: 'Not found in the Buf Schema Registry',
   BSR_ACCESS_DENIED: 'The Buf Schema Registry denied access — check the token',
   BSR_UNAVAILABLE: 'The Buf Schema Registry is unavailable',
   // Mappings
-  MAPPING_NOT_FOUND: 'Mapping not found',
   MAPPING_PATTERN_ALREADY_IN_USE: 'Pattern is already mapped',
   MAPPING_SOURCE_ID_REQUIRED: 'Mapping source is required',
   MAPPING_PATTERN_REQUIRED: 'Subject pattern is required',
   MAPPING_MESSAGE_TYPE_REQUIRED: 'Message type is required',
   MAPPING_DUPLICATE_IN_BATCH: 'The same pattern and source appear more than once',
   // Templates, settings, workspace
-  MESSAGE_TEMPLATE_NOT_FOUND: 'Message template not found',
-  MESSAGE_TEMPLATE_NAME_REQUIRED: 'Template name is required',
-  SETTINGS_NOT_FOUND: 'Settings not found',
   WORKSPACE_UNKNOWN_SECTION: 'Unknown workspace section',
   // Generic
-  INVALID_LIST_CURSOR: 'Invalid list cursor',
   DEADLINE_EXCEEDED: 'Request timed out',
   CANCELED: 'Request canceled',
-  INTERNAL: 'Internal error',
 }
 
 const NATS_PERMISSION_REASON = 'NATS_PERMISSION_VIOLATION'

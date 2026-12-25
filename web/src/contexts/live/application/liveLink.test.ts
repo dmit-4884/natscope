@@ -130,7 +130,7 @@ describe('LiveLink', () => {
     calls[0].fail(refusal(Code.NotFound, 'NATS_STREAM_NOT_FOUND'))
     await later(60_000)
     expect(calls).toHaveLength(1)
-    expect(feed.getState().link).toMatchObject({ status: 'stopped', cause: 'failed', error: 'Stream not found' })
+    expect(feed.getState().link).toMatchObject({ status: 'stopped', cause: 'failed', error: 'Refused' })
     link.connect()
     await later(0)
     expect(calls).toHaveLength(2)
