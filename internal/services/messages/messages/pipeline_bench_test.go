@@ -53,9 +53,9 @@ func makeMixedMessages() []*entities.Message {
 	return msgs
 }
 
-// BenchmarkTruncateMessages_23x1_6MB measures the truncate pass over 23
+// BenchmarkTruncate_23x1_6MB measures the truncate pass over 23
 // messages of 1.6 MB; should be cheap (slice in place) but allocations tell.
-func BenchmarkTruncateMessages_23x1_6MB(b *testing.B) {
+func BenchmarkTruncate_23x1_6MB(b *testing.B) {
 	const maxBytes = 4096
 	template := makeMessages(23, 1600*1024)
 
@@ -65,12 +65,14 @@ func BenchmarkTruncateMessages_23x1_6MB(b *testing.B) {
 		b.StopTimer()
 		msgs := cloneMessages(template)
 		b.StartTimer()
-		truncateMessages(msgs, maxBytes)
+		for _, msg := range msgs {
+			truncate(msg, maxBytes)
+		}
 	}
 }
 
-// BenchmarkTruncateMessages_Mixed exercises a mixed-size batch.
-func BenchmarkTruncateMessages_Mixed(b *testing.B) {
+// BenchmarkTruncate_Mixed exercises a mixed-size batch.
+func BenchmarkTruncate_Mixed(b *testing.B) {
 	const maxBytes = 4096
 	template := makeMixedMessages()
 
@@ -79,7 +81,9 @@ func BenchmarkTruncateMessages_Mixed(b *testing.B) {
 		b.StopTimer()
 		msgs := cloneMessages(template)
 		b.StartTimer()
-		truncateMessages(msgs, maxBytes)
+		for _, msg := range msgs {
+			truncate(msg, maxBytes)
+		}
 	}
 }
 

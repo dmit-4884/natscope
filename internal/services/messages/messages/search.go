@@ -220,9 +220,7 @@ func (r *searchRun) prepare(msg *entities.Message) *entities.Message {
 			msg.Decoding = r.decoder.Decode(r.ctx, msg.Subject, data)
 		}
 	}
-	if r.plan.maxPayload > 0 {
-		truncateMessages([]*entities.Message{msg}, int(r.plan.maxPayload))
-	}
+	truncate(msg, int(r.plan.maxPayload))
 	return msg
 }
 

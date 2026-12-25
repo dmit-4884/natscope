@@ -20,9 +20,9 @@ import (
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 )
 
-// TestTruncateMessages_HappyPath verifies DataBase64 truncates on a clean
+// TestTruncate_HappyPath verifies DataBase64 truncates on a clean
 // boundary and Decoded is dropped (not half-cut JSON) once over cap.
-func TestTruncateMessages_HappyPath(t *testing.T) {
+func TestTruncate_HappyPath(t *testing.T) {
 	t.Parallel()
 
 	const rawSize = 8 * 1024 // 8 KB raw → 10 KB+ base64
@@ -40,7 +40,7 @@ func TestTruncateMessages_HappyPath(t *testing.T) {
 		DataSize:   rawSize,
 		Decoding:   &entities.DecodeResult{Decoded: json.RawMessage(originalDecoded), MessageType: "blitz.bus.EmailMessage"},
 	}
-	truncateMessages([]*entities.Message{msg}, cap)
+	truncate(msg, cap)
 
 	if !msg.Truncated {
 		t.Fatalf("expected Truncated=true after cap=%d on payload of %d", cap, rawSize)
@@ -78,9 +78,9 @@ func TestTruncateMessages_HappyPath(t *testing.T) {
 	}
 }
 
-// TestTruncateMessages_NoOpUnderCap proves that messages already smaller
+// TestTruncate_NoOpUnderCap proves that messages already smaller
 // than the cap are left untouched (no Truncated flag, no field rewrites).
-func TestTruncateMessages_NoOpUnderCap(t *testing.T) {
+func TestTruncate_NoOpUnderCap(t *testing.T) {
 	t.Parallel()
 
 	raw := []byte("short payload")
@@ -90,7 +90,7 @@ func TestTruncateMessages_NoOpUnderCap(t *testing.T) {
 		DataSize:   len(raw),
 		Decoding:   &entities.DecodeResult{Decoded: json.RawMessage(`{"ok":true}`)},
 	}
-	truncateMessages([]*entities.Message{msg}, 1024)
+	truncate(msg, 1024)
 
 	if msg.Truncated {
 		t.Fatal("Truncated must stay false when payload < cap")
@@ -103,9 +103,9 @@ func TestTruncateMessages_NoOpUnderCap(t *testing.T) {
 	}
 }
 
-// TestTruncateMessages_DisabledByZeroCap covers the contract that cap=0
+// TestTruncate_DisabledByZeroCap covers the contract that cap=0
 // means "unlimited" — the function must not modify any field.
-func TestTruncateMessages_DisabledByZeroCap(t *testing.T) {
+func TestTruncate_DisabledByZeroCap(t *testing.T) {
 	t.Parallel()
 
 	raw := make([]byte, 4096)
@@ -114,7 +114,7 @@ func TestTruncateMessages_DisabledByZeroCap(t *testing.T) {
 		DataBase64: encoded,
 		DataSize:   len(raw),
 	}
-	truncateMessages([]*entities.Message{msg}, 0)
+	truncate(msg, 0)
 	if msg.Truncated {
 		t.Fatal("cap=0 must not set Truncated")
 	}
@@ -123,9 +123,9 @@ func TestTruncateMessages_DisabledByZeroCap(t *testing.T) {
 	}
 }
 
-// TestTruncateMessages_DataSizeBackfill covers DataSize unset on input,
+// TestTruncate_DataSizeBackfill covers DataSize unset on input,
 // backfilled from base64 length so the UI badge keeps making sense.
-func TestTruncateMessages_DataSizeBackfill(t *testing.T) {
+func TestTruncate_DataSizeBackfill(t *testing.T) {
 	t.Parallel()
 
 	raw := make([]byte, 2048)
@@ -133,7 +133,7 @@ func TestTruncateMessages_DataSizeBackfill(t *testing.T) {
 	msg := &entities.Message{
 		DataBase64: encoded, // DataSize intentionally 0
 	}
-	truncateMessages([]*entities.Message{msg}, 256)
+	truncate(msg, 256)
 
 	if msg.DataSize == 0 {
 		t.Fatal("DataSize should be backfilled from DataBase64 when missing")
@@ -162,8 +162,8 @@ func TestBase64DecodedLen(t *testing.T) {
 	}
 }
 
-// TestTruncateMessages_CutsThePreviewBetweenCharacters moves the cut through every byte of a three-byte character.
-func TestTruncateMessages_CutsThePreviewBetweenCharacters(t *testing.T) {
+// TestTruncate_CutsThePreviewBetweenCharacters moves the cut through every byte of a three-byte character.
+func TestTruncate_CutsThePreviewBetweenCharacters(t *testing.T) {
 	t.Parallel()
 	for shift := range 3 {
 		text := strings.Repeat("a", shift) + strings.Repeat("\u20ac", 4096)
@@ -174,7 +174,7 @@ func TestTruncateMessages_CutsThePreviewBetweenCharacters(t *testing.T) {
 		} {
 			msg := &entities.Message{Decoding: &entities.DecodeResult{Decoded: json.RawMessage(decoded)}}
 
-			truncateMessages([]*entities.Message{msg}, 1024)
+			truncate(msg, 1024)
 
 			var preview string
 			if err := json.Unmarshal(msg.Decoding.Decoded, &preview); err != nil {
@@ -250,6 +250,21 @@ func (c *largeCodec) DecodeMessages(_ context.Context, messages []*entities.Mess
 			done(message)
 		}
 		c.held += len(message.Decoding.Decoded)
+	}
+}
+
+// TestList_ShowsTheStartOfADecodedFormAsItIs asks for bodies shorter than a preview: the preview is a JSON string that holds
+// the start of the decoded form.
+func TestList_ShowsTheStartOfADecodedFormAsItIs(t *testing.T) {
+	t.Parallel()
+	for _, maxBytes := range []int32{100, entities.DefaultMaxPayloadBytesInList} {
+		page, err := New(&pageReader{sizes: []int{10}}, &largeCodec{size: 1 << 20}, noSettings{}).
+			List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: &maxBytes})
+		require.NoError(t, err)
+
+		var preview string
+		require.NoError(t, json.Unmarshal(page.Messages[0].Decoding.Decoded, &preview))
+		assert.True(t, strings.HasPrefix(preview, `"xxx`), "%d bytes: %.20s", maxBytes, preview)
 	}
 }
 

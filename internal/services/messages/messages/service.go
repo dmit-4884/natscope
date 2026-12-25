@@ -44,8 +44,7 @@ func New(
 // MaxPayloadBytes — decoded JSON would surely blow the cap too (waste).
 const skipDecodeMultiplier = 8
 
-// List applies settings defaults, fetches, decodes, then truncates payload +
-// decoded JSON to the cap.
+// List applies settings defaults, fetches, decodes, and cuts payloads and decoded JSON to the cap.
 func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*entities.MessagesResponse, error) {
 	opts := s.buildOptions(ctx, in)
 	// What is not decoded is needed only as far as the list shows it.
@@ -63,15 +62,15 @@ func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*e
 		toDecodeList = decodeableMessages(resp.Messages, opts.MaxPayloadBytes)
 	}
 
-	// A small compressed payload may decode to megabytes, so no decoded form waits for the rest of the page.
+	// A small compressed payload may decode to megabytes, so no decoded form waits for the rest of the page. The payload
+	// itself stays whole until the end: a message may be decoded again once its subject has a type.
 	s.protoService.DecodeMessages(ctx, toDecodeList, s.detectsTypes(ctx), func(m *entities.Message) {
 		previewDecoded(m, int(opts.MaxPayloadBytes))
 	})
 
-	if opts.MaxPayloadBytes > 0 {
-		truncateMessages(resp.Messages, int(opts.MaxPayloadBytes))
+	for _, m := range resp.Messages {
+		cutPayload(m, int(opts.MaxPayloadBytes))
 	}
-
 	return resp, nil
 }
 
@@ -99,7 +98,7 @@ func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*ent
 		return nil, err
 	}
 	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx), nil)
-	truncateMessages([]*entities.Message{msg}, int(in.MaxPayloadBytes))
+	truncate(msg, int(in.MaxPayloadBytes))
 	return msg, nil
 }
 
@@ -177,30 +176,29 @@ func (s *Service) buildOptions(ctx context.Context, in *entities.MessageListRequ
 	return opts
 }
 
-// truncateMessages caps each base64 payload to maxBytes and previews (not
-// clips) decoded JSON, since byte-cutting JSON would produce invalid output.
-func truncateMessages(messages []*entities.Message, maxBytes int) {
+// truncate cuts the payload and the decoded form of a message to maxBytes each; 0 keeps both whole.
+func truncate(m *entities.Message, maxBytes int) {
+	cutPayload(m, maxBytes)
+	previewDecoded(m, maxBytes)
+}
+
+// cutPayload keeps the first maxBytes of a longer payload; 0 keeps it whole.
+func cutPayload(m *entities.Message, maxBytes int) {
 	if maxBytes <= 0 {
 		return
 	}
-	base64Cap := (maxBytes / base64RawGroup) * base64GroupSize
-	if base64Cap <= 0 {
-		base64Cap = base64GroupSize
+	if m.DataSize == 0 {
+		m.DataSize = base64DecodedLen(m.DataBase64)
 	}
-	for _, m := range messages {
-		if m.DataSize == 0 && m.DataBase64 != "" {
-			m.DataSize = base64DecodedLen(m.DataBase64)
-		}
-		dataTooBig := m.DataSize > maxBytes && len(m.DataBase64) > base64Cap
-		if dataTooBig {
-			m.Truncated = true
-			m.DataBase64 = strings.Clone(m.DataBase64[:base64Cap])
-		}
-		previewDecoded(m, maxBytes)
+	base64Cap := max(maxBytes/base64RawGroup, 1) * base64GroupSize
+	if m.DataSize > maxBytes && len(m.DataBase64) > base64Cap {
+		m.Truncated = true
+		m.DataBase64 = strings.Clone(m.DataBase64[:base64Cap])
 	}
 }
 
-// previewDecoded keeps only a preview of a decoded form over maxBytes; 0 keeps it whole.
+// previewDecoded keeps only a preview of a decoded form over maxBytes, as JSON cut at a byte is none; 0 keeps it whole. A
+// preview may be longer than a small maxBytes, so call it once per decoded form.
 func previewDecoded(m *entities.Message, maxBytes int) {
 	if maxBytes <= 0 || m.Decoding == nil || len(m.Decoding.Decoded) <= maxBytes {
 		return
