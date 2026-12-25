@@ -26,7 +26,6 @@ import (
 	"github.com/altessa-s/go-atlas-core/errors"
 	"github.com/altessa-s/go-atlas-core/id"
 	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
-	"github.com/altessa-s/go-atlas/observability/health"
 
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
@@ -53,8 +52,6 @@ type App struct {
 
 	config *appconfig.Config
 
-	healthCoordinator *health.Coordinator
-
 	// Service instance ID.
 	sid *id.Service
 	// sidFile backs sid; nil when a static Node.Id replaces it.
@@ -70,9 +67,7 @@ type App struct {
 
 // NewApp creates a new server app.
 func NewApp() *App {
-	return &App{
-		healthCoordinator: health.New(),
-	}
+	return &App{}
 }
 
 // Run resolves the config path (flag or CONFIG_FILE env) and starts the server.
@@ -260,8 +255,6 @@ func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
 		case <-stopped:
 		}
 	}()
-
-	srv.healthCoordinator.BroadcastStatus(health.StatusNotServing)
 
 	shutdownCtx, shutdownCancel := corecontext.WithMaxTimeout(ctx, shutdownTimeout)
 	defer shutdownCancel()
