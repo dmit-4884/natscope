@@ -1,7 +1,6 @@
-import { Badge, Button } from '@/components/ui'
-import Tooltip from '@/components/common/Tooltip'
+import { Button } from '@/components/ui'
+import { DecodedType } from '@/components/proto/DecodedType'
 import { useCreateMapping } from '@/contexts/mappings'
-import { describeFailure } from '@/api/errors'
 import { toast } from '@/utils/toast'
 import type { KVProtoTarget } from './useKVProtoTarget'
 
@@ -19,28 +18,19 @@ export function KVProtoBar({ bucket, target, showRaw, onToggleRaw }: Props) {
   const saveMapping = () =>
     createMapping(
       { pattern, messageType: target.messageType, sourceId: target.sourceId, framing: target.framing },
-      {
-        onSuccess: () => toast.success(`Mapped ${pattern} to ${target.messageType}`),
-        onError: (err) => toast.error(describeFailure('save the mapping', err)),
-      },
+      { onSuccess: () => toast.success(`Mapped ${pattern} to ${target.messageType}`) },
     )
 
   return (
     <div className="flex items-center justify-between gap-2 px-4 py-2 border-b bg-surface-secondary" data-testid="kv-proto">
       <div className="flex items-center gap-2 min-w-0 text-xs text-content-tertiary">
         <span className="font-medium">Protobuf</span>
-        <span className="font-mono text-sm text-accent bg-accent-light px-2 py-0.5 rounded truncate">
-          {target.messageType}
-        </span>
-        {target.pattern ? (
-          <span className="truncate">via {target.pattern}</span>
-        ) : (
-          <Tooltip content="No mapping matches this key. This type decodes every byte and scores higher than any other.">
-            <Badge variant="primary" shape="pill" data-testid="kv-decoded-auto">
-              Auto-detected
-            </Badge>
-          </Tooltip>
-        )}
+        <DecodedType
+          type={target.messageType}
+          pattern={target.pattern}
+          detectedFor={target.pattern ? undefined : 'key'}
+          detectedTestId="kv-decoded-auto"
+        />
       </div>
       <div className="flex items-center gap-2 flex-none">
         {!target.pattern && (

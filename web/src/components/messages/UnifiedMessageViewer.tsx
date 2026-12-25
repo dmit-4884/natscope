@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DecodedType } from '@/components/proto/DecodedType'
 import { useConnectionPolicy } from '@/contexts/connection'
 import { useStreamBookmarks } from '@/contexts/bookmarks'
 import { useDecodedAs } from '@/contexts/proto'
@@ -11,7 +12,7 @@ import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { Alert, Badge, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon, EmptyState } from '@/components/ui'
+import { Alert, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon, EmptyState } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { getErrorMessage } from '@/api/errors'
 import type { TypeCandidate } from '@/api/decode'
@@ -459,23 +460,12 @@ function UnifiedMessageViewer({
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-medium text-content-tertiary">Proto Type:</span>
               {decoded.type ? (
-                <>
-                  <span className="text-sm font-mono text-accent bg-accent-light px-2 py-1 rounded truncate">
-                    {decoded.type}
-                  </span>
-                  {!picked && decoded.notes?.mappingPattern && (
-                    <span className="text-xs text-content-tertiary truncate" title={decoded.notes.mappingPattern} data-testid="decoded-via">
-                      via {decoded.notes.mappingPattern}
-                    </span>
-                  )}
-                  {guess && !picked && (
-                    <Tooltip content="No mapping matches this subject. This type decodes every byte and scores higher than any other.">
-                      <Badge variant="primary" shape="pill" data-testid="decoded-auto">
-                        Auto-detected
-                      </Badge>
-                    </Tooltip>
-                  )}
-                </>
+                <DecodedType
+                  type={decoded.type}
+                  pattern={picked ? undefined : decoded.notes?.mappingPattern}
+                  detectedFor={guess && !picked ? 'subject' : undefined}
+                  detectedTestId="decoded-auto"
+                />
               ) : (
                 <>
                   <span className="text-sm text-content-muted">Not configured</span>
