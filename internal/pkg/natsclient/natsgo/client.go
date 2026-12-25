@@ -4,8 +4,6 @@
 package natsgo
 
 import (
-	"cmp"
-	"context"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -19,8 +17,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	"golang.org/x/sync/singleflight"
-
-	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
 
 const (
@@ -163,18 +159,4 @@ func (c *Client) ping() (time.Duration, error) {
 		return 0, wrapErr(err)
 	}
 	return time.Since(start), nil
-}
-
-// apiSubject returns a JetStream API subject on the client's API prefix, e.g. apiSubject("STREAM.LIST").
-func (c *Client) apiSubject(suffix string) string {
-	return cmp.Or(c.api, defaultAPIPrefix) + "." + suffix
-}
-
-// request performs a raw JetStream API request bounded by the default timeout
-// (core NATS requests have no SDK-side default) and watched for out-of-band
-// permissions violations.
-func (c *Client) request(ctx context.Context, subject string, data []byte) (*nats.Msg, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
-	defer cancel()
-	return c.permWatch.Request(ctx, c.conn, subject, data, apiSubjects(c.api, subject))
 }

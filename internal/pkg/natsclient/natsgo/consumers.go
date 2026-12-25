@@ -5,7 +5,6 @@ package natsgo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -199,29 +198,16 @@ func (c *Client) consumersOverview(ctx context.Context) (*entities.ConsumersOver
 type consumerListPage struct {
 	Total     int                       `json:"total"`
 	Consumers []*jetstream.ConsumerInfo `json:"consumers"`
-	Error     *jetstream.APIError       `json:"error,omitempty"`
+	apiAnswer
 }
 
 // listConsumers pages CONSUMER.LIST of a stream whose info the caller already has, so no STREAM.INFO precedes it.
 func (c *Client) listConsumers(ctx context.Context, streamName string) ([]entities.ConsumerInfo, error) {
 	consumers := []entities.ConsumerInfo{}
 	for offset := 0; ; {
-		reqData, err := json.Marshal(struct {
-			Offset int `json:"offset"`
-		}{Offset: offset})
-		if err != nil {
-			return nil, wrapErr(coreerrs.WrapOperation(err, "marshal consumer list request"))
-		}
-		msg, err := c.request(ctx, c.apiSubject("CONSUMER.LIST."+streamName), reqData)
-		if err != nil {
-			return nil, wrapErr(coreerrs.WrapOperation(err, "list consumers"))
-		}
 		var page consumerListPage
-		if err := json.Unmarshal(msg.Data, &page); err != nil {
-			return nil, wrapErr(coreerrs.WrapOperation(err, "unmarshal consumer list"))
-		}
-		if page.Error != nil {
-			return nil, wrapErr(page.Error)
+		if _, err := c.callAPI(ctx, "CONSUMER.LIST."+streamName, pageFrom(offset), &page); err != nil {
+			return nil, coreerrs.WrapOperation(err, "list consumers")
 		}
 		for _, info := range page.Consumers {
 			if info == nil || c.isOwnConsumer(info.Name) {
@@ -338,28 +324,12 @@ func (c *Client) UpdateConsumer(
 		return nil, wrapErr(err)
 	}
 
-	msg, err := c.request(ctx, c.apiSubject("CONSUMER.INFO."+streamName+"."+consumerName), nil)
-	if err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "get consumer info"))
-	}
-
 	var infoResp struct {
 		Config *jetstream.ConsumerConfig `json:"config"`
-		Error  *jetstream.APIError       `json:"error,omitempty"`
+		apiAnswer
 	}
-	if err = json.Unmarshal(msg.Data, &infoResp); err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "unmarshal consumer info"))
-	}
-	if infoResp.Error != nil {
-		// The hand-built subject bypasses the SDK's not-found translation.
-		if infoResp.Error.ErrorCode == jetstream.JSErrCodeConsumerNotFound {
-			return nil, wrapErr(jetstream.ErrConsumerNotFound)
-		}
-		return nil, wrapErr(&errs.NATSAPIError{
-			Code:        infoResp.Error.Code,
-			ErrorCode:   uint16(infoResp.Error.ErrorCode),
-			Description: infoResp.Error.Description,
-		})
+	if _, err = c.callAPI(ctx, "CONSUMER.INFO."+streamName+"."+consumerName, nil, &infoResp); err != nil {
+		return nil, coreerrs.WrapOperation(err, "get consumer info")
 	}
 	if infoResp.Config == nil {
 		return nil, wrapErr(errs.ErrConsumerNotFound)

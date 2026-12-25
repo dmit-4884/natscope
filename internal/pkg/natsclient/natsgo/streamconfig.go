@@ -49,25 +49,16 @@ func (c *Client) readStream(ctx context.Context, name string) (*streamDocument, 
 
 // streamRequest calls an API method that answers with the info of a stream.
 func (c *Client) streamRequest(ctx context.Context, method string, body []byte) (*streamDocument, error) {
-	msg, err := c.request(ctx, c.apiSubject(method), body)
-	if err != nil {
-		return nil, wrapErr(err)
-	}
 	var answer struct {
 		jetstream.StreamInfo
-		Error *jetstream.APIError `json:"error,omitempty"`
+		apiAnswer
 	}
-	if err = json.Unmarshal(msg.Data, &answer); err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "unmarshal stream info"))
-	}
-	if answer.Error != nil {
-		if answer.Error.ErrorCode == jetstream.JSErrCodeStreamNotFound {
-			return nil, wrapErr(jetstream.ErrStreamNotFound)
-		}
-		return nil, wrapErr(answer.Error)
+	data, err := c.callAPI(ctx, method, body, &answer)
+	if err != nil {
+		return nil, err
 	}
 	doc := &streamDocument{info: &answer.StreamInfo}
-	if err = json.Unmarshal(msg.Data, &doc.raw); err != nil {
+	if err = json.Unmarshal(data, &doc.raw); err != nil {
 		return nil, wrapErr(coreerrs.WrapOperation(err, "unmarshal stream info"))
 	}
 	for _, envelope := range []string{"type", "total", "offset", "limit"} {

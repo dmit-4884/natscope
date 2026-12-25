@@ -62,9 +62,9 @@ func (c *Client) ListStreamNames(ctx context.Context) ([]string, error) {
 
 // streamListPage is one page of the STREAM.LIST response; streams stay raw so each keeps the server's JSON.
 type streamListPage struct {
-	Total   int                 `json:"total"`
-	Streams []json.RawMessage   `json:"streams"`
-	Error   *jetstream.APIError `json:"error,omitempty"`
+	Total   int               `json:"total"`
+	Streams []json.RawMessage `json:"streams"`
+	apiAnswer
 }
 
 // streamTopologyInfo is a stream info whose mirror and source states keep the external and error
@@ -86,9 +86,9 @@ type streamLinkInfo struct {
 func (c *Client) ListStreamTopology(ctx context.Context) ([]entities.StreamInfo, error) {
 	streams := []entities.StreamInfo{}
 	for offset := 0; ; {
-		page, err := c.streamListPage(ctx, offset)
-		if err != nil {
-			return nil, err
+		var page streamListPage
+		if _, err := c.callAPI(ctx, "STREAM.LIST", pageFrom(offset), &page); err != nil {
+			return nil, coreerrs.WrapOperation(err, "list streams")
 		}
 		for _, raw := range page.Streams {
 			var s streamTopologyInfo
@@ -109,33 +109,6 @@ func (c *Client) ListStreamTopology(ctx context.Context) ([]entities.StreamInfo,
 			return streams, nil
 		}
 	}
-}
-
-func (c *Client) streamListPage(ctx context.Context, offset int) (*streamListPage, error) {
-	reqData, err := json.Marshal(struct {
-		Offset int `json:"offset"`
-	}{Offset: offset})
-	if err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "marshal stream list request"))
-	}
-
-	msg, err := c.request(ctx, c.apiSubject("STREAM.LIST"), reqData)
-	if err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "list streams"))
-	}
-
-	var page streamListPage
-	if err := json.Unmarshal(msg.Data, &page); err != nil {
-		return nil, wrapErr(coreerrs.WrapOperation(err, "unmarshal stream list"))
-	}
-	if page.Error != nil {
-		return nil, wrapErr(&errs.NATSAPIError{
-			Code:        page.Error.Code,
-			ErrorCode:   uint16(page.Error.ErrorCode),
-			Description: page.Error.Description,
-		})
-	}
-	return &page, nil
 }
 
 func toSourceInfo(link *streamLinkInfo) *entities.StreamSourceInfo {
