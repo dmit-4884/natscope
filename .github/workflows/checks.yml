@@ -41,13 +41,19 @@ jobs:
           args: --timeout 5m
 
   e2e:
-    name: e2e (${{ matrix.shard }}/3)
+    name: e2e (${{ matrix.name }})
+    # An outage of buf.build shows as a failed job, and neither a change nor a release waits for it to end.
+    continue-on-error: ${{ matrix.name == 'network' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        include:
+          - { name: "1", run: "test:e2e -- --shard=1/3" }
+          - { name: "2", run: "test:e2e -- --shard=2/3" }
+          - { name: "3", run: "test:e2e -- --shard=3/3" }
+          - { name: network, run: "test:e2e:network" }
     steps:
       - uses: actions/checkout@v7
 
@@ -59,13 +65,13 @@ jobs:
 
       - name: Browser tests
         working-directory: web
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run ${{ matrix.run }}
 
       - name: Keep the report of a failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-${{ matrix.shard }}
+          name: e2e-${{ matrix.name }}
           path: |
             web/playwright-report
             web/test-results

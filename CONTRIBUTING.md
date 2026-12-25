@@ -37,12 +37,12 @@ CI also runs the browser tests:
 ```bash
 cd web
 npx playwright install chromium   # once
-npm run test:e2e                  # everything; add a file name or -g "title" for a part
+npm run test:e2e                  # all of them; add a file name or -g "title" for a part
 ```
 
 They build natscope with its UI and start it with a NATS server on free ports and an empty workspace in a temporary
-directory, so a natscope or NATS of yours stays untouched. A few tests load schemas from GitHub and the Buf registry. When
-one fails, `web/test-results/` holds its trace and the logs of both servers.
+directory, so a natscope or NATS of yours stays untouched. The tests of the Buf registry need the internet and run apart from
+the others: `npm run test:e2e:network`. When a test fails, `web/test-results/` holds its trace and the logs of both servers.
 
 To test a natscope that runs already, name it: `NATSCOPE_BACKEND_URL=http://localhost:4280 npm run test:e2e`. It needs a
 saved connection called `local`, and the tests write to it. With `E2E_WEB_PORT=5173` the pages come from the Vite dev server.

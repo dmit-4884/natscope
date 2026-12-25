@@ -1,50 +1,52 @@
+import { call, SVC } from './api'
 import { test, expect } from './fixtures'
-import { call } from './api'
+import { serveGitRepository } from './gitRepository'
 
-const SOURCES = 'natscope.proto.sources.v1.SourcesService'
-const REPO = process.env.E2E_GIT_REPO ?? 'https://github.com/bufbuild/protovalidate.git'
 const NAME = 'e2e-git-refs'
 
 async function deleteByName() {
-  const list = await call<{ sources?: Array<{ id: string; name: string }> }>(SOURCES, 'ListSources', { pageSize: 500 })
+  const list = await call<{ sources?: Array<{ id: string; name: string }> }>(SVC.sources, 'ListSources', { pageSize: 500 })
   for (const s of list.sources ?? []) {
-    if (s.name === NAME) await call(SOURCES, 'DeleteSource', { id: s.id })
+    if (s.name === NAME) await call(SVC.sources, 'DeleteSource', { id: s.id })
   }
 }
 
+const order = (fields: string) => ({ 'shop/order.proto': `syntax = "proto3";\npackage e2egit;\nmessage Order {\n${fields}}\n` })
+
 test.describe('Proto source: git refs', () => {
-  test.beforeAll(async () => {
-    await deleteByName()
-    await call(SOURCES, 'CreateSource', {
-      name: NAME,
-      sourceType: 'SOURCE_TYPE_GIT',
-      repository: REPO,
-      // The examples need modules of a buf cache, which a clean machine does not have.
-      excludePrefixes: ['proto/protovalidate-testing', 'examples', 'e2e'],
-    })
-  })
+  test.beforeEach(deleteByName)
   test.afterAll(deleteByName)
 
   test('picks a tag, switches to a branch and refreshes it', async ({ page, env }) => {
     void env
-    test.setTimeout(240_000)
-    await page.goto('/settings/proto')
-    const card = page.getByTestId('proto-source-card').filter({ hasText: NAME })
+    const repository = await serveGitRepository()
+    try {
+      const tagged = repository.commit(order('  string id = 1;\n'), 'v1.2.2')
+      const newer = repository.commit(order('  string id = 1;\n  string note = 2;\n'))
+      await call(SVC.sources, 'CreateSource', { name: NAME, sourceType: 'SOURCE_TYPE_GIT', repository: repository.url })
+      await page.goto('/settings/proto')
+      const card = page.getByTestId('proto-source-card').filter({ hasText: NAME })
 
-    await card.getByTestId('ref-change').click()
-    await card.getByRole('button', { name: 'Tag or branch' }).click()
-    await page.getByRole('option', { name: /^v1\.2\.2 · tag · / }).click()
-    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
-    await expect(card.getByTestId('ref-badge')).toHaveText('v1.2.2')
-    await expect(card.getByText('tag', { exact: true })).toBeVisible()
+      await card.getByTestId('ref-change').click()
+      await card.getByRole('button', { name: 'Tag or branch' }).click()
+      await page.getByRole('option', { name: `v1.2.2 · tag · ${tagged}` }).click()
+      await expect(card.getByTestId('build-ok')).toBeVisible()
+      await expect(card.getByTestId('ref-badge')).toHaveText('v1.2.2')
+      await expect(card.getByText('tag', { exact: true })).toBeVisible()
 
-    await card.getByTestId('ref-change').click()
-    await card.getByRole('button', { name: 'Tag or branch' }).click()
-    await page.getByRole('option', { name: /^main · branch · / }).click()
-    await expect(card.getByTestId('ref-badge')).toHaveText('main', { timeout: 120_000 })
+      await card.getByTestId('ref-change').click()
+      await card.getByRole('button', { name: 'Tag or branch' }).click()
+      await page.getByRole('option', { name: `main · branch · ${newer}` }).click()
+      await expect(card.getByTestId('ref-badge')).toHaveText('main')
+      await expect(card.getByText(newer)).toBeVisible()
 
-    await card.getByTestId('ref-refresh').click()
-    await expect(card.getByTestId('build-ok')).toBeVisible({ timeout: 120_000 })
-    await expect(card.getByText('branch', { exact: true })).toBeVisible()
+      const newest = repository.commit(order('  string id = 1;\n  string note = 2;\n  int64 total = 3;\n'))
+      await card.getByTestId('ref-refresh').click()
+      await expect(card.getByText(newest)).toBeVisible()
+      await expect(card.getByTestId('build-ok')).toBeVisible()
+      await expect(card.getByText('branch', { exact: true })).toBeVisible()
+    } finally {
+      repository.close()
+    }
   })
 })

@@ -12,7 +12,8 @@ async function deleteByName() {
   }
 }
 
-test.describe('Proto source: Buf Schema Registry', () => {
+// Nothing stands in for the registry: natscope asks only buf.build.
+test.describe('Proto source: Buf Schema Registry', { tag: '@network' }, () => {
   test.beforeAll(deleteByName)
   test.afterAll(deleteByName)
 
