@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { Button } from '@/components/ui'
 import { tabPage, useConnectionId } from '@/contexts/connection'
 import { CHOOSE_CONNECTION, connectionIdOf, connectionPaths, HOME_PATH } from '@/utils/paths'
 
@@ -28,12 +29,12 @@ export default function NotFoundPage() {
 
         <div className="flex items-center justify-center gap-3">
           {canGoBack && (
-            <button
+            <Button
               onClick={() => navigate(-1)}
-              className="px-4 py-2 text-sm font-medium text-gray-700 bg-surface-primary border border-border-strong rounded-md hover:bg-surface-secondary transition-colors"
+              variant="secondary"
             >
               Go Back
-            </button>
+            </Button>
           )}
           <Link
             {...home}

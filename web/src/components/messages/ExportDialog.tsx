@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import type { FilterValues } from '@/types/messages'
 import type { Message } from '@/types/nats'
-import { DownloadIcon, FieldErrors, Modal, NumberField, Spinner } from '@/components/ui'
+import { Button, DownloadIcon, FieldErrors, Modal, NumberField, Spinner } from '@/components/ui'
 import { datedFileName, downloadBlob } from '@/utils/download'
 import { formatCount } from '@/utils/formatters'
 import { getErrorMessage } from '@/api/errors'
@@ -418,31 +418,21 @@ export default function ExportDialog({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               onClick={handleCancel}
               data-testid="export-cancel"
-              className="px-4 py-2 text-sm font-medium text-gray-700 hover:bg-surface-tertiary rounded-md"
+              variant="ghost"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               onClick={handleExport}
               disabled={isExporting || wrongFields.length > 0 || (options.scope !== 'range' && exportCount === 0)}
               data-testid="export-confirm"
-              className="px-4 py-2 text-sm font-medium text-content-inverse bg-accent hover:bg-accent-hover rounded-md disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              icon={isExporting ? <Spinner isDecorative size="sm" /> : <DownloadIcon className="w-4 h-4" />}
             >
-              {isExporting ? (
-                <>
-                  <Spinner isDecorative size="sm" />
-                  Exporting...
-                </>
-              ) : (
-                <>
-                  <DownloadIcon className="w-4 h-4" />
-                  Export
-                </>
-              )}
-            </button>
+              {isExporting ? 'Exporting...' : 'Export'}
+            </Button>
           </div>
         </div>
       </FieldErrors>

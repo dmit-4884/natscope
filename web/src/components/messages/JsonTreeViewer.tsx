@@ -1,5 +1,5 @@
 import { memo, useState, useCallback, useMemo, useRef, useEffect } from 'react'
-import { CopyIcon, Spinner } from '@/components/ui'
+import { Button, CopyIcon, DownloadIcon, Spinner } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatCount } from '@/utils/formatters'
 import { copyText } from '@/utils/clipboard'
@@ -392,26 +392,15 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
             )}
           </div>
           {onLoadFull && (
-            <button
-              type="button"
+            <Button
               onClick={onLoadFull}
               disabled={loadingFull}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-content-inverse shadow-sm transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              size="sm"
+              className="shrink-0"
+              icon={loadingFull ? <Spinner isDecorative className="w-3.5 h-3.5" /> : <DownloadIcon className="w-3.5 h-3.5" />}
             >
-              {loadingFull ? (
-                <>
-                  <Spinner isDecorative className="w-3 h-3" />
-                  Loading…
-                </>
-              ) : (
-                <>
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
-                  </svg>
-                  Load full payload
-                </>
-              )}
-            </button>
+              {loadingFull ? 'Loading…' : 'Load full payload'}
+            </Button>
           )}
         </div>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NS_PER_SECOND } from '@/utils/duration'
 import { useRowKeys } from '@/hooks/useRowKeys'
 import { pickTextFile } from '@/utils/textFile'
-import { CloseIcon, DurationField, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Spinner, Toggle } from '@/components/ui'
+import { Button, CloseIcon, DurationField, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
 import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
 import { SecretMovedNote } from './SecretMovedNote'
@@ -571,20 +571,14 @@ export function ConnectionForm({
         </label>
 
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              if (!isTesting) onTest()
-            }}
+          <Button
+            onClick={onTest}
             disabled={value.urls.filter(Boolean).length === 0}
-            aria-disabled={isTesting}
-            className="px-4 py-2 text-sm border border-border-strong text-gray-700 rounded-lg hover:bg-surface-secondary disabled:opacity-50 aria-disabled:opacity-50 transition-colors flex items-center gap-2"
+            loading={isTesting}
+            variant="secondary"
           >
-            {isTesting && (
-              <Spinner isDecorative className="h-3.5 w-3.5" />
-            )}
             Test
-          </button>
+          </Button>
         </div>
       </div>
     </form>

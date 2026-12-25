@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { usePublishHistory, type PublishHistoryEntry } from '@/contexts/messages'
 import JsonTreeViewer from '@/components/messages/JsonTreeViewer'
-import { CopyIcon, QueryErrorState, SearchIcon } from '@/components/ui'
+import { Button, CopyIcon, QueryErrorState, SearchIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { formatBytes, formatMonthDay, formatTime } from '@/utils/formatters'
 import { toast } from '@/utils/toast'
@@ -75,16 +75,19 @@ function EntryDetails({
       <div className="flex items-center gap-2">
         {onLoadIntoForm && !entry.payload_truncated && (
           <Tooltip content="Fill the publish form with this entry's subject and payload">
-            <button
+            <Button
               onClick={() => onLoadIntoForm(entry)}
-              className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-accent-text bg-accent-light hover:bg-accent-muted rounded transition-colors"
+              variant="secondary"
+              size="sm"
+              icon={
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+                </svg>
+              }
               data-testid="history-load-into-form"
             >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-              </svg>
               Load into form
-            </button>
+            </Button>
           </Tooltip>
         )}
         {entry.payload_truncated ? (
@@ -92,14 +95,15 @@ function EntryDetails({
             History keeps only the beginning of a payload this large ({formatBytes(entry.payload_size)}), so it cannot be copied or sent again from here.
           </span>
         ) : (
-          <button
+          <Button
             onClick={handleCopy}
-            className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-content-secondary bg-surface-tertiary hover:bg-surface-hover rounded transition-colors"
+            variant="secondary"
+            size="sm"
+            icon={<CopyIcon className="w-3.5 h-3.5" />}
             data-testid="history-copy-payload"
           >
-            <CopyIcon className="w-3.5 h-3.5" />
             Copy payload
-          </button>
+          </Button>
         )}
         {entry.success && entry.sequence != null && (
           <span className="ml-auto text-xs text-content-muted font-mono" title="Stream sequence">

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useClickOutside } from '@/hooks/useClickOutside'
 import { describeFailure } from '@/api/errors'
 import { toast } from '@/utils/toast'
-import { DestructiveConfirm, ChevronDownIcon, PencilIcon, TrashIcon, ClipboardIcon } from '@/components/ui'
+import { Button, ChevronDownIcon, ClipboardIcon, DestructiveConfirm, PencilIcon, TrashIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import {
   useSearchTemplates,
@@ -139,27 +139,29 @@ export function TemplateMenu({ subjectPattern, messageType, messageJson, headers
   return (
     <div ref={containerRef} className="relative flex items-center gap-1.5">
       <Tooltip content="Load a saved template into the form">
-        <button
+        <Button
           onClick={() => {
             setOpen((v) => !v)
             if (open) setQuery('')
           }}
-          className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-content-secondary bg-surface-primary border border-border-strong rounded-md hover:bg-surface-secondary hover:text-content-primary transition-colors"
+          variant="secondary"
+          size="sm"
+          icon={<ClipboardIcon className="w-3.5 h-3.5" />}
+          iconRight={<ChevronDownIcon className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />}
           data-testid="templates-trigger"
         >
-          <ClipboardIcon className="w-3.5 h-3.5" />
           Templates{total > 0 ? ` (${total})` : ''}
-          <ChevronDownIcon className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
+        </Button>
       </Tooltip>
       <Tooltip content="Save current payload as a reusable template">
-        <button
+        <Button
           onClick={() => setShowSaveModal(true)}
-          className="px-2.5 py-1 text-xs font-medium text-content-secondary bg-surface-primary border border-border-strong rounded-md hover:bg-surface-secondary hover:text-content-primary transition-colors"
+          variant="secondary"
+          size="sm"
           data-testid="save-template"
         >
           Save as template
-        </button>
+        </Button>
       </Tooltip>
 
       {open && (

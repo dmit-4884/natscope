@@ -1,4 +1,4 @@
-import { Spinner } from '@/components/ui'
+import { Button, Spinner } from '@/components/ui'
 import { isMacPlatform } from '@/utils/platform'
 import { plural } from '@/utils/plural'
 
@@ -98,28 +98,24 @@ export function PublishActionBar({
           </span>
         )}
         <ValidationBadge state={validationState} violationCount={violationCount} />
-        <button
-          type="button"
+        <Button
           onClick={() => onPublish()}
           disabled={!canPublish}
-          aria-disabled={isPublishing}
           aria-describedby={showDisabledReason ? DISABLED_REASON_ID : undefined}
-          className="whitespace-nowrap px-4 py-2.5 sm:px-6 bg-accent text-content-inverse font-medium rounded-lg hover:bg-accent-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          {isPublishing ? (
-            <>
+          className="whitespace-nowrap aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
+          icon={
+            isPublishing ? (
               <Spinner size="sm" />
-              {pendingLabel}
-            </>
-          ) : (
-            <>
+            ) : (
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
               </svg>
-              {submitLabel}
-            </>
-          )}
-        </button>
+            )
+          }
+          {...(isPublishing && { 'aria-disabled': true })}
+        >
+          {isPublishing ? pendingLabel : submitLabel}
+        </Button>
       </div>
     </div>
   )

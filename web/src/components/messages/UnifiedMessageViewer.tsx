@@ -12,7 +12,7 @@ import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
 import { formatBytes, formatDateTime } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { Alert, Button, CloseIcon, RefreshIcon, ReplyIcon, TrashIcon, PlusIcon, ChevronDownIcon, ChevronUpIcon, DocumentIcon, EmptyState } from '@/components/ui'
+import { Alert, Button, ChevronDownIcon, ChevronUpIcon, CloseIcon, DocumentIcon, EmptyState, PlusIcon, RefreshIcon, ReplyIcon, TrashIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { getErrorMessage } from '@/api/errors'
 import type { TypeCandidate } from '@/api/decode'
@@ -470,13 +470,14 @@ function UnifiedMessageViewer({
                 <>
                   <span className="text-sm text-content-muted">Not configured</span>
                   {onOpenMappings && message.subject && (
-                    <button
+                    <Button
                       onClick={() => onOpenMappings(patternOf(message.subject))}
-                      className="ml-3 px-3 py-1.5 text-xs font-medium text-content-inverse bg-accent hover:bg-accent-hover rounded-md transition-colors flex items-center gap-1.5"
+                      size="sm"
+                      className="ml-3"
+                      icon={<PlusIcon className="w-3.5 h-3.5" />}
                     >
-                      <PlusIcon className="w-3.5 h-3.5" />
                       Add Mapping
-                    </button>
+                    </Button>
                   )}
                 </>
               )}

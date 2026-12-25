@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { ViewMode } from '@/contexts/settings'
-import { Dropdown, RefreshIcon, ClipboardIcon, DownloadIcon, StarIcon, StarSolidIcon } from '@/components/ui'
+import { Button, buttonClassName, ClipboardIcon, DownloadIcon, Dropdown, RefreshIcon, StarIcon, StarSolidIcon } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import { plural } from '@/utils/plural'
 import type { FilterValues } from '@/types/messages'
@@ -211,43 +211,43 @@ export function MessageToolbar(props: Props) {
                   </>
                 )}
               </button>
-              <button
+              <Button
                 onClick={onClearLive}
-                className="px-3 py-1.5 text-xs font-medium text-content-secondary bg-surface-tertiary hover:bg-surface-hover rounded-md transition-colors"
+                variant="secondary"
+                size="sm"
               >
                 Clear
-              </button>
+              </Button>
               <DisplayRateSelect value={displayRate} preferred={preferredRate} onChange={onDisplayRateChange} />
             </>
           )}
 
           {mode === 'history' && (
             <>
-              <button
+              <Button
                 onClick={onToggleCompareMode}
                 aria-pressed={compareMode}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors flex items-center gap-1.5 ${
-                  compareMode
-                    ? 'bg-accent-light border-blue-200 text-accent'
-                    : 'bg-surface-primary border-border-strong text-content-secondary hover:bg-surface-secondary'
-                }`}
+                variant="secondary"
+                size="sm"
+                icon={<ClipboardIcon className="w-3.5 h-3.5" />}
+                className={compareMode ? 'bg-accent-light border-blue-200 text-accent' : undefined}
               >
-                <ClipboardIcon className="w-3.5 h-3.5" />
                 Diff
-              </button>
-              <button
+              </Button>
+              <Button
                 onClick={onOpenExport}
-                className="px-2.5 py-1.5 text-xs font-medium rounded-md border bg-surface-primary border-border-strong text-content-secondary hover:bg-surface-secondary transition-colors flex items-center gap-1.5"
+                variant="secondary"
+                size="sm"
+                icon={<DownloadIcon className="w-3.5 h-3.5" />}
               >
-                <DownloadIcon className="w-3.5 h-3.5" />
                 Export
-              </button>
+              </Button>
               <Tooltip content="The bookmarks of this stream">
                 <Link
                   to={bookmarksHref}
                   aria-label={`Bookmarks of this stream, ${bookmarkCount}`}
                   data-testid="stream-bookmarks"
-                  className="px-2.5 py-1.5 text-xs font-medium rounded-md border bg-surface-primary border-border-strong text-content-secondary hover:bg-surface-secondary transition-colors flex items-center gap-1.5"
+                  className={buttonClassName('secondary', 'sm')}
                 >
                   {bookmarkCount > 0 ? <StarSolidIcon className="w-3.5 h-3.5 text-yellow-500" /> : <StarIcon className="w-3.5 h-3.5" />}
                   {bookmarkCount > 0 && bookmarkCount}

@@ -12,7 +12,7 @@ import { useStreamBookmarks } from '@/contexts/bookmarks'
 import { useConnectionPaths } from '@/contexts/connection'
 import { getErrorMessage } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
-import { Alert, StaleNotice } from '@/components/ui'
+import { Alert, Button, StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { RefreshIcon } from '@/components/ui'
 import {
@@ -428,16 +428,17 @@ export default function UnifiedMessageList({
             {canLoadMore && (
               <div className="p-2 bg-surface-secondary border-t flex items-center justify-center gap-3 text-sm text-content-secondary">
                 <span>Showing {plural(shownHistory.length, 'message')}.</span>
-                <button
+                <Button
                   data-repeatable
                   onClick={loadMore}
                   disabled={isFetchingNextPage}
                   data-testid="load-more"
-                  className="px-3 py-1 text-xs font-medium border border-border-strong text-gray-700 rounded-md hover:bg-surface-tertiary disabled:opacity-50 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1.5"
+                  variant="secondary"
+                  size="sm"
+                  icon={isFetchingNextPage && <RefreshIcon className="w-3.5 h-3.5 animate-spin" />}
                 >
-                  {isFetchingNextPage && <RefreshIcon className="w-3 h-3 animate-spin" />}
                   {isFetchingNextPage ? 'Loading…' : 'Load more'}
-                </button>
+                </Button>
               </div>
             )}
           </>

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react'
-import { CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
+import { Button, CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
 import { minutesAgoLocal, parseLocalTime, repeatedTimeNote, skippedTimeError, toLocalInput } from '@/utils/localTime'
 import { validateSubject } from '@/shared/domain/subjectRules'
@@ -344,13 +344,14 @@ export default function AdvancedFilters({
               7d ago
             </button>
             {localFilters.startDate && (
-              <button
-                type="button"
+              <Button
                 onClick={() => setLocalFilters({ ...localFilters, startDate: null })}
-                className="px-2 py-1 text-xs text-status-error-text hover:bg-status-error-bg rounded ml-auto"
+                variant="ghost"
+                size="sm"
+                className="ml-auto"
               >
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -382,20 +383,20 @@ export default function AdvancedFilters({
           Reset
         </button>
         <div className="flex gap-2">
-          <button
-            type="button"
+          <Button
             onClick={onClose}
-            className="px-3 py-1.5 text-sm text-content-secondary hover:bg-surface-tertiary rounded-md"
+            variant="ghost"
+            size="sm"
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
             disabled={cannotApply}
-            className="disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-sm bg-accent text-content-inverse hover:bg-accent-hover rounded-md"
+            size="sm"
           >
             Apply
-          </button>
+          </Button>
         </div>
       </div>
     </form>
