@@ -4,7 +4,7 @@ import { renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { NoAnswerError } from '@/api/grpc/noAnswer'
 import * as api from '@/api/templates'
-import { useCreateTemplate } from './hooks'
+import { useCreateTemplate } from './useTemplateMutations'
 
 vi.mock('@/api/templates', () => ({ createTemplate: vi.fn(), listTemplates: vi.fn() }))
 

@@ -1,5 +1,6 @@
-import { useMemo, useRef } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { isOutcomeUnknown } from '@/api/errors'
 import {
   bulkCreateTemplates,
   createTemplate,
@@ -10,62 +11,12 @@ import {
   type MessageTemplate,
   type TemplateInput,
 } from '@/api/templates'
-import { isOutcomeUnknown } from '@/api/errors'
 import { sharedDataChanged } from '@/hooks/sharedData'
 import { stableJson } from '@/utils/stableJson'
-
-const TEMPLATES_QUERY_KEY = ['templates'] as const
+import { templateKeys } from '../queries/templateKeys'
 
 const valuesOf = ({ name, subject, messageType, data, headers = {}, wildcards = [] }: TemplateInput) =>
   stableJson({ name, subject, messageType, data, headers, wildcards })
-
-export function useTemplates() {
-  return useQuery({
-    queryKey: TEMPLATES_QUERY_KEY,
-    queryFn: listTemplates,
-    staleTime: 30_000,
-  })
-}
-
-interface SearchContext {
-  subject?: string
-  messageType?: string
-}
-
-export interface TemplateSearchResult {
-  contextual: MessageTemplate[]
-  rest: MessageTemplate[]
-}
-
-const sortByRecent = (a: MessageTemplate, b: MessageTemplate) => b.updatedAt - a.updatedAt
-
-/** Context-aware client-side filter over the cached template list. */
-export function useSearchTemplates(query: string, ctx: SearchContext = {}): TemplateSearchResult {
-  const { data: templates = [] } = useTemplates()
-  return useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const matched = q
-      ? templates.filter(
-          (t) =>
-            t.name.toLowerCase().includes(q) ||
-            t.subject.toLowerCase().includes(q) ||
-            t.messageType.toLowerCase().includes(q),
-        )
-      : [...templates]
-    const contextual: MessageTemplate[] = []
-    const rest: MessageTemplate[] = []
-    for (const t of matched) {
-      const matchesCtx =
-        (ctx.messageType && t.messageType === ctx.messageType) ||
-        (ctx.subject && t.subject === ctx.subject)
-      if (matchesCtx) contextual.push(t)
-      else rest.push(t)
-    }
-    contextual.sort(sortByRecent)
-    rest.sort(sortByRecent)
-    return { contextual, rest }
-  }, [templates, query, ctx.subject, ctx.messageType])
-}
 
 /**
  * Saves a template once. When the answer is lost, the list tells whether the template is there; a list that does not load
@@ -88,7 +39,7 @@ export function useCreateTemplate() {
       const values = valuesOf(input)
       const saved = await findSaved(values)
       if (saved) return saved
-      const knownIds = new Set(qc.getQueryData<MessageTemplate[]>(TEMPLATES_QUERY_KEY)?.map((t) => t.id))
+      const knownIds = new Set(qc.getQueryData<MessageTemplate[]>(templateKeys.all)?.map((t) => t.id))
       try {
         return await createTemplate(input)
       } catch (error) {
@@ -141,5 +92,3 @@ export function useDeleteAllTemplates() {
     meta: { silent: true },
   })
 }
-
-export type { MessageTemplate, TemplateInput }

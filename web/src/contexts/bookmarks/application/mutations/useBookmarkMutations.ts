@@ -1,45 +1,17 @@
-import { useMemo } from 'react'
 import { Code } from '@connectrpc/connect'
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { createBookmark, deleteBookmark, listBookmarks, setBookmarkNote, type Bookmark } from '@/api/bookmarks'
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { createBookmark, deleteBookmark, setBookmarkNote, type Bookmark } from '@/api/bookmarks'
 import { isErrorCode } from '@/api/errors'
 import { sharedDataChanged } from '@/hooks/sharedData'
-
-const keyOf = (connectionId: string | null) => ['bookmarks', connectionId]
-
-/** The bookmarks of a connection, last added first. */
-export function useBookmarks(connectionId: string | null) {
-  return useQuery({
-    queryKey: keyOf(connectionId),
-    queryFn: ({ signal }) => listBookmarks(connectionId!, signal),
-    enabled: !!connectionId,
-  })
-}
-
-export type { Bookmark }
-
-export interface StreamBookmarks {
-  /** The bookmark of a message. A message of a stream made anew has none, though its number had one. */
-  of: (message: { sequence?: number; timestamp: number }) => Bookmark | undefined
-  count: number
-}
-
-export function useStreamBookmarks(connectionId: string | null, streamName: string | null): StreamBookmarks {
-  const { data } = useBookmarks(streamName ? connectionId : null)
-  return useMemo(() => {
-    const key = (sequence: number | undefined, time: number) => `${sequence}@${time}`
-    const own = new Map((data ?? []).filter((b) => b.streamName === streamName).map((b) => [key(b.sequence, b.messageTime), b]))
-    return { of: ({ sequence, timestamp }) => own.get(key(sequence, timestamp)), count: own.size }
-  }, [data, streamName])
-}
+import { bookmarkKeys } from '../queries/bookmarkKeys'
 
 /** Shows the change at once here, and has every tab read the list again. */
 function changed(client: QueryClient, connectionId: string, change: (list: Bookmark[]) => Bookmark[]) {
-  client.setQueryData<Bookmark[]>(keyOf(connectionId), (list) => list && change(list))
+  client.setQueryData<Bookmark[]>(bookmarkKeys.list(connectionId), (list) => list && change(list))
   sharedDataChanged(client, 'bookmarks')
 }
 
-const reread = (client: QueryClient) => client.invalidateQueries({ queryKey: ['bookmarks'] })
+const reread = (client: QueryClient) => client.invalidateQueries({ queryKey: bookmarkKeys.all })
 
 export function useCreateBookmark(connectionId: string) {
   const client = useQueryClient()
