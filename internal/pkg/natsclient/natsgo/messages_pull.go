@@ -94,7 +94,7 @@ func (c *Client) fetchPull(ctx context.Context, consumer jetstream.Consumer, n i
 		})
 	})
 	if err != nil {
-		return pulled, anyConsumer(noAnswer(err), info.Name)
+		return pulled, anyConsumer(noAnswer(err))
 	}
 	return pulled, nil
 }

@@ -26,9 +26,10 @@ import (
 
 // Name prefixes of the short-lived consumers natscope creates to read streams.
 const (
-	liveConsumerPrefix    = "natscope-live-"
-	browseConsumerPrefix  = "natscope-browse-"
-	timeResConsumerPrefix = "natscope-timeres-"
+	ownConsumerPrefix     = "natscope-"
+	liveConsumerPrefix    = ownConsumerPrefix + "live-"
+	browseConsumerPrefix  = ownConsumerPrefix + "browse-"
+	timeResConsumerPrefix = ownConsumerPrefix + "timeres-"
 )
 
 // ephemeralCleanupTimeout bounds the deletion of a consumer natscope created for itself.

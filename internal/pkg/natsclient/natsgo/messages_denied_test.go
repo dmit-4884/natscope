@@ -5,6 +5,7 @@ package natsgo
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -125,4 +126,19 @@ func (waitingConsumer) CachedInfo() *jetstream.ConsumerInfo { return &jetstream.
 
 func (waitingConsumer) Fetch(int, ...jetstream.FetchOpt) (jetstream.MessageBatch, error) {
 	return &fakeBatch{msgs: make(chan jetstream.Msg)}, nil
+}
+
+// Two consumers created at once both fail with the refusal that comes first, whichever of them it names.
+func TestAnyConsumer_NamesNoConsumer(t *testing.T) {
+	t.Parallel()
+	for subject, want := range map[string]string{
+		"$JS.API.CONSUMER.CREATE.S." + temporaryConsumer(browseConsumerPrefix, time.Minute).Name + ".s.a": "$JS.API.CONSUMER.CREATE.S.>",
+		"$JS.API.CONSUMER.MSG.NEXT.S." + temporaryConsumer(liveConsumerPrefix, time.Minute).Name:          "$JS.API.CONSUMER.MSG.NEXT.S.>",
+		"$JS.API.CONSUMER.CREATE.S.worker": "$JS.API.CONSUMER.CREATE.S.worker",
+	} {
+		err := anyConsumer(&errs.NATSPermissionError{Operation: errs.PermissionOperationPublish, Subject: subject})
+		denied, ok := errors.AsType[*errs.NATSPermissionError](err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, want, denied.Subject)
+	}
 }

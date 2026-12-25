@@ -181,7 +181,7 @@ func (c *Client) pendingFrom(ctx context.Context, stream jetstream.Stream, filte
 	cfg := browseConsumer(filter, seq)
 	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return 0, anyConsumer(noAnswer(err), cfg.Name)
+		return 0, anyConsumer(noAnswer(err))
 	}
 	release()
 	return consumer.CachedInfo().NumPending, nil
@@ -220,7 +220,7 @@ func (c *Client) readWindowOnce(
 	cfg := browseConsumer(read.filter, window.start)
 	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return nil, anyConsumer(err, cfg.Name)
+		return nil, anyConsumer(err)
 	}
 	defer release()
 	if ci := consumer.CachedInfo(); ci != nil && ci.NumPending == 0 {

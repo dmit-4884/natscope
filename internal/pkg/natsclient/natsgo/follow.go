@@ -312,7 +312,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 	cfg.DeliverPolicy, cfg.OptStartSeq, cfg.FilterSubject = jetstream.DeliverByStartSequencePolicy, f.next, f.opts.SubjectFilter
 	consumer, release, err := f.c.readConsumer(ctx, f.stream, cfg)
 	if err != nil {
-		return anyConsumer(err, cfg.Name)
+		return anyConsumer(err)
 	}
 	defer release()
 
@@ -321,7 +321,7 @@ func (f *follower) readConsumer(ctx context.Context) error {
 	for size := scanFetchFirst; ; {
 		batch, err := f.c.fetchPull(ctx, consumer, size, followWait)
 		if err != nil {
-			return anyConsumer(err, cfg.Name)
+			return anyConsumer(err)
 		}
 		got := 0
 		for msg := range batch.All() {
@@ -359,16 +359,17 @@ func (f *follower) readConsumer(ctx context.Context) error {
 	}
 }
 
-// anyConsumer names the missing right for every consumer of the stream, as the name of this one is made up.
-func anyConsumer(err error, name string) error {
+// anyConsumer names the missing right for every consumer of the stream, as the name of this one is made up. It may be the
+// name of another: a refusal fails every call that creates a consumer on the stream just then.
+func anyConsumer(err error) error {
 	err = wrapErr(err)
 	denied, ok := errors.AsType[*errs.NATSPermissionError](err)
 	if !ok {
 		return err
 	}
-	if before, _, found := strings.Cut(denied.Subject, name); found {
+	if before, _, found := strings.Cut(denied.Subject, "."+ownConsumerPrefix); found {
 		general := *denied
-		general.Subject = before + ">"
+		general.Subject = before + ".>"
 		return &general
 	}
 	return err

@@ -138,7 +138,7 @@ func (c *Client) resolveSeqByTimeConsumer(
 	cfg.MemoryStorage = false // so that an account without memory for JetStream finds a time too
 	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return 0, anyConsumer(err, cfg.Name)
+		return 0, anyConsumer(err)
 	}
 	defer release()
 	if ci := consumer.CachedInfo(); ci != nil && ci.NumPending == 0 {

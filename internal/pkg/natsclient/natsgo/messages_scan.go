@@ -144,7 +144,7 @@ func (c *Client) scanConsumerFrom(
 	cfg := browseConsumer(opts.SubjectFilter, from)
 	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return 0, false, anyConsumer(err, cfg.Name)
+		return 0, false, anyConsumer(err)
 	}
 	defer release()
 	if info := consumer.CachedInfo(); info != nil && info.NumPending == 0 {
