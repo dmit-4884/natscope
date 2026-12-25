@@ -7,6 +7,8 @@ export interface SpinnerProps {
   color?: string
   /** Additional classes */
   className?: string
+  /** For a spinner beside words that say the same: a screen reader passes over it. */
+  isDecorative?: boolean
 }
 
 const sizeStyles = {
@@ -15,23 +17,14 @@ const sizeStyles = {
   lg: 'w-6 h-6',
 }
 
-/**
- * Loading spinner component
- *
- * @example
- * <Spinner />
- *
- * @example
- */
-export function Spinner({ size = 'md', color, className }: SpinnerProps) {
+export function Spinner({ size = 'md', color, className, isDecorative = false }: SpinnerProps) {
   return (
     <svg
       className={cn('animate-spin', sizeStyles[size], className)}
       style={color ? { color } : undefined}
       fill="none"
       viewBox="0 0 24 24"
-      role="status"
-      aria-label="Loading"
+      {...(isDecorative ? { 'aria-hidden': true } : { role: 'status', 'aria-label': 'Loading' })}
     >
       <circle
         className="opacity-25"

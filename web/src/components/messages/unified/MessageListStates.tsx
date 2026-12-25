@@ -1,4 +1,4 @@
-import { EmptyState, WarningIcon, InfoIcon } from '@/components/ui'
+import { EmptyState, InfoIcon, Spinner, WarningIcon } from '@/components/ui'
 import type { FeedState } from '@/contexts/live'
 import { formatCount } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -12,10 +12,7 @@ export function MessagesLoading() {
   return (
     <div className="flex-1 flex items-center justify-center text-content-tertiary reveal-after-delay">
       <div className="text-center">
-        <svg className="mx-auto h-8 w-8 text-content-muted mb-3 animate-spin" fill="none" viewBox="0 0 24 24">
-          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-        </svg>
+        <Spinner isDecorative className="mx-auto h-8 w-8 text-content-muted mb-3" />
         <p className="text-sm">Loading messages...</p>
       </div>
     </div>
