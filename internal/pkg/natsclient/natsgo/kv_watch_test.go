@@ -42,8 +42,6 @@ func TestWatchKV_ReportsChangesFromNowOnMatchingTheFilter(t *testing.T) {
 	require.NoError(t, err)
 	rev, err := kv.PutString(t.Context(), "orders.1", "new")
 	require.NoError(t, err)
-	require.NoError(t, kv.Delete(t.Context(), "orders.1"))
-	require.NoError(t, kv.Purge(t.Context(), "orders.0"))
 
 	put := nextChange(t, changes)
 	assert.Equal(t, "orders.1", put.Key, "keys present before the watch and keys outside the filter are not reported")
@@ -53,6 +51,9 @@ func TestWatchKV_ReportsChangesFromNowOnMatchingTheFilter(t *testing.T) {
 	assert.Equal(t, 3, put.Size)
 	assert.WithinDuration(t, time.Now(), put.Created, time.Minute)
 
+	// Only now: a bucket without history drops a value that is deleted before it was sent.
+	require.NoError(t, kv.Delete(t.Context(), "orders.1"))
+	require.NoError(t, kv.Purge(t.Context(), "orders.0"))
 	del := nextChange(t, changes)
 	assert.Equal(t, "orders.1", del.Key)
 	assert.Equal(t, "delete", del.Operation)

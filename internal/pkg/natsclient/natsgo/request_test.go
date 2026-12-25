@@ -68,7 +68,11 @@ func TestRequest_WaitsForTheServiceBehindAStream(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(service.Close)
 	_, err = service.Subscribe("events.ask", func(m *nats.Msg) {
-		time.Sleep(50 * time.Millisecond)
+		stored, subErr := service.SubscribeSync(m.Reply)
+		if subErr == nil {
+			// The receipt of the stream, unless it came before the subscription.
+			_, _ = stored.NextMsg(200 * time.Millisecond)
+		}
 		_ = m.Respond([]byte("I am the service"))
 	})
 	require.NoError(t, err)
