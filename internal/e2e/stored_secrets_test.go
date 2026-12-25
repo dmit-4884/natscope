@@ -22,7 +22,7 @@ import (
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
 )
 
@@ -53,7 +53,7 @@ func TestStoredSecrets_StayWithTheirServers(t *testing.T) {
 	ctx := t.Context()
 	other, calls := countedServer(t)
 
-	login := &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("stored")}
+	login := &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("stored")}
 	created, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 		Name: "prod", Urls: []string{env.natsURL}, Auth: login,
 	}))
@@ -106,8 +106,8 @@ func TestStoredSecrets_LostOnesStayWithTheirServers(t *testing.T) {
 	for _, name := range []string{"edited", "emptied", "imported", "renamed"} {
 		created, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 			Name: name, Urls: []string{saved},
-			Auth: &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("stored")},
-			Tls:  &natstypes.TlsConfig{ClientCert: new("certificate"), ClientKey: new("stored")},
+			Auth: &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("stored")},
+			Tls:  &natspb.TlsConfig{ClientCert: new("certificate"), ClientKey: new("stored")},
 		}))
 		require.NoError(t, err)
 		connections[name] = created.Msg.GetConnection().GetId()
@@ -129,23 +129,23 @@ func TestStoredSecrets_LostOnesStayWithTheirServers(t *testing.T) {
 	require.NoError(t, os.Rename(file, aside))
 
 	env = start()
-	update := func(name string, urls []string, auth *natstypes.AuthConfig, tls *natstypes.TlsConfig) error {
+	update := func(name string, urls []string, auth *natspb.AuthConfig, tls *natspb.TlsConfig) error {
 		_, err := env.connections.UpdateConnection(ctx, connect.NewRequest(&connectionspb.UpdateConnectionRequest{Id: connections[name], Urls: urls, Auth: auth, Tls: tls}))
 		return err
 	}
-	typed := &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("typed")}
+	typed := &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("ann"), Password: new("typed")}
 	for what, err := range map[string]error{
 		"nothing entered":       update("edited", []string{other}, nil, nil),
 		"one more server":       update("edited", []string{saved, other}, nil, nil),
 		"the password only":     update("edited", []string{other}, typed, nil),
-		"the user name only":    update("edited", []string{other}, &natstypes.AuthConfig{Method: typed.GetMethod(), Username: new("bob")}, &natstypes.TlsConfig{}),
-		"no login, certificate": update("emptied", []string{other}, &natstypes.AuthConfig{}, nil),
+		"the user name only":    update("edited", []string{other}, &natspb.AuthConfig{Method: typed.GetMethod(), Username: new("bob")}, &natspb.TlsConfig{}),
+		"no login, certificate": update("emptied", []string{other}, &natspb.AuthConfig{}, nil),
 	} {
 		require.Error(t, err, what)
 		assert.Equal(t, "CONNECTION_SECRETS_FOR_SAVED_SERVERS", errorReason(t, err), what)
 	}
-	require.NoError(t, update("edited", []string{other}, typed, &natstypes.TlsConfig{}))
-	require.NoError(t, update("emptied", []string{other}, &natstypes.AuthConfig{}, &natstypes.TlsConfig{}))
+	require.NoError(t, update("edited", []string{other}, typed, &natspb.TlsConfig{}))
+	require.NoError(t, update("emptied", []string{other}, &natspb.AuthConfig{}, &natspb.TlsConfig{}))
 	_, err := env.connections.UpdateConnection(ctx, connect.NewRequest(&connectionspb.UpdateConnectionRequest{Id: connections["renamed"], Description: new("a note")}))
 	require.NoError(t, err)
 	_, err = env.connections.DuplicateConnection(ctx, connect.NewRequest(&connectionspb.DuplicateConnectionRequest{Id: connections["renamed"], Name: "copy"}))

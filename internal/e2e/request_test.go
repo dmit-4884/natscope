@@ -18,7 +18,6 @@ import (
 
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestRequestReply drives RequestMessage against a live responder, a subject nobody listens on,
@@ -120,8 +119,8 @@ func TestRequestReply(t *testing.T) {
 				Permissions: &server.Permissions{Publish: &server.SubjectPermission{Deny: []string{"secret.>"}}},
 			}}
 		})
-		restricted := createTestConnection(t, env, "request-restricted", srv.ClientURL(), &natstypes.AuthConfig{
-			Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+		restricted := createTestConnection(t, env, "request-restricted", srv.ClientURL(), &natspb.AuthConfig{
+			Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 			Username: new("req"),
 			Password: new("pw"),
 		})
@@ -146,8 +145,8 @@ func TestRequestReply(t *testing.T) {
 				Permissions: &server.Permissions{Subscribe: &server.SubjectPermission{Deny: []string{"_INBOX.>"}}},
 			}}
 		})
-		restricted := createTestConnection(t, env, "request-no-inbox", srv.ClientURL(), &natstypes.AuthConfig{
-			Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+		restricted := createTestConnection(t, env, "request-no-inbox", srv.ClientURL(), &natspb.AuthConfig{
+			Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 			Username: new("req"),
 			Password: new("pw"),
 		})

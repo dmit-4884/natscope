@@ -19,7 +19,7 @@ import (
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestStreamRepublishClearDoesNotLoop checks that an empty republish update clears the config.
@@ -42,7 +42,7 @@ func TestStreamRepublishClearDoesNotLoop(t *testing.T) {
 	}
 
 	update, err := env.management.UpdateStream(ctx, connect.NewRequest(&managementpb.UpdateStreamRequest{
-		ConnectionId: connID, StreamName: stream, Republish: &natstypes.RePublish{},
+		ConnectionId: connID, StreamName: stream, Republish: &natspb.RePublish{},
 	}))
 	require.NoError(t, err)
 	assert.Nil(t, update.Msg.GetStream().GetConfig().GetRepublish(),
@@ -66,7 +66,7 @@ func TestStreamConsumerLimitsInactiveThresholdPersists(t *testing.T) {
 	connID := createTestConnection(t, env, "consumer-limits", env.natsURL, nil)
 
 	const stream = "CL"
-	limits := &natstypes.ConsumerLimits{InactiveThreshold: durationpb.New(30 * time.Second), MaxAckPending: 100}
+	limits := &natspb.ConsumerLimits{InactiveThreshold: durationpb.New(30 * time.Second), MaxAckPending: 100}
 	create, err := env.management.CreateStream(ctx, connect.NewRequest(&managementpb.CreateStreamRequest{
 		ConnectionId: connID, Name: stream, Storage: 1, Subjects: []string{"cl.>"}, ConsumerLimits: limits,
 	}))

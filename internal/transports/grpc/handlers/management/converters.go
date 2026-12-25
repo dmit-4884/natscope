@@ -13,7 +13,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
-	grpc_nats_management "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
+	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 )
 
 // protoCodecs bridges time.Time↔Timestamp and time.Duration↔Duration (converter
@@ -30,7 +30,7 @@ var replicasMappingToEntity = convert.WithFieldMappings(map[string]string{"NumRe
 
 // protoStreamSourceToEntity converts proto StreamSourceConfig; OptStartTime is parsed manually
 // (RFC3339 string). A malformed OptStartTime is an error.
-func protoStreamSourceToEntity(src *grpc_nats_management.StreamSourceConfig) (*entities.StreamSource, error) {
+func protoStreamSourceToEntity(src *managementpb.StreamSourceConfig) (*entities.StreamSource, error) {
 	if src == nil {
 		return nil, nil //nolint:nilnil // nil means not configured
 	}
@@ -54,7 +54,7 @@ func protoStreamSourceToEntity(src *grpc_nats_management.StreamSourceConfig) (*e
 }
 
 // metadataPatch returns the replacement metadata: nil without a patch, never nil with one.
-func metadataPatch(patch *grpc_nats_management.MetadataPatch) map[string]string {
+func metadataPatch(patch *managementpb.MetadataPatch) map[string]string {
 	if patch == nil {
 		return nil
 	}
@@ -65,7 +65,7 @@ func metadataPatch(patch *grpc_nats_management.MetadataPatch) map[string]string 
 }
 
 // protoStreamSourcesToEntity converts a repeated StreamSourceConfig, stopping at the first error.
-func protoStreamSourcesToEntity(sources []*grpc_nats_management.StreamSourceConfig) ([]*entities.StreamSource, error) {
+func protoStreamSourcesToEntity(sources []*managementpb.StreamSourceConfig) ([]*entities.StreamSource, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}

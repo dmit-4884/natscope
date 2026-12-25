@@ -16,7 +16,7 @@ import (
 
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestPutKVKeyCreateOnlyKeepsAnExistingValue checks that create_only never overwrites a key.
@@ -25,7 +25,7 @@ func TestPutKVKeyCreateOnlyKeepsAnExistingValue(t *testing.T) {
 	ctx := t.Context()
 	connID := kvObjTestConn(t, env, "qa-kv-create-only")
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-		ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: "settings"},
+		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "settings"},
 	}))
 	require.NoError(t, err)
 
@@ -63,7 +63,7 @@ func TestUpdateConsumerReplacesOnlyWhatIsSent(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	update := func(req *managementpb.UpdateConsumerRequest) *natstypes.ConsumerConfig {
+	update := func(req *managementpb.UpdateConsumerRequest) *natspb.ConsumerConfig {
 		req.ConnectionId, req.StreamName, req.ConsumerName = connID, "JOBS", "worker"
 		resp, updateErr := env.management.UpdateConsumer(ctx, connect.NewRequest(req))
 		require.NoError(t, updateErr)
@@ -89,7 +89,7 @@ func TestUpdateStreamReplacesOnlyWhatIsSent(t *testing.T) {
 		Sources: []*managementpb.StreamSourceConfig{{Name: "ORDERS"}},
 	})
 
-	update := func(req *managementpb.UpdateStreamRequest) *natstypes.StreamConfig {
+	update := func(req *managementpb.UpdateStreamRequest) *natspb.StreamConfig {
 		req.ConnectionId, req.StreamName = connID, "ALL"
 		resp, err := env.management.UpdateStream(ctx, connect.NewRequest(req))
 		require.NoError(t, err)

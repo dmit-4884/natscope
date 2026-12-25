@@ -18,7 +18,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	slogx "github.com/altessa-s/go-slogx"
-	mappingsvc "github.com/dmit-4884/natscope/internal/services/mappings"
+	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	storage "github.com/dmit-4884/natscope/internal/storages/mappings"
 )
 
@@ -219,4 +219,4 @@ func validateMapping(pattern, messageType string, framing entities.Framing) erro
 }
 
 // Compile-time interface check.
-var _ mappingsvc.Service = (*Service)(nil)
+var _ mappingssvc.Service = (*Service)(nil)

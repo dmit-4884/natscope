@@ -20,7 +20,7 @@ import (
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestManagementOps exercises the JetStream admin operations that TestE2E's
@@ -106,7 +106,7 @@ func TestManagementOps(t *testing.T) {
 	t.Run("KV purge key history", func(t *testing.T) {
 		const bucket = "MGMT_KV"
 		_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: bucket, History: 5},
+			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: bucket, History: 5},
 		}))
 		require.NoError(t, err)
 
@@ -152,7 +152,7 @@ func TestManagementOps(t *testing.T) {
 
 		const objBucket = "MGMT_SEAL_OBJ"
 		_, err = env.management.CreateObjectBucket(ctx, connect.NewRequest(&managementpb.CreateObjectBucketRequest{
-			ConnectionId: connID, Config: &natstypes.ObjectBucketConfig{Bucket: objBucket},
+			ConnectionId: connID, Config: &natspb.ObjectBucketConfig{Bucket: objBucket},
 		}))
 		require.NoError(t, err)
 		_, err = env.management.SealObjectBucket(ctx, connect.NewRequest(&managementpb.SealObjectBucketRequest{

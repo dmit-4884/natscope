@@ -26,7 +26,7 @@ import (
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
 )
 
@@ -177,7 +177,7 @@ func TestE2E(t *testing.T) {
 			StreamName:   streamName,
 		}))
 		require.NoError(t, err)
-		var listed *natstypes.ConsumerInfo
+		var listed *natspb.ConsumerInfo
 		for _, c := range listCons.Msg.GetConsumers() {
 			if c.GetName() == "e2e-consumer" {
 				listed = c
@@ -228,7 +228,7 @@ func TestE2E(t *testing.T) {
 			StreamName:   streamName,
 		}))
 		require.NoError(t, err)
-		var listedPush *natstypes.ConsumerInfo
+		var listedPush *natspb.ConsumerInfo
 		for _, c := range listPush.Msg.GetConsumers() {
 			if c.GetName() == "e2e-push-consumer" {
 				listedPush = c
@@ -314,7 +314,7 @@ func TestE2E(t *testing.T) {
 			ConnectionId: connectionID,
 			Name:         republishStream,
 			Subjects:     []string{"e2erp.>"},
-			Republish: &natstypes.RePublish{
+			Republish: &natspb.RePublish{
 				Src:         "e2erp.>",
 				Dest:        "audit.e2erp.>",
 				HeadersOnly: true,
@@ -373,7 +373,7 @@ func TestE2E(t *testing.T) {
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, len(listResp.Msg.GetMessages()), 1)
 
-		var found *natstypes.NatsMessage
+		var found *natspb.NatsMessage
 		for _, m := range listResp.Msg.GetMessages() {
 			if m.GetSubject() == testSubject {
 				found = m
@@ -400,7 +400,7 @@ func TestE2E(t *testing.T) {
 
 		_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 			ConnectionId: connectionID,
-			Config: &natstypes.KVBucketConfig{
+			Config: &natspb.KVBucketConfig{
 				Bucket:  bucket,
 				History: 5,
 			},
@@ -486,7 +486,7 @@ func TestE2E(t *testing.T) {
 
 		_, err := env.management.CreateObjectBucket(ctx, connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 			ConnectionId: connectionID,
-			Config: &natstypes.ObjectBucketConfig{
+			Config: &natspb.ObjectBucketConfig{
 				Bucket: bucket,
 			},
 		}))
@@ -669,7 +669,7 @@ func TestE2E(t *testing.T) {
 	})
 }
 
-func containsConnID(conns []*natstypes.SavedConnection, id string) bool {
+func containsConnID(conns []*natspb.SavedConnection, id string) bool {
 	for _, c := range conns {
 		if c.GetId() == id {
 			return true
@@ -678,7 +678,7 @@ func containsConnID(conns []*natstypes.SavedConnection, id string) bool {
 	return false
 }
 
-func containsStream(streams []*natstypes.StreamInfo, name string) bool {
+func containsStream(streams []*natspb.StreamInfo, name string) bool {
 	for _, s := range streams {
 		if s.GetConfig().GetName() == name {
 			return true
@@ -689,7 +689,7 @@ func containsStream(streams []*natstypes.StreamInfo, name string) bool {
 
 // decodeMessagePayload returns the raw payload of a NatsMessage. The wire form
 // carries the body base64-encoded in data_base64.
-func decodeMessagePayload(t *testing.T, m *natstypes.NatsMessage) string {
+func decodeMessagePayload(t *testing.T, m *natspb.NatsMessage) string {
 	t.Helper()
 	if m.GetDataBase64() == "" {
 		return ""

@@ -16,7 +16,7 @@ import (
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
 )
 
@@ -38,8 +38,8 @@ func TestListMessages_AnAccountThatMayNotReadGetsThePermission(t *testing.T) {
 	addStream(t, admin, "S", "s.>")
 	_, err := admin.Publish(t.Context(), "s.a", []byte("x"))
 	require.NoError(t, err)
-	connID := createTestConnection(t, env, "no-reads", srv.ClientURL(), &natstypes.AuthConfig{
-		Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
+	connID := createTestConnection(t, env, "no-reads", srv.ClientURL(), &natspb.AuthConfig{
+		Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
 	})
 
 	for method, subject := range map[string]string{"consumer": "$JS.API.CONSUMER.MSG.NEXT.S.", "direct": "$JS.API.STREAM.MSG.GET.S"} {
@@ -69,14 +69,14 @@ func TestGetServerInfo_TellsNoPermissionFromNoJetStream(t *testing.T) {
 		}}}
 	})
 	without := startNATSWithOptions(t, func(*server.Options) {})
-	info := func(connID string) *natstypes.ServerInfo {
+	info := func(connID string) *natspb.ServerInfo {
 		resp, err := env.stats.GetServerInfo(t.Context(), connect.NewRequest(&statspb.GetServerInfoRequest{ConnectionId: connID}))
 		require.NoError(t, err)
 		return resp.Msg.GetServerInfo()
 	}
 
-	denied := info(createTestConnection(t, env, "denied", with.ClientURL(), &natstypes.AuthConfig{
-		Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
+	denied := info(createTestConnection(t, env, "denied", with.ClientURL(), &natspb.AuthConfig{
+		Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
 	}))
 	assert.False(t, denied.GetJetstream())
 	assert.Equal(t, `no permission to publish to "$JS.API.INFO"`, denied.GetJetstreamError())

@@ -26,7 +26,7 @@ import (
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func TestNATSErrors_UnknownConnection(t *testing.T) {
@@ -110,8 +110,8 @@ func TestNATSErrors_AuthorizationViolation(t *testing.T) {
 		o.Username = "qa"
 		o.Password = "right-password"
 	})
-	connID := createTestConnection(t, env, "bad-password", srv.ClientURL(), &natstypes.AuthConfig{
-		Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+	connID := createTestConnection(t, env, "bad-password", srv.ClientURL(), &natspb.AuthConfig{
+		Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 		Username: new("qa"),
 		Password: new("wrong-password"),
 	})
@@ -129,7 +129,7 @@ func TestNATSErrors_ServerErrorClasses(t *testing.T) {
 
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: connID,
-		Config:       &natstypes.KVBucketConfig{Bucket: "tiny", MaxBytes: 1},
+		Config:       &natspb.KVBucketConfig{Bucket: "tiny", MaxBytes: 1},
 	}))
 	require.NoError(t, err)
 
@@ -265,7 +265,7 @@ func startNATSWithOptions(t *testing.T, configure func(*server.Options)) *server
 	return srv
 }
 
-func createTestConnection(t *testing.T, env *e2eEnv, name, url string, auth *natstypes.AuthConfig) string {
+func createTestConnection(t *testing.T, env *e2eEnv, name, url string, auth *natspb.AuthConfig) string {
 	t.Helper()
 
 	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(&connectionspb.CreateConnectionRequest{

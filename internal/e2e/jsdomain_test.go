@@ -21,7 +21,7 @@ import (
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 const hubConf = `
@@ -72,11 +72,11 @@ func startHubAndLeaf(t *testing.T) (hubURL, leafURL string) {
 	return hub.ClientURL(), leaf.ClientURL()
 }
 
-func jsConnection(t *testing.T, env *e2eEnv, name, url, user string, cfg *natstypes.ConnectionConfig) string {
+func jsConnection(t *testing.T, env *e2eEnv, name, url, user string, cfg *natspb.ConnectionConfig) string {
 	t.Helper()
 	req := &connectionspb.CreateConnectionRequest{Name: name, Urls: []string{url}, Connection: cfg}
 	if user != "" {
-		req.Auth = &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: &user, Password: &user}
+		req.Auth = &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: &user, Password: &user}
 	}
 	resp, err := env.connections.CreateConnection(t.Context(), connect.NewRequest(req))
 	require.NoError(t, err)
@@ -117,7 +117,7 @@ func TestJetStreamDomainAndAPIPrefix(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, containsStream(list.Msg.GetStreams(), "ORDERS"), "the leaf's own JetStream has no ORDERS")
 
-		domain := jsConnection(t, env, "leaf-hub", leafURL, "", &natstypes.ConnectionConfig{JetstreamDomain: new("hub")})
+		domain := jsConnection(t, env, "leaf-hub", leafURL, "", &natspb.ConnectionConfig{JetstreamDomain: new("hub")})
 		readsOrders(t, domain)
 
 		_, err = env.management.CreateConsumer(ctx, connect.NewRequest(&managementpb.CreateConsumerRequest{
@@ -136,29 +136,29 @@ func TestJetStreamDomainAndAPIPrefix(t *testing.T) {
 	})
 
 	t.Run("another account reaches JetStream through an imported API prefix", func(t *testing.T) {
-		prefixed := jsConnection(t, env, "guest-prefix", hubURL, "guest", &natstypes.ConnectionConfig{JetstreamApiPrefix: new("JS.A.API")})
+		prefixed := jsConnection(t, env, "guest-prefix", hubURL, "guest", &natspb.ConnectionConfig{JetstreamApiPrefix: new("JS.A.API")})
 		readsOrders(t, prefixed)
 	})
 
 	t.Run("a domain and a prefix together are refused", func(t *testing.T) {
 		_, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 			Name: "both", Urls: []string{hubURL},
-			Connection: &natstypes.ConnectionConfig{JetstreamDomain: new("hub"), JetstreamApiPrefix: new("JS.A.API")},
+			Connection: &natspb.ConnectionConfig{JetstreamDomain: new("hub"), JetstreamApiPrefix: new("JS.A.API")},
 		}))
 		require.Error(t, err)
 		assert.Equal(t, connect.CodeInvalidArgument, connect.CodeOf(err))
 	})
 
 	t.Run("domains and prefixes follow the server's rules", func(t *testing.T) {
-		create := func(name string, cfg *natstypes.ConnectionConfig) error {
+		create := func(name string, cfg *natspb.ConnectionConfig) error {
 			_, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 				Name: name, Urls: []string{hubURL}, Connection: cfg,
 			}))
 			return err
 		}
-		require.NoError(t, create("colon-domain", &natstypes.ConnectionConfig{JetstreamDomain: new("hub:east")}))
-		require.NoError(t, create("accented-domain", &natstypes.ConnectionConfig{JetstreamDomain: new("région")}))
-		for name, cfg := range map[string]*natstypes.ConnectionConfig{
+		require.NoError(t, create("colon-domain", &natspb.ConnectionConfig{JetstreamDomain: new("hub:east")}))
+		require.NoError(t, create("accented-domain", &natspb.ConnectionConfig{JetstreamDomain: new("région")}))
+		for name, cfg := range map[string]*natspb.ConnectionConfig{
 			"dotted-domain": {JetstreamDomain: new("hub.east")},
 			"empty-token":   {JetstreamApiPrefix: new("JS..API")},
 			"leading-dot":   {JetstreamApiPrefix: new(".JS.API")},

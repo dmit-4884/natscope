@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // secretFields lists the fields of message that the API takes and never gives back.
@@ -35,13 +35,13 @@ func secretFields(message proto.Message) (secrets []protoreflect.FieldDescriptor
 func TestStoredSecrets_EveryKindStaysWithItsServers(t *testing.T) {
 	env := setupE2E(t)
 	other, calls := countedServer(t)
-	kinds := append(secretFields(&natstypes.AuthConfig{}), secretFields(&natstypes.TlsConfig{})...)
+	kinds := append(secretFields(&natspb.AuthConfig{}), secretFields(&natspb.TlsConfig{})...)
 	require.GreaterOrEqual(t, len(kinds), 6)
 	for _, kind := range kinds {
 		t.Run(string(kind.Name()), func(t *testing.T) {
 			request := &connectionspb.CreateConnectionRequest{Name: string(kind.Name()), Urls: []string{env.natsURL}}
-			auth := &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_CREDENTIALS}
-			tls := &natstypes.TlsConfig{ClientCert: new("certificate")}
+			auth := &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_CREDENTIALS}
+			tls := &natspb.TlsConfig{ClientCert: new("certificate")}
 			if kind.Parent() == auth.ProtoReflect().Descriptor() {
 				auth.ProtoReflect().Set(kind, protoreflect.ValueOfString("stored"))
 				request.Auth = auth

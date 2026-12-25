@@ -22,7 +22,7 @@ import (
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestLiveSubscribe opens a server-streaming live subscription, publishes on
@@ -228,7 +228,7 @@ func TestLiveSubscribeStreamWithoutOwnSubjects(t *testing.T) {
 // liveSession collects what a live view of a stream gets until stop.
 type liveSession struct {
 	started  *livepb.LiveStarted
-	messages []*natstypes.NatsMessage
+	messages []*natspb.NatsMessage
 	subjects []string
 	gaps     []*livepb.LiveGap
 	counters *livepb.LiveCounters

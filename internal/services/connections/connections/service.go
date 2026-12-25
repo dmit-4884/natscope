@@ -21,7 +21,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	slogx "github.com/altessa-s/go-slogx"
-	connectionsvc "github.com/dmit-4884/natscope/internal/services/connections"
+	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	storage "github.com/dmit-4884/natscope/internal/storages/connections"
 	layoutsstorage "github.com/dmit-4884/natscope/internal/storages/layouts"
@@ -370,4 +370,4 @@ func authFromURLCredentials(creds *natsurl.URLCredentials) *entities.AuthConfig 
 }
 
 // Compile-time interface check.
-var _ connectionsvc.Service = (*Service)(nil)
+var _ connectionssvc.Service = (*Service)(nil)

@@ -15,7 +15,7 @@ import (
 
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestWatchKV checks that a bucket watch streams the changes of matching keys.
@@ -24,7 +24,7 @@ func TestWatchKV(t *testing.T) {
 	ctx := t.Context()
 	connID := kvObjTestConn(t, env, "qa-kvwatch")
 	_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-		ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: "watched"},
+		ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "watched"},
 	}))
 	require.NoError(t, err)
 

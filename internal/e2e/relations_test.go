@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func TestGetStreamRelations(t *testing.T) {
@@ -47,7 +47,7 @@ func TestGetStreamRelations(t *testing.T) {
 		require.NoError(t, err)
 		return resp.Msg
 	}
-	edge := func(msg *streamspb.GetStreamRelationsResponse, kind natstypes.StreamRelationKind, from, to string) *natstypes.StreamRelationEdge {
+	edge := func(msg *streamspb.GetStreamRelationsResponse, kind natspb.StreamRelationKind, from, to string) *natspb.StreamRelationEdge {
 		for _, e := range msg.GetEdges() {
 			if e.GetKind() == kind && e.GetFrom() == from && e.GetTo() == to {
 				return e
@@ -59,34 +59,34 @@ func TestGetStreamRelations(t *testing.T) {
 	var msg *streamspb.GetStreamRelationsResponse
 	require.Eventually(t, func() bool {
 		msg = get()
-		mirror := edge(msg, natstypes.StreamRelationKind_STREAM_RELATION_KIND_MIRROR, "ORDERS", "BACKUP")
-		ghost := edge(msg, natstypes.StreamRelationKind_STREAM_RELATION_KIND_SOURCE, "GHOST", "AGG")
+		mirror := edge(msg, natspb.StreamRelationKind_STREAM_RELATION_KIND_MIRROR, "ORDERS", "BACKUP")
+		ghost := edge(msg, natspb.StreamRelationKind_STREAM_RELATION_KIND_SOURCE, "GHOST", "AGG")
 		return mirror != nil && mirror.GetState().GetActive().AsDuration() >= 0 &&
 			ghost != nil && ghost.GetState().GetError() != ""
 	}, 15*time.Second, 200*time.Millisecond, "mirror never became active or the missing source never reported an error")
 
-	source := edge(msg, natstypes.StreamRelationKind_STREAM_RELATION_KIND_SOURCE, "ORDERS", "AGG")
+	source := edge(msg, natspb.StreamRelationKind_STREAM_RELATION_KIND_SOURCE, "ORDERS", "AGG")
 	require.NotNil(t, source)
 	assert.Equal(t, "orders.eu.>", source.GetSource().GetFilterSubject())
 	assert.Equal(t, "ORDERS", source.GetState().GetName())
 
-	republish := edge(msg, natstypes.StreamRelationKind_STREAM_RELATION_KIND_REPUBLISH, "EVENTS", "AUDIT")
+	republish := edge(msg, natspb.StreamRelationKind_STREAM_RELATION_KIND_REPUBLISH, "EVENTS", "AUDIT")
 	require.NotNil(t, republish)
 	assert.Equal(t, "audit.events.>", republish.GetRepublish().GetDest())
 
-	kinds := map[string]natstypes.StreamNodeKind{}
+	kinds := map[string]natspb.StreamNodeKind{}
 	for _, n := range msg.GetNodes() {
 		kinds[n.GetId()] = n.GetKind()
-		if n.GetKind() == natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM {
+		if n.GetKind() == natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM {
 			assert.Empty(t, n.GetInfo().GetRaw(), n.GetId())
 		}
 	}
-	assert.Equal(t, map[string]natstypes.StreamNodeKind{
-		"AGG":    natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM,
-		"AUDIT":  natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM,
-		"BACKUP": natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM,
-		"EVENTS": natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM,
-		"GHOST":  natstypes.StreamNodeKind_STREAM_NODE_KIND_MISSING,
-		"ORDERS": natstypes.StreamNodeKind_STREAM_NODE_KIND_STREAM,
+	assert.Equal(t, map[string]natspb.StreamNodeKind{
+		"AGG":    natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM,
+		"AUDIT":  natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM,
+		"BACKUP": natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM,
+		"EVENTS": natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM,
+		"GHOST":  natspb.StreamNodeKind_STREAM_NODE_KIND_MISSING,
+		"ORDERS": natspb.StreamNodeKind_STREAM_NODE_KIND_STREAM,
 	}, kinds)
 }

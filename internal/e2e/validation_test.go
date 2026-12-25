@@ -29,7 +29,7 @@ import (
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
 	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
 )
@@ -447,7 +447,7 @@ func TestValidation(t *testing.T) {
 			func() error {
 				_, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 					Name: "qa-038-enum", Urls: []string{"nats://127.0.0.1:4222"},
-					Auth: &natstypes.AuthConfig{Method: 99, Token: new("x")},
+					Auth: &natspb.AuthConfig{Method: 99, Token: new("x")},
 				}))
 				return err
 			},
@@ -468,7 +468,7 @@ func TestValidation(t *testing.T) {
 			func() error {
 				_, err := env.templates.CreateTemplate(ctx, connect.NewRequest(&templatespb.CreateTemplateRequest{
 					Name:    "qa-112-hdr",
-					Headers: []*natstypes.MessageHeader{{Name: "X-Test", Values: []string{"ok", "v\r\nInjected: 1"}}},
+					Headers: []*natspb.MessageHeader{{Name: "X-Test", Values: []string{"ok", "v\r\nInjected: 1"}}},
 				}))
 				return err
 			},

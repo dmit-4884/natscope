@@ -35,7 +35,7 @@ import (
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func mcpSession(t *testing.T, env *e2eEnv) *mcp.ClientSession {
@@ -272,7 +272,7 @@ func TestMCPReadOnly(t *testing.T) {
 	t.Run("key value", func(t *testing.T) {
 		const bucket = "mcp_kv"
 		_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: bucket, History: 5},
+			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: bucket, History: 5},
 		}))
 		require.NoError(t, err)
 		for _, kv := range []struct{ key, value string }{{"users.1.profile", `{"name":"ann"}`}, {"users.1.profile", "v2"}, {"flags.dark", "on"}} {
@@ -414,7 +414,7 @@ func TestMCPProtoPublishAndDecode(t *testing.T) {
 
 	t.Run("Protobuf KV values come back decoded", func(t *testing.T) {
 		_, err := env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: "mcp_proto"},
+			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "mcp_proto"},
 		}))
 		require.NoError(t, err)
 		_, err = env.management.PutKVKey(ctx, connect.NewRequest(&managementpb.PutKVKeyRequest{

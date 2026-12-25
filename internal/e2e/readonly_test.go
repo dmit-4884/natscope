@@ -18,7 +18,7 @@ import (
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestReadOnlyConnection checks that a read-only connection serves reads and refuses every write, over the API and MCP.
@@ -42,14 +42,14 @@ func TestReadOnlyConnection(t *testing.T) {
 		Name:     "prod",
 		Urls:     []string{env.natsURL},
 		ReadOnly: true,
-		Label:    &natstypes.ConnectionLabel{Text: " PROD ", Color: natstypes.LabelColor_LABEL_COLOR_RED},
+		Label:    &natspb.ConnectionLabel{Text: " PROD ", Color: natspb.LabelColor_LABEL_COLOR_RED},
 	}))
 	require.NoError(t, err)
 	conn := created.Msg.GetConnection()
 	connID := conn.GetId()
 	assert.True(t, conn.GetReadOnly())
 	assert.Equal(t, "PROD", conn.GetLabel().GetText())
-	assert.Equal(t, natstypes.LabelColor_LABEL_COLOR_RED, conn.GetLabel().GetColor())
+	assert.Equal(t, natspb.LabelColor_LABEL_COLOR_RED, conn.GetLabel().GetColor())
 
 	refused := func(t *testing.T, err error) {
 		t.Helper()
@@ -80,7 +80,7 @@ func TestReadOnlyConnection(t *testing.T) {
 		}))
 		refused(t, err)
 		_, err = env.management.CreateKVBucket(ctx, connect.NewRequest(&managementpb.CreateKVBucketRequest{
-			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: "ro_kv"},
+			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: "ro_kv"},
 		}))
 		refused(t, err)
 		_, err = env.management.UpdateKVBucket(ctx, connect.NewRequest(&managementpb.UpdateKVBucketRequest{
@@ -129,7 +129,7 @@ func TestReadOnlyConnection(t *testing.T) {
 
 	t.Run("switching read-only off allows writes and an empty label clears it", func(t *testing.T) {
 		updated, err := env.connections.UpdateConnection(ctx, connect.NewRequest(&connectionspb.UpdateConnectionRequest{
-			Id: connID, ReadOnly: new(false), Label: &natstypes.ConnectionLabel{},
+			Id: connID, ReadOnly: new(false), Label: &natspb.ConnectionLabel{},
 		}))
 		require.NoError(t, err)
 		assert.False(t, updated.Msg.GetConnection().GetReadOnly())

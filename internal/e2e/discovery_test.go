@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	discoverypb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/discovery"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func startOrdersService(t *testing.T, nc *nats.Conn, version string) {
@@ -40,8 +40,8 @@ func restrictedConnection(t *testing.T, env *e2eEnv, name string, perms *server.
 	srv := startNATSWithOptions(t, func(o *server.Options) {
 		o.Users = []*server.User{{Username: "u", Password: "pw", Permissions: perms}}
 	})
-	return createTestConnection(t, env, name, srv.ClientURL(), &natstypes.AuthConfig{
-		Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+	return createTestConnection(t, env, name, srv.ClientURL(), &natspb.AuthConfig{
+		Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 		Username: new("u"),
 		Password: new("pw"),
 	})
@@ -55,8 +55,8 @@ func TestDiscovery(t *testing.T) {
 		start := time.Now()
 		got := listServices(t, env, connID)
 		assert.Less(t, time.Since(start), 1500*time.Millisecond, "no responders must not wait for the timeout")
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetInfoAccess().GetStatus())
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetStatsAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetInfoAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetStatsAccess().GetStatus())
 		assert.Empty(t, got.GetServices())
 	})
 
@@ -104,7 +104,7 @@ func TestDiscoveryAccess(t *testing.T) {
 		start := time.Now()
 		got := listServices(t, env, connID)
 		assert.Less(t, time.Since(start), 1500*time.Millisecond, "a denied publish must fail fast")
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, got.GetInfoAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, got.GetInfoAccess().GetStatus())
 		assert.Equal(t, "publish", got.GetInfoAccess().GetOperation())
 		assert.Equal(t, "$SRV.INFO", got.GetInfoAccess().GetSubject())
 		assert.Nil(t, got.StatsAccess)
@@ -115,7 +115,7 @@ func TestDiscoveryAccess(t *testing.T) {
 			Subscribe: &server.SubjectPermission{Deny: []string{"_INBOX.>"}},
 		})
 		got := listServices(t, env, connID)
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, got.GetInfoAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, got.GetInfoAccess().GetStatus())
 		assert.Equal(t, "subscribe", got.GetInfoAccess().GetOperation())
 		assert.Equal(t, "_INBOX.>", got.GetInfoAccess().GetSubject())
 	})
@@ -129,7 +129,7 @@ func TestDiscoveryAccess(t *testing.T) {
 			SkipStats:    true,
 		}))
 		require.NoError(t, err)
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_ALLOWED, resp.Msg.GetInfoAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_ALLOWED, resp.Msg.GetInfoAccess().GetStatus())
 		assert.Nil(t, resp.Msg.StatsAccess)
 	})
 
@@ -138,8 +138,8 @@ func TestDiscoveryAccess(t *testing.T) {
 			Publish: &server.SubjectPermission{Deny: []string{"$SRV.STATS", "$SRV.STATS.>"}},
 		})
 		got := listServices(t, env, connID)
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetInfoAccess().GetStatus())
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, got.GetStatsAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_ALLOWED, got.GetInfoAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, got.GetStatsAccess().GetStatus())
 		assert.Equal(t, "$SRV.STATS", got.GetStatsAccess().GetSubject())
 	})
 }

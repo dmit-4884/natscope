@@ -17,7 +17,7 @@ import (
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
 	settingsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings/grpc_settingsconnect"
-	settingstypespb "github.com/dmit-4884/natscope/proto/gen/types/settings"
+	settingstypes "github.com/dmit-4884/natscope/proto/gen/types/settings"
 )
 
 // Handler implements the Connect SettingsServiceHandler interface.
@@ -47,7 +47,7 @@ func (h *Handler) GetSettings(
 	return connect.NewResponse(&settingspb.GetSettingsResponse{
 		Settings: convert.Convert(
 			result,
-			&settingstypespb.UserSettings{},
+			&settingstypes.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			pbconv.ProtoCodecs,
 		),
@@ -68,7 +68,7 @@ func (h *Handler) UpdateSettings(
 	return connect.NewResponse(&settingspb.UpdateSettingsResponse{
 		Settings: convert.Convert(
 			result,
-			&settingstypespb.UserSettings{},
+			&settingstypes.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			pbconv.ProtoCodecs,
 		),
@@ -87,7 +87,7 @@ func (h *Handler) ResetSettings(
 	return connect.NewResponse(&settingspb.ResetSettingsResponse{
 		Settings: convert.Convert(
 			result,
-			&settingstypespb.UserSettings{},
+			&settingstypes.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 			pbconv.ProtoCodecs,
 		),

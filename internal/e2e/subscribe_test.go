@@ -18,7 +18,6 @@ import (
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func openLive(t *testing.T, env *e2eEnv, connID string, subjects ...string) <-chan *livepb.LiveEvent {
@@ -66,7 +65,7 @@ func waitLive(t *testing.T, events <-chan *livepb.LiveEvent, timeout time.Durati
 	}
 }
 
-func liveMessages(ev *livepb.LiveEvent) (out []*natstypes.NatsMessage) {
+func liveMessages(ev *livepb.LiveEvent) (out []*natspb.NatsMessage) {
 	for _, entry := range ev.GetBatch().GetEntries() {
 		if m := entry.GetMessage(); m != nil {
 			out = append(out, m)
@@ -75,7 +74,7 @@ func liveMessages(ev *livepb.LiveEvent) (out []*natstypes.NatsMessage) {
 	return out
 }
 
-func batchMessage(subject string, out **natstypes.NatsMessage) func(*livepb.LiveEvent) bool {
+func batchMessage(subject string, out **natspb.NatsMessage) func(*livepb.LiveEvent) bool {
 	return func(ev *livepb.LiveEvent) bool {
 		for _, m := range liveMessages(ev) {
 			if m.GetSubject() == subject {
@@ -118,7 +117,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		defer close(stop)
 		publishUntil(t, stop, func() { _ = nc.PublishRequest("core.ask", "my.reply.inbox", []byte(`{"q":1}`)) })
 
-		var msg *natstypes.NatsMessage
+		var msg *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, batchMessage("core.ask", &msg))
 		assert.Equal(t, "my.reply.inbox", msg.GetReply())
 		assert.Empty(t, msg.GetStream())
@@ -166,7 +165,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 			}
 		}()
 
-		var msg *natstypes.NatsMessage
+		var msg *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, batchMessage("svc.question", &msg))
 		require.NotEmpty(t, msg.GetReply())
 
@@ -188,7 +187,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		events := openLive(t, env, connID, ">", "dup.>", "dup.*")
 		stop := make(chan struct{})
 		publishUntil(t, stop, func() { _ = nc.Publish("dup.probe", nil) })
-		var probe *natstypes.NatsMessage
+		var probe *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, batchMessage("dup.probe", &probe))
 		close(stop)
 
@@ -197,7 +196,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		require.NoError(t, nc.Flush())
 
 		seen := 0
-		var end *natstypes.NatsMessage
+		var end *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, func(ev *livepb.LiveEvent) bool {
 			for _, m := range liveMessages(ev) {
 				if m.GetSubject() == "dup.once" {
@@ -234,7 +233,7 @@ func TestSubscribeCoreSubjects(t *testing.T) {
 		})
 
 		noise := 0
-		var wanted *natstypes.NatsMessage
+		var wanted *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, func(ev *livepb.LiveEvent) bool {
 			for _, m := range liveMessages(ev) {
 				if m.GetSubject() == "mute.noise.cpu" {
@@ -277,8 +276,8 @@ func TestSubscribePermissionDenied(t *testing.T) {
 			{Username: "admin", Password: "pw"},
 		}
 	})
-	connID := createTestConnection(t, env, "subscribe-viewer", srv.ClientURL(), &natstypes.AuthConfig{
-		Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+	connID := createTestConnection(t, env, "subscribe-viewer", srv.ClientURL(), &natspb.AuthConfig{
+		Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 		Username: new("viewer"),
 		Password: new("pw"),
 	})
@@ -293,21 +292,21 @@ func TestSubscribePermissionDenied(t *testing.T) {
 		denied := waitLive(t, events, 10*time.Second, func(ev *livepb.LiveEvent) bool { return ev.GetError() != nil })
 		assert.Equal(t, "SUBSCRIBE_PERMISSION_DENIED", denied.GetError().GetCode())
 		access := denied.GetError().GetAccess()
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, access.GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, access.GetStatus())
 		assert.Equal(t, "subscribe", access.GetOperation())
 		assert.Equal(t, "secret.>", access.GetSubject())
 
 		stop := make(chan struct{})
 		defer close(stop)
 		publishUntil(t, stop, func() { _ = admin.Publish("open.news", []byte("hello")) })
-		var msg *natstypes.NatsMessage
+		var msg *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, batchMessage("open.news", &msg))
 		assert.Equal(t, "open.news", msg.GetSubject())
 	})
 
 	t.Run("an allowed subject covered by a refused wildcard still flows", func(t *testing.T) {
-		narrowID := createTestConnection(t, env, "subscribe-narrow", srv.ClientURL(), &natstypes.AuthConfig{
-			Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+		narrowID := createTestConnection(t, env, "subscribe-narrow", srv.ClientURL(), &natspb.AuthConfig{
+			Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 			Username: new("narrow"),
 			Password: new("pw"),
 		})
@@ -319,7 +318,7 @@ func TestSubscribePermissionDenied(t *testing.T) {
 		stop := make(chan struct{})
 		defer close(stop)
 		publishUntil(t, stop, func() { _ = admin.Publish("shared.ok", []byte("visible")) })
-		var msg *natstypes.NatsMessage
+		var msg *natspb.NatsMessage
 		waitLive(t, events, 10*time.Second, batchMessage("shared.ok", &msg))
 		assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("visible")), msg.GetDataBase64())
 	})
@@ -332,7 +331,7 @@ func TestSubscribePermissionDenied(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp.Msg.Error)
 		assert.Equal(t, `no permission to publish to "secret.op"`, resp.Msg.GetError())
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, resp.Msg.GetAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, resp.Msg.GetAccess().GetStatus())
 		assert.Equal(t, "publish", resp.Msg.GetAccess().GetOperation())
 		assert.Equal(t, "secret.op", resp.Msg.GetAccess().GetSubject())
 		assert.Less(t, time.Since(start), 5*time.Second)

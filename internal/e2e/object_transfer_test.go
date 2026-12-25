@@ -17,7 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // objectHTTP calls the object transfer route and returns the status and the body.
@@ -161,11 +161,11 @@ func TestBuckets_ABadNameIsRefusedInWords(t *testing.T) {
 	connID := kvObjTestConn(t, env, "bucket-names")
 	for _, name := range []string{"a b", "a.b", "корзина", "a*"} {
 		_, err := env.management.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
-			ConnectionId: connID, Config: &natstypes.KVBucketConfig{Bucket: name},
+			ConnectionId: connID, Config: &natspb.KVBucketConfig{Bucket: name},
 		}))
 		require.ErrorContains(t, err, "use letters without accents, digits, - and _", name)
 		_, err = env.management.CreateObjectBucket(t.Context(), connect.NewRequest(&managementpb.CreateObjectBucketRequest{
-			ConnectionId: connID, Config: &natstypes.ObjectBucketConfig{Bucket: name},
+			ConnectionId: connID, Config: &natspb.ObjectBucketConfig{Bucket: name},
 		}))
 		require.ErrorContains(t, err, "use letters without accents, digits, - and _", name)
 	}

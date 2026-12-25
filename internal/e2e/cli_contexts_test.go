@@ -14,7 +14,7 @@ import (
 
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestImportCliContexts lists and imports nats CLI contexts from the host and from uploaded files.
@@ -44,7 +44,7 @@ func TestImportCliContexts(t *testing.T) {
 	assert.Equal(t, []string{env.natsURL}, local.GetUrls())
 	assert.Equal(t, "_INBOX_me", local.GetInboxPrefix())
 	prod := listed.Msg.GetContexts()[1]
-	assert.Equal(t, natstypes.AuthMethod_AUTH_METHOD_TOKEN, prod.GetAuthMethod())
+	assert.Equal(t, natspb.AuthMethod_AUTH_METHOD_TOKEN, prod.GetAuthMethod())
 	assert.Len(t, prod.GetWarnings(), 1)
 
 	imported, err := env.connections.ImportCliContexts(ctx, connect.NewRequest(&connectionspb.ImportCliContextsRequest{

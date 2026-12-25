@@ -20,7 +20,7 @@ import (
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // TestWorkspaceRoundtrip exercises ListSections, ExportWorkspace (asserting no
@@ -33,8 +33,8 @@ func TestWorkspaceRoundtrip(t *testing.T) {
 	username := "ws-user"
 	_, err := env.connections.CreateConnection(ctx, connect.NewRequest(&connectionspb.CreateConnectionRequest{
 		Name: "ws-conn", Urls: []string{env.natsURL},
-		Auth: &natstypes.AuthConfig{
-			Method:   natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD,
+		Auth: &natspb.AuthConfig{
+			Method:   natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD,
 			Username: &username,
 			Password: &secretPassword,
 		},

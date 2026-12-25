@@ -19,7 +19,7 @@ import (
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
-	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
+	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 func jetStreamFor(t *testing.T, url string, opts ...nats.Option) jetstream.JetStream {
@@ -54,7 +54,7 @@ func consumersOverview(t *testing.T, env *e2eEnv, connID string) *statspb.GetAll
 	return resp.Msg
 }
 
-func findConsumer(t *testing.T, consumers []*natstypes.ConsumerInfo, stream, name string) *natstypes.ConsumerInfo {
+func findConsumer(t *testing.T, consumers []*natspb.ConsumerInfo, stream, name string) *natspb.ConsumerInfo {
 	t.Helper()
 	for _, c := range consumers {
 		if c.GetStream() == stream && c.GetName() == name {
@@ -144,8 +144,8 @@ func TestConsumersOverviewAccess(t *testing.T) {
 		_, err := stream.CreateConsumer(t.Context(), jetstream.ConsumerConfig{Durable: "worker", AckPolicy: jetstream.AckExplicitPolicy})
 		require.NoError(t, err)
 	}
-	login := func(user string) *natstypes.AuthConfig {
-		return &natstypes.AuthConfig{Method: natstypes.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new(user), Password: new("pw")}
+	login := func(user string) *natspb.AuthConfig {
+		return &natspb.AuthConfig{Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new(user), Password: new("pw")}
 	}
 
 	t.Run("a stream with unreadable consumers is reported, the rest are listed", func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestConsumersOverviewAccess(t *testing.T) {
 		require.Len(t, got.GetUnreadableStreams(), 1)
 		unreadable := got.GetUnreadableStreams()[0]
 		assert.Equal(t, "SECRET", unreadable.GetStream())
-		assert.Equal(t, natstypes.AccessStatus_ACCESS_STATUS_DENIED, unreadable.GetAccess().GetStatus())
+		assert.Equal(t, natspb.AccessStatus_ACCESS_STATUS_DENIED, unreadable.GetAccess().GetStatus())
 		assert.Equal(t, "publish", unreadable.GetAccess().GetOperation())
 		assert.Equal(t, "$JS.API.CONSUMER.LIST.SECRET", unreadable.GetAccess().GetSubject())
 	})
@@ -184,7 +184,7 @@ func TestGetNextMessage(t *testing.T) {
 	addStream(t, js, "NEXT", "next.>")
 	publishAll(t, js, "next.created", "next.paid", "next.created", "next.shipped")
 
-	next := func(t *testing.T, start uint64, subjects ...string) *natstypes.NatsMessage {
+	next := func(t *testing.T, start uint64, subjects ...string) *natspb.NatsMessage {
 		t.Helper()
 		resp, err := env.messages.GetNextMessage(t.Context(), connect.NewRequest(&messagespb.GetNextMessageRequest{
 			ConnectionId: connID, StreamName: "NEXT", StartSeq: start, Subjects: subjects,
