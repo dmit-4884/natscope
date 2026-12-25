@@ -79,9 +79,9 @@ func (c *Client) PutObjectStream(
 	}
 	defer unlock()
 	if meta.NUID != "" {
-		unlockID, err := c.lockObjectPut(lookupCtx, bucket, "\x00"+meta.NUID)
-		if err != nil {
-			return nil, err
+		unlockID, lockErr := c.lockObjectPut(lookupCtx, bucket, "\x00"+meta.NUID)
+		if lockErr != nil {
+			return nil, lockErr
 		}
 		defer unlockID()
 	}

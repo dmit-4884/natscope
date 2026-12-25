@@ -103,7 +103,9 @@ func (d *Detection) Types(schema *Schema, types []string, limit int, declaredOnl
 			out = append(out, c)
 		}
 	}
-	SortCandidates(out)
+	slices.SortStableFunc(out, func(a, b Candidate) int {
+		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Message.FullName(), b.Message.FullName()))
+	})
 	return out[:min(len(out), limit)]
 }
 
@@ -114,13 +116,6 @@ func (d *Detection) Whole(schema *Schema, c Candidate) (Candidate, bool) {
 		return c, true
 	}
 	return d.try(schema, c.Message, d.data)
-}
-
-// SortCandidates puts the best candidate first.
-func SortCandidates(candidates []Candidate) {
-	slices.SortStableFunc(candidates, func(a, b Candidate) int {
-		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Message.FullName(), b.Message.FullName()))
-	})
 }
 
 func (d *Detection) try(schema *Schema, md protoreflect.MessageDescriptor, data []byte) (Candidate, bool) {

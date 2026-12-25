@@ -9,8 +9,19 @@ import (
 	"strings"
 )
 
-// natsPorts are the ports nats.go dials for an address without one.
-var natsPorts = map[string]string{"nats": "4222", "tls": "4222", "ws": "80", "wss": "443"}
+// natsScheme is what the scheme of a server URL says about the connection.
+type natsScheme struct {
+	port        string // the one nats.go dials for an address without any
+	isWebSocket bool
+	isEncrypted bool
+}
+
+var natsSchemes = map[string]natsScheme{
+	"nats": {port: "4222"},
+	"tls":  {port: "4222", isEncrypted: true},
+	"ws":   {port: "80", isWebSocket: true},
+	"wss":  {port: "443", isWebSocket: true, isEncrypted: true},
+}
 
 // serverAddress is what a server URL leads to, whichever way it is written.
 type serverAddress struct {
@@ -29,12 +40,13 @@ func parseServerAddress(raw string) (address serverAddress, ok bool) {
 	if err != nil || u.Hostname() == "" {
 		return serverAddress{}, false
 	}
+	scheme := natsSchemes[u.Scheme]
 	return serverAddress{
 		host:        strings.ToLower(u.Hostname()),
-		port:        cmp.Or(u.Port(), natsPorts[u.Scheme]),
+		port:        cmp.Or(u.Port(), scheme.port),
 		path:        strings.TrimSuffix(u.EscapedPath(), "/"),
-		isWebSocket: u.Scheme == "ws" || u.Scheme == "wss",
-		isEncrypted: u.Scheme == "tls" || u.Scheme == "wss",
+		isWebSocket: scheme.isWebSocket,
+		isEncrypted: scheme.isEncrypted,
 	}, true
 }
 
