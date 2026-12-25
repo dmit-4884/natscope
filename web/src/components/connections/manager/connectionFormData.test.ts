@@ -9,6 +9,7 @@ describe('serverName', () => {
     [['a:4222, b:4222'], 'a:4222'],
     [['nats://ann:secret@a:4222'], 'nats://a:4222'],
     [['ann:secret@a:4222'], 'a:4222'],
+    [['nats://ann:sec/ret@a:4222'], 'nats://a:4222'],
     [[''], ''],
   ])('names %j', (urls, name) => {
     expect(serverName(urls)).toBe(name)

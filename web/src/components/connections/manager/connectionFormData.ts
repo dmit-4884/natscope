@@ -132,7 +132,7 @@ export function formFromConnection(c: SavedConnection): ConnectionFormData {
 /** The name of a connection the user gave none: its first server, without the credentials the address may hold. */
 export function serverName(urls: string[]): string {
   const first = urls.join(',').split(',').map((url) => url.trim()).find(Boolean) ?? ''
-  return first.replace(/^([a-z]+:\/\/)?[^/]*@/i, '$1')
+  return first.replace(/^([a-z]+:\/\/)?.*@/i, '$1')
 }
 
 /** Changes the servers, and the name with them as long as it is the one they gave. */

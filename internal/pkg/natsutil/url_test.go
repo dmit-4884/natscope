@@ -87,6 +87,11 @@ func TestSplitCredentials(t *testing.T) {
 			wantCreds: &URLCredentials{Username: "bob", Password: "s3cr3t"},
 		},
 		{
+			name:     "WebsocketPathWithAt",
+			urls:     []string{"wss://h1:443/a@b"},
+			wantURLs: []string{"wss://h1:443/a@b"},
+		},
+		{
 			name:      "ServersInOneEntry",
 			urls:      []string{"nats://bob:s3cr3t@h1:4222, nats://bob:s3cr3t@h2:4222,", "h3"},
 			wantURLs:  []string{"nats://h1:4222", "nats://h2:4222", "h3"},
@@ -135,15 +140,30 @@ func TestSplitCredentialsMixed(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrConnectionURLCredentialsMixed)
 }
 
-// TestSplitCredentialsUnparseableWithUserinfoIsRejected checks that an unparsable URL with "@" is rejected.
+// TestSplitCredentialsUnparseableWithUserinfoIsRejected checks that a URL whose credentials cannot be told apart is
+// rejected without showing them.
 func TestSplitCredentialsUnparseableWithUserinfoIsRejected(t *testing.T) {
 	t.Parallel()
 
-	const secret = "s3cr3t-%zz"
-	_, _, err := SplitCredentials([]string{"nats://bob:" + secret + "@h1:4222"})
+	const secret = "s3cr3t"
+	for _, raw := range []string{
+		"nats://bob:" + secret + "-%zz@h1:4222",
+		"nats://bob:" + secret + "/x@h1:4222",
+		"nats://bob:" + secret + "?x@h1:4222",
+		"nats://bob:" + secret + "#x@h1:4222",
+		"bob:x/" + secret + "@h1:4222",
+		// These parse, with the beginning of the password as the port and of the token as the host.
+		"nats://bob:123/" + secret + "@h1:4222",
+		"tls://bob:123?" + secret + "@h1:4222",
+		"nats://token/" + secret + "@h1:4222",
+		"token#" + secret + "@h1:4222",
+	} {
+		_, _, err := SplitCredentials([]string{raw})
 
-	require.ErrorIs(t, err, errs.ErrConnectionURLInvalid)
-	assert.NotContains(t, err.Error(), secret)
+		require.ErrorIs(t, err, errs.ErrConnectionURLInvalid, raw)
+		assert.NotContains(t, err.Error(), secret)
+		assert.NotContains(t, StripCredentials([]string{raw})[0], secret)
+	}
 }
 
 func TestStripCredentialsMasksWhatItCannotParse(t *testing.T) {
@@ -204,7 +224,9 @@ func TestMaskURL(t *testing.T) {
 		{name: "WithPath", raw: "wss://bob:s3cr3t@h1:443/nats", want: "wss://***@h1:443/nats"},
 		{name: "SchemeLess", raw: "bob:s3cr3t@h1:4222", want: "***@h1:4222"},
 		{name: "ServersInOneEntry", raw: "nats://bob:s3cr3t@h1,h2,tok3n@h3", want: "nats://***@h1,h2,***@h3"},
-		{name: "AtInPathOnlyIsLeftAlone", raw: "wss://h1:443/a@b", want: "wss://h1:443/a@b"},
+		{name: "AtInPathMayEndAPassword", raw: "wss://h1:443/a@b", want: "wss://***@b"},
+		{name: "SlashInPassword", raw: "nats://bob:s3/cr3t@h1:4222", want: "nats://***@h1:4222"},
+		{name: "InsideAnErrorText", raw: `dial "tls://bob:s3?cr3t@h1:4222": refused`, want: `dial "tls://***@h1:4222": refused`},
 		{name: "AtInTokenKeepsHostIntact", raw: "nats://to@ken@h1:4222", want: "nats://***@h1:4222"},
 		{name: "Empty", raw: "", want: ""},
 	}
@@ -232,6 +254,14 @@ func TestMaskURLFailsClosed(t *testing.T) {
 		"nats://bob:" + secret + "@h\x7fost:4222",
 		"://bob:" + secret + "@h1:4222",
 		"bob:" + secret + "@h1:4222",
+		"nats://bob:" + secret + "/x@h1:4222",
+		"nats://bob:x/" + secret + "@h1:4222",
+		"nats://bob:x?" + secret + "@h1:4222",
+		"nats://bob:x#" + secret + "@h1:4222",
+		"nats://bob:x@" + secret + "@h1:4222",
+		"nats://" + secret + "/x@h1:4222",
+		"bob:x/" + secret + "@h1:4222",
+		"bob:" + secret + "://x@h1:4222",
 	}
 
 	for _, raw := range raws {

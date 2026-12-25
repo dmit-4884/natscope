@@ -149,12 +149,36 @@ func TestMaskURL(t *testing.T) {
 		assert.Contains(t, got, "ref=main")
 	})
 
+	t.Run("masks_a_password_with_delimiters", func(t *testing.T) {
+		t.Parallel()
+		for _, password := range []string{"pa/ss-secret", "pa?ss-secret", "pa#ss-secret", "123/ss-secret"} {
+			assert.Equal(t, "clone https://***@h1/r: refused", maskURL("clone https://bob:"+password+"@h1/r: refused"))
+		}
+	})
+
 	t.Run("masks_multiple_urls", func(t *testing.T) {
 		t.Parallel()
 		got := maskURL("https://oauth2:AAA@h1/r and https://oauth2:BBB@h2/r")
 		assert.NotContains(t, got, "AAA")
 		assert.NotContains(t, got, "BBB")
 	})
+}
+
+// TestLogs_KeepNoPasswordOfAURLThatDoesNotParse reads the log of a check of a repository, the only place its URL goes to.
+func TestLogs_KeepNoPasswordOfAURLThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+	var logged bytes.Buffer
+	service := New()
+	service.logger = slog.New(slog.NewTextHandler(&logged, nil))
+
+	err := service.ValidateRepository(t.Context(), "https://bob:hunter/two@127.0.0.1:1/repo.git")
+
+	require.Error(t, err)
+	assert.NotEmpty(t, logged.String())
+	for _, text := range []string{logged.String(), err.Error()} {
+		assert.NotContains(t, text, "hunter")
+		assert.NotContains(t, text, "two@")
+	}
 }
 
 func TestEnsureSemverPrefix(t *testing.T) {

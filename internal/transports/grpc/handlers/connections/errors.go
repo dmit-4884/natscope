@@ -37,7 +37,8 @@ func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
 			"the stored credentials go to the saved servers only: enter them again to use another server",
 			"CONNECTION_SECRETS_FOR_SAVED_SERVERS")
 	case errors.Is(err, errs.ErrConnectionURLInvalid):
-		return grpchelpers.NewStatus(codes.InvalidArgument, "server URL is invalid", "CONNECTION_URL_INVALID")
+		return grpchelpers.NewStatus(codes.InvalidArgument,
+			"server URL is invalid: write / ? # and @ in a password as %2F %3F %23 and %40", "CONNECTION_URL_INVALID")
 	}
 	return grpchelpers.StatusErrorConvert(ctx, err)
 }

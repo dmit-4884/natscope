@@ -6,6 +6,7 @@ package natsutil
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -26,7 +27,7 @@ type URLCredentials struct {
 // entry may list several servers separated by commas, as nats.go accepts; each
 // becomes a URL of its own. URLs embedding different credentials yield
 // [errs.ErrConnectionURLCredentialsMixed]. A URL with "@" that fails to parse
-// yields [errs.ErrConnectionURLInvalid].
+// or holds one behind the host yields [errs.ErrConnectionURLInvalid].
 func SplitCredentials(urls []string) ([]string, *URLCredentials, error) {
 	if len(urls) == 0 {
 		return urls, nil, nil
@@ -109,7 +110,7 @@ func MaskURLs(urls []string) string {
 }
 
 // splitOne strips the userinfo from one URL, adding a missing "nats://" scheme first as nats.go does.
-// A URL with "@" that still fails to parse returns [errs.ErrConnectionURLInvalid].
+// A URL with "@" that still fails to parse, or whose password a delimiter has cut, returns [errs.ErrConnectionURLInvalid].
 func splitOne(raw string) (string, *URLCredentials, error) {
 	if !strings.Contains(raw, "@") {
 		return raw, nil, nil
@@ -122,8 +123,8 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 	}
 
 	u, err := url.Parse(target)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: %q", errs.ErrConnectionURLInvalid, MaskURL(raw))
+	if err != nil || hasStrayCredentials(u) {
+		return "", nil, fmt.Errorf("%w: %q (write / ? # and @ in a password as %%2F %%3F %%23 and %%40)", errs.ErrConnectionURLInvalid, MaskURL(raw))
 	}
 	if u.User == nil {
 		return raw, nil, nil
@@ -147,27 +148,25 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 	}
 }
 
-// maskAuthority keys off the last "@" before any path/query, so a token
-// containing "@" cannot leak its tail and a path-only "@" is left alone.
+// hasStrayCredentials reports an "@" behind the host. Only a WebSocket address has a path, so in any other one a "/", "?"
+// or "#" in the password has cut it in two, and what u takes for the host is its beginning.
+func hasStrayCredentials(u *url.URL) bool {
+	isWebSocket := u.Scheme == "ws" || u.Scheme == "wss"
+	return !isWebSocket && strings.Contains(u.Path+u.RawQuery+u.Fragment, "@")
+}
+
+var natsScheme = regexp.MustCompile(`(?i)(?:nats|tls|wss?)://`)
+
+// maskAuthority hides everything between the scheme and the last "@": a password can hold any character, "/", "?" and "#"
+// included, which end the authority of a URL. A path with an "@" costs the host that way.
 func maskAuthority(raw string) string {
-	const sep = "://"
-
-	scheme := strings.Index(raw, sep)
-	if scheme == -1 {
-		if _, host, ok := strings.CutLast(raw, "@"); ok {
-			return maskedUserinfo + "@" + host
-		}
-		return raw
-	}
-
-	rest := raw[scheme+len(sep):]
-	authEnd := len(rest)
-	if j := strings.IndexAny(rest, "/?#"); j != -1 {
-		authEnd = j
-	}
-	at := strings.LastIndexByte(rest[:authEnd], '@')
+	at := strings.LastIndexByte(raw, '@')
 	if at == -1 {
 		return raw
 	}
-	return raw[:scheme+len(sep)] + maskedUserinfo + "@" + rest[at+1:]
+	start := 0
+	if scheme := natsScheme.FindStringIndex(raw[:at]); scheme != nil {
+		start = scheme[1]
+	}
+	return raw[:start] + maskedUserinfo + raw[at:]
 }

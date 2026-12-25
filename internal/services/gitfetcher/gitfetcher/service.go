@@ -327,13 +327,15 @@ var sensitiveQueryKeys = []string{"access_token", "private_token", "x-access-tok
 
 // maskedError is the log attribute of err without the credentials of the URLs its text repeats.
 func maskedError(err error) slog.Attr {
+	// The reason of a URL that does not parse quotes a part of it, such as the beginning of a password as the port.
+	if parse, ok := errors.AsType[*url.Error](err); ok && parse.Op == "parse" {
+		return slogx.Error(errors.New("the repository URL does not parse"))
+	}
 	return slogx.Error(errors.New(maskURL(err.Error())))
 }
 
-// maskURL redacts credentials embedded anywhere in s: scheme://userinfo@host
-// (masking through the LAST '@' in the authority, so a token that itself
-// contains '@' can't leak its tail) plus known token query parameters. Applied
-// to every log line and error string so tokens never reach the client.
+// maskURL redacts credentials embedded anywhere in s, the text of a log line: the ones of scheme://userinfo@host and known
+// token query parameters.
 func maskURL(s string) string {
 	out := maskUserinfo(s)
 	for _, key := range sensitiveQueryKeys {
@@ -342,30 +344,15 @@ func maskURL(s string) string {
 	return out
 }
 
-// maskUserinfo replaces the userinfo of every scheme://user:token@host in s.
+// maskUserinfo hides everything between the first scheme and the last "@" in s: a password can hold any character, "/",
+// "?" and "#" included, which end the authority of a URL. A path with an "@" costs the host that way.
 func maskUserinfo(s string) string {
 	const sep = "://"
-	out := s
-	for i := 0; ; {
-		scheme := strings.Index(out[i:], sep)
-		if scheme == -1 {
-			return out
-		}
-		scheme += i
-		rest := out[scheme+len(sep):]
-		authEnd := len(rest)
-		if j := strings.IndexAny(rest, "/?#"); j != -1 {
-			authEnd = j
-		}
-		// Only an '@' inside the authority (before any path/query) is userinfo.
-		at := strings.LastIndexByte(rest[:authEnd], '@')
-		if at == -1 {
-			i = scheme + len(sep)
-			continue
-		}
-		out = out[:scheme+len(sep)] + "***@" + rest[at+1:]
-		i = scheme + len(sep) + len("***@")
+	scheme, at := strings.Index(s, sep), strings.LastIndexByte(s, '@')
+	if scheme == -1 || at < scheme {
+		return s
 	}
+	return s[:scheme+len(sep)] + "***" + s[at:]
 }
 
 // maskQueryValue replaces the value of a "key=" pair wherever it appears in s.
