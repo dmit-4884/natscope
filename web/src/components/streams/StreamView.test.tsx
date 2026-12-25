@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Code, ConnectError } from '@connectrpc/connect'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { dropConnectionDrafts } from '@/stores/drafts/draftStore'
 import { loadPublishDraft } from '@/stores/drafts/publishDraft'
+import { createTestQueryClient } from '@/test/utils'
 
 const detail = vi.hoisted(() => ({ data: undefined as unknown, error: null as unknown }))
 
@@ -29,7 +30,7 @@ function notFound() {
   return new ConnectError('stream not found', Code.NotFound)
 }
 
-function renderView(client = new QueryClient(), path = '/c/conn-1/streams/ORDERS/messages') {
+function renderView(client = createTestQueryClient(), path = '/c/conn-1/streams/ORDERS/messages') {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -52,7 +53,7 @@ describe('StreamView', () => {
   it('says the stream was deleted when it vanishes after loading, and refreshes the stream list', async () => {
     detail.data = { name: 'ORDERS', subjects: ['orders.>'] }
     detail.error = notFound()
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
 
     renderView(client)

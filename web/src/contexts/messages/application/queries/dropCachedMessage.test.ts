@@ -1,6 +1,6 @@
-import { QueryClient } from '@tanstack/react-query'
 import { describe, it, expect } from 'vitest'
 import { streamKeys } from '@/contexts/streams'
+import { createTestQueryClient } from '@/test/utils'
 import { dropCachedMessage } from './dropCachedMessage'
 
 const pages = (...lists: number[][]) => ({
@@ -10,7 +10,7 @@ const pages = (...lists: number[][]) => ({
 
 describe('dropCachedMessage', () => {
   it('takes the message out of every page of its stream, and has them read again', () => {
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const list = [...streamKeys.messages('conn-1', 'ORDERS'), 'pages', {}, 50]
     const open = [...streamKeys.messages('conn-1', 'ORDERS'), 'stored', { sequence: 9 }]
     const other = [...streamKeys.messages('conn-1', 'USERS'), 'pages', {}, 50]

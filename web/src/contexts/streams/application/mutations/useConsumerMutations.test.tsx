@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import * as api from '@/api/management'
 import { toast } from '@/utils/toast'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { createTestQueryClient } from '@/test/utils'
 import { useDeleteConsumer, usePauseConsumer, useResetConsumer, useUnpinConsumer } from './useConsumerMutations'
 
 vi.mock('@/api/management', () => ({
@@ -22,7 +23,7 @@ const resetConsumerMock = vi.mocked(api.resetConsumer)
 const unpinConsumerMock = vi.mocked(api.unpinConsumer)
 
 function setup() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const client = createTestQueryClient()
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import * as connectionsApi from '@/api/connections'
 import type { SavedConnection } from '@/api/connections'
+import { createTestQueryClient } from '@/test/utils'
 import { useConnectionPolicy } from './useConnectionPolicy'
 
 vi.mock('@/api/connections', () => ({ getConnections: vi.fn() }))
@@ -12,7 +13,7 @@ vi.mock('@/api/connections', () => ({ getConnections: vi.fn() }))
 const getConnectionsMock = vi.mocked(connectionsApi.getConnections)
 
 function policyAt(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = createTestQueryClient()
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>

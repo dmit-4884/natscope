@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { getMessages, type StreamPage } from '@/api/messages'
 import { streamKeys } from '@/contexts/streams'
+import { createTestQueryClient } from '@/test/utils'
 import { useMessages } from './useMessages'
 
 vi.mock('@/api/messages', () => ({ getMessages: vi.fn() }))
@@ -24,7 +25,7 @@ function serve(_stream: string, { start_seq = Infinity, limit = 50 }: { start_se
 }
 
 function setup() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = createTestQueryClient()
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   const open = () =>
     renderHook(({ limit, subject }: { limit: number; subject?: string }) => useMessages('conn-1', 'ORDERS', { limit, subject_filter: subject }), {

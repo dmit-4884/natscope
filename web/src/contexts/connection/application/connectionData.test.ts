@@ -1,6 +1,6 @@
-import { MutationObserver, QueryClient } from '@tanstack/react-query'
+import { MutationObserver, type QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { act, renderHook } from '@/test/utils'
+import { createTestQueryClient, act, renderHook } from '@/test/utils'
 import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStreamEditDraft } from '@/stores/drafts/editorDrafts'
 import { useMessagesView, useOpenMessage } from '@/stores/drafts/messagesView'
@@ -39,7 +39,7 @@ async function usedConnection(client: QueryClient, connectionId: string) {
 
 describe('a connection that leads elsewhere now', () => {
   it('forgets what came through it and keeps what the user wrote and chose, for that connection only', async () => {
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const moved = await usedConnection(client, 'c1')
     const other = await usedConnection(client, 'c2')
     const before = other()
@@ -61,7 +61,7 @@ describe('a connection that leads elsewhere now', () => {
   })
 
   it('is told from the ones that an import only renamed or left alone', async () => {
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const saved = (id: string, more: Partial<SavedConnection> = {}): SavedConnection => ({
       id, name: id, urls: ['nats://h:4222'], readOnly: false, createdAt: 0, updatedAt: 0, ...more,
     })

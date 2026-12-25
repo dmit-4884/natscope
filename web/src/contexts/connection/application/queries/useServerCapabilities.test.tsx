@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import * as statsApi from '@/api/stats'
 import type { ServerInfoResponse } from '@/api/stats'
+import { createTestQueryClient } from '@/test/utils'
 import { useServerCapabilities, type CapabilityKey } from './useServerCapabilities'
 
 vi.mock('@/api/stats', () => ({
@@ -13,7 +14,7 @@ vi.mock('@/api/stats', () => ({
 const getServerInfoMock = vi.mocked(statsApi.getServerInfo)
 
 function makeWrapper() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = createTestQueryClient()
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   )

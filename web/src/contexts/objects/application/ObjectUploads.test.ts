@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { QueryClient } from '@tanstack/react-query'
 import * as api from '@/api/management'
 import { uploadObject, type ObjectUpload, type UploadOutcome } from '@/api/objectTransfer'
 import type { ObjectInfo } from '@/types/management'
 import { toast } from '@/utils/toast'
+import { createTestQueryClient } from '@/test/utils'
 import { ObjectUploads } from './ObjectUploads'
 
 vi.mock('@/utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }))
@@ -33,7 +33,7 @@ function ends(run: (upload: ObjectUpload, onSent: (bytes: number) => void, signa
 
 describe('ObjectUploads', () => {
   let uploads: ObjectUploads
-  const client = new QueryClient()
+  const client = createTestQueryClient()
   beforeEach(() => {
     vi.resetAllMocks()
     vi.useFakeTimers()

@@ -1,12 +1,12 @@
-import { QueryClient } from '@tanstack/react-query'
 import { describe, it, expect } from 'vitest'
 import { kvKeys } from '@/contexts/kv/application/queries/kvKeys'
 import { streamKeys } from '@/contexts/streams'
+import { createTestQueryClient } from '@/test/utils'
 import { invalidateDecodedValues } from './invalidateDecodedValues'
 
 describe('invalidateDecodedValues', () => {
   it('marks messages, KV values and KV histories as old, and nothing else', () => {
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const decoded = [
       streamKeys.messages('conn-1', 'ORDERS'),
       kvKeys.key('conn-2', 'CONFIG', 'limits'),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook } from '@/test/utils'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createTestQueryClient, act, renderHook } from '@/test/utils'
 import { getSourceVersions } from '@/api/protoSources'
 import { rereadSharedData } from '@/hooks/sharedData'
 import { useSourceChanges } from './useProtoSources'
@@ -12,7 +12,7 @@ beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
 it('reads again what the server says has changed', async () => {
-  const client = new QueryClient()
+  const client = createTestQueryClient()
   const next = async (sources: string, schemas: string) => {
     vi.mocked(getSourceVersions).mockResolvedValue({ sources, schemas })
     vi.mocked(rereadSharedData).mockClear()

@@ -6,13 +6,14 @@ import { render } from '@testing-library/react'
 import type { RenderOptions } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-// Create a custom render function that includes QueryClientProvider
-const createTestQueryClient = () =>
+/** A query client that fails at once and keeps what a test put into it, though nothing on the screen reads it. */
+const createTestQueryClient = (queries: { staleTime?: number } = {}) =>
   new QueryClient({
     defaultOptions: {
       queries: {
         retry: false,
-        gcTime: 0,
+        gcTime: Infinity,
+        ...queries,
       },
       mutations: {
         retry: false,
@@ -25,7 +26,7 @@ interface AllProvidersProps {
 }
 
 function AllProviders({ children }: AllProvidersProps) {
-  const [client] = useState(createTestQueryClient)
+  const [client] = useState(() => createTestQueryClient())
 
   return (
     <QueryClientProvider client={client}>

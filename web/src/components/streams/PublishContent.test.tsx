@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, fireEvent, act, waitFor } from '@/test/utils'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createTestQueryClient, render, screen, fireEvent, act, waitFor } from '@/test/utils'
 import { streamKeys } from '@/contexts/streams'
 import { encodeBytesToBase64 } from '@/utils/base64'
 import type { DecodeIssue, DecodeNotes } from '@/types/decode'
@@ -633,7 +633,7 @@ describe('PublishContent after a publish', () => {
   ])('reads the messages of the stream again after %s', async (_name, answer) => {
     const { publishMessage } = await import('@/api/publish')
     vi.mocked(publishMessage).mockImplementationOnce(answer)
-    const client = new QueryClient()
+    const client = createTestQueryClient()
     const keys = [streamKeys.messages('conn-1', 'ORDERS'), streamKeys.detail('conn-1', 'ORDERS'), ['conn', 'conn-1', 'publishHistory']]
     for (const key of keys) client.setQueryData(key, {})
     render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>)

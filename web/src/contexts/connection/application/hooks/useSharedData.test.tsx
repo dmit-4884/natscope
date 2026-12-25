@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
-import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
+import { QueryClientProvider, focusManager } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
+import { createTestQueryClient } from '@/test/utils'
 
 /** BroadcastChannel as the browser has it: a message reaches every channel but the one it was posted on. */
 class FakeChannel {
@@ -29,7 +30,7 @@ async function openTab(queries: Record<string, unknown[]>) {
   const { sharedDataChanged } = await import('@/hooks/sharedData')
   const { connectionMoved } = await import('../connectionData')
   const { useSharedData } = await import('./useSharedData')
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  const client = createTestQueryClient({ staleTime: Infinity })
   for (const key of Object.values(queries)) client.setQueryData(key, key[0] === 'connections' ? [{ id: 'c1' }] : 'read')
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   renderHook(() => useSharedData(), { wrapper })

@@ -1,7 +1,7 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, fireEvent, waitFor } from '@/test/utils'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createTestQueryClient, render, screen, fireEvent, waitFor } from '@/test/utils'
 import * as workspaceApi from '@/api/workspace'
 import { toast } from '@/utils/toast'
 import WorkspacePage from './WorkspacePage'
@@ -120,7 +120,7 @@ describe('WorkspacePage', () => {
   })
 
   it('refreshes what the import may have changed on other pages', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    const client = createTestQueryClient({ staleTime: Infinity })
     client.setQueryData(['connections'], [])
     client.setQueryData(['templates'], [])
     render(<QueryClientProvider client={client}><WorkspacePage /></QueryClientProvider>)

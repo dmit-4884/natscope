@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { create, toBinary } from '@bufbuild/protobuf'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { ErrorInfoSchema } from '@/gen/google/rpc/error_details_pb'
 import type { KVChange, KVKeyList, KVKeysQuery } from '@/types/management'
+import { createTestQueryClient } from '@/test/utils'
 import { kvKeys } from './kvKeys'
 import { isGap, useKVWatch, type WatchedChange } from './useKVWatch'
 
@@ -81,7 +82,7 @@ const listOf = (names: string[], total = names.length): KVKeyList => ({ keys: na
 const keysOf = (changes: WatchedChange[]) => changes.map((change) => (isGap(change) ? 'gap' : change.key))
 
 function setup(enabled = true, filter = '', list = listOf(['a', 'b'])) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = createTestQueryClient()
   const listKey = kvKeys.list('conn-1', 'CONFIG', { ...ALL, filter })
   client.setQueryData<KVKeyList>(listKey, list)
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>

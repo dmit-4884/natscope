@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { Code, ConnectError } from '@connectrpc/connect'
 import { renderHook } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { NoAnswerError } from '@/api/grpc/noAnswer'
 import * as api from '@/api/templates'
+import { createTestQueryClient } from '@/test/utils'
 import { useCreateTemplate } from './useTemplateMutations'
 
 vi.mock('@/api/templates', () => ({ createTemplate: vi.fn(), listTemplates: vi.fn() }))
@@ -15,7 +16,7 @@ const saved = (id: string): api.MessageTemplate => ({ ...input, id, createdAt: 0
 const lost = () => new ConnectError('lost', Code.Unavailable, undefined, undefined, new NoAnswerError('unreachable'))
 
 function renderCreate() {
-  const client = new QueryClient()
+  const client = createTestQueryClient()
   client.setQueryData(['templates'], [saved('twin')])
   const { result } = renderHook(() => useCreateTemplate(), {
     wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
