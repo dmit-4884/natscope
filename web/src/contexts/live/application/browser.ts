@@ -1,5 +1,6 @@
 import { create } from '@bufbuild/protobuf'
 import { LiveBrowserSchema, type LiveBrowser } from '@/gen/services/grpc/nats/v1/live/nats_live_service_pb'
+import { randomHexId } from '@/utils/hex'
 import { localStore } from '@/utils/safeStorage'
 
 const KEY = 'natscope:browser'
@@ -10,8 +11,7 @@ let id: string | null = null
 function browserId(): string {
   id ??= localStore.get(KEY)
   if (!id) {
-    // crypto.randomUUID is missing on a page opened over plain http by the name of the machine.
-    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    id = randomHexId()
     localStore.set(KEY, id)
   }
   return id

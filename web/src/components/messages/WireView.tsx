@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { bytesToHex } from '@/utils/hex'
 import type { WireField } from '@/api/decode'
 import { useWireDump } from '@/contexts/proto'
 import { Alert, ChevronDownIcon, QueryErrorState, SkeletonRows } from '@/components/ui'
@@ -24,7 +25,7 @@ function signed64(v: bigint): bigint {
 }
 
 function hex(bytes: Uint8Array): string {
-  const shown = Array.from(bytes.slice(0, PREVIEW_BYTES), (b) => b.toString(16).padStart(2, '0')).join(' ')
+  const shown = bytesToHex(bytes.slice(0, PREVIEW_BYTES), ' ')
   return bytes.length > PREVIEW_BYTES ? `${shown} …` : shown
 }
 

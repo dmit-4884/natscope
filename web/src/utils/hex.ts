@@ -1,5 +1,10 @@
-export function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+export function bytesToHex(bytes: Uint8Array, separator = ''): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(separator)
+}
+
+/** 16 random bytes in hex. crypto.randomUUID is missing on a page opened over plain http by the name of the machine. */
+export function randomHexId(): string {
+  return bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
 }
 
 export function hexToBytes(text: string): Uint8Array | null {

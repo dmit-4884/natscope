@@ -1,3 +1,4 @@
+import { bytesToHex } from '@/utils/hex'
 import { decodeBase64ToBytes } from '@/utils/base64'
 
 const HEX_BYTES_PER_LINE = 16
@@ -9,10 +10,9 @@ export const hexLineCount = (bytes: Uint8Array) => Math.ceil(bytes.length / HEX_
 /** One line of a hex dump, as `xxd -g1` writes it, so that `xxd -r` reads a copied dump back. */
 export function hexLine(bytes: Uint8Array, line: number): string {
   const start = line * HEX_BYTES_PER_LINE
-  const chunk = Array.from(bytes.subarray(start, start + HEX_BYTES_PER_LINE))
-  const hex = chunk.map((byte) => byte.toString(16).padStart(2, '0')).join(' ')
-  const ascii = chunk.map((byte) => (byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '.')).join('')
-  return `${start.toString(16).padStart(8, '0')}: ${hex.padEnd(HEX_BYTES_PER_LINE * 3 - 1)}  ${ascii}`
+  const chunk = bytes.subarray(start, start + HEX_BYTES_PER_LINE)
+  const ascii = Array.from(chunk, (byte) => (byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '.')).join('')
+  return `${start.toString(16).padStart(8, '0')}: ${bytesToHex(chunk, ' ').padEnd(HEX_BYTES_PER_LINE * 3 - 1)}  ${ascii}`
 }
 
 export const hexDump = (bytes: Uint8Array) => Array.from({ length: hexLineCount(bytes) }, (_, line) => hexLine(bytes, line)).join('\n')

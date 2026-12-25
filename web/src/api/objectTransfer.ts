@@ -1,3 +1,4 @@
+import { randomHexId } from '@/utils/hex'
 import { BASE_URL } from './grpc/transport'
 
 const OBJECTS_URL = `${BASE_URL}/api/objects`
@@ -49,10 +50,7 @@ export interface ObjectUpload extends ObjectAddress {
 }
 
 /** An id no version has yet. */
-export function newUploadId(): string {
-  // crypto.randomUUID is missing on a page opened over plain http by the name of the machine.
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
+export const newUploadId = randomHexId
 
 /**
  * What became of an upload. `conflict`: the store holds another version than the one to replace, or one where there was to
