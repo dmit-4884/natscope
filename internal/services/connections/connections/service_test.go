@@ -245,33 +245,6 @@ func TestService_Create(t *testing.T) {
 	}
 }
 
-func TestService_Get(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-		conn := entities.SavedConnectionNew(func(c *entities.SavedConnection) {
-			c.Name = "found"
-		})
-		store := &mockStorage{getResult: conn}
-		svc := New(store, &mockLayouts{}, nil, true)
-
-		result, err := svc.Get(t.Context(), conn.Id)
-		require.NoError(t, err)
-		assert.Equal(t, "found", result.Name)
-	})
-
-	t.Run("NotFound", func(t *testing.T) {
-		t.Parallel()
-		store := &mockStorage{getErr: errs.ErrSavedConnectionNotFound}
-		svc := New(store, &mockLayouts{}, nil, true)
-
-		result, err := svc.Get(t.Context(), "nonexistent")
-		assert.ErrorIs(t, err, errs.ErrSavedConnectionNotFound)
-		assert.Nil(t, result)
-	})
-}
-
 func TestService_List(t *testing.T) {
 	t.Parallel()
 

@@ -16,9 +16,6 @@ import (
 // Thread-safe; connection IDs are SavedConnection.Id, connected lazily via
 // getConnection.
 type ConnectionManager interface {
-	// Close closes all active connections; call at shutdown.
-	Close()
-
 	// DisconnectFromPool drops a live connection from the pool (on
 	// saved-connection update/delete).
 	DisconnectFromPool(connectionID string)

@@ -21,9 +21,6 @@ type Service interface {
 	// after the commit.
 	Import(ctx context.Context, changes entities.Changes[*entities.SavedConnection]) (finish func(), err error)
 
-	// Get returns errs.ErrSavedConnectionNotFound if not found.
-	Get(ctx context.Context, id string) (*entities.SavedConnection, error)
-
 	List(ctx context.Context, in *entities.SavedConnectionsList) (*entities.List[entities.SavedConnections], error)
 
 	// ListAll returns every connection, oldest first.

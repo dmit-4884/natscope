@@ -116,11 +116,6 @@ func prepareCreate(in *entities.SavedConnectionCreate) error {
 	return nil
 }
 
-// Get returns errs.ErrSavedConnectionNotFound if not found.
-func (s *Service) Get(ctx context.Context, id string) (*entities.SavedConnection, error) {
-	return s.storage.Get(ctx, id)
-}
-
 func (s *Service) List(
 	ctx context.Context,
 	in *entities.SavedConnectionsList,
@@ -203,7 +198,7 @@ func (s *Service) Duplicate(
 		return nil, errs.ErrConnectionNameRequired
 	}
 
-	existing, err := s.Get(ctx, id)
+	existing, err := s.storage.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}

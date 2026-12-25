@@ -31,10 +31,6 @@ type Service interface {
 	// refused; returns how many it created.
 	BulkCreate(ctx context.Context, in []*entities.MessageTemplateCreate) (int, error)
 
-	// SaveAll stores templates in place of the ones with the same ids, all of them
-	// or none.
-	SaveAll(ctx context.Context, templates entities.MessageTemplates) error
-
 	// Import makes changes in the transaction on ctx.
 	Import(ctx context.Context, changes entities.Changes[*entities.MessageTemplate]) error
 

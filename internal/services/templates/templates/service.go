@@ -39,7 +39,7 @@ func (s *Service) Create(
 	in *entities.MessageTemplateCreate,
 ) (*entities.MessageTemplate, error) {
 	t := convert.Convert(in, entities.MessageTemplateNew())
-	if err := s.SaveAll(ctx, entities.MessageTemplates{t}); err != nil {
+	if err := s.saveAll(ctx, entities.MessageTemplates{t}); err != nil {
 		return nil, err
 	}
 	s.logger.InfoContext(ctx, "template created",
@@ -99,11 +99,11 @@ func (s *Service) BulkCreate(ctx context.Context, in []*entities.MessageTemplate
 	for i, item := range in {
 		templates[i] = convert.Convert(item, entities.MessageTemplateNew())
 	}
-	return len(templates), s.SaveAll(ctx, templates)
+	return len(templates), s.saveAll(ctx, templates)
 }
 
-// SaveAll stores templates in place of the ones with the same ids, all of them or none.
-func (s *Service) SaveAll(ctx context.Context, templates entities.MessageTemplates) error {
+// saveAll stores templates in place of the ones with the same ids, all of them or none.
+func (s *Service) saveAll(ctx context.Context, templates entities.MessageTemplates) error {
 	if err := checkAll(templates); err != nil {
 		return err
 	}
