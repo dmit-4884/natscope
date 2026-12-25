@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,9 @@ const (
 // ErrNotStarted is returned by Watch before Start has created the watcher.
 var ErrNotStarted = errors.New("filewatcher: not started")
 
+// strayDelay is the wait before the last of the strays is released: fsnotify watches a file right after it has reported it.
+const strayDelay = 100 * time.Millisecond
+
 // watchBudget is what the watches take from the system and how much of it there is.
 type watchBudget struct {
 	// limit is what all watches may cost together.
@@ -43,6 +47,11 @@ type watchBudget struct {
 	directory, entry int
 	// things names what is counted.
 	things string
+}
+
+func (b watchBudget) exceeded() error {
+	return errs.InvalidRequest("the watched directories hold more than %d %s, the most natscope can watch here: "+
+		"pick a smaller directory, or turn the watcher off and refresh the source by hand", b.limit, b.things)
 }
 
 type watchEntry struct {
@@ -63,8 +72,10 @@ type Service struct {
 	watcher  *fsnotify.Watcher
 	entries  map[string]*watchEntry         // sourceID -> entry
 	dirMap   map[string]map[string]struct{} // watched dir path -> IDs of the sources it belongs to
-	sizes    map[string]int                 // watched dir path -> what its watch costs
+	sizes    map[string]int                 // watched dir path -> what its watch costs, or more after files have left
+	cost     int                            // the sum of sizes
 	budget   watchBudget
+	strays   []string // files the system may still watch although their directory is not watched any more
 	callback fwsvc.ChangeCallback
 	logger   *slog.Logger
 	stopCh   chan struct{}
@@ -251,14 +262,14 @@ func (s *Service) claimDirs(root string, dirs map[string]int, complete bool, ent
 		return false
 	}
 	if !complete || s.costWithLocked(dirs) > s.budget.limit {
-		s.refuseLocked(entry, root, errs.InvalidRequest("the watched directories hold more than %d %s, the most natscope can watch here: "+
-			"pick a smaller directory, or turn the watcher off and refresh the source by hand", s.budget.limit, s.budget.things))
+		s.refuseLocked(entry, root, s.budget.exceeded())
 		return false
 	}
 	for dir, size := range dirs {
 		if s.dirMap[dir] == nil {
 			s.dirMap[dir] = make(map[string]struct{})
 			s.sizes[dir] = size
+			s.cost += size
 		}
 		s.dirMap[dir][entry.sourceID] = struct{}{}
 	}
@@ -267,10 +278,7 @@ func (s *Service) claimDirs(root string, dirs map[string]int, complete bool, ent
 
 // costWithLocked is what all watches cost once dirs are watched too.
 func (s *Service) costWithLocked(dirs map[string]int) int {
-	total := 0
-	for _, size := range s.sizes {
-		total += size
-	}
+	total := s.cost
 	for dir, size := range dirs {
 		if _, watched := s.sizes[dir]; !watched {
 			total += size
@@ -334,6 +342,7 @@ func (s *Service) releaseDirLocked(dir, sourceID string) {
 func (s *Service) dropDirLocked(dir string) {
 	_ = s.watcher.Remove(dir) //nolint:errcheck // fsnotify removes the watch of a deleted directory by itself
 	delete(s.dirMap, dir)
+	s.cost -= s.sizes[dir]
 	delete(s.sizes, dir)
 }
 
@@ -360,6 +369,10 @@ func (s *Service) loop(w *fsnotify.Watcher) {
 }
 
 func (s *Service) handleEvent(event fsnotify.Event) {
+	s.releaseStrays()
+	if event.Op&fsnotify.Create != 0 && !s.fits(event.Name) {
+		return
+	}
 	switch {
 	case strings.HasSuffix(event.Name, ".proto"), protosource.IsBufConfig(filepath.Base(event.Name)):
 		if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
@@ -387,6 +400,67 @@ func (s *Service) handleEvent(event fsnotify.Event) {
 			s.scheduleBySubpath(filepath.Dir(event.Name))
 		}
 	}
+}
+
+// fits counts a file or directory that appeared at path in a watched directory. When the watches cost too much with it, it
+// ends those of every source the directory belongs to, tells on them why, and reports false.
+func (s *Service) fits(path string) bool {
+	if s.budget.entry == 0 {
+		return true
+	}
+	dir := filepath.Dir(path)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dirMap[dir] == nil {
+		s.strayLocked(path)
+		return false
+	}
+	s.sizes[dir] += s.budget.entry
+	s.cost += s.budget.entry
+	if s.cost <= s.budget.limit {
+		return true
+	}
+	if s.recountLocked(); s.cost <= s.budget.limit {
+		return true
+	}
+	for sourceID := range maps.Clone(s.dirMap[dir]) {
+		entry := s.entries[sourceID]
+		s.removeWatchLocked(entry)
+		s.refuseLocked(entry, entry.dirPath, s.budget.exceeded())
+		s.scheduleLocked(entry)
+	}
+	s.strayLocked(path)
+	return false
+}
+
+// recountLocked counts what the watched directories hold now: files that left them are still in the sizes.
+func (s *Service) recountLocked() {
+	s.cost = 0
+	for dir := range s.sizes {
+		files, _ := os.ReadDir(dir) //nolint:errcheck // a directory that is gone holds nothing
+		s.sizes[dir] = s.budget.directory + len(files)*s.budget.entry
+		s.cost += s.sizes[dir]
+	}
+}
+
+// strayLocked remembers a file fsnotify goes on to watch by itself: it reports the files of a directory one by one, also
+// after the watch of the directory has ended.
+func (s *Service) strayLocked(path string) {
+	s.strays = append(s.strays, path)
+	if len(s.strays) == 1 {
+		time.AfterFunc(strayDelay, s.releaseStrays)
+	}
+}
+
+func (s *Service) releaseStrays() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, path := range s.strays {
+		if s.dirMap[filepath.Dir(path)] == nil && s.dirMap[path] == nil {
+			_ = s.watcher.Remove(path) //nolint:errcheck // most often fsnotify has not come to watch it
+		}
+	}
+	s.strays = nil
 }
 
 // scheduleBySubpath (re)arms the debounce timer of every source dir belongs to.

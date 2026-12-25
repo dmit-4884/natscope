@@ -56,8 +56,9 @@ and `buf.lock` count too, and so does a directory that you delete and create aga
 
 A directory can be too large to watch. On macOS every file in it takes a file descriptor, and Natscope uses up to half of
 those the system allows it. On Linux every folder takes a watch, up to `fs.inotify.max_user_watches`. Past that limit the
-card says **Not watching** with the reason, and the source decodes with the schema it has. Pick a smaller directory, or turn
-the watcher off and press **Compile now** after a change.
+card says **Not watching** with the reason, and the source decodes with the schema it has. Pick a smaller directory,
+or turn the watcher off and press **Compile now** after a change. A directory that grows past the limit while it is watched
+gets the same card; once it is small enough again, turn the watcher off and on.
 
 ## Map subjects to types
 

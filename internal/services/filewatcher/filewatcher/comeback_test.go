@@ -4,6 +4,7 @@
 package filewatcher
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -316,4 +317,52 @@ func TestWatch_OthersDoNotWaitForALargeDirectory(t *testing.T) {
 	}
 	assert.Greater(t, answers, 5, "the other source got an answer only once the large directory was watched")
 	assert.Len(t, watchedDirs(t, svc, "large"), 3001)
+}
+
+// TestWatch_AFolderThatFillsUpGivesItsDescriptorsBack writes files into a watched folder until they are too many to watch.
+func TestWatch_AFolderThatFillsUpGivesItsDescriptorsBack(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	growing, other := filepath.Join(root, "growing"), filepath.Join(root, "growing", "sub", "other")
+	writeFile(t, filepath.Join(growing, "sub", "a.proto"))
+	svc := startedService(t)
+	svc.budget = entriesUpTo(40)
+	require.NoError(t, svc.Watch("growing", growing))
+	writeFile(t, filepath.Join(other, "a.proto"))
+	require.NoError(t, svc.Watch("other", other))
+
+	// Files that come and go take nothing for long.
+	for i := range 100 {
+		path := filepath.Join(growing, "sub", fmt.Sprintf("passing-%d.txt", i))
+		writeFile(t, path)
+		require.NoError(t, os.Remove(path))
+	}
+	time.Sleep(100 * time.Millisecond)
+	require.NoError(t, svc.Err("growing"))
+
+	var files []string
+	for i := range 200 {
+		files = append(files, filepath.Join(growing, "sub", fmt.Sprintf("%d.txt", i)))
+		writeFile(t, files[i])
+	}
+	require.Eventually(t, func() bool { return svc.Err("growing") != nil }, 10*time.Second, 5*time.Millisecond)
+	require.ErrorContains(t, svc.Err("growing"), "hold more than 40 files and folders")
+	requireReported(t, svc, "growing", "the source tells that nobody watches it")
+	assert.Empty(t, watchedDirs(t, svc, "growing"))
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		held := 0
+		for _, file := range files {
+			if svc.watcher.Remove(file) == nil {
+				held++
+			}
+		}
+		assert.Zero(c, held, "files that still hold a descriptor")
+	}, 10*time.Second, 200*time.Millisecond)
+
+	require.NoError(t, svc.Err("other"))
+	assert.Equal(t, []string{other}, watchedDirs(t, svc, "other"))
+	for _, file := range files {
+		require.NoError(t, os.Remove(file))
+	}
+	require.NoError(t, svc.Watch("growing", growing), "switched on again once it fits")
 }
