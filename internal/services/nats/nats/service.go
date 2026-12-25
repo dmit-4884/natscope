@@ -74,7 +74,6 @@ func (s *Service) Close() {
 var (
 	_ natssvc.ConnectionManager = (*Service)(nil)
 	_ natssvc.RelationsReader   = (*Service)(nil)
-	_ natssvc.ConsumerManager   = (*Service)(nil)
 	_ natssvc.Publisher         = (*Service)(nil)
 	_ natssvc.Requester         = (*Service)(nil)
 	_ natssvc.Subscriber        = (*Service)(nil)

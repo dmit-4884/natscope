@@ -39,45 +39,22 @@ type consumerActionsService struct {
 	actionErr error
 }
 
-func (m *consumerActionsService) UpdateConsumer(
-	_ context.Context,
-	_ string,
-	_ string,
-	_ string,
-	req entities.ConsumerUpdateRequest,
-) (*entities.ConsumerInfo, error) {
+func (m *consumerActionsService) UpdateConsumer(_ context.Context, _ string, _ string, req entities.ConsumerUpdateRequest) (*entities.ConsumerInfo, error) {
 	m.updatedConsumer = req
 	return m.consumerInfo, m.actionErr
 }
 
-func (m *consumerActionsService) UnpinConsumer(
-	_ context.Context,
-	_ string,
-	streamName string,
-	consumerName string,
-	group string,
-) error {
+func (m *consumerActionsService) UnpinConsumer(_ context.Context, streamName string, consumerName string, group string) error {
 	m.unpinStream, m.unpinConsumer, m.unpinGroup = streamName, consumerName, group
 	return m.actionErr
 }
 
-func (m *consumerActionsService) CreateConsumer(
-	_ context.Context,
-	_ string,
-	_ string,
-	req entities.ConsumerCreateRequest,
-) (*entities.ConsumerInfo, error) {
+func (m *consumerActionsService) CreateConsumer(_ context.Context, _ string, req entities.ConsumerCreateRequest) (*entities.ConsumerInfo, error) {
 	m.createdConsumer = req
 	return m.consumerInfo, m.actionErr
 }
 
-func (m *consumerActionsService) ResetConsumer(
-	_ context.Context,
-	_ string,
-	streamName string,
-	consumerName string,
-	sequence *uint64,
-) (*entities.ConsumerResetResponse, error) {
+func (m *consumerActionsService) ResetConsumer(_ context.Context, streamName string, consumerName string, sequence *uint64) (*entities.ConsumerResetResponse, error) {
 	m.resetStream, m.resetConsumer, m.resetSequence = streamName, consumerName, sequence
 	return m.resetResp, m.actionErr
 }

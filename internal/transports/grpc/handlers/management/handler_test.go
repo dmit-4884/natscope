@@ -29,7 +29,7 @@ import (
 type mockNatsService struct {
 	natsclient.StreamReader
 	natsclient.StreamManager
-	natssvc.ConsumerManager
+	natsclient.ConsumerManager
 	natssvc.KVStore
 	natssvc.ObjectStore
 
@@ -75,16 +75,11 @@ func (m *mockNatsService) GetStreamConsumers(_ context.Context, _ string) ([]ent
 	return m.consumers, m.consumerErr
 }
 
-func (m *mockNatsService) CreateConsumer(
-	_ context.Context,
-	_ string,
-	_ string,
-	_ entities.ConsumerCreateRequest,
-) (*entities.ConsumerInfo, error) {
+func (m *mockNatsService) CreateConsumer(_ context.Context, _ string, _ entities.ConsumerCreateRequest) (*entities.ConsumerInfo, error) {
 	return m.consumerInfo, m.consumerErr
 }
 
-func (m *mockNatsService) DeleteConsumer(_ context.Context, _ string, _ string, name string) error {
+func (m *mockNatsService) DeleteConsumer(_ context.Context, _ string, name string) error {
 	m.deletedConsumer = name
 	return m.consumerErr
 }
@@ -129,13 +124,14 @@ func (m *mockNatsService) DeleteObjectBucket(_ context.Context, _ string, bucket
 type natsRoles interface {
 	natsclient.StreamReader
 	natsclient.StreamManager
-	natssvc.ConsumerManager
+	natsclient.ConsumerManager
 	natssvc.KVStore
 	natssvc.ObjectStore
 }
 
 func newHandler(svc natsRoles) *Handler {
-	return New(clienttest.Always[natsclient.StreamReader](svc), clienttest.Always[natsclient.StreamManager](svc), svc, svc, svc, nil, nil)
+	return New(clienttest.Always[natsclient.StreamReader](svc), clienttest.Always[natsclient.StreamManager](svc),
+		clienttest.Always[natsclient.ConsumerManager](svc), svc, svc, nil, nil)
 }
 
 // --- Stream tests ---

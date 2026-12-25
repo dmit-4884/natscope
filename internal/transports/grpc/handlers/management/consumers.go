@@ -46,7 +46,11 @@ func (h *Handler) CreateConsumer(
 ) (*connect.Response[managementpb.CreateConsumerResponse], error) {
 	in := req.Msg
 	cr := convert.Convert(in, &entities.ConsumerCreateRequest{}, protoCodecs)
-	consumer, err := h.natsService.CreateConsumer(ctx, in.GetConnectionId(), in.GetStreamName(), *cr)
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	consumer, err := client.CreateConsumer(ctx, in.GetStreamName(), *cr)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +74,11 @@ func (h *Handler) UpdateConsumer(
 			ur.BackOff = []time.Duration{}
 		}
 	}
-	consumer, err := h.natsService.UpdateConsumer(ctx, in.GetConnectionId(), in.GetStreamName(), in.GetConsumerName(), *ur)
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	consumer, err := client.UpdateConsumer(ctx, in.GetStreamName(), in.GetConsumerName(), *ur)
 	if err != nil {
 		return nil, err
 	}
@@ -85,12 +93,11 @@ func (h *Handler) DeleteConsumer(
 	req *connect.Request[managementpb.DeleteConsumerRequest],
 ) (*connect.Response[managementpb.DeleteConsumerResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteConsumer(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetConsumerName(),
-	); err != nil {
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteConsumer(ctx, in.GetStreamName(), in.GetConsumerName()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteConsumerResponse{}), nil
@@ -102,13 +109,11 @@ func (h *Handler) PauseConsumer(
 	req *connect.Request[managementpb.PauseConsumerRequest],
 ) (*connect.Response[managementpb.PauseConsumerResponse], error) {
 	in := req.Msg
-	resp, err := h.natsService.PauseConsumer(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetConsumerName(),
-		in.GetPauseUntil(),
-	)
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.PauseConsumer(ctx, in.GetStreamName(), in.GetConsumerName(), in.GetPauseUntil())
 	if err != nil {
 		return nil, err
 	}
@@ -131,12 +136,11 @@ func (h *Handler) ResumeConsumer(
 	req *connect.Request[managementpb.ResumeConsumerRequest],
 ) (*connect.Response[managementpb.ResumeConsumerResponse], error) {
 	in := req.Msg
-	resp, err := h.natsService.ResumeConsumer(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetConsumerName(),
-	)
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ResumeConsumer(ctx, in.GetStreamName(), in.GetConsumerName())
 	if err != nil {
 		return nil, err
 	}
@@ -149,13 +153,11 @@ func (h *Handler) ResetConsumer(
 	req *connect.Request[managementpb.ResetConsumerRequest],
 ) (*connect.Response[managementpb.ResetConsumerResponse], error) {
 	in := req.Msg
-	resp, err := h.natsService.ResetConsumer(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetConsumerName(),
-		in.Sequence,
-	)
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ResetConsumer(ctx, in.GetStreamName(), in.GetConsumerName(), in.Sequence)
 	if err != nil {
 		return nil, err
 	}
@@ -171,13 +173,11 @@ func (h *Handler) UnpinConsumer(
 	req *connect.Request[managementpb.UnpinConsumerRequest],
 ) (*connect.Response[managementpb.UnpinConsumerResponse], error) {
 	in := req.Msg
-	if err := h.natsService.UnpinConsumer(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetConsumerName(),
-		in.GetGroup(),
-	); err != nil {
+	client, err := h.consumerManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.UnpinConsumer(ctx, in.GetStreamName(), in.GetConsumerName(), in.GetGroup()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.UnpinConsumerResponse{}), nil

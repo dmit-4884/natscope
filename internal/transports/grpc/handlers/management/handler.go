@@ -22,36 +22,37 @@ import (
 // and consumer CRUD plus KV and object-store management. The roles are injected
 // separately so fx can resolve each, then embedded here for internal use.
 type natsDeps struct {
-	natssvc.ConsumerManager
 	natssvc.KVStore
 	natssvc.ObjectStore
 }
 
 // Handler implements the Connect ManagementServiceHandler interface.
 type Handler struct {
-	streams       natssvc.ClientAs[natsclient.StreamReader]
-	streamManager natssvc.ClientAs[natsclient.StreamManager]
-	natsService   natsDeps
-	codec         protosvc.Codec
-	settings      settingssvc.Service
+	streams         natssvc.ClientAs[natsclient.StreamReader]
+	streamManager   natssvc.ClientAs[natsclient.StreamManager]
+	consumerManager natssvc.ClientAs[natsclient.ConsumerManager]
+	natsService     natsDeps
+	codec           protosvc.Codec
+	settings        settingssvc.Service
 }
 
 // New creates a new ManagementService handler; codec and settings decode and encode KV values.
 func New(
 	streams natssvc.ClientAs[natsclient.StreamReader],
 	streamManager natssvc.ClientAs[natsclient.StreamManager],
-	consumerManager natssvc.ConsumerManager,
+	consumerManager natssvc.ClientAs[natsclient.ConsumerManager],
 	kvStore natssvc.KVStore,
 	objectStore natssvc.ObjectStore,
 	codec protosvc.Codec,
 	settings settingssvc.Service,
 ) *Handler {
 	return &Handler{
-		streams:       streams,
-		streamManager: streamManager,
-		natsService:   natsDeps{consumerManager, kvStore, objectStore},
-		codec:         codec,
-		settings:      settings,
+		streams:         streams,
+		streamManager:   streamManager,
+		consumerManager: consumerManager,
+		natsService:     natsDeps{kvStore, objectStore},
+		codec:           codec,
+		settings:        settings,
 	}
 }
 
