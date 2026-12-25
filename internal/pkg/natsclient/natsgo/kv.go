@@ -5,7 +5,6 @@ package natsgo
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -336,7 +335,7 @@ func (c *Client) GetKVKey(ctx context.Context, bucket string, key string) (*enti
 	if err != nil {
 		return nil, wrapErr(keyError(err))
 	}
-	result := toKVEntry(bucket, key, msg)
+	result := toKVEntry(bucket, key, toMessage(msg))
 	if result.Operation != kvOperationPut {
 		return nil, wrapErr(jetstream.ErrKeyDeleted)
 	}
@@ -483,29 +482,35 @@ func (c *Client) GetKVKeyHistory(ctx context.Context, bucket string, key string)
 		return nil, wrapErr(err)
 	}
 
-	kvCtx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
+	lookupCtx, cancel := corecontext.ApplyTimeout(ctx, kvOperationTimeout)
 	defer cancel()
 
-	stream, err := c.kvStream(kvCtx, bucket)
+	stream, err := c.kvStream(lookupCtx, bucket)
 	if err != nil {
 		return nil, err
 	}
-
 	subject := kvReadSubject(stream, bucket, key)
-	entries := make([]entities.KVEntry, 0, maxKVHistory)
-	for next := uint64(1); len(entries) < maxKVHistory; {
-		msg, err := stream.GetMsg(kvCtx, next, jetstream.WithGetMsgSubject(subject))
-		if errors.Is(err, errs.ErrMsgNotFound) {
-			break
-		}
-		if err != nil {
-			return nil, wrapErr(err)
-		}
-		entries = append(entries, toKVEntry(bucket, key, msg))
-		next = msg.Sequence + 1
+	info, err := stream.Info(lookupCtx, jetstream.WithSubjectFilter(subject))
+	if err != nil {
+		return nil, wrapErr(err)
 	}
-	if len(entries) == 0 {
+
+	// Every request has its own deadline from here on, so a slow link makes a long history late, not unreadable.
+	r := c.readByNumber(stream, info, subject, toMessage)
+	r.total = info.State.Subjects[subject]
+	if r.total == 0 {
 		return nil, wrapErr(jetstream.ErrKeyNotFound)
+	}
+	revisions, err := r.backward(ctx, r.first, r.last, maxKVHistory, r.window(maxKVHistory))
+	if err != nil {
+		return nil, wrapErr(err)
+	}
+	if len(revisions) == 0 {
+		return nil, wrapErr(jetstream.ErrKeyNotFound)
+	}
+	entries := make([]entities.KVEntry, 0, len(revisions))
+	for i := len(revisions) - 1; i >= 0; i-- {
+		entries = append(entries, toKVEntry(bucket, key, revisions[i]))
 	}
 	return entries, nil
 }
@@ -541,16 +546,17 @@ func kvOperation(header nats.Header) string {
 	return kvOperationPut
 }
 
-// toKVEntry maps the message of a revision to the transport entity, with the value base64-encoded.
-func toKVEntry(bucket, key string, msg *jetstream.RawStreamMsg) entities.KVEntry {
+// toKVEntry maps the message of a revision to the transport entity.
+func toKVEntry(bucket, key string, msg *entities.Message) entities.KVEntry {
+	header := nats.Header(msg.Headers)
 	return entities.KVEntry{
 		Bucket:    bucket,
 		Key:       key,
-		Value:     base64.StdEncoding.EncodeToString(msg.Data),
+		Value:     msg.DataBase64,
 		Revision:  msg.Sequence,
-		Created:   msg.Time,
-		Operation: kvOperation(msg.Header),
-		TTL:       parseMsgTTL(msg.Header.Get(jetstream.MsgTTLHeader)),
+		Created:   msg.Timestamp,
+		Operation: kvOperation(header),
+		TTL:       parseMsgTTL(header.Get(jetstream.MsgTTLHeader)),
 	}
 }
 
