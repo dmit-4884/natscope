@@ -250,16 +250,7 @@ func (s *Service) claimDirs(root string, dirs map[string]int, complete bool, ent
 	if !s.isCurrentLocked(entry) {
 		return false
 	}
-	total := 0
-	for _, size := range s.sizes {
-		total += size
-	}
-	for dir, size := range dirs {
-		if _, watched := s.sizes[dir]; !watched {
-			total += size
-		}
-	}
-	if !complete || total > s.budget.limit {
+	if !complete || s.costWithLocked(dirs) > s.budget.limit {
 		s.refuseLocked(entry, root, errs.InvalidRequest("the watched directories hold more than %d %s, the most natscope can watch here: "+
 			"pick a smaller directory, or turn the watcher off and refresh the source by hand", s.budget.limit, s.budget.things))
 		return false
@@ -272,6 +263,20 @@ func (s *Service) claimDirs(root string, dirs map[string]int, complete bool, ent
 		s.dirMap[dir][entry.sourceID] = struct{}{}
 	}
 	return true
+}
+
+// costWithLocked is what all watches cost once dirs are watched too.
+func (s *Service) costWithLocked(dirs map[string]int) int {
+	total := 0
+	for _, size := range s.sizes {
+		total += size
+	}
+	for dir, size := range dirs {
+		if _, watched := s.sizes[dir]; !watched {
+			total += size
+		}
+	}
+	return total
 }
 
 func (s *Service) refuseLocked(entry *watchEntry, root string, reason error) {
