@@ -67,20 +67,22 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			client.link.Store(linkDown)
+			client.permWatch.LinkDown(linkGrace)
 			client.logEnd("NATS disconnected",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL),
 				slogx.Error(err))
 		}),
 		nats.ReconnectHandler(func(_ *nats.Conn) {
+			client.permWatch.LinkUp()
 			client.link.Store(linkUp)
-			client.permWatch.ResetReplies()
 			d.logger.Info("NATS reconnected",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL))
 		}),
 		nats.ClosedHandler(func(_ *nats.Conn) {
 			client.link.Store(linkClosed)
+			client.permWatch.LinkDown(0)
 			client.logEnd("NATS connection closed",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL))

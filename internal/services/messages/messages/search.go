@@ -4,6 +4,7 @@
 package messages
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -284,7 +285,8 @@ func (r *searchRun) forward() error {
 		return emitErr
 	}
 	if err != nil {
-		return err
+		// The matches read before the failure count: a retry goes on after them.
+		return cmp.Or(r.flush(true), err)
 	}
 	return r.done(reason, next)
 }

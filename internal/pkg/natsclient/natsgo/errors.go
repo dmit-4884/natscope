@@ -59,6 +59,7 @@ var natsSentinelMap = []struct {
 	{nats.ErrConnectionClosed, errs.ErrNATSConnectionClosed},
 	{nats.ErrConnectionDraining, errs.ErrNATSConnectionClosed},
 	{nats.ErrDisconnected, errs.ErrNATSConnectionClosed},
+	{jetstream.ErrServerShutdown, errs.ErrNATSConnectionClosed},
 	{nats.ErrTimeout, errs.ErrNATSTimeout},
 	{jetstream.ErrAsyncPublishTimeout, errs.ErrNATSTimeout},
 	{nats.ErrAuthorization, errs.ErrNATSAuthorizationViolation},

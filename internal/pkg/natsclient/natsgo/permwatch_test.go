@@ -280,6 +280,6 @@ func TestPermissionWatcher_RefusedRepliesStayRefusedUntilReconnect(t *testing.T)
 	assert.False(t, ran)
 	require.NoError(t, pw.Watch(t.Context(), []string{"svc.echo"}, func(context.Context) error { return nil }), "a plain publish needs no replies")
 
-	pw.ResetReplies()
+	pw.LinkUp()
 	require.NoError(t, pw.WatchRequest(t.Context(), []string{"svc.echo"}, func(context.Context) error { return nil }))
 }

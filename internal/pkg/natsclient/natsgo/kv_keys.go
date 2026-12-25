@@ -84,7 +84,9 @@ func (c *Client) readKVNames(ctx context.Context, kv jetstream.KeyValue, filter 
 	if filter != "" {
 		filters = []string{filter}
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	// The names come without a request of their own, so nothing else notices that the link is lost.
+	watched, end := c.permWatch.Begin(ctx, nil)
+	ctx, cancel := context.WithCancel(watched)
 	defer cancel()
 	starting := time.AfterFunc(kvOperationTimeout, cancel)
 	watcher, err := kv.WatchFiltered(ctx, filters, jetstream.MetaOnly())
@@ -94,6 +96,9 @@ func (c *Client) readKVNames(ctx context.Context, kv jetstream.KeyValue, filter 
 	var names *kvNames
 	if err == nil {
 		names, err = collectKVNames(ctx, watcher, maxReadKVKeys, kvOperationTimeout, kvKeysReadTimeout)
+	}
+	if cause := end(); cause != nil {
+		return nil, cause
 	}
 	if isTimeout(err) {
 		return nil, c.permWatch.explainTimeout(err, browseAsyncErrorWait)

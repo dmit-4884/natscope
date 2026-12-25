@@ -240,7 +240,9 @@ func (u *objectUpload) storeChunks(ctx context.Context, r io.Reader) error {
 	}
 	defer js.CleanupPublisher()
 
-	err = u.c.permWatch.WatchRequest(ctx, []string{u.chunkSubject}, func(ctx context.Context) error {
+	// The chunks on their way are sent again after a reconnect, for up to objectStallTimeout.
+	waiter := &permissionWaiter{subjects: []string{u.chunkSubject}, replies: true, outlastsLink: true}
+	err = u.c.permWatch.watch(ctx, waiter, func(ctx context.Context) error {
 		return u.sendChunks(ctx, js, contextReader{ctx: ctx, r: r})
 	})
 	if publishDenied(wrapErr(err)) {

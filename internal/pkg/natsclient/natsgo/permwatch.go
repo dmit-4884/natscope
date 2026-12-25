@@ -82,6 +82,9 @@ func widenInboxDenial(err error, inboxPrefix string) error {
 //
 // Violations that match no watched call, and non-violation async errors,
 // are retained for TakeRecent as the time-window fallback.
+//
+// The watcher also ends the calls that wait for an answer once the link to the
+// server has been down for linkGrace: the answer went with it.
 type permissionWatcher struct {
 	mu        sync.Mutex
 	waiters   map[*permissionWaiter]struct{}
@@ -92,7 +95,14 @@ type permissionWatcher struct {
 	inboxPrefix string
 	replies     string
 	repliesErr  error
+
+	// breaking runs from the loss of the link to linkGrace after it; linkErr is set from then on.
+	breaking *time.Timer
+	linkErr  error
 }
+
+// linkGrace is how long a call waits for a lost link to come back. It is longer than the default wait before a reconnect.
+const linkGrace = 3 * time.Second
 
 // newPermissionWatcher returns a watcher ready to receive async errors.
 func newPermissionWatcher() *permissionWatcher {
@@ -128,21 +138,53 @@ func (pw *permissionWatcher) TrackReplies(inboxPrefix, subject string) {
 	pw.mu.Unlock()
 }
 
-// ResetReplies forgets a refused reply subscription; a reconnect makes it again and the server decides anew.
-func (pw *permissionWatcher) ResetReplies() {
+// LinkUp tells that the link works again. It forgets a refused reply subscription: the reconnect makes it again and the
+// server decides anew.
+func (pw *permissionWatcher) LinkUp() {
 	pw.mu.Lock()
-	pw.repliesErr = nil
-	pw.mu.Unlock()
+	defer pw.mu.Unlock()
+	pw.repliesErr, pw.linkErr = nil, nil
+	if pw.breaking != nil {
+		pw.breaking.Stop()
+		pw.breaking = nil
+	}
+}
+
+// LinkDown tells that the link is lost, and may come back within grace.
+func (pw *permissionWatcher) LinkDown(grace time.Duration) {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	if pw.breaking != nil {
+		pw.breaking.Stop()
+	}
+	var breaking *time.Timer
+	breaking = time.AfterFunc(grace, func() {
+		pw.mu.Lock()
+		defer pw.mu.Unlock()
+		if pw.breaking != breaking {
+			return // the link came back meanwhile
+		}
+		pw.linkErr = errs.ErrNATSConnectionClosed
+		for waiter := range pw.waiters {
+			if waiter.err == nil && !waiter.outlastsLink {
+				waiter.err = pw.linkErr
+				waiter.cancel()
+			}
+		}
+	})
+	pw.breaking = breaking
 }
 
 // permissionWaiter is one watched call: the subjects it publishes to, the
-// subscription it waits on, and the cancel that releases it.
+// subscription it waits on, and the cancel that releases it. One that
+// outlastsLink goes on when the link comes back, however late.
 type permissionWaiter struct {
-	subjects []string
-	replies  bool
-	inbox    string
-	cancel   context.CancelFunc
-	err      error
+	subjects     []string
+	replies      bool
+	inbox        string
+	outlastsLink bool
+	cancel       context.CancelFunc
+	err          error
 }
 
 // matches reports whether a violation concerns this waiter. Publish subjects
@@ -227,9 +269,10 @@ func (pw *permissionWatcher) WatchRequest(ctx context.Context, subjects []string
 	return pw.watch(ctx, &permissionWaiter{subjects: subjects, replies: true}, fn)
 }
 
-// WatchInbox is Watch for a call that subscribes to its own reply inbox.
+// WatchInbox is Watch for a call that subscribes to its own reply inbox. The
+// reconnect subscribes to it again, so the reply may still come.
 func (pw *permissionWatcher) WatchInbox(ctx context.Context, subjects []string, inbox string, fn func(ctx context.Context) error) error {
-	return pw.watch(ctx, &permissionWaiter{subjects: subjects, inbox: inbox}, fn)
+	return pw.watch(ctx, &permissionWaiter{subjects: subjects, inbox: inbox, outlastsLink: true}, fn)
 }
 
 func (pw *permissionWatcher) watch(ctx context.Context, waiter *permissionWaiter, fn func(ctx context.Context) error) error {
@@ -238,32 +281,46 @@ func (pw *permissionWatcher) watch(ctx context.Context, waiter *permissionWaiter
 		return end()
 	}
 	err := fn(ctx)
-	if violation := end(); violation != nil {
-		return violation
+	if cause := end(); cause != nil {
+		return cause
+	}
+	if isTimeout(err) && !waiter.outlastsLink && pw.linkIsDown() {
+		return errors.Join(errs.ErrNATSConnectionClosed, err)
 	}
 	return err
 }
 
+func (pw *permissionWatcher) linkIsDown() bool {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	return pw.breaking != nil
+}
+
 // Begin watches a request that outlives one call, such as a lister: the
 // returned context is canceled as soon as a matching violation arrives, or
-// right away when the shared reply subscription is already refused. end stops
-// the watch and returns that violation, if any.
+// right away when the shared reply subscription is already refused. The same
+// goes for a lost link. end stops the watch and returns the violation or the
+// loss, if any.
 func (pw *permissionWatcher) Begin(ctx context.Context, subjects []string) (context.Context, func() error) {
 	ctx, end, _ := pw.begin(ctx, &permissionWaiter{subjects: subjects, replies: true})
 	return ctx, end
 }
 
-// begin registers waiter; refused reports a request whose reply subscription is already refused, which end returns.
+// begin registers waiter; refused reports a request that gets no answer as things are, for the reason end returns.
 func (pw *permissionWatcher) begin(ctx context.Context, waiter *permissionWaiter) (_ context.Context, end func() error, refused bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	waiter.cancel = cancel
 	pw.mu.Lock()
-	if waiter.replies && pw.repliesErr != nil {
-		refused = true
+	switch {
+	case waiter.replies && pw.repliesErr != nil:
 		waiter.err = pw.repliesErr
-		cancel()
-	} else {
+	case !waiter.outlastsLink && pw.linkErr != nil:
+		waiter.err = pw.linkErr
+	default:
 		pw.waiters[waiter] = struct{}{}
+	}
+	if refused = waiter.err != nil; refused {
+		cancel()
 	}
 	pw.mu.Unlock()
 
