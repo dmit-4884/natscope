@@ -77,7 +77,7 @@ func TestGet_LayoutBelongsToConnection(t *testing.T) {
 	_, err = storage.Get(t.Context(), second)
 	require.ErrorIs(t, err, errs.ErrSidebarLayoutNotFound)
 
-	_, err = connections.Update(t.Context(), first, func(c *entities.SavedConnection) { c.Name = "renamed" })
+	_, err = connections.Update(t.Context(), first, func(c *entities.SavedConnection) error { c.Name = "renamed"; return nil })
 	require.NoError(t, err)
 	_, err = storage.Get(t.Context(), first)
 	require.NoError(t, err, "an edit of the connection keeps its layout")

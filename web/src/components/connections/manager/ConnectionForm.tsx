@@ -4,6 +4,7 @@ import { pickTextFile } from '@/utils/textFile'
 import { CloseIcon, DurationField, EyeIcon, EyeOffIcon, Input, LockClosedIcon, PlusIcon, Toggle } from '@/components/ui'
 import type { AuthMethod, LabelColor } from '@/api/connections'
 import { LABEL_BADGE_CLASSES, LABEL_COLORS } from '../labelStyles'
+import { SecretMovedNote } from './SecretMovedNote'
 import { SERVERS_HINT } from './ServerTests'
 import {
   AUTH_LABELS,
@@ -15,6 +16,7 @@ import {
   type ConnectionErrors,
   type ConnectionFormData,
 } from './connectionFormData'
+import { LOGIN_SECRET_NAMES, type SecretsToReenter } from './connectionPatch'
 
 interface Props {
   /** Ties the submit button of the page to the form, for Enter in a field to press it. */
@@ -26,6 +28,8 @@ interface Props {
   isTesting: boolean
   mode?: 'create' | 'edit'
   errors?: ConnectionErrors | null
+  /** The stored secrets to enter again, because the servers in the form are new to them. */
+  toReenter?: SecretsToReenter | null
 }
 
 const NS_PER_SECOND = 1_000_000_000
@@ -58,6 +62,7 @@ export function ConnectionForm({
   isTesting,
   mode = 'create',
   errors,
+  toReenter,
 }: Props) {
   const [showPassword, setShowPassword] = useState(false)
   const [showToken, setShowToken] = useState(false)
@@ -73,6 +78,12 @@ export function ConnectionForm({
     // object every keystroke, which would refire this effect forever.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.tls.caCert, value.tls.clientCert, value.tls.clientKey, value.tls.skipVerify, value.tls.tlsFirst])
+
+  /** What an empty field of a secret says: whether the stored one stays. */
+  const secretPlaceholder = (isStored: boolean, isMoved: boolean | undefined, empty: string) => {
+    if (!isStored) return empty
+    return isMoved ? 'Enter it again for the new server' : 'Stored, leave blank to keep'
+  }
 
   const urlKeys = useRowKeys(value.urls.length)
   const update = (patch: Partial<ConnectionFormData>) => onChange({ ...value, ...patch })
@@ -271,7 +282,7 @@ export function ConnectionForm({
                   aria-label="Password"
                   value={value.password}
                   onChange={(e) => update({ password: e.target.value })}
-                  placeholder={value.secretsSet.password ? 'Stored — leave blank to keep' : 'Password'}
+                  placeholder={secretPlaceholder(value.secretsSet.password, toReenter?.login, 'Password')}
                   className="w-full px-3 py-2 pr-9 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
                 />
                 <button
@@ -292,7 +303,7 @@ export function ConnectionForm({
                 aria-label="Auth token"
                 value={value.token}
                 onChange={(e) => update({ token: e.target.value })}
-                placeholder={value.secretsSet.token ? 'Stored — leave blank to keep' : 'Token'}
+                placeholder={secretPlaceholder(value.secretsSet.token, toReenter?.login, 'Token')}
                 className="w-full px-3 py-2 pr-9 border border-border-field rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
               <button
@@ -311,7 +322,7 @@ export function ConnectionForm({
                 aria-label="NKey seed"
                 value={value.nkeySeed}
                 onChange={(e) => update({ nkeySeed: e.target.value })}
-                placeholder={value.secretsSet.nkeySeed ? 'Stored — leave blank to keep' : 'Paste NKey seed (SUAM...)'}
+                placeholder={secretPlaceholder(value.secretsSet.nkeySeed, toReenter?.login, 'Paste NKey seed (SUAM...)')}
                 rows={3}
                 className="w-full px-3 py-2 border border-border-field rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
@@ -330,7 +341,7 @@ export function ConnectionForm({
                 aria-label="Credentials file contents"
                 value={value.credentials}
                 onChange={(e) => update({ credentials: e.target.value })}
-                placeholder={value.secretsSet.credentials ? 'Stored — leave blank to keep' : 'Paste credentials file content'}
+                placeholder={secretPlaceholder(value.secretsSet.credentials, toReenter?.login, 'Paste credentials file content')}
                 rows={4}
                 className="w-full px-3 py-2 border border-border-field rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
               />
@@ -342,6 +353,9 @@ export function ConnectionForm({
                 Upload .creds file
               </button>
             </div>
+          )}
+          {toReenter?.login && value.authMethod !== 'none' && (
+            <SecretMovedNote secret={LOGIN_SECRET_NAMES[value.authMethod]} servers={toReenter.servers} />
           )}
           {errors?.auth && (
             <p role="alert" className="mt-1 text-xs text-status-error-text">
@@ -431,7 +445,7 @@ export function ConnectionForm({
                     aria-label="Client key"
                     value={value.tls.clientKey}
                     onChange={(e) => updateTls({ clientKey: e.target.value })}
-                    placeholder={value.secretsSet.clientKey ? 'Stored — leave blank to keep' : '-----BEGIN PRIVATE KEY-----'}
+                    placeholder={secretPlaceholder(value.secretsSet.clientKey, toReenter?.clientKey, '-----BEGIN PRIVATE KEY-----')}
                     rows={3}
                     className="w-full px-3 py-2 border border-border-field rounded-lg text-xs font-mono focus:outline-none focus:ring-2 focus:ring-border-focus"
                   />
@@ -444,6 +458,8 @@ export function ConnectionForm({
                   </button>
                 </label>
               </div>
+
+              {toReenter?.clientKey && <SecretMovedNote secret="client key" servers={toReenter.servers} />}
 
               <p className="text-2xs text-content-tertiary -mt-1">
                 Both fields are required together for mTLS — leave blank to use server-only TLS.

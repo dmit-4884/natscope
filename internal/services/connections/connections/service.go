@@ -133,8 +133,8 @@ func (s *Service) ListAll(ctx context.Context) (entities.SavedConnections, error
 	return s.storage.ListAll(ctx)
 }
 
-// Update merges via SavedConnection.ApplyUpdate (merge +
-// collapse-empty-subtrees).
+// Update changes what in brings. errs.ErrConnectionSecretsForSavedServers when it names another server without the
+// secrets for it: nothing is saved then.
 func (s *Service) Update(
 	ctx context.Context,
 	in *entities.SavedConnectionUpdate,
@@ -157,12 +157,15 @@ func (s *Service) Update(
 	in.URLs, in.Auth = urls, auth
 
 	var linkChanged bool
-	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) {
+	updated, err := s.storage.Update(ctx, in.Id, func(existing *entities.SavedConnection) error {
 		before := *existing
-		existing.ApplyUpdate(in)
+		if err := existing.ApplyUpdate(in); err != nil {
+			return err
+		}
 		if linkChanged = !before.SameLink(existing); linkChanged {
 			existing.Meta = nil // the last test was of another server or user
 		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -244,14 +247,14 @@ func (s *Service) TestConnection(
 		if getErr != nil {
 			return nil, getErr
 		}
-		tried, borrows := saved.Tried(in)
+		tried, triedErr := saved.Tried(in)
+		if triedErr != nil {
+			return nil, triedErr
+		}
 		// What is left of lost credentials is no login. The ones typed anew are, and so is a login without any.
 		typed := entities.SavedConnection{Auth: in.Auth, TLS: in.TLS}
 		if saved.SecretsMissing && tried.TakesSecrets() && !typed.HasSecrets() {
 			return nil, errs.ErrConnectionSecretsMissing
-		}
-		if borrows {
-			return nil, errs.InvalidRequest("the stored credentials go to the saved servers only: enter them again to test another server")
 		}
 		in.URLs, in.Auth, in.TLS, in.Connection = tried.URLs, tried.Auth, tried.TLS, tried.Connection
 		recordable = isAsSaved(tried, saved)

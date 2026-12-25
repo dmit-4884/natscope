@@ -6,3 +6,12 @@ export function serverOf(address: string): string {
   if (url.isErr()) return address
   return `${url.value.isWebSocket() ? 'websocket' : 'tcp'} ${url.value.host.toLowerCase()}:${url.value.port}`
 }
+
+/**
+ * Whether an address is another way to write a known one, or its encrypted form. One that gives up the encryption is not:
+ * a secret would travel in the open. The server decides the same way, in internal/entities/server_address.go.
+ */
+export function leadsTo(address: string, known: string): boolean {
+  const isEncrypted = (url: string) => /^(tls|wss):/.test(url.trim())
+  return serverOf(address) === serverOf(known) && (isEncrypted(address) || !isEncrypted(known))
+}

@@ -67,7 +67,7 @@ func (m *mockStorage) List(_ context.Context, _ *entities.SavedConnectionsList) 
 func (m *mockStorage) Update(
 	_ context.Context,
 	_ string,
-	mutate func(*entities.SavedConnection),
+	mutate func(*entities.SavedConnection) error,
 ) (*entities.SavedConnection, error) {
 	m.updateCalled = true
 	if m.getErr != nil {
@@ -77,7 +77,9 @@ func (m *mockStorage) Update(
 	if existing == nil {
 		existing = entities.SavedConnectionNew()
 	}
-	mutate(existing)
+	if err := mutate(existing); err != nil {
+		return nil, err
+	}
 	m.updateInput = existing
 	if m.updateErr != nil {
 		return nil, m.updateErr
@@ -342,6 +344,27 @@ func TestService_Update(t *testing.T) {
 		assert.Equal(t, []string{existing.Id}, natsSvc.disconnected, "the next call connects with the new settings")
 	})
 
+	t.Run("another server does not get the stored password", func(t *testing.T) {
+		t.Parallel()
+		existing := entities.SavedConnectionNew(func(c *entities.SavedConnection) {
+			c.URLs = []string{"nats://home:4222"}
+			c.Auth = &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: new("ann"), Password: new("stored")}
+		})
+		natsSvc := &mockNATSService{}
+		svc := New(&mockStorage{getResult: existing}, &mockLayouts{}, natsSvc, true)
+		update := func(url string) error {
+			_, err := svc.Update(t.Context(), &entities.SavedConnectionUpdate{Id: existing.Id, URLs: []string{url}})
+			return err
+		}
+
+		require.ErrorIs(t, update("nats://away:4222"), errs.ErrConnectionSecretsForSavedServers)
+		assert.Empty(t, natsSvc.disconnected, "the live connection goes on")
+
+		require.NoError(t, update("nats://ann:typed@away:4222"), "a password in the address is entered anew")
+		assert.Equal(t, []string{"nats://away:4222"}, existing.URLs)
+		assert.Equal(t, new("typed"), existing.Auth.Password)
+	})
+
 	t.Run("GetFails_NotFound", func(t *testing.T) {
 		t.Parallel()
 		store := &mockStorage{getErr: errs.ErrSavedConnectionNotFound}
@@ -503,7 +526,7 @@ func TestService_TestConnection(t *testing.T) {
 
 			_, err := svc.TestConnection(t.Context(), &entities.TestConnectionRequest{ConnectionID: "c", URLs: tc.urls, Auth: tc.auth})
 			if tc.refused {
-				require.ErrorContains(t, err, "the stored credentials go to the saved servers only")
+				require.ErrorIs(t, err, errs.ErrConnectionSecretsForSavedServers)
 				assert.Nil(t, natsSvc.testInput)
 				return
 			}

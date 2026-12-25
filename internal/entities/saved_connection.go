@@ -13,6 +13,8 @@ import (
 
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 	"github.com/altessa-s/go-convert"
+
+	"github.com/dmit-4884/natscope/internal/errs"
 )
 
 // AuthMethod is the auth method; values match proto enum
@@ -355,39 +357,50 @@ func (c *SavedConnection) Replaced(in *SavedConnectionCreate) (next *SavedConnec
 }
 
 // Tried returns c as in changes it for a test. A group of settings in leaves out is that of c, and so is every secret in
-// does not set. borrows tells that c gave a secret for a server that is none of its own.
-func (c *SavedConnection) Tried(in *TestConnectionRequest) (tried *SavedConnection, borrows bool) {
-	tried = new(*c)
+// does not set; errs.ErrConnectionSecretsForSavedServers when one of those would go to another server.
+func (c *SavedConnection) Tried(in *TestConnectionRequest) (*SavedConnection, error) {
+	tried := new(*c)
 	if len(in.URLs) > 0 {
 		tried.URLs = in.URLs
 	}
-	asked := &SavedConnection{}
 	if in.Auth != nil {
-		asked.Auth, tried.Auth = in.Auth, new(*in.Auth)
+		tried.Auth = new(*in.Auth)
 		tried.Auth.keepSecrets(c.Auth)
 	}
 	if in.TLS != nil {
-		asked.TLS, tried.TLS = in.TLS, new(*in.TLS)
+		tried.TLS = new(*in.TLS)
 		tried.TLS.keepSecrets(c.TLS)
 	}
 	if in.Connection != nil {
 		tried.Connection = in.Connection
 	}
 	tried.DropEmptyGroups()
+	if err := c.checkSecretsStay(tried, &SavedConnection{Auth: in.Auth, TLS: in.TLS}); err != nil {
+		return nil, err
+	}
+	return tried, nil
+}
 
-	if c.trusts(tried.URLs) {
-		return tried, false
+// checkSecretsStay returns errs.ErrConnectionSecretsForSavedServers when next, an edit of c, takes a secret of c to a
+// server it was not entered for. A secret that typed holds came with the edit.
+func (c *SavedConnection) checkSecretsStay(next, typed *SavedConnection) error {
+	if c.trusts(next.URLs) {
+		return nil
 	}
-	given := asked.secrets()
-	for i, secret := range tried.secrets() {
-		borrows = borrows || secret != nil && given[i] == nil
+	given := typed.secrets()
+	for i, secret := range next.secrets() {
+		if secret != nil && given[i] == nil {
+			return errs.ErrConnectionSecretsForSavedServers
+		}
 	}
-	return tried, borrows
+	return nil
 }
 
 // trusts reports whether the secrets of c went to every server of urls before.
 func (c *SavedConnection) trusts(urls []string) bool {
-	return !slices.ContainsFunc(urls, func(u string) bool { return !slices.Contains(c.URLs, u) })
+	return !slices.ContainsFunc(urls, func(u string) bool {
+		return !slices.ContainsFunc(c.URLs, func(known string) bool { return leadsTo(u, known) })
+	})
 }
 
 // SameLink reports whether c and other open the same connection to NATS: the servers, the credentials, every setting of the
@@ -403,19 +416,30 @@ func (c *SavedConnection) SameLink(other *SavedConnection) bool {
 }
 
 // ApplyUpdate merges the update: a group of settings it brings replaces the stored one. A secret left out of the group
-// stays, since clients never receive the stored ones and cannot send them back.
-func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) {
+// stays, since clients never receive the stored ones and cannot send them back. errs.ErrConnectionSecretsForSavedServers,
+// and c as it was, when a stored secret would go to another server.
+func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) error {
 	if c == nil || req == nil {
-		return
+		return nil
 	}
 
-	auth, tls := c.Auth, c.TLS
-	convert.Convert(req, c, convert.WithValueMode(convert.IgnoreNilValues))
-	c.Auth.keepSecrets(auth)
-	c.TLS.keepSecrets(tls)
-
-	c.DropEmptyGroups()
-	c.Touch()
+	next := new(*c)
+	convert.Convert(req, next, convert.WithValueMode(convert.IgnoreNilValues))
+	if req.Auth != nil {
+		next.Auth = new(*req.Auth)
+		next.Auth.keepSecrets(c.Auth)
+	}
+	if req.TLS != nil {
+		next.TLS = new(*req.TLS)
+		next.TLS.keepSecrets(c.TLS)
+	}
+	next.DropEmptyGroups()
+	if err := c.checkSecretsStay(next, &SavedConnection{Auth: req.Auth, TLS: req.TLS}); err != nil {
+		return err
+	}
+	next.Touch()
+	*c = *next
+	return nil
 }
 
 // DropEmptyGroups sets the groups without content to nil, so "nothing configured" has one form.

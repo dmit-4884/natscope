@@ -191,7 +191,18 @@ export function copyName(name: string, taken: string[]): string {
 
 const SECRET_OF = { userpass: 'hasPassword', token: 'hasToken', nkey: 'hasNkeySeed', credentials: 'hasCredentials' } as const
 
+/** Whether the login of a connection has its secret stored. */
+export function hasLoginSecret({ auth }: SavedConnection): boolean {
+  return !!auth && auth.method !== 'none' && auth[SECRET_OF[auth.method]]
+}
+
 /** Whether the login of a connection has no secret, as after an import: a workspace file carries none. */
-export function lacksCredentials({ auth, secretsMissing }: SavedConnection): boolean {
-  return !secretsMissing && !!auth && auth.method !== 'none' && !auth[SECRET_OF[auth.method]]
+export function lacksCredentials(connection: SavedConnection): boolean {
+  const { auth, secretsMissing } = connection
+  return !secretsMissing && !!auth && auth.method !== 'none' && !hasLoginSecret(connection)
+}
+
+/** The secret the form holds for its chosen login, empty for none. */
+export function typedSecret({ authMethod, password, token, nkeySeed, credentials }: ConnectionFormData): string {
+  return { none: '', userpass: password, token, nkey: nkeySeed, credentials }[authMethod]
 }

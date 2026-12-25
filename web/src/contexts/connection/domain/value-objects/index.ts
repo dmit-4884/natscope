@@ -1,5 +1,5 @@
 export { NatsUrl, NatsUrlValidationError } from './NatsUrl'
-export { serverOf } from './serverAddress'
+export { leadsTo, serverOf } from './serverAddress'
 export { parseServerUrls, type ServerUrls } from './serverUrls'
 export { AuthConfig, type AuthConfigProps } from './AuthConfig'
 export { isAuthMethod } from './AuthMethod'

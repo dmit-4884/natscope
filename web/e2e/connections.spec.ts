@@ -75,6 +75,35 @@ test.describe('Connections management (Settings > Connections)', () => {
     }
   })
 
+  test('edit: a new address asks for the stored password before it is saved', async ({ page, env }) => {
+    const name = `e2e-moved-${Date.now()}`
+    const service = 'natscope.nats.connections.v1.ConnectionsService'
+    const { connection } = await call<{ connection: { id: string } }>(service, 'CreateConnection', {
+      name,
+      urls: ['nats://127.0.0.1:4'],
+      auth: { method: 'AUTH_METHOD_USER_PASSWORD', username: 'ann', password: 'stored' },
+    })
+    try {
+      await page.goto(`/settings/connections/${connection.id}/edit`)
+      const save = page.getByRole('button', { name: 'Save changes' })
+      await page.getByLabel('Server URL 1').fill(env.connectionUrl)
+      await expect(page.getByTestId('secret-moved')).toContainText('Enter it again to use')
+      await expect(page.getByText('Enter the password again to save another server')).toBeVisible()
+      await expect(save).toBeDisabled()
+
+      await page.getByLabel('Server URL 1').fill('nats://127.0.0.1:4')
+      await expect(page.getByTestId('secret-moved')).toBeHidden()
+
+      await page.getByLabel('Server URL 1').fill(env.connectionUrl)
+      await page.getByLabel('Password', { exact: true }).fill('typed')
+      await save.click()
+      await expect(page).toHaveURL(/\/settings\/connections$/)
+      expect((await findConnectionByName(name)).urls).toEqual([env.connectionUrl])
+    } finally {
+      await deleteConnectionsByPrefix(name)
+    }
+  })
+
   test('edit: another connect timeout leaves the unsaved edit of a stream alone', async ({ page, env }) => {
     const name = `e2e-timeout-${Date.now()}`
     const service = 'natscope.nats.connections.v1.ConnectionsService'

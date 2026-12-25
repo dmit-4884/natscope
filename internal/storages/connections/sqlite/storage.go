@@ -125,7 +125,7 @@ func (s *Storage) ListNames(ctx context.Context) ([]string, error) {
 func (s *Storage) Update(
 	ctx context.Context,
 	id string,
-	mutate func(existing *entities.SavedConnection),
+	mutate func(existing *entities.SavedConnection) error,
 ) (*entities.SavedConnection, error) {
 	var updated *entities.SavedConnection
 	err := s.rows.Change(ctx, func(ctx context.Context, change *vaulted.Change) error {
@@ -134,7 +134,9 @@ func (s *Storage) Update(
 			return err
 		}
 		probed := existing.Meta != nil
-		mutate(existing)
+		if err := mutate(existing); err != nil {
+			return err
+		}
 		updated = existing
 		if err := s.put(ctx, change, before, existing); err != nil {
 			return err

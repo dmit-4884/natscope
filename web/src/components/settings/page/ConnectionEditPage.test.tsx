@@ -290,6 +290,103 @@ describe('ConnectionEditPage: Save of a connection with stored secrets', () => {
   })
 })
 
+describe('ConnectionEditPage: another server for a connection with stored secrets', () => {
+  const saved: connectionsApi.SavedConnection = {
+    id: 'conn-1',
+    name: 'prod',
+    urls: ['nats://saved:4222', 'nats://second:4222'],
+    auth: { method: 'credentials', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: true },
+    tls: { clientCert: 'CERT', hasClientKey: true, skipVerify: false, tlsFirst: false },
+    readOnly: false,
+    createdAt: 0,
+    updatedAt: 0,
+  }
+  const save = () => screen.getByRole('button', { name: 'Save changes' })
+  const notes = () => screen.queryAllByTestId('secret-moved').map((note) => note.textContent)
+  const type = (field: string, value: string) => fireEvent.change(screen.getByLabelText(field), { target: { value } })
+
+  async function open(connection: connectionsApi.SavedConnection = saved) {
+    vi.clearAllMocks()
+    api.getConnections.mockResolvedValue([connection])
+    api.updateConnection.mockResolvedValue(connection)
+    render(
+      <MemoryRouter initialEntries={['/settings/connections/conn-1/edit']}>
+        <Routes>
+          <Route path="/settings/connections/:id/edit" element={<ConnectionEditPage mode="edit" />} />
+          <Route path="/settings/connections" element={<p>list</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByDisplayValue('nats://saved:4222')
+  }
+
+  it('asks for each secret as soon as the address is new, and saves once they are entered', async () => {
+    await open()
+    expect(notes()).toEqual([])
+
+    type('Server URL 1', 'nats://other:4222')
+    expect(notes()).toEqual([
+      'Natscope sends the saved .creds file to the saved servers only. Enter it again to use nats://other:4222.',
+      'Natscope sends the saved client key to the saved servers only. Enter it again to use nats://other:4222.',
+    ])
+    expect(screen.getByText('Enter the .creds file and the client key again to save another server')).toBeInTheDocument()
+    expect(save()).toBeDisabled()
+
+    type('Credentials file contents', 'typed creds')
+    expect(screen.getByText('Enter the client key again to save another server')).toBeInTheDocument()
+    expect(save()).toBeDisabled()
+
+    type('Client key', 'typed key')
+    expect(notes()).toEqual([])
+    fireEvent.click(save())
+    await screen.findByText('list')
+    const sent = api.updateConnection.mock.lastCall![1]
+    expect(sent).toMatchObject({ urls: ['nats://other:4222', 'nats://second:4222'], auth: { credentials: 'typed creds' }, tls: { clientKey: 'typed key' } })
+  })
+
+  it('asks for nothing once the secrets are removed', async () => {
+    await open()
+    type('Server URL 1', 'nats://other:4222')
+    fireEvent.click(screen.getByRole('button', { name: 'None' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+
+    expect(notes()).toEqual([])
+    expect(save()).toBeEnabled()
+  })
+
+  it.each([
+    ['a server is removed', () => fireEvent.click(screen.getByRole('button', { name: 'Remove server URL 1' }))],
+    ['the servers change places', () => {
+      type('Server URL 1', 'nats://second:4222')
+      type('Server URL 2', 'nats://saved:4222')
+    }],
+    ['the same server is written with TLS', () => type('Server URL 1', 'tls://saved')],
+    ['the name changes', () => type('Name', 'renamed')],
+  ])('asks for nothing when %s', async (_, edit) => {
+    await open()
+    edit()
+
+    expect(notes()).toEqual([])
+    expect(save()).toBeEnabled()
+  })
+
+  it('takes a login typed into the address', async () => {
+    await open({ ...saved, tls: undefined })
+    type('Server URL 1', 'nats://ann:typed@other:4222')
+
+    expect(notes()).toEqual([])
+    expect(save()).toBeEnabled()
+  })
+
+  it('asks for nothing when no secret is stored', async () => {
+    await open({ ...saved, auth: undefined, tls: undefined })
+    type('Server URL 1', 'nats://other:4222')
+
+    expect(notes()).toEqual([])
+    expect(save()).toBeEnabled()
+  })
+})
+
 describe('ConnectionEditPage: a list that did not load', () => {
   it('says so and loads it again on request', async () => {
     vi.clearAllMocks()

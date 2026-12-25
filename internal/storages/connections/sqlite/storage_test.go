@@ -4,6 +4,7 @@
 package sqlite_test
 
 import (
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -196,7 +197,7 @@ func TestUpdate(t *testing.T) {
 			in.TLS = &entities.TlsConfig{ClientCert: new("cert"), ClientKey: new("key")}
 			require.NoError(t, storage.Save(t.Context(), in))
 
-			updated, err := storage.Update(t.Context(), in.Id, tt.mutate)
+			updated, err := storage.Update(t.Context(), in.Id, edit(tt.mutate))
 			require.NoError(t, err)
 			got, err := storage.Get(t.Context(), in.Id)
 			require.NoError(t, err)
@@ -213,14 +214,42 @@ func TestUpdate_Fails(t *testing.T) {
 	require.NoError(t, storage.Save(t.Context(), first))
 	require.NoError(t, storage.Save(t.Context(), second))
 
-	_, err := storage.Update(t.Context(), second.Id, func(c *entities.SavedConnection) { c.Name = "first" })
+	_, err := storage.Update(t.Context(), second.Id, edit(func(c *entities.SavedConnection) { c.Name = "first" }))
 	require.ErrorIs(t, err, errs.ErrConnectionNameAlreadyInUse)
 	got, err := storage.Get(t.Context(), second.Id)
 	require.NoError(t, err)
 	assert.Equal(t, "second", got.Name)
 
-	_, err = storage.Update(t.Context(), "missing", func(*entities.SavedConnection) { t.Error("mutate ran") })
+	_, err = storage.Update(t.Context(), "missing", edit(func(*entities.SavedConnection) { t.Error("mutate ran") }))
 	require.ErrorIs(t, err, errs.ErrSavedConnectionNotFound)
+}
+
+func TestUpdate_ARefusedChangeSavesNothing(t *testing.T) {
+	t.Parallel()
+	storage, vault := newStorage(t)
+	in := connection("prod")
+	require.NoError(t, storage.Save(t.Context(), in))
+	before := vault.Sets()
+
+	refusal := errors.New("refused")
+	_, err := storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) error {
+		c.URLs, c.Auth.Password = []string{"nats://elsewhere:4222"}, new("another password")
+		return refusal
+	})
+
+	require.ErrorIs(t, err, refusal)
+	got, err := storage.Get(t.Context(), in.Id)
+	require.NoError(t, err)
+	assert.Equal(t, in, got)
+	assert.Equal(t, before, vault.Sets())
+}
+
+// edit is a change of a connection that nothing refuses.
+func edit(change func(*entities.SavedConnection)) func(*entities.SavedConnection) error {
+	return func(c *entities.SavedConnection) error {
+		change(c)
+		return nil
+	}
 }
 
 func TestUpdate_ConcurrentChangesAllStay(t *testing.T) {
@@ -233,9 +262,9 @@ func TestUpdate_ConcurrentChangesAllStay(t *testing.T) {
 	var group sync.WaitGroup
 	for range writers {
 		group.Go(func() {
-			_, err := storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) {
+			_, err := storage.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) {
 				c.URLs = append(c.URLs, "nats://more:4222")
-			})
+			}))
 			assert.NoError(t, err)
 		})
 	}
@@ -277,9 +306,9 @@ func TestReads_NeverMixTwoVersions(t *testing.T) {
 	}
 	for i := range 200 {
 		version := "v" + strconv.Itoa(i)
-		_, err := storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) {
+		_, err := storage.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) {
 			c.URLs, c.Auth.Password = []string{"nats://" + version}, &version
-		})
+		}))
 		require.NoError(t, err)
 	}
 	close(done)
@@ -307,11 +336,11 @@ func TestSaveProbe(t *testing.T) {
 		assert.Equal(t, in.UpdatedAt, got.UpdatedAt, "a probe is not an edit")
 	}
 
-	updated, err := storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) { c.Name = "renamed" })
+	updated, err := storage.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) { c.Name = "renamed" }))
 	require.NoError(t, err)
 	assert.Equal(t, failure, updated.Meta, "an edit keeps the probe")
 
-	_, err = storage.Update(t.Context(), in.Id, func(c *entities.SavedConnection) { c.Meta = nil })
+	_, err = storage.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) { c.Meta = nil }))
 	require.NoError(t, err)
 	got, err := storage.Get(t.Context(), in.Id)
 	require.NoError(t, err)
@@ -349,17 +378,17 @@ func TestLockedVault_KeepsConnectionAndSecretsTogether(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists)
 
-	_, err = locked.Update(t.Context(), in.Id, func(c *entities.SavedConnection) {
+	_, err = locked.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) {
 		c.Name = "renamed"
 		c.Auth.Password = new("another password")
-	})
+	}))
 	require.ErrorIs(t, err, storagetest.ErrVaultLocked)
 	require.ErrorIs(t, locked.Delete(t.Context(), in.Id), storagetest.ErrVaultLocked)
 	got, err := locked.Get(t.Context(), in.Id)
 	require.NoError(t, err)
 	assert.Equal(t, in, got)
 
-	_, err = locked.Update(t.Context(), in.Id, func(c *entities.SavedConnection) { c.Name = "renamed" })
+	_, err = locked.Update(t.Context(), in.Id, edit(func(c *entities.SavedConnection) { c.Name = "renamed" }))
 	require.NoError(t, err, "a change without secrets needs no vault")
 }
 
@@ -430,7 +459,7 @@ func TestLostSecrets_StayMarkedUntilEnteredAgain(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, got.SecretsMissing)
 
-			updated, err := storage.Update(t.Context(), saved.Id, tt.edit)
+			updated, err := storage.Update(t.Context(), saved.Id, edit(tt.edit))
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, updated.SecretsMissing)
 			got, err = storage.Get(t.Context(), saved.Id)

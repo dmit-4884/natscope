@@ -60,7 +60,7 @@ same form.
    longer than three seconds through a tunnel, does not stop the test: when the connection itself goes
    through within the connect timeout, the slow step shows as a warning and the test passes.
    Editing a saved connection, **Test** uses what the form holds. A password, token or key you left blank is
-   the stored one, which goes to the saved servers only: enter it again to test another server.
+   the stored one, which goes to the [saved servers only](#stored-credentials-and-new-servers).
 9. Click **Create connection**. On the way from the start screen the button is **Connect**: Natscope tests the
    connection and opens it. When the test fails, **Save and open it anyway** keeps it all the same.
 
@@ -113,7 +113,7 @@ Each connection row carries its own actions:
 - **Connect**: open it in this tab
 - **Ping**: test it without switching
 - **Duplicate**: copy it as a starting point for a similar endpoint
-- **Edit**: a password, token or key you leave blank stays as it is
+- **Edit**: a password, token or key you leave blank stays as it is, as long as the servers do
 - **Delete**
 
 **Import or export** leads to [Workspace](/guide/workspace), which moves connections between machines without their
@@ -123,6 +123,20 @@ A connection without its password, token or key, as after an import, says so in 
 
 Rows show a **Connected** chip when active, a node count for multi-URL connections, and TLS badges
 (**TLS**, **mTLS**, **TLS skip-verify**).
+
+## Stored credentials and new servers
+
+Natscope sends a stored password, token, NKey seed, `.creds` file or TLS client key to the servers you saved it with
+and to no other. When you change a server address or add one, the form names the secrets to enter again and keeps
+**Save changes** off until you have. The API refuses such a change too, and nothing is saved then. A copy made with
+**Duplicate** follows the same rule. You can also remove the credentials: choose **None** and click **Remove** at TLS.
+
+Natscope asks for nothing when you rename the connection, change the order of its servers, remove one of them or write
+the same server in another way, such as `nats.example.com` for `nats://nats.example.com:4222`. Going from `nats://` to
+`tls://` on the same host and port is fine as well. The way back is not, since the password could travel unencrypted.
+
+A NATS cluster tells its clients about its other nodes. Natscope signs in to those with the same credentials when it has
+to go over to another node, as every NATS client does.
 
 ## Labels and read-only connections
 

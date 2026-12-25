@@ -27,7 +27,7 @@ import {
   type ConnectionErrors,
   type ConnectionFormData,
 } from '@/components/connections/manager/connectionFormData'
-import { connectionPatch, connectionTest, newConnection } from '@/components/connections/manager/connectionPatch'
+import { connectionPatch, connectionTest, newConnection, reenterReason, secretsToReenter } from '@/components/connections/manager/connectionPatch'
 import { connectionChecks, type TestConnectionResponse } from '@/api/connections'
 import { CHOOSE_CONNECTION, connectionPaths, HOME_PATH, type OPEN_WHEN_SAVED } from '@/utils/paths'
 
@@ -104,6 +104,9 @@ export default function ConnectionEditPage({ mode }: Props) {
   // JSON — the form tree is small (no Date / Map fields) and stable in shape.
   const isDirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(snapshot), [form, snapshot])
   const release = useUnsavedChanges(isDirty)
+
+  const toReenter = useMemo(() => secretsToReenter(form, snapshot, existing), [form, snapshot, existing])
+  const saveBlocked = toReenter && reenterReason(toReenter, form.authMethod)
 
   const isTestStale = test !== null && test.form !== JSON.stringify(form)
 
@@ -233,12 +236,13 @@ export default function ConnectionEditPage({ mode }: Props) {
       }
       bodyProps={{ className: 'bg-surface-secondary' }}
       footer={
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {saveBlocked && <p className="mr-2 text-xs text-status-warning-text">{saveBlocked}</p>}
           <Button variant="secondary" onClick={leave}>
             Cancel
           </Button>
           <Tooltip content={isEdit && !isDirty ? 'No changes to save' : ''}>
-            <SubmitButton type="submit" form={FORM_ID} onSubmit={() => handleSave(false)} loading={isSaving} disabled={isEdit && !isDirty}>
+            <SubmitButton type="submit" form={FORM_ID} onSubmit={() => handleSave(false)} loading={isSaving} disabled={(isEdit && !isDirty) || !!saveBlocked}>
               {isEdit ? 'Save changes' : opens ? 'Connect' : 'Create connection'}
             </SubmitButton>
           </Tooltip>
@@ -276,6 +280,7 @@ export default function ConnectionEditPage({ mode }: Props) {
               isTesting={testMutation.isPending}
               mode={mode}
               errors={errors}
+              toReenter={toReenter}
             />
           </FieldErrors>
         </div>

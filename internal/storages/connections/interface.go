@@ -37,8 +37,8 @@ type Storage interface {
 
 	// Update applies mutate to a saved connection in one transaction; errs.ErrSavedConnectionNotFound when it is not
 	// saved, errs.ErrConnectionNameAlreadyInUse when the new name is taken. A secret mutate removes leaves the vault,
-	// and a removed Meta takes the last probe along.
-	Update(ctx context.Context, id string, mutate func(existing *entities.SavedConnection)) (*entities.SavedConnection, error)
+	// and a removed Meta takes the last probe along. An error of mutate comes back as it is, and nothing changes.
+	Update(ctx context.Context, id string, mutate func(existing *entities.SavedConnection) error) (*entities.SavedConnection, error)
 
 	// SaveProbe replaces the latest probe result; errs.ErrSavedConnectionNotFound when the connection is not saved.
 	SaveProbe(ctx context.Context, id string, probe *entities.ConnectionMeta) error

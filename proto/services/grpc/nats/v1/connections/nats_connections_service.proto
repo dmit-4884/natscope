@@ -128,7 +128,8 @@ message UpdateConnectionRequest {
   // Optional. Updated description.
   optional string description = 3 [(buf.validate.field).string.max_len = 4096];
 
-  // Optional. Updated NATS server URLs. Replaces all existing URLs.
+  // Optional. Updated NATS server URLs. Replaces all existing URLs. A stored secret goes to the saved servers only: a
+  // request that names another server brings every secret anew or removes it, or it is refused.
   repeated string urls = 4 [(buf.validate.field).repeated = {
     max_items: 32,
     items: {
