@@ -119,3 +119,58 @@ func TestPageByNumber_AFailedReadIsNotAMissingMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestGetMessages_APageOfWholePayloadsIsBoundedInBytes reads a stream of payloads of 1 MB, some small ones among them, the
+// way an export does.
+func TestGetMessages_APageOfWholePayloadsIsBoundedInBytes(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	js := rawJetStream(t, url)
+	c := dialClient(t, url)
+	_, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "S", Subjects: []string{"s"}, Storage: jetstream.MemoryStorage})
+	require.NoError(t, err)
+	large := make([]byte, 1<<20-1024)
+	for seq := 1; seq <= 60; seq++ {
+		payload := large
+		if seq%4 == 0 {
+			payload = []byte("small")
+		}
+		_, err := js.Publish(t.Context(), "s", payload)
+		require.NoError(t, err)
+	}
+
+	for _, method := range []string{fetchMethodConsumer, "direct"} {
+		opts := entities.GetMessagesOptions{Limit: 500, FetchMethod: method, Direction: entities.DirectionForward}
+		var seqs []uint64
+		for more := true; more; {
+			page, err := c.GetMessages(t.Context(), "S", opts)
+			require.NoError(t, err)
+			bytes := 0
+			for _, msg := range page.Messages {
+				bytes += msg.DataSize
+			}
+			assert.LessOrEqual(t, bytes, wholePageBytes, method)
+			require.NotEmpty(t, page.Messages, method)
+			seqs = append(seqs, browseSeqs(page)...)
+			opts.StartSeq, more = page.NextSeq, page.HasMore
+		}
+		assert.Equal(t, run(1, 60), seqs, method)
+
+		page, err := c.GetMessages(t.Context(), "S", entities.GetMessagesOptions{
+			Limit: 500, FetchMethod: method, Direction: entities.DirectionForward, CutPayloadsOver: 100, MaxPayloadBytes: 10,
+		})
+		require.NoError(t, err)
+		assert.Len(t, page.Messages, 60, "%s: cut payloads take little", method)
+	}
+}
+
+// TestPageRead_TheFirstMessageAlwaysFits covers a message that is larger than a page.
+func TestPageRead_TheFirstMessageAlwaysFits(t *testing.T) {
+	t.Parallel()
+	read := pageRead{want: 3, maxBytes: 100}
+	assert.False(t, read.enough(1, 500), "alone on the page")
+	assert.True(t, read.enough(2, 501), "the second one opens the next page")
+	assert.False(t, read.enough(2, 100))
+	assert.True(t, read.enough(3, 3))
+	assert.False(t, pageRead{want: 3}.enough(2, 1<<40))
+}

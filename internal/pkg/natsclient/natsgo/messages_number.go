@@ -80,12 +80,19 @@ func (c *Client) pageByNumber(
 	if read.backward {
 		return r.backward(ctx, r.first, read.from, read.want, r.window(read.want))
 	}
-	messages := make([]*entities.Message, 0, read.want)
-	for msg, err := range r.forward(ctx, read.from, math.MaxUint64, read.want, read.want, r.window(read.want)) {
+	batch := read.want
+	if read.maxBytes > 0 {
+		batch = min(batch, fetchSize(int(info.State.Msgs), int(info.State.Bytes)))
+	}
+	messages, bytes := make([]*entities.Message, 0, batch), 0
+	for msg, err := range r.forward(ctx, read.from, math.MaxUint64, batch, read.want, r.window(batch)) {
 		if err != nil {
 			return nil, err
 		}
-		messages = append(messages, msg)
+		messages, bytes = append(messages, msg), bytes+msg.DataSize
+		if read.enough(len(messages), bytes) {
+			break
+		}
 	}
 	return messages, nil
 }

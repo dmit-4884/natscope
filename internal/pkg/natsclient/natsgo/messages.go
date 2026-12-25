@@ -25,10 +25,22 @@ type pageRead struct {
 	want     int
 	backward bool
 	cut      payloadCut
+
+	// maxBytes is how many bytes of payload a forward page holds at most, unless its first message has more; 0 is no limit.
+	maxBytes int
+}
+
+// wholePageBytes bounds a page of whole payloads, which an export reads up to DefaultMaxMessageLimit at a time.
+const wholePageBytes = 16 << 20
+
+// enough reports whether count messages with that many bytes of payload are one more than the page takes.
+func (r pageRead) enough(count, bytes int) bool {
+	return count >= r.want || r.maxBytes > 0 && count > 1 && bytes > r.maxBytes
 }
 
 // GetMessages reads a page. The page is full unless the stream has no more messages for it, however far apart their
-// sequences are, and HasMore tells whether the next one has any.
+// sequences are, and HasMore tells whether the next one has any. A forward page of whole payloads is full at
+// wholePageBytes too.
 func (c *Client) GetMessages(
 	ctx context.Context,
 	streamName string,
@@ -67,14 +79,21 @@ func (c *Client) GetMessages(
 		filter: allSubjects(opts.SubjectFilter), from: opts.StartSeq, want: limit + 1, backward: opts.Direction != entities.DirectionForward,
 		cut: payloadCut{over: opts.CutPayloadsOver, to: int(opts.MaxPayloadBytes)},
 	}
+	if !read.backward && opts.CutPayloadsOver <= 0 {
+		read.maxBytes = wholePageBytes
+	}
 	messages, err := c.readPage(ctx, stream, info, opts.FetchMethod, read)
 	if err != nil {
 		return nil, wrapErr(err)
 	}
-	page := &entities.MessagesResponse{Messages: messages, HasMore: len(messages) > limit}
+	bytes := 0
+	for _, msg := range messages {
+		bytes += msg.DataSize
+	}
+	page := &entities.MessagesResponse{Messages: messages, HasMore: read.enough(len(messages), bytes)}
 	if page.HasMore {
-		page.Messages = messages[:limit]
-		if last := page.Messages[limit-1].Sequence; read.backward {
+		page.Messages = messages[:len(messages)-1]
+		if last := page.Messages[len(page.Messages)-1].Sequence; read.backward {
 			page.NextSeq = last - 1
 		} else {
 			page.NextSeq = last + 1

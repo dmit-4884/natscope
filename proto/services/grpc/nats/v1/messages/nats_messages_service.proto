@@ -74,7 +74,8 @@ message ListMessagesRequest {
   // in NatsMessage.dataSize and NatsMessage.truncated is set so the UI can
   // render a "load full payload" affordance that calls Get(sequence). When 0
   // or omitted, the server falls back to user settings
-  // (Messages.maxPayloadBytesInList); 0 disables truncation.
+  // (Messages.maxPayloadBytesInList); 0 disables truncation, and a forward page
+  // then ends at 16 MiB of payload too, with has_more set.
   optional int32 max_payload_bytes = 8;
 
   // Optional. Jump to the first message at or after this publish time. The

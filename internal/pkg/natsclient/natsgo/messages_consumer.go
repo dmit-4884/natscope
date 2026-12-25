@@ -271,7 +271,7 @@ func (c *Client) pullWindow(
 				messages = messages[1:]
 			}
 			messages = append(messages, read.cut.message(meta.Sequence.Stream, msg.Subject(), meta.Timestamp, msg.Data(), msg.Headers()))
-			if meta.NumPending == 0 || meta.Sequence.Stream == window.end || !read.backward && len(messages) == read.want {
+			if meta.NumPending == 0 || meta.Sequence.Stream == window.end || !read.backward && read.enough(len(messages), int(bytesRead)) {
 				return messages, nil
 			}
 		}
