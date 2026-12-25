@@ -97,7 +97,7 @@ func (p *Pool) pooled(ctx context.Context, connectionID string) (*poolEntry, err
 			return nil, errs.ErrNATSConnectionClosed
 		}
 
-		p.logger.Warn("NATS connection is dead, reconnecting",
+		p.logger.WarnContext(ctx, "NATS connection is dead, reconnecting",
 			slogx.String("connection_id", connectionID),
 			slogx.String("status", c.Status()))
 		p.drop(connectionID, c)

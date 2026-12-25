@@ -263,7 +263,7 @@ func (t *Transport) basicAuth(next http.Handler) http.Handler {
 				return
 			}
 		}
-		t.logger.Warn("rejected unauthenticated request",
+		t.logger.WarnContext(r.Context(), "rejected unauthenticated request",
 			slog.String("remote", r.RemoteAddr),
 			slog.String("path", r.URL.Path))
 		time.Sleep(authFailureDelay)

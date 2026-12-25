@@ -206,7 +206,7 @@ var domainErrors = []struct {
 
 // Convert maps an error to a status: a typed error, a sentinel, a JetStream API error or the end of a context. Any other is
 // logged and becomes INTERNAL.
-func Convert(_ context.Context, err error) error {
+func Convert(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -273,7 +273,7 @@ func Convert(_ context.Context, err error) error {
 
 	// Unmapped error: the full chain may carry internal detail (operation
 	// chains, file paths), so log it server-side and return a static message.
-	slog.Default().With(slogx.Module("transport:grpc")).Error("unmapped internal error", slogx.Error(err))
+	slog.Default().With(slogx.Module("transport:grpc")).ErrorContext(ctx, "unmapped internal error", slogx.Error(err))
 
 	return statusFromMapping(errorMapping{codes.Internal, "internal error", "INTERNAL"})
 }

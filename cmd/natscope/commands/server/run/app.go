@@ -181,12 +181,12 @@ func (srv *App) run(ctx context.Context) error {
 	// PersistenceError is set only after ID() has attempted the lazy write.
 	if srv.sidFile != nil {
 		if perr := srv.sidFile.PersistenceError(); perr != nil {
-			slog.Default().Warn("service id could not be persisted; a new id will be generated on next start",
+			slog.Default().WarnContext(ctx, "service id could not be persisted; a new id will be generated on next start",
 				slogx.Error(perr))
 		}
 	}
 
-	slog.Default().Info("starting",
+	slog.Default().InfoContext(ctx, "starting",
 		slog.Group("dirs",
 			"lib", appinfo.LibDir(),
 			"var", appinfo.VarDir(),
@@ -194,7 +194,7 @@ func (srv *App) run(ctx context.Context) error {
 	)
 
 	if srv.dirsFallback != "" {
-		slog.Default().Info("default service directories not writable, using home-local fallback", slog.String("base", srv.dirsFallback))
+		slog.Default().InfoContext(ctx, "default service directories not writable, using home-local fallback", slog.String("base", srv.dirsFallback))
 	}
 
 	startCtx, startCancel := corecontext.WithMaxTimeout(ctx, startTimeout)
@@ -230,7 +230,7 @@ func (srv *App) run(ctx context.Context) error {
 		srv.printBanner(os.Stdout, vault)
 	}
 
-	slog.Default().Info("started")
+	slog.Default().InfoContext(ctx, "started")
 
 	return srv.gracefulShutdown(ctx, di)
 }
@@ -242,14 +242,14 @@ var forceExit = os.Exit
 // stays unused: read here too, it would leave the same signal in sigChan to be taken for the second one.
 func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
 	sig := <-srv.sigChan
-	slog.Default().Info("received shutdown signal", slog.String("signal", sig.String()))
+	slog.Default().InfoContext(ctx, "received shutdown signal", slog.String("signal", sig.String()))
 
 	stopped := make(chan struct{})
 	defer close(stopped)
 	go func() {
 		select {
 		case sig := <-srv.sigChan:
-			slog.Default().Warn("received a second shutdown signal, exiting immediately",
+			slog.Default().WarnContext(ctx, "received a second shutdown signal, exiting immediately",
 				slog.String("signal", sig.String()))
 			forceExit(1)
 		case <-stopped:
@@ -259,14 +259,14 @@ func (srv *App) gracefulShutdown(ctx context.Context, di *fx.App) error {
 	shutdownCtx, shutdownCancel := corecontext.WithMaxTimeout(ctx, shutdownTimeout)
 	defer shutdownCancel()
 
-	slog.Default().Debug("shutting down")
+	slog.Default().DebugContext(ctx, "shutting down")
 
 	if err := di.Stop(shutdownCtx); err != nil {
-		slog.Default().Error("error during graceful shutdown", slogx.Error(err))
+		slog.Default().ErrorContext(ctx, "error during graceful shutdown", slogx.Error(err))
 		return errors.Wrap(err, "graceful shutdown failed")
 	}
 
-	slog.Default().Debug("stopped")
+	slog.Default().DebugContext(ctx, "stopped")
 	return nil
 }
 

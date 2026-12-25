@@ -76,7 +76,7 @@ func (c *Client) GetServerInfo(ctx context.Context) (*entities.ServerInfo, error
 		if !errors.Is(err, errs.ErrJetStreamNotEnabled) {
 			info.JetstreamErr = err
 		}
-		c.logger.Debug("JetStream account info unavailable",
+		c.logger.DebugContext(ctx, "JetStream account info unavailable",
 			slog.String("connection_id", c.id), slogx.Error(err))
 	}
 

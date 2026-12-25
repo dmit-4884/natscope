@@ -149,7 +149,7 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 
 	repo, err := git.PlainCloneContext(ctx, tempDir, false, opts)
 	if err != nil {
-		s.logger.Error("clone failed",
+		s.logger.ErrorContext(ctx, "clone failed",
 			slog.String("url", maskURL(repositoryURL)), slog.String("ref", ref.Name), maskedError(err))
 		return nil, fmt.Errorf("clone repository at %q: %w", ref.Name, classifyGitErr(err))
 	}
@@ -164,11 +164,11 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 		return nil, coreerrs.WrapOperation(err, "walk repository")
 	}
 	for _, sk := range walk.Skipped {
-		s.logger.Warn("fetch: skipped repository entry",
+		s.logger.WarnContext(ctx, "fetch: skipped repository entry",
 			slog.String("path", sk.Path), slog.String("reason", sk.Reason))
 	}
 
-	s.logger.Info("fetched proto files",
+	s.logger.InfoContext(ctx, "fetched proto files",
 		slog.String("url", maskURL(repositoryURL)),
 		slog.String("ref", ref.Name),
 		slog.String("revision", revision),
@@ -199,7 +199,7 @@ func (s *Service) listRemote(ctx context.Context, repositoryURL string) ([]*plum
 	remote := git.NewRemote(nil, &gitconfig.RemoteConfig{Name: "origin", URLs: []string{repositoryURL}})
 	refs, err := remote.ListContext(ctx, &git.ListOptions{Auth: gitAuth(repositoryURL), PeelingOption: git.AppendPeeled})
 	if err != nil {
-		s.logger.Error("ls-remote failed", slog.String("url", maskURL(repositoryURL)), maskedError(err))
+		s.logger.ErrorContext(ctx, "ls-remote failed", slog.String("url", maskURL(repositoryURL)), maskedError(err))
 		return nil, classifyGitErr(err)
 	}
 	return refs, nil
