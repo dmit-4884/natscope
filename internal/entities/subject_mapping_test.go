@@ -80,18 +80,4 @@ func TestSubjectMapping_ApplyUpdate(t *testing.T) {
 
 		assert.Equal(t, want, m.Framing)
 	})
-
-	t.Run("NilReceiver", func(t *testing.T) {
-		t.Parallel()
-		var m *SubjectMapping
-		m.ApplyUpdate(&SubjectMappingUpdate{Pattern: new("x")})
-	})
-
-	t.Run("NilRequest", func(t *testing.T) {
-		t.Parallel()
-		m := SubjectMappingNew()
-		oldUpdatedAt := m.UpdatedAt
-		m.ApplyUpdate(nil)
-		assert.Equal(t, oldUpdatedAt, m.UpdatedAt)
-	})
 }

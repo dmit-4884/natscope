@@ -446,10 +446,6 @@ func (c *SavedConnection) SameLink(other *SavedConnection) bool {
 // stays, since clients never receive the stored ones and cannot send them back. errs.ErrConnectionSecretsForSavedServers,
 // and c as it was, when a stored secret would go to another server.
 func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) error {
-	if c == nil || req == nil {
-		return nil
-	}
-
 	next := new(*c)
 	convert.Convert(req, next, convert.WithValueMode(convert.IgnoreNilValues))
 	if req.Auth != nil {

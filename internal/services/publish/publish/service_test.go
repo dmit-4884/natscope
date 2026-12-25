@@ -98,11 +98,11 @@ func (m *mockHistoryService) Record(ctx context.Context, in *entities.PublishHis
 
 type mockSettingsService struct {
 	settingssvc.Service
-	settings *entities.UserSettings
+	settings entities.UserSettings
 }
 
 func (m *mockSettingsService) Get(_ context.Context) (*entities.UserSettings, error) {
-	return m.settings, nil
+	return &m.settings, nil
 }
 
 type mockMappingsService struct {
@@ -464,7 +464,7 @@ func TestPublish_RespectsCustomTimeoutFromSettings(t *testing.T) {
 		},
 	}
 	timeoutSec := int32(7)
-	settings := &entities.UserSettings{Publish: &entities.PublishSettings{PublishTimeoutSec: &timeoutSec}}
+	settings := entities.UserSettings{Publish: &entities.PublishSettings{PublishTimeoutSec: &timeoutSec}}
 
 	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{settings: settings}, &mockMappingsService{})
 

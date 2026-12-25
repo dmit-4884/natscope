@@ -104,9 +104,6 @@ func UserSettingsNew(init ...func(*UserSettings)) *UserSettings {
 
 // ApplyUpdate applies non-nil fields from req.
 func (s *UserSettings) ApplyUpdate(req *UserSettingsUpdate) {
-	if s == nil || req == nil {
-		return
-	}
 	// Nested structs: merge whole sub-struct if provided.
 	if req.Messages != nil {
 		if s.Messages == nil {

@@ -110,10 +110,6 @@ func ProtoSourceNew(init ...func(*ProtoSource)) *ProtoSource {
 
 // ApplyUpdate applies the update request to the source.
 func (s *ProtoSource) ApplyUpdate(req *ProtoSourceUpdate) {
-	if s == nil || req == nil {
-		return
-	}
-
 	convert.Convert(req, s, convert.WithValueMode(convert.IgnoreNilValues))
 	s.Touch()
 }

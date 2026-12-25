@@ -45,9 +45,6 @@ func MessageTemplateNew(init ...func(*MessageTemplate)) *MessageTemplate {
 // ApplyUpdate applies the partial update; non-nil Headers/Wildcards replace
 // wholesale (nil keeps existing).
 func (t *MessageTemplate) ApplyUpdate(req *MessageTemplateUpdate) {
-	if t == nil || req == nil {
-		return
-	}
 	convert.Convert(req, t, convert.WithValueMode(convert.IgnoreNilValues))
 	t.Touch()
 }

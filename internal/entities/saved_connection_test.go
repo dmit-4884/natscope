@@ -86,20 +86,6 @@ func TestSavedConnection_ApplyUpdate(t *testing.T) {
 		assert.Equal(t, []string{"nats://keep:4222"}, c.URLs, "URLs should not change when nil in update")
 	})
 
-	t.Run("NilReceiver", func(t *testing.T) {
-		t.Parallel()
-		var c *SavedConnection
-		require.NoError(t, c.ApplyUpdate(&SavedConnectionUpdate{Name: new("x")}))
-	})
-
-	t.Run("NilRequest", func(t *testing.T) {
-		t.Parallel()
-		c := SavedConnectionNew()
-		oldUpdatedAt := c.UpdatedAt
-		require.NoError(t, c.ApplyUpdate(nil))
-		assert.Equal(t, oldUpdatedAt, c.UpdatedAt, "UpdatedAt should not change when request is nil")
-	})
-
 	t.Run("UpdateAuthConfig", func(t *testing.T) {
 		t.Parallel()
 		c := SavedConnectionNew()

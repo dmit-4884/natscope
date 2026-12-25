@@ -54,11 +54,4 @@ func TestMessageTemplate_ApplyUpdate(t *testing.T) {
 		assert.Equal(t, []string{"y", "z"}, m.Wildcards)
 		assert.JSONEq(t, "{\"k\":1}", m.Data)
 	})
-
-	t.Run("NilReceiverAndRequest", func(t *testing.T) {
-		t.Parallel()
-		var nilTemplate *MessageTemplate
-		nilTemplate.ApplyUpdate(&MessageTemplateUpdate{Name: new("x")})
-		seed().ApplyUpdate(nil)
-	})
 }

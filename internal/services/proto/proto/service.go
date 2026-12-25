@@ -81,10 +81,7 @@ func New(
 		activity:           newActivity(),
 	}
 
-	if fileWatcher != nil {
-		fileWatcher.SetCallback(s.onFileWatcherChange)
-	}
-
+	fileWatcher.SetCallback(s.onFileWatcherChange)
 	return s
 }
 
@@ -116,9 +113,6 @@ func (s *Service) notifyReload(ctx context.Context) {
 // recomputeConflicts runs FindConflicts and overwrites conflicts storage;
 // best-effort — errors are logged, not returned, so decode is never blocked.
 func (s *Service) recomputeConflicts(ctx context.Context) {
-	if s.conflictsStorage == nil {
-		return
-	}
 	snaps := s.activeSnapshots(ctx)
 	if len(snaps) < minActiveSnapshotsForConflictReport {
 		// Single source can't conflict with itself at the cross-source level.

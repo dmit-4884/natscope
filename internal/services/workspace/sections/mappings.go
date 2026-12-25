@@ -74,7 +74,7 @@ type MappingsSection struct {
 }
 
 // NewMappingsSection constructs the section. protoSvc translates source id↔name
-// for portable imports; nil in tests round-trips by raw source id.
+// for portable imports.
 func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceManager, rules workspacesvc.Rules) *MappingsSection {
 	return &MappingsSection{svc: svc, protoSvc: protoSvc, rules: rules}
 }
@@ -243,9 +243,6 @@ func (m mappingImport) inFileOrder(
 }
 
 func (s *MappingsSection) sourceIDToName(ctx context.Context) (map[string]string, error) {
-	if s.protoSvc == nil {
-		return nil, nil //nolint:nilnil // tests export without sources
-	}
 	srcs, err := s.protoSvc.ListAllSources(ctx)
 	if err != nil {
 		return nil, err

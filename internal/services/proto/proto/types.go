@@ -90,9 +90,6 @@ func (s *Service) GenerateExample(ctx context.Context, sourceID, fingerprint, me
 // SchemaStatus counts the loaded message types and lists clashes between enabled sources.
 func (s *Service) SchemaStatus(ctx context.Context) (*entities.SchemaStatus, error) {
 	status := &entities.SchemaStatus{MessageTypes: s.messageTypeCount(ctx)}
-	if s.conflictsStorage == nil {
-		return status, nil
-	}
 	conflicts, err := s.conflictsStorage.ListAll(ctx)
 	if err != nil {
 		return nil, err

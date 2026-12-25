@@ -197,7 +197,7 @@ func newTestEnvWithVault(t *testing.T, vault secrets.Vault) *testEnv {
 }
 
 func newBareService() *Service {
-	return New(nil, nil, nil, nil, nil, nil, nil, nil)
+	return New(nil, nil, nil, nil, nil, nil, nil, &fakeWatcher{})
 }
 
 func (e *testEnv) createGit(t *testing.T) *entities.ProtoSource {

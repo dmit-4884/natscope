@@ -62,20 +62,6 @@ func TestProtoSource_ApplyUpdate(t *testing.T) {
 		assert.Equal(t, "https://new.git", s.Repository)
 		assert.True(t, s.UpdatedAt.After(time.UnixMilli(1).UTC()))
 	})
-
-	t.Run("NilReceiver", func(t *testing.T) {
-		t.Parallel()
-		var s *ProtoSource
-		s.ApplyUpdate(&ProtoSourceUpdate{Name: new("x")})
-	})
-
-	t.Run("NilRequest", func(t *testing.T) {
-		t.Parallel()
-		s := ProtoSourceNew()
-		oldUpdatedAt := s.UpdatedAt
-		s.ApplyUpdate(nil)
-		assert.Equal(t, oldUpdatedAt, s.UpdatedAt)
-	})
 }
 
 func TestProtoSource_AuthenticatedURL(t *testing.T) {

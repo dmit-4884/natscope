@@ -73,10 +73,6 @@ func SubjectMappingNew(init ...func(*SubjectMapping)) *SubjectMapping {
 
 // ApplyUpdate applies the update request to the mapping.
 func (m *SubjectMapping) ApplyUpdate(req *SubjectMappingUpdate) {
-	if m == nil || req == nil {
-		return
-	}
-
 	convert.Convert(req, m,
 		convert.WithValueMode(convert.IgnoreNilValues),
 		convert.WithIgnoreFields("Framing"))

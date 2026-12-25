@@ -117,7 +117,7 @@ func (s *Service) follow(ctx context.Context, connectionID string, in *entities.
 // server defaults. direct reports that the user reads streams without a consumer.
 func (s *Service) resolveSettings(ctx context.Context, in *entities.LiveSubscribeRequest) (_ limits, direct bool) {
 	cfg, err := s.settingsService.Get(ctx)
-	if err != nil || cfg == nil {
+	if err != nil {
 		cfg = &entities.UserSettings{}
 	}
 	live := cmp.Or(cfg.Live, &entities.LiveSettings{})

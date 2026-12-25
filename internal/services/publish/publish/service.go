@@ -232,7 +232,7 @@ func (s *Service) resolvePayload(ctx context.Context, in *entities.PublishReques
 // when missing or unreadable.
 func (s *Service) publishTimeout(ctx context.Context) time.Duration {
 	cfg, err := s.settingsService.Get(ctx)
-	if err != nil || cfg == nil || cfg.Publish == nil || cfg.Publish.PublishTimeoutSec == nil {
+	if err != nil || cfg.Publish == nil || cfg.Publish.PublishTimeoutSec == nil {
 		return defaultPublishTimeout
 	}
 	return time.Duration(*cfg.Publish.PublishTimeoutSec) * time.Second
