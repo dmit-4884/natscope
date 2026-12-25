@@ -2,16 +2,11 @@ import { Code } from '@connectrpc/connect'
 import { isErrorCode } from '@/api/errors'
 import { getStreams, getStreamDetail, getStreamNames, getStreamRelations } from '@/api/streams'
 import { useConnectionQuery } from '@/hooks/useConnectionQuery'
-import { Stream } from '../../domain/entities/Stream'
 
 const STREAM_DETAIL_REFRESH_MS = 5000
 
 export function isRegularStreamName(name: string): boolean {
   return !name.startsWith('KV_') && !name.startsWith('OBJ_')
-}
-
-export function filterRegularStreams(streams: Stream[]): Stream[] {
-  return streams.filter((s) => isRegularStreamName(s.name.value))
 }
 
 export function useStreams(connectionId: string | null) {

@@ -5,7 +5,7 @@ import { useLeave } from '@/components/common/unsavedChanges'
 import { Alert, Button, DestructiveConfirm, Dropdown, PlusIcon, QueryErrorState, SearchInput, SkeletonRows } from '@/components/ui'
 import { useCreateMapping, useDeleteMapping, useMappingHealthBatch, useMappingItems, useUpdateMapping } from '@/contexts/mappings'
 import { useProtoSources } from '@/contexts/proto'
-import { useStreamEntities } from '@/contexts/streams'
+import { useAllStreamSubjects } from '@/contexts/streams'
 import { saveEdit } from '@/hooks/saveEdit'
 import { useAddressState } from '@/hooks/useAddressState'
 import { holdsText } from '@/utils/holdsText'
@@ -41,7 +41,7 @@ export function MappingsList({ connectionId }: { connectionId: string | null }) 
   const deleteMutation = useDeleteMapping()
   const { data: items = [], isLoading, error, isLoadingError, refetch } = useMappingItems()
   const { data: sources = [] } = useProtoSources()
-  const { streams } = useStreamEntities(connectionId)
+  const streamSubjects = useAllStreamSubjects(connectionId)
 
   // A link to the form of a new mapping names what is known of it, see settingsPaths.mappings.
   useEffect(() => {
@@ -60,9 +60,8 @@ export function MappingsList({ connectionId }: { connectionId: string | null }) 
   )
   const suggestedPatterns = useMemo(() => {
     const mapped = new Set(items.map((m) => m.pattern))
-    const subjects = new Set((streams ?? []).flatMap((stream) => [...stream.subjects]))
-    return [...subjects].filter((subject) => !mapped.has(subject)).sort()
-  }, [streams, items])
+    return streamSubjects.filter((subject) => !mapped.has(subject)).sort()
+  }, [streamSubjects, items])
 
   const health = useMappingHealthBatch(useMemo(() => visible.map((m) => m.id), [visible]))
   const healthById = useMemo(() => new Map((health.data ?? []).map((h) => [h.id, h])), [health.data])

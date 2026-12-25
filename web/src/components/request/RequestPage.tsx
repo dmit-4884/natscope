@@ -5,7 +5,7 @@ import { getErrorMessage } from '@/api/errors'
 import { getProtoMessageExample } from '@/api/proto'
 import { isMappingChanged } from '@/api/configChanged'
 import { mappingKeys, useMappingItems, useSubjectMapping } from '@/contexts/mappings'
-import { useStreamEntities } from '@/contexts/streams'
+import { useStreams } from '@/contexts/streams'
 import { matchSubject } from '@/shared/domain/subjectMatch'
 import { cancelRequest, useRequestHistory, useRequestMessage, type RequestEntry } from '@/contexts/messages'
 import { useMessageTypes, useTypeDescription } from '@/contexts/proto'
@@ -120,8 +120,8 @@ export default function RequestPage() {
 
   const hasInvalidHeaderName = draft.headers.some((header) => headerNameError(header) !== null)
 
-  const { streams } = useStreamEntities(connectionId)
-  const storedIn = subject && !subjectError ? streams?.find((s) => s.subjects.some((taken) => matchSubject(subject, taken))) : undefined
+  const { data: streamList } = useStreams(connectionId)
+  const storedIn = subject && !subjectError ? streamList?.streams.find((s) => s.subjects.some((taken) => matchSubject(subject, taken))) : undefined
 
   const disabledReason = useMemo(() => {
     if (!subject) return 'Enter a subject'
@@ -301,7 +301,7 @@ export default function RequestPage() {
 
         {storedIn && (
           <Alert variant="warning" data-testid="request-is-stored">
-            Stream {String(storedIn.name)} collects this subject. It stores the request, and its consumers get it like any other message.
+            Stream {storedIn.name} collects this subject. It stores the request, and its consumers get it like any other message.
           </Alert>
         )}
 

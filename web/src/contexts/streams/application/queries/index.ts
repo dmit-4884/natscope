@@ -1,6 +1,5 @@
 export { streamKeys } from './streamKeys'
-export { filterRegularStreams, isRegularStreamName, useStreams, useStreamNames, useStreamDetail, useStreamRelations } from './useStreamList'
-export { useStreamEntities } from './useStreams'
+export { isRegularStreamName, useStreams, useStreamNames, useStreamDetail, useStreamRelations } from './useStreamList'
 export { mayRemoveMessages, useOverLimits, usePurgeCount } from './useLossCount'
 export { useConsumers } from './useConsumers'
 export { useConsumersOverview, CONSUMERS_REFRESH_MS } from './useConsumersOverview'

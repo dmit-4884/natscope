@@ -56,7 +56,7 @@ vi.mock('@/components/common/editor/JsonCodeMirror', () => ({
 
 vi.mock('@/contexts/streams', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/streams')>()),
-  useStreamEntities: () => ({ streams: [{ name: 'EVENTS', subjects: ['events.>'] }] }),
+  useStreams: () => ({ data: { streams: [{ name: 'EVENTS', subjects: ['events.>'] }] } }),
 }))
 
 const mockedRequest = vi.mocked(requestMessage)

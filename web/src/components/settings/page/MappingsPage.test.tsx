@@ -18,7 +18,7 @@ vi.mock('@/api/protoSources', async (importOriginal) => ({
   ...(await importOriginal<typeof sourcesApi>()), getProtoSources: vi.fn(), listSourceRevisions: vi.fn(),
 }))
 vi.mock('@/contexts/streams', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/contexts/streams')>()), useStreamEntities: () => ({ streams: [] }),
+  ...(await importOriginal<typeof import('@/contexts/streams')>()), useAllStreamSubjects: () => [],
 }))
 
 const mapping = (over: Partial<api.MappingItem> = {}): api.MappingItem => ({
