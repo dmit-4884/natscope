@@ -68,12 +68,13 @@ describe('copyName', () => {
 
 describe('lacksCredentials', () => {
   const connection = (auth?: Partial<SavedConnection['auth']>, secretsMissing = false) =>
-    ({ auth: auth && { hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: false, ...auth }, secretsMissing }) as SavedConnection
+    ({ auth: auth && { hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: false, hasJwt: false, ...auth }, secretsMissing }) as SavedConnection
 
   it('tells an imported login from a complete one', () => {
     expect(lacksCredentials(connection({ method: 'userpass', username: 'ann' }))).toBe(true)
     expect(lacksCredentials(connection({ method: 'userpass', username: 'ann', hasPassword: true }))).toBe(false)
     expect(lacksCredentials(connection({ method: 'nkey', hasPassword: true }))).toBe(true)
+    expect(lacksCredentials(connection({ method: 'credentials', hasNkeySeed: true, hasJwt: true }))).toBe(false)
     expect(lacksCredentials(connection())).toBe(false)
   })
 

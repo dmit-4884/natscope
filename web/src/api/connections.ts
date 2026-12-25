@@ -90,6 +90,8 @@ export interface SavedConnection {
     hasToken: boolean
     hasNkeySeed: boolean
     hasCredentials: boolean
+    /** A JWT kept apart from its seed, as nats CLI contexts have it. The method is credentials then. */
+    hasJwt: boolean
   }
   tls?: {
     caCert?: string
@@ -191,6 +193,7 @@ function toSavedConnection(proto: ProtoSavedConnection): SavedConnection {
       hasToken: proto.auth.hasToken,
       hasNkeySeed: proto.auth.hasNkeySeed,
       hasCredentials: proto.auth.hasCredentials,
+      hasJwt: proto.auth.hasJwt,
     }
   }
 

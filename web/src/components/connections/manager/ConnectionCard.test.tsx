@@ -44,7 +44,7 @@ describe('ConnectionCard after an import', () => {
   it('says that the password did not come along', () => {
     const connection: SavedConnection = {
       id: 'c1', name: 'prod', urls: ['tls://prod:4222'], readOnly: false, createdAt: 0, updatedAt: 0,
-      auth: { method: 'userpass', username: 'ann', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: false },
+      auth: { method: 'userpass', username: 'ann', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: false, hasJwt: false },
     }
     render(
       <MemoryRouter>

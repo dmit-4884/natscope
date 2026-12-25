@@ -77,7 +77,7 @@ describe('ConnectionEditPage — Test of a saved connection', () => {
 
   it('tests what the form holds, with the stored password for a blank one', async () => {
     api.getConnections.mockResolvedValue([
-      { ...saved, auth: { method: 'userpass', username: 'app', hasPassword: true, hasToken: false, hasNkeySeed: false, hasCredentials: false } },
+      { ...saved, auth: { method: 'userpass', username: 'app', hasPassword: true, hasToken: false, hasNkeySeed: false, hasCredentials: false, hasJwt: false } },
     ])
     renderEdit()
     fireEvent.change(await screen.findByDisplayValue('app'), { target: { value: 'ops' } })
@@ -202,7 +202,7 @@ describe('ConnectionEditPage: Save of a connection with stored secrets', () => {
     name: 'prod',
     description: 'main cluster',
     urls: ['nats://saved:4222'],
-    auth: { method: 'userpass', username: 'app', hasPassword: true, hasToken: false, hasNkeySeed: false, hasCredentials: false },
+    auth: { method: 'userpass', username: 'app', hasPassword: true, hasToken: false, hasNkeySeed: false, hasCredentials: false, hasJwt: false },
     tls: { caCert: 'CA', clientCert: 'CERT', hasClientKey: true, skipVerify: false, tlsFirst: false },
     readOnly: false,
     createdAt: 0,
@@ -295,7 +295,7 @@ describe('ConnectionEditPage: another server for a connection with stored secret
     id: 'conn-1',
     name: 'prod',
     urls: ['nats://saved:4222', 'nats://second:4222'],
-    auth: { method: 'credentials', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: true },
+    auth: { method: 'credentials', hasPassword: false, hasToken: false, hasNkeySeed: false, hasCredentials: true, hasJwt: false },
     tls: { clientCert: 'CERT', hasClientKey: true, skipVerify: false, tlsFirst: false },
     readOnly: false,
     createdAt: 0,
@@ -375,6 +375,19 @@ describe('ConnectionEditPage: another server for a connection with stored secret
     type('Name', 'renamed')
     fireEvent.click(save())
 
+    await screen.findByText('list')
+    expect(api.updateConnection.mock.lastCall![1]).toEqual({ name: 'renamed' })
+  })
+
+  it('keeps a JWT and its seed when only the name changes, and asks for the login on another server', async () => {
+    await open({ ...saved, auth: { ...saved.auth!, hasCredentials: false, hasNkeySeed: true, hasJwt: true }, tls: undefined })
+    type('Server URL 1', 'nats://other:4222')
+    expect(notes()).toHaveLength(1)
+    expect(save()).toBeDisabled()
+
+    type('Server URL 1', 'nats://saved:4222')
+    type('Name', 'renamed')
+    fireEvent.click(save())
     await screen.findByText('list')
     expect(api.updateConnection.mock.lastCall![1]).toEqual({ name: 'renamed' })
   })

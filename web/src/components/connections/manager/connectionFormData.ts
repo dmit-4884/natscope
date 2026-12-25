@@ -123,7 +123,7 @@ export function formFromConnection(c: SavedConnection): ConnectionFormData {
       password: c.auth?.hasPassword ?? false,
       token: c.auth?.hasToken ?? false,
       nkeySeed: c.auth?.hasNkeySeed ?? false,
-      credentials: c.auth?.hasCredentials ?? false,
+      credentials: !!c.auth && (c.auth.hasCredentials || c.auth.hasJwt),
       clientKey: c.tls?.hasClientKey ?? false,
     },
   }
@@ -189,11 +189,17 @@ export function copyName(name: string, taken: string[]): string {
   }
 }
 
-const SECRET_OF = { userpass: 'hasPassword', token: 'hasToken', nkey: 'hasNkeySeed', credentials: 'hasCredentials' } as const
+const SECRETS_OF = {
+  none: [],
+  userpass: ['hasPassword'],
+  token: ['hasToken'],
+  nkey: ['hasNkeySeed'],
+  credentials: ['hasCredentials', 'hasJwt'],
+} as const
 
 /** Whether the login of a connection has its secret stored. */
 export function hasLoginSecret({ auth }: SavedConnection): boolean {
-  return !!auth && auth.method !== 'none' && auth[SECRET_OF[auth.method]]
+  return !!auth && SECRETS_OF[auth.method].some((secret) => auth[secret])
 }
 
 /** Whether the login of a connection has no secret, as after an import: a workspace file carries none. */
