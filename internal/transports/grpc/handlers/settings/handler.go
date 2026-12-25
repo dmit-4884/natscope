@@ -35,7 +35,7 @@ func New(settingsService settingssvc.Service) *Handler {
 // StatusErrorConvert as an interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return settingsconnect.NewSettingsServiceHandler(h, opts...)
 }

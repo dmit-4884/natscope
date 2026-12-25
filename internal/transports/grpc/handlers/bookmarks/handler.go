@@ -6,7 +6,6 @@ package bookmarks
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -15,12 +14,8 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
-
-	"google.golang.org/grpc/codes"
 
 	bookmarkssvc "github.com/dmit-4884/natscope/internal/services/bookmarks"
 	bookmarkspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/bookmarks/v1/bookmarks"
@@ -40,19 +35,8 @@ func New(service bookmarkssvc.Service) *Handler {
 
 // HTTPHandler returns the Connect route + handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(interceptors.NewHandlerErrorInterceptor(statusError)))
+	opts = append(opts, connect.WithInterceptors(interceptors.NewHandlerErrorInterceptor(nil)))
 	return bookmarksconnect.NewBookmarksServiceHandler(h, opts...)
-}
-
-func statusError(ctx context.Context, err error) error {
-	switch {
-	case errors.Is(err, errs.ErrBookmarkNotFound):
-		return errstatus.New(codes.NotFound, "the bookmark was deleted", "BOOKMARK_NOT_FOUND")
-	case errors.Is(err, errs.ErrBookmarkOtherMessage):
-		return errstatus.New(codes.Aborted,
-			"another message has this sequence now: the stream was made anew since you opened it", "BOOKMARK_OTHER_MESSAGE")
-	}
-	return errstatus.Convert(ctx, err)
 }
 
 func toProto(b *entities.Bookmark) *bookmarkstypespb.Bookmark {

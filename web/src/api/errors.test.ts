@@ -46,7 +46,7 @@ describe('domain reason labels', () => {
   // Guards against the table drifting from the backend, which is what let
   // CONNECTION_NAME_IN_USE sit here dead while the server sent
   // CONNECTION_NAME_ALREADY_IN_USE. Keep in sync with the codes emitted by
-  // internal/transports/errstatus/errstatus.go and the handlers' errstatus.New calls.
+  // internal/transports/errstatus/errstatus.go.
   const BACKEND_REASON_CODES = [
     'NATS_PERMISSION_VIOLATION', 'NATS_AUTHORIZATION_VIOLATION', 'NATS_TIMEOUT', 'NATS_CONNECTION_CLOSED',
     'NATS_NO_RESPONDERS',

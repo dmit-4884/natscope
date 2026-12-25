@@ -7,7 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
+	"regexp"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -39,8 +45,8 @@ func assertGRPCError(t *testing.T, err error, wantCode codes.Code, wantReason st
 	}
 }
 
-// TestStatusErrorConvert covers the cross-cutting common mapping; raw NATS SDK sentinels are tested in services/nats (already wrapped into domain sentinels by the time they reach here).
-func TestStatusErrorConvert(t *testing.T) {
+// TestConvert covers the dictionary; raw NATS SDK sentinels are tested in services/nats (already wrapped into domain sentinels by the time they reach here).
+func TestConvert(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 
@@ -215,6 +221,38 @@ func TestStatusErrorConvert(t *testing.T) {
 			wantReason: "NATS_API_ERROR",
 		},
 
+		// Connections, mappings, proto sources, templates, bookmarks and settings
+		{name: "SavedConnectionNotFound", err: errs.ErrSavedConnectionNotFound, wantCode: codes.NotFound, wantReason: "CONNECTION_NOT_FOUND"},
+		{
+			name: "ConnectionNameAlreadyInUse", err: errs.ErrConnectionNameAlreadyInUse,
+			wantCode: codes.AlreadyExists, wantReason: "CONNECTION_NAME_ALREADY_IN_USE",
+		},
+		{name: "MappingNotFound", err: errs.ErrMappingNotFound, wantCode: codes.NotFound, wantReason: "MAPPING_NOT_FOUND"},
+		{
+			name: "MappingPatternAlreadyInUse", err: errs.ErrMappingPatternAlreadyInUse,
+			wantCode: codes.AlreadyExists, wantReason: "MAPPING_PATTERN_ALREADY_IN_USE",
+		},
+		{name: "MappingSourceIDRequired", err: errs.ErrMappingSourceIDRequired, wantCode: codes.InvalidArgument, wantReason: "MAPPING_SOURCE_ID_REQUIRED"},
+		{name: "ProtoSourceNotFound", err: errs.ErrProtoSourceNotFound, wantCode: codes.NotFound, wantReason: "PROTO_SOURCE_NOT_FOUND"},
+		{
+			name: "ProtoSourceNameAlreadyInUse", err: errs.ErrProtoSourceNameAlreadyInUse,
+			wantCode: codes.AlreadyExists, wantReason: "PROTO_SOURCE_NAME_ALREADY_IN_USE",
+		},
+		{name: "ProtoRefNotFound", err: errs.ErrProtoRefNotFound, wantCode: codes.NotFound, wantReason: "PROTO_REF_NOT_FOUND"},
+		{name: "MessageTemplateNotFound", err: errs.ErrMessageTemplateNotFound, wantCode: codes.NotFound, wantReason: "MESSAGE_TEMPLATE_NOT_FOUND"},
+		{name: "BookmarkOtherMessage", err: errs.ErrBookmarkOtherMessage, wantCode: codes.Aborted, wantReason: "BOOKMARK_OTHER_MESSAGE"},
+		{name: "SettingsNotFound", err: errs.ErrSettingsNotFound, wantCode: codes.NotFound, wantReason: "SETTINGS_NOT_FOUND"},
+		{name: "BSRNotFound", err: &errs.RegistryError{Code: "not_found", Message: "module not found"}, wantCode: codes.NotFound, wantReason: "BSR_NOT_FOUND"},
+		{
+			name: "BSRUnauthenticated", err: &errs.RegistryError{Code: "unauthenticated", Message: "bad token"},
+			wantCode: codes.PermissionDenied, wantReason: "BSR_ACCESS_DENIED",
+		},
+		{
+			name: "BSRPermissionDenied", err: &errs.RegistryError{Code: "permission_denied", Message: "private"},
+			wantCode: codes.PermissionDenied, wantReason: "BSR_ACCESS_DENIED",
+		},
+		{name: "BSRUnavailable", err: &errs.RegistryError{Code: "unavailable", Message: "down"}, wantCode: codes.Unavailable, wantReason: "BSR_UNAVAILABLE"},
+
 		// Context
 		{name: "ContextDeadlineExceeded", err: context.DeadlineExceeded, wantCode: codes.DeadlineExceeded, wantReason: "DEADLINE_EXCEEDED"},
 		{name: "ContextCanceled", err: context.Canceled, wantCode: codes.Canceled, wantReason: "CANCELED"},
@@ -233,7 +271,7 @@ func TestStatusErrorConvert(t *testing.T) {
 	}
 }
 
-func TestStatusErrorConvert_Nil(t *testing.T) {
+func TestConvert_Nil(t *testing.T) {
 	t.Parallel()
 	assert.NoError(t, Convert(t.Context(), nil))
 }
@@ -319,4 +357,51 @@ func TestNATSAPIErrorMetadata(t *testing.T) {
 	assert.Equal(t, "nats.jetstream", info.Domain)
 	assert.Equal(t, "10026", info.Metadata["err_code"])
 	assert.Equal(t, "412", info.Metadata["http_code"])
+}
+
+func TestConvert_PassesOnWhatIsWrongWithAWorkspaceFile(t *testing.T) {
+	t.Parallel()
+	for reason, err := range map[string]error{
+		"WORKSPACE_FILE_UNUSABLE":   &errs.WorkspaceFileError{Reason: "no JSON"},
+		"WORKSPACE_ENTRIES_REFUSED": &errs.WorkspaceProblemsError{Problems: []string{"a: no JSON"}},
+	} {
+		got := Convert(t.Context(), err)
+		assertGRPCError(t, got, codes.InvalidArgument, reason)
+		assert.ErrorContains(t, got, "no JSON")
+	}
+}
+
+// internalErrors never reach a client: the services turn them into an answer or into another error.
+var internalErrors = []string{
+	"ErrUnexpectedSingleflightType", // a bug of the pool of connections
+	"ErrSidebarLayoutNotFound",      // the layout is the default one then
+	"ErrProtoFileSetNotFound",       // the source has no uploaded files yet
+	"ErrFeatureUnsupported",         // what a FeatureUnsupportedError is, which Convert knows
+	"SchemaError",                   // carries a sentinel, and Convert takes the text from it
+}
+
+// TestConvert_KnowsEveryError reads the declarations of errs, so an error added there gets a status here or a reason why not.
+func TestConvert_KnowsEveryError(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile("errstatus.go")
+	require.NoError(t, err)
+	packages, err := parser.ParseDir(token.NewFileSet(), "../../errs", nil, 0)
+	require.NoError(t, err)
+	declared := 0
+	check := func(name string) {
+		declared++
+		known := regexp.MustCompile(`errs\.` + name + `\b`).Match(source)
+		if slices.Contains(internalErrors, name) {
+			known = true
+		}
+		assert.True(t, known, "errs.%s has no status: add it to domainErrors, or to internalErrors with the reason", name)
+	}
+	for _, file := range packages["errs"].Files {
+		for name, object := range file.Scope.Objects {
+			if object.Kind == ast.Var && strings.HasPrefix(name, "Err") || object.Kind == ast.Typ && strings.HasSuffix(name, "Error") {
+				check(name)
+			}
+		}
+	}
+	require.Greater(t, declared, len(domainErrors)/2, "the declarations were not read")
 }

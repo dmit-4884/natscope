@@ -31,7 +31,7 @@ export interface ValidationViolation {
 
 /**
  * Domain reason codes (`ErrorInfo.reason`) -> human-readable labels, for the codes whose text from the server
- * (`internal/transports/errstatus/errstatus.go` and the `errstatus.New` calls of the handlers) does not suit a person. Any other
+ * (`internal/transports/errstatus/errstatus.go`) does not suit a person. Any other
  * code shows the text of the server.
  */
 const DOMAIN_REASON_LABELS: Record<string, string> = {

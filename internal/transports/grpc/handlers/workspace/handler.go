@@ -7,7 +7,6 @@ package workspace
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -15,11 +14,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
-
-	"google.golang.org/grpc/codes"
 
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
@@ -43,21 +38,9 @@ func New(service workspacesvc.Service) *Handler {
 // StatusErrorConvert as the per-handler error interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithReadMaxBytes(maxRequestBytes), connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)
-}
-
-// StatusErrorConvert passes on what is wrong with a file and maps the other errors to Connect codes via the shared
-// converter.
-func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
-	if fileErr, ok := errors.AsType[*errs.WorkspaceFileError](err); ok {
-		return errstatus.New(codes.InvalidArgument, fileErr.Error(), "WORKSPACE_FILE_UNUSABLE")
-	}
-	if problems, ok := errors.AsType[*errs.WorkspaceProblemsError](err); ok {
-		return errstatus.New(codes.InvalidArgument, problems.Error(), "WORKSPACE_ENTRIES_REFUSED")
-	}
-	return errstatus.Convert(ctx, err)
 }
 
 // ListSections returns the registered sections with counts.

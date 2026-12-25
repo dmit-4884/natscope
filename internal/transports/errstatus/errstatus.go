@@ -1,9 +1,8 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-// Package errstatus translates application errors (sentinels in errs,
-// SDK-free) into gRPC/Connect status; per-handler converters delegate here for
-// cross-cutting errors.
+// Package errstatus is the one dictionary of what the errors of natscope mean to a client. gRPC, MCP and /api/objects
+// read it, so an error has the same code, text and reason on every way in.
 package errstatus
 
 import (
@@ -38,9 +37,8 @@ const (
 	planChangedMessage = "the workspace changed since the preview: look at the new one and import again"
 )
 
-// commonDomainErrors maps shared domain sentinels (2+ handlers) to gRPC status;
-// the cross-cutting fallback for per-handler converters.
-var commonDomainErrors = []struct {
+// domainErrors maps the sentinels of errs, and those of the packages under it, to a status. The first match counts.
+var domainErrors = []struct {
 	src error
 	out errorMapping
 }{
@@ -65,6 +63,60 @@ var commonDomainErrors = []struct {
 	{errs.ErrCliContextsHostDisabled, errorMapping{
 		codes.FailedPrecondition, "this host's nats CLI contexts are off while other machines may reach Natscope", "CLI_CONTEXTS_HOST_DISABLED",
 	}},
+
+	// Saved connections.
+	{errs.ErrConnectionNameAlreadyInUse, errorMapping{codes.AlreadyExists, "connection name already in use", "CONNECTION_NAME_ALREADY_IN_USE"}},
+	{errs.ErrConnectionNameRequired, errorMapping{codes.InvalidArgument, "connection name is required", "CONNECTION_NAME_REQUIRED"}},
+	{errs.ErrConnectionLabelInvalid, errorMapping{
+		codes.InvalidArgument,
+		"a label is at most 16 characters without control characters, in a known color",
+		"CONNECTION_LABEL_INVALID",
+	}},
+	{errs.ErrConnectionURLCredentialsMixed, errorMapping{
+		codes.InvalidArgument,
+		"server URLs embed different credentials",
+		"CONNECTION_URL_CREDENTIALS_MIXED",
+	}},
+	{errs.ErrConnectionURLCredentialsConflict, errorMapping{
+		codes.InvalidArgument,
+		"credentials are set both in the server URL and in auth",
+		"CONNECTION_URL_CREDENTIALS_CONFLICT",
+	}},
+	{errs.ErrConnectionSecretsForSavedServers, errorMapping{
+		codes.InvalidArgument,
+		"the stored credentials go to the saved servers only: enter them again to use another server",
+		"CONNECTION_SECRETS_FOR_SAVED_SERVERS",
+	}},
+	{errs.ErrConnectionURLInvalid, errorMapping{
+		codes.InvalidArgument,
+		"server URL is invalid: write , / ? # and @ in a password as %2C %2F %3F %23 and %40, and @ in a path as %40",
+		"CONNECTION_URL_INVALID",
+	}},
+
+	// Mappings.
+	{errs.ErrMappingNotFound, errorMapping{codes.NotFound, "mapping not found", "MAPPING_NOT_FOUND"}},
+	{errs.ErrMappingPatternAlreadyInUse, errorMapping{codes.AlreadyExists, "pattern already mapped", "MAPPING_PATTERN_ALREADY_IN_USE"}},
+	{errs.ErrMappingSourceIDRequired, errorMapping{codes.InvalidArgument, "source_id is required", "MAPPING_SOURCE_ID_REQUIRED"}},
+	{errs.ErrMappingPatternRequired, errorMapping{codes.InvalidArgument, "pattern is required", "MAPPING_PATTERN_REQUIRED"}},
+	{errs.ErrMappingMessageTypeRequired, errorMapping{codes.InvalidArgument, "message_type is required", "MAPPING_MESSAGE_TYPE_REQUIRED"}},
+	{errs.ErrMappingDuplicateInBatch, errorMapping{codes.InvalidArgument, "duplicate mapping in batch", "MAPPING_DUPLICATE_IN_BATCH"}},
+
+	// Proto sources.
+	{errs.ErrProtoSourceNotFound, errorMapping{codes.NotFound, "proto source not found", "PROTO_SOURCE_NOT_FOUND"}},
+	{errs.ErrProtoSourceNameAlreadyInUse, errorMapping{codes.AlreadyExists, "proto source name already in use", "PROTO_SOURCE_NAME_ALREADY_IN_USE"}},
+	{errs.ErrProtoSourceSecretsMissing, errorMapping{codes.FailedPrecondition, errs.ErrProtoSourceSecretsMissing.Error(), "PROTO_SOURCE_SECRETS_MISSING"}},
+	{errs.ErrProtoRefNotFound, errorMapping{codes.NotFound, "ref not found", "PROTO_REF_NOT_FOUND"}},
+
+	// Templates, bookmarks and settings.
+	{errs.ErrMessageTemplateNotFound, errorMapping{codes.NotFound, "message template not found", "MESSAGE_TEMPLATE_NOT_FOUND"}},
+	{errs.ErrMessageTemplateNameRequired, errorMapping{codes.InvalidArgument, "template name is required", "MESSAGE_TEMPLATE_NAME_REQUIRED"}},
+	{errs.ErrBookmarkNotFound, errorMapping{codes.NotFound, "the bookmark was deleted", "BOOKMARK_NOT_FOUND"}},
+	{errs.ErrBookmarkOtherMessage, errorMapping{
+		codes.Aborted,
+		"another message has this sequence now: the stream was made anew since you opened it",
+		"BOOKMARK_OTHER_MESSAGE",
+	}},
+	{errs.ErrSettingsNotFound, errorMapping{codes.NotFound, "settings not found", "SETTINGS_NOT_FOUND"}},
 
 	// NATS — common (not copied into 8+ converters); SDK sentinels translated to
 	// these in services/nats so the transport stays SDK-agnostic.
@@ -144,6 +196,7 @@ var commonDomainErrors = []struct {
 	{errs.ErrMappingSourceDisabled, errorMapping{codes.FailedPrecondition, "proto source disabled", "MAPPING_SOURCE_DISABLED"}},
 	{errs.ErrMappingSelectionMissing, errorMapping{codes.FailedPrecondition, "no version selected for source", "MAPPING_SELECTION_MISSING"}},
 	{errs.ErrMappingDescriptorMissing, errorMapping{codes.FailedPrecondition, "no compiled schema for source", "MAPPING_DESCRIPTOR_MISSING"}},
+	{errs.ErrProtoDescriptorNotFound, errorMapping{codes.FailedPrecondition, "no compiled schema for source", "MAPPING_DESCRIPTOR_MISSING"}},
 
 	// Live.
 	{errs.ErrLiveConnectionLost, errorMapping{codes.Unavailable, "live connection was closed or replaced", "LIVE_CONNECTION_LOST"}},
@@ -151,8 +204,8 @@ var commonDomainErrors = []struct {
 	{errs.ErrLiveTakenOver, errorMapping{codes.Aborted, "another tab of this browser went live instead", "LIVE_TAKEN_OVER"}},
 }
 
-// Convert maps cross-cutting errors (common+NATS domain sentinels,
-// structured NATS API errors, context cancel/deadline) to gRPC status.
+// Convert maps an error to a status: a typed error, a sentinel, a JetStream API error or the end of a context. Any other is
+// logged and becomes INTERNAL.
 func Convert(_ context.Context, err error) error {
 	if err == nil {
 		return nil
@@ -183,8 +236,17 @@ func Convert(_ context.Context, err error) error {
 		return New(codes.Aborted, mappingErr.Error(), "MAPPING_CHANGED")
 	}
 
-	// Per-handler errors are matched upstream; here we handle only the common set.
-	for _, m := range commonDomainErrors {
+	if regErr, ok := errors.AsType[*errs.RegistryError](err); ok && regErr != nil {
+		return statusFromRegistryError(regErr)
+	}
+	if fileErr, ok := errors.AsType[*errs.WorkspaceFileError](err); ok && fileErr != nil {
+		return New(codes.InvalidArgument, fileErr.Error(), "WORKSPACE_FILE_UNUSABLE")
+	}
+	if problems, ok := errors.AsType[*errs.WorkspaceProblemsError](err); ok && problems != nil {
+		return New(codes.InvalidArgument, problems.Error(), "WORKSPACE_ENTRIES_REFUSED")
+	}
+
+	for _, m := range domainErrors {
 		if !errors.Is(err, m.src) {
 			continue
 		}
@@ -214,6 +276,17 @@ func Convert(_ context.Context, err error) error {
 	slog.Default().With(slogx.Module("transport:grpc")).Error("unmapped internal error", slogx.Error(err))
 
 	return statusFromMapping(errorMapping{codes.Internal, "internal error", "INTERNAL"})
+}
+
+func statusFromRegistryError(regErr *errs.RegistryError) error {
+	switch regErr.Code {
+	case "not_found":
+		return New(codes.NotFound, regErr.Error(), "BSR_NOT_FOUND")
+	case "unauthenticated", "permission_denied":
+		return New(codes.PermissionDenied, regErr.Error(), "BSR_ACCESS_DENIED")
+	default:
+		return New(codes.Unavailable, regErr.Error(), "BSR_UNAVAILABLE")
+	}
 }
 
 // statusFromPermissionError names the refused operation and subject in the ErrorInfo metadata for the UI.
@@ -359,8 +432,8 @@ func statusFromMapping(m errorMapping) error {
 	return New(m.code, m.msg, m.reason)
 }
 
-// New builds a gRPC status error carrying an ErrorInfo Reason; public so
-// per-handler converters produce identically-shaped statuses.
+// New builds a gRPC status error carrying an ErrorInfo Reason; for
+// a refusal that has no error of its own.
 func New(code codes.Code, msg, reason string) error {
 	st := status.New(code, msg)
 	if updated, err := st.WithDetails(&errdetails.ErrorInfo{Reason: reason}); err == nil {

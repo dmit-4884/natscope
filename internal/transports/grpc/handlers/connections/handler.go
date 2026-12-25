@@ -40,7 +40,7 @@ func New(connService connectionssvc.Service) *Handler {
 // StatusErrorConvert as an interceptor to map domain errors before the wire.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return connectionsconnect.NewConnectionsServiceHandler(h, opts...)
 }

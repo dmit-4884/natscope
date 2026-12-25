@@ -13,10 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/errs"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
 	workspacepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/workspace/v1/workspace"
@@ -155,16 +152,4 @@ func TestHandler_ImportWorkspace(t *testing.T) {
 	require.NoError(t, err)
 	assertReport(t, resp.Msg.GetReports())
 	assert.Equal(t, entities.WorkspaceImport{Payload: []byte("file"), Strategy: entities.WorkspaceStrategyMerge, PlanID: "p"}, svc.got)
-}
-
-func TestHandler_PassesOnWhatIsWrongWithTheFile(t *testing.T) {
-	t.Parallel()
-	for reason, err := range map[string]error{
-		"WORKSPACE_FILE_UNUSABLE":   &errs.WorkspaceFileError{Reason: "no JSON"},
-		"WORKSPACE_ENTRIES_REFUSED": &errs.WorkspaceProblemsError{Problems: []string{"a: no JSON"}},
-	} {
-		got := New(&mockWorkspaceSvc{}).StatusErrorConvert(t.Context(), err)
-		assert.Equal(t, codes.InvalidArgument, status.Code(got), reason)
-		assert.ErrorContains(t, got, "no JSON")
-	}
 }
