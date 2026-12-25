@@ -69,13 +69,13 @@ func (it mappingItem) framing() entities.Framing {
 // pattern and source; sources are resolved by name, so proto_sources must import first.
 type MappingsSection struct {
 	svc      mappingssvc.Service
-	protoSvc protosvc.SourceManager
+	protoSvc protosvc.SourceTransfer
 	rules    workspacesvc.Rules
 }
 
 // NewMappingsSection constructs the section. protoSvc translates source id↔name
 // for portable imports.
-func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceManager, rules workspacesvc.Rules) *MappingsSection {
+func NewMappingsSection(svc mappingssvc.Service, protoSvc protosvc.SourceTransfer, rules workspacesvc.Rules) *MappingsSection {
 	return &MappingsSection{svc: svc, protoSvc: protoSvc, rules: rules}
 }
 

@@ -143,7 +143,8 @@ func (s *Service) recomputeConflicts(ctx context.Context) {
 
 // Compile-time checks that Service satisfies every segregated proto role.
 var (
-	_ protosvc.Registry      = (*Service)(nil)
-	_ protosvc.Codec         = (*Service)(nil)
-	_ protosvc.SourceManager = (*Service)(nil)
+	_ protosvc.Registry       = (*Service)(nil)
+	_ protosvc.Codec          = (*Service)(nil)
+	_ protosvc.SourceManager  = (*Service)(nil)
+	_ protosvc.SourceTransfer = (*Service)(nil)
 )

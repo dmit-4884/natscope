@@ -26,7 +26,7 @@ func (l loadedTypes) ListTypes(context.Context, string) ([]entities.SchemaType, 
 }
 
 type savedSources struct {
-	protosvc.SourceManager
+	protosvc.SourceLister
 	sources entities.ProtoSources
 }
 

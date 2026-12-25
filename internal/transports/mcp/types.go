@@ -19,11 +19,11 @@ const maxTypeSuggestions = 5
 // by id.
 type Schemas struct {
 	registry protosvc.Registry
-	sources  protosvc.SourceManager
+	sources  protosvc.SourceLister
 }
 
 // NewSchemas creates the type lookup shared by all toolsets.
-func NewSchemas(registry protosvc.Registry, sources protosvc.SourceManager) *Schemas {
+func NewSchemas(registry protosvc.Registry, sources protosvc.SourceLister) *Schemas {
 	return &Schemas{registry: registry, sources: sources}
 }
 

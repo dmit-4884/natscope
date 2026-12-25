@@ -57,6 +57,8 @@ func ServicesModule() fx.Option {
 			fx.As(new(protosvc.Registry)),
 			fx.As(new(protosvc.Codec)),
 			fx.As(new(protosvc.SourceManager)),
+			fx.As(new(protosvc.SourceLister)),
+			fx.As(new(protosvc.SourceTransfer)),
 		)),
 		fx.Provide(fx.Annotate(newConnectionsService, fx.As(new(connectionssvc.Service)))),
 		fx.Provide(fx.Annotate(bookmarksService.New, fx.As(new(bookmarkssvc.Service)))),

@@ -59,12 +59,12 @@ type uploadFileItem struct {
 
 // ProtoSourcesSection exports/imports proto sources WITHOUT git tokens; the token of a source the file names too stays.
 type ProtoSourcesSection struct {
-	svc   protosvc.SourceManager
+	svc   protosvc.SourceTransfer
 	rules workspacesvc.Rules
 }
 
 // NewProtoSourcesSection constructs the proto-sources workspace section.
-func NewProtoSourcesSection(svc protosvc.SourceManager, rules workspacesvc.Rules) *ProtoSourcesSection {
+func NewProtoSourcesSection(svc protosvc.SourceTransfer, rules workspacesvc.Rules) *ProtoSourcesSection {
 	return &ProtoSourcesSection{svc: svc, rules: rules}
 }
 
@@ -290,7 +290,7 @@ func toSource(source *entities.ProtoSource, stored []entities.SchemaRevision, sa
 }
 
 // storedSources are the proto sources as they are now.
-func storedSources(ctx context.Context, svc protosvc.SourceManager) ([]workspacesvc.Source, error) {
+func storedSources(ctx context.Context, svc protosvc.SourceTransfer) ([]workspacesvc.Source, error) {
 	all, err := svc.ListAllSources(ctx)
 	if err != nil {
 		return nil, err

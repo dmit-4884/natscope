@@ -67,8 +67,7 @@ type Codec interface {
 	ValidateJSON(ctx context.Context, req entities.CodecRequest) *entities.ValidationResult
 }
 
-// SourceManager handles proto-source CRUD, validation, fetching, and
-// compilation.
+// SourceManager is for the page of the proto sources: creating, changing, building and deleting them.
 type SourceManager interface {
 	// CreateSource creates a proto source; ErrProtoSourceNameAlreadyInUse if name
 	// is taken.
@@ -86,33 +85,11 @@ type SourceManager interface {
 	// Versions changes with the sources and their schemas.
 	Versions() entities.ProtoVersions
 
-	// Import saves sources with their schemas and deletes others, in the transaction on ctx. finish makes the changes take
-	// effect, fetches the versions of Git and BSR sources and returns what did not work out; call it after the commit.
-	Import(ctx context.Context, save []entities.ProtoSourceImport, remove []string) (finish func(ctx context.Context) []entities.WorkspaceNote, err error)
-
-	// BuildUpload builds the schema of upload as UploadSchema would for source, without storing anything.
-	BuildUpload(ctx context.Context, source *entities.ProtoSource, upload entities.SchemaUpload) (*entities.BuiltSchema, error)
-
-	// UploadRevision is the revision the schema of upload gets.
-	UploadRevision(upload entities.SchemaUpload) (string, error)
-
-	// PinnedVersions returns the stored schemas of a source that mappings are pinned to.
-	PinnedVersions(ctx context.Context, sourceID string) ([]*entities.ProtoDescriptor, error)
-
-	// CheckVersion completes a schema that comes from elsewhere and refuses one that is not what its fingerprint says.
-	CheckVersion(version *entities.ProtoDescriptor) error
-
-	// ValidateCreateSource checks in as CreateSource would, without saving it; a taken name is not checked.
-	ValidateCreateSource(in *entities.ProtoSourceCreate) error
-
 	// GetSource retrieves a source by Id; ErrProtoSourceNotFound if absent.
 	GetSource(ctx context.Context, id string) (*entities.ProtoSource, error)
 
 	// ListSources returns sources for a user with pagination.
 	ListSources(ctx context.Context, in *entities.ProtoSourcesList) (*entities.List[entities.ProtoSources], error)
-
-	// ListAllSources returns every source, oldest first.
-	ListAllSources(ctx context.Context) (entities.ProtoSources, error)
 
 	// UpdateSource updates a proto source; ErrProtoSourceNotFound if absent.
 	UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error)
@@ -149,7 +126,44 @@ type SourceManager interface {
 	// UploadSchema makes uploaded .proto files, or a compiled descriptor set, the active schema of an upload source;
 	// compile errors come back in the outcome.
 	UploadSchema(ctx context.Context, sourceID string, upload entities.SchemaUpload) (*entities.ProtoSource, *entities.CompileOutcome, error)
+}
+
+// SourceLister is for whoever only names the sources.
+type SourceLister interface {
+	// ListAllSources returns every source, oldest first.
+	ListAllSources(ctx context.Context) (entities.ProtoSources, error)
+}
+
+// SourceTransfer is for the workspace: reading the sources with what their schemas are made of, and putting them back.
+type SourceTransfer interface {
+	SourceLister
+
+	// ListRevisions returns the stored schemas of a source, newest first.
+	ListRevisions(ctx context.Context, sourceID string) ([]entities.SchemaRevision, error)
+
+	// ValidateCreateSource checks in as CreateSource would, without saving it; a taken name is not checked.
+	ValidateCreateSource(in *entities.ProtoSourceCreate) error
+
+	// ValidateLocalPath probes a filesystem root; same contract as
+	// ValidateRepository.
+	ValidateLocalPath(ctx context.Context, dirPath string) (*entities.LocalPathValidation, error)
 
 	// UploadedSchema returns what was uploaded for the active schema of an upload source.
 	UploadedSchema(ctx context.Context, sourceID string) (*entities.SchemaUpload, error)
+
+	// UploadRevision is the revision the schema of upload gets.
+	UploadRevision(upload entities.SchemaUpload) (string, error)
+
+	// BuildUpload builds the schema of upload as UploadSchema would for source, without storing anything.
+	BuildUpload(ctx context.Context, source *entities.ProtoSource, upload entities.SchemaUpload) (*entities.BuiltSchema, error)
+
+	// PinnedVersions returns the stored schemas of a source that mappings are pinned to.
+	PinnedVersions(ctx context.Context, sourceID string) ([]*entities.ProtoDescriptor, error)
+
+	// CheckVersion completes a schema that comes from elsewhere and refuses one that is not what its fingerprint says.
+	CheckVersion(version *entities.ProtoDescriptor) error
+
+	// Import saves sources with their schemas and deletes others, in the transaction on ctx. finish makes the changes take
+	// effect, fetches the versions of Git and BSR sources and returns what did not work out; call it after the commit.
+	Import(ctx context.Context, save []entities.ProtoSourceImport, remove []string) (finish func(ctx context.Context) []entities.WorkspaceNote, err error)
 }
