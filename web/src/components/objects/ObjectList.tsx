@@ -1,15 +1,9 @@
 import { useMemo } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
+import { useParams } from 'react-router-dom'
+import { SidebarSectionList } from '@/components/common/sidebar/SidebarSectionList'
+import { ObjectStoreIcon } from '@/components/ui'
+import { useConnectionPaths } from '@/contexts/connection'
 import { useObjectBuckets } from '@/contexts/objects'
-import ErrorAlert from '@/components/ui/ErrorAlert'
-import { EmptyState, ObjectStoreIcon, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
-import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
-import { getErrorMessage } from '@/api/errors'
-
-interface ObjectListProps {
-  connectionId: string
-}
 
 const SEALED_ICON = (
   <svg className="w-3 h-3 text-orange-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -17,83 +11,32 @@ const SEALED_ICON = (
   </svg>
 )
 
+interface ObjectListProps {
+  connectionId: string
+}
+
 export default function ObjectList({ connectionId }: ObjectListProps) {
   const paths = useConnectionPaths()
-  const { readOnly } = useConnectionPolicy()
-  const layoutPending = useSidebarLayoutPending(connectionId)
   const { bucketName: selectedBucket } = useParams()
-  const { data: buckets, isLoading, isFetching, error, refetch } = useObjectBuckets(connectionId)
-
-  const bucketNames = useMemo(() => (buckets ?? []).map((b) => b.bucket), [buckets])
-  const sealed = useMemo(() => new Set((buckets ?? []).filter((b) => b.sealed).map((b) => b.bucket)), [buckets])
-
-  if (isLoading || layoutPending) {
-    return <SkeletonRows count={1} rowClassName="h-9" className="p-2" />
-  }
-
-  if (error && !buckets) {
-    return <ErrorAlert className="m-4" message={`Failed to load object stores: ${getErrorMessage(error)}`} onRetry={refetch} />
-  }
-
-  if (bucketNames.length === 0) {
-    return (
-      <EmptyState
-        size="sm"
-        icon={<ObjectStoreIcon className="w-full h-full" />}
-        title="No object stores"
-        description="Create your first bucket to upload and share blobs."
-        action={
-          <div className="flex items-center justify-center gap-3">
-            <button
-              onClick={() => refetch()}
-              disabled={isFetching}
-              className="inline-flex items-center gap-1.5 text-sm text-content-tertiary hover:text-gray-700"
-            >
-              <RefreshIcon className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-            {!readOnly && (
-              <Link
-                to={paths.newObjectBucket}
-                className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text"
-              >
-                <PlusIcon className="w-4 h-4" />
-                Create object store
-              </Link>
-            )}
-          </div>
-        }
-      />
-    )
-  }
+  const query = useObjectBuckets(connectionId)
+  const names = useMemo(() => query.data?.map((b) => b.bucket), [query.data])
+  const sealed = useMemo(() => new Set(query.data?.filter((b) => b.sealed).map((b) => b.bucket)), [query.data])
 
   return (
-    <div>
-      {!readOnly && (
-        <Link
-          to={paths.newObjectBucket}
-          className="px-3 py-2.5 flex items-center gap-2 border-b border-border bg-surface-secondary hover:bg-surface-tertiary transition-colors"
-        >
-          <span className="text-content-muted">
-            <PlusIcon className="w-4 h-4" />
-          </span>
-          <span className="text-xs font-semibold uppercase tracking-wide text-content-secondary whitespace-nowrap truncate">
-            Create Object Store
-          </span>
-        </Link>
-      )}
-
-      <SidebarResourceList
-        connectionId={connectionId}
-        section="objects"
-        names={bucketNames}
-        selectedName={selectedBucket}
-        hrefFor={paths.objectBucket}
-        noun="object bucket"
-        isRefreshing={isFetching}
-        onRefresh={() => refetch()}
-        renderBadge={(name) => (sealed.has(name) ? SEALED_ICON : null)}
-      />
-    </div>
+    <SidebarSectionList
+      connectionId={connectionId}
+      section="objects"
+      query={query}
+      names={names}
+      selectedName={selectedBucket}
+      hrefFor={paths.objectBucket}
+      createHref={paths.newObjectBucket}
+      noun="object bucket"
+      storeNoun="object store"
+      icon={<ObjectStoreIcon className="w-full h-full" />}
+      description="Create your first bucket to upload and share blobs."
+      createTitle="Create Object Store"
+      renderBadge={(name) => (sealed.has(name) ? SEALED_ICON : null)}
+    />
   )
 }

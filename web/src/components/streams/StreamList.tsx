@@ -1,11 +1,9 @@
 import { useMemo } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
+import { useParams } from 'react-router-dom'
+import { SidebarSectionList } from '@/components/common/sidebar/SidebarSectionList'
+import { StreamsIcon } from '@/components/ui'
+import { useConnectionPaths } from '@/contexts/connection'
 import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
-import ErrorAlert from '@/components/ui/ErrorAlert'
-import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows, StreamsIcon } from '@/components/ui'
-import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
-import { getErrorMessage } from '@/api/errors'
 import { streamNameOf } from '@/utils/paths'
 
 interface StreamListProps {
@@ -15,63 +13,23 @@ interface StreamListProps {
 export default function StreamList({ connectionId }: StreamListProps) {
   const paths = useConnectionPaths()
   const selectedStream = streamNameOf(useParams())
-  const { data: allNames, isLoading, error, refetch, isFetching } = useStreamNames(connectionId)
-  const { readOnly } = useConnectionPolicy()
-  const layoutPending = useSidebarLayoutPending(connectionId)
-
-  // Filter to only show regular streams (KV and Object stores are in separate sections)
-  const streams = useMemo(() => (allNames ?? []).filter(isRegularStreamName), [allNames])
-
-  if (isLoading || layoutPending) {
-    return <SkeletonRows count={1} rowClassName="h-9" className="p-2" />
-  }
-
-  if (error && !allNames) {
-    return <ErrorAlert className="m-4" message={`Failed to load streams: ${getErrorMessage(error)}`} onRetry={refetch} />
-  }
-
-  if (streams.length === 0) {
-    return (
-      <EmptyState
-        size="sm"
-        icon={<StreamsIcon className="w-full h-full" />}
-        title="No streams"
-        description="Create your first stream to start publishing messages."
-        action={
-          <div className="flex items-center justify-center gap-3">
-            <button
-              onClick={() => refetch()}
-              disabled={isFetching}
-              className="inline-flex items-center gap-1.5 text-sm text-content-tertiary hover:text-gray-700"
-            >
-              <RefreshIcon className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
-            {!readOnly && (
-              <Link
-                to={paths.newStream}
-                className="inline-flex items-center gap-1.5 text-sm text-accent hover:text-accent-text"
-              >
-                <PlusIcon className="w-4 h-4" />
-                Create stream
-              </Link>
-            )}
-          </div>
-        }
-      />
-    )
-  }
+  const query = useStreamNames(connectionId)
+  // The streams of KV and Object Store buckets are in sections of their own.
+  const streams = useMemo(() => query.data?.filter(isRegularStreamName), [query.data])
 
   return (
-    <SidebarResourceList
+    <SidebarSectionList
       connectionId={connectionId}
       section="streams"
+      query={query}
       names={streams}
       selectedName={selectedStream}
       hrefFor={(name) => paths.stream(name)}
+      createHref={paths.newStream}
       noun="stream"
-      isRefreshing={isFetching}
-      onRefresh={() => refetch()}
+      storeNoun="stream"
+      icon={<StreamsIcon className="w-full h-full" />}
+      description="Create your first stream to start publishing messages."
     />
   )
 }
