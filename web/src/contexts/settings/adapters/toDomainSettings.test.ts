@@ -19,7 +19,6 @@ describe('toDomainSettings', () => {
       display: {
         density: 'compact',
         defaultViewMode: 'realtime',
-        payloadPreviewLen: 100,
         timestampFormat: 'iso',
         jsonIndentSize: 4,
         autoScrollLive: false,

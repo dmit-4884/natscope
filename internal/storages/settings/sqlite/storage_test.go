@@ -28,7 +28,7 @@ func TestUpdate_KeepsEveryField(t *testing.T) {
 			}
 			s.Live = &entities.LiveSettings{MaxDisplayRate: new(int32(30))}
 			s.Display = &entities.DisplaySettings{
-				Density: new("compact"), DefaultViewMode: new("json"), PayloadPreviewLen: new(int32(256)),
+				Density: new("compact"), DefaultViewMode: new("json"),
 				TimestampFormat: new("iso"), JsonIndentSize: new(int32(2)), AutoScrollLive: new(true),
 			}
 			s.Publish = &entities.PublishSettings{PublishTimeoutSec: new(int32(15))}

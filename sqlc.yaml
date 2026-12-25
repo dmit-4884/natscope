@@ -60,7 +60,6 @@ sql:
           - {column: settings.max_payload_bytes_in_list, go_type: {type: int32, pointer: true}}
           - {column: settings.export_range_limit, go_type: {type: int32, pointer: true}}
           - {column: settings.max_display_rate, go_type: {type: int32, pointer: true}}
-          - {column: settings.payload_preview_len, go_type: {type: int32, pointer: true}}
           - {column: settings.json_indent_size, go_type: {type: int32, pointer: true}}
           - {column: settings.publish_timeout_sec, go_type: {type: int32, pointer: true}}
           - {column: settings.detect_types, go_type: {type: bool, pointer: true}}

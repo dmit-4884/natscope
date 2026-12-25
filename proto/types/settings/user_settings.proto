@@ -83,9 +83,6 @@ message DisplaySettings {
   // Default view mode: "history" or "realtime".
   optional string default_view_mode = 2 [(buf.validate.field).string = {in: ["history", "realtime"]}];
 
-  // Payload preview truncation length in characters.
-  optional int32 payload_preview_len = 3 [(buf.validate.field).int32 = {gte: 0}];
-
   // Timestamp format: "relative", "absolute", or "iso".
   optional string timestamp_format = 4 [(buf.validate.field).string = {in: ["relative", "absolute", "iso"]}];
 

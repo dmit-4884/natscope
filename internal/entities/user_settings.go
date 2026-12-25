@@ -53,12 +53,11 @@ type LiveSettings struct {
 
 // DisplaySettings holds user preferences for UI display.
 type DisplaySettings struct {
-	Density           *string
-	DefaultViewMode   *string
-	PayloadPreviewLen *int32
-	TimestampFormat   *string
-	JsonIndentSize    *int32
-	AutoScrollLive    *bool
+	Density         *string
+	DefaultViewMode *string
+	TimestampFormat *string
+	JsonIndentSize  *int32
+	AutoScrollLive  *bool
 }
 
 // PublishSettings holds user preferences for message publishing.

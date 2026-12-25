@@ -61,11 +61,11 @@ const putSettings = `-- name: PutSettings :exec
 INSERT INTO settings (
     id, fetch_method, default_page_size, default_direction, max_payload_bytes_in_list, default_export_format,
     export_range_limit, detect_types, max_display_rate, density, default_view_mode,
-    payload_preview_len, timestamp_format, json_indent_size, auto_scroll_live, publish_timeout_sec,
+    timestamp_format, json_indent_size, auto_scroll_live, publish_timeout_sec,
     confirm_delete_consumer, confirm_delete_message, confirm_delete_kv_key, confirm_delete_object,
     confirm_purge_kv_history, secure_delete_default, created_at, updated_at
 )
-VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET
     fetch_method = excluded.fetch_method,
     default_page_size = excluded.default_page_size,
@@ -77,7 +77,6 @@ ON CONFLICT (id) DO UPDATE SET
     max_display_rate = excluded.max_display_rate,
     density = excluded.density,
     default_view_mode = excluded.default_view_mode,
-    payload_preview_len = excluded.payload_preview_len,
     timestamp_format = excluded.timestamp_format,
     json_indent_size = excluded.json_indent_size,
     auto_scroll_live = excluded.auto_scroll_live,
@@ -102,7 +101,6 @@ type PutSettingsParams struct {
 	MaxDisplayRate        *int32
 	Density               *string
 	DefaultViewMode       *string
-	PayloadPreviewLen     *int32
 	TimestampFormat       *string
 	JsonIndentSize        *int32
 	AutoScrollLive        *bool
@@ -129,7 +127,6 @@ func (q *Queries) PutSettings(ctx context.Context, arg PutSettingsParams) error 
 		arg.MaxDisplayRate,
 		arg.Density,
 		arg.DefaultViewMode,
-		arg.PayloadPreviewLen,
 		arg.TimestampFormat,
 		arg.JsonIndentSize,
 		arg.AutoScrollLive,

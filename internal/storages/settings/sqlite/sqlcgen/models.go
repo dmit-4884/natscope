@@ -16,7 +16,7 @@ type SettingsRow struct {
 	MaxDisplayRate        *int32
 	Density               *string
 	DefaultViewMode       *string
-	PayloadPreviewLen     *int32
+	PayloadPreviewLen     *int64
 	TimestampFormat       *string
 	JsonIndentSize        *int32
 	AutoScrollLive        *bool
