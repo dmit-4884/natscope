@@ -19,8 +19,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 )
@@ -35,7 +36,7 @@ func (c *fakeClock) Now() time.Time { return c.now }
 
 // fakeStream is a stream of sequences first..last minus deleted; every match-th sequence carries "needle".
 type fakeStream struct {
-	natssvc.StreamReader
+	natsclient.StreamReader
 	first, last uint64
 	deleted     map[uint64]bool
 	match       uint64
@@ -50,11 +51,11 @@ func (f *fakeStream) has(seq uint64) bool { return seq >= f.first && seq <= f.la
 
 func (f *fakeStream) matches(seq uint64) bool { return f.has(seq) && seq%f.match == 0 }
 
-func (f *fakeStream) GetStreamInfo(context.Context, string, string) (*entities.StreamInfo, error) {
+func (f *fakeStream) GetStreamInfo(context.Context, string) (*entities.StreamInfo, error) {
 	return &entities.StreamInfo{State: &entities.StreamState{Msgs: f.last - f.first + 1, FirstSeq: f.first, LastSeq: f.last}}, nil
 }
 
-func (f *fakeStream) ScanMessages(ctx context.Context, _, _ string, opts entities.ScanOptions) iter.Seq2[*entities.Message, error] {
+func (f *fakeStream) ScanMessages(ctx context.Context, _ string, opts entities.ScanOptions) iter.Seq2[*entities.Message, error] {
 	return func(yield func(*entities.Message, error) bool) {
 		f.clock.now = f.clock.now.Add(f.setup)
 		for seq := opts.FromSeq; seq <= opts.ToSeq; seq++ {
@@ -175,7 +176,7 @@ func newFakeSearch(t *testing.T, f *fakeStream) *Service {
 	previous := searchClock
 	searchClock = clock.Now
 	t.Cleanup(func() { searchClock = previous })
-	return New(f, noCodec{}, noSettings{})
+	return New(clienttest.Always[natsclient.StreamReader](f), noCodec{}, noSettings{})
 }
 
 func TestSearchStopAndSearchFurtherNeitherSkipsNorRepeats(t *testing.T) {
@@ -364,7 +365,7 @@ func TestSearchDecodesAsThePageDoes(t *testing.T) {
 	previous := searchClock
 	searchClock = f.clock.Now
 	t.Cleanup(func() { searchClock = previous })
-	s := New(f, codec, noSettings{})
+	s := New(clienttest.Always[natsclient.StreamReader](f), codec, noSettings{})
 
 	res := runSearch(t, s, entities.MessageSearchRequest{Direction: "forward", Text: "ORDER_STATUS_NEW"}, 0)
 

@@ -14,6 +14,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
@@ -25,8 +27,8 @@ import (
 // mockNatsService embeds the management handler's narrow NATS roles so only the
 // management-exercised methods need overriding; unset methods panic if ever called.
 type mockNatsService struct {
-	natssvc.StreamReader
-	natssvc.StreamManager
+	natsclient.StreamReader
+	natsclient.StreamManager
 	natssvc.ConsumerManager
 	natssvc.KVStore
 	natssvc.ObjectStore
@@ -54,35 +56,22 @@ type mockNatsService struct {
 	createdObject entities.ObjectBucketConfig
 }
 
-func (m *mockNatsService) CreateStream(
-	_ context.Context,
-	_ string,
-	req entities.StreamCreateRequest,
-) (*entities.StreamInfo, error) {
+func (m *mockNatsService) CreateStream(_ context.Context, req entities.StreamCreateRequest) (*entities.StreamInfo, error) {
 	m.createdStream = req
 	return m.streamInfo, m.streamErr
 }
 
-func (m *mockNatsService) UpdateStream(
-	_ context.Context,
-	_ string,
-	_ string,
-	req entities.StreamUpdateRequest,
-) (*entities.StreamInfo, error) {
+func (m *mockNatsService) UpdateStream(_ context.Context, _ string, req entities.StreamUpdateRequest) (*entities.StreamInfo, error) {
 	m.updatedStream = req
 	return m.streamInfo, m.streamErr
 }
 
-func (m *mockNatsService) DeleteStream(_ context.Context, _ string, name string) error {
+func (m *mockNatsService) DeleteStream(_ context.Context, name string) error {
 	m.deletedStream = name
 	return m.streamErr
 }
 
-func (m *mockNatsService) GetStreamConsumers(
-	_ context.Context,
-	_ string,
-	_ string,
-) ([]entities.ConsumerInfo, error) {
+func (m *mockNatsService) GetStreamConsumers(_ context.Context, _ string) ([]entities.ConsumerInfo, error) {
 	return m.consumers, m.consumerErr
 }
 
@@ -136,6 +125,19 @@ func (m *mockNatsService) DeleteObjectBucket(_ context.Context, _ string, bucket
 	return m.objErr
 }
 
+// natsRoles is what the doubles of these tests stand in for.
+type natsRoles interface {
+	natsclient.StreamReader
+	natsclient.StreamManager
+	natssvc.ConsumerManager
+	natssvc.KVStore
+	natssvc.ObjectStore
+}
+
+func newHandler(svc natsRoles) *Handler {
+	return New(clienttest.Always[natsclient.StreamReader](svc), clienttest.Always[natsclient.StreamManager](svc), svc, svc, svc, nil, nil)
+}
+
 // --- Stream tests ---
 
 func TestHandler_CreateStream(t *testing.T) {
@@ -144,7 +146,7 @@ func TestHandler_CreateStream(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
 			ConnectionId: "conn-1",
@@ -158,7 +160,7 @@ func TestHandler_CreateStream(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{streamErr: errs.ErrJetStreamNotEnabled}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
 			ConnectionId: "conn-1",
@@ -174,7 +176,7 @@ func TestHandler_DeleteStream(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.DeleteStream(t.Context(), connect.NewRequest(&managementpb.DeleteStreamRequest{
 			ConnectionId: "conn-1",
@@ -188,7 +190,7 @@ func TestHandler_DeleteStream(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{streamErr: errs.ErrNATSTimeout}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.DeleteStream(t.Context(), connect.NewRequest(&managementpb.DeleteStreamRequest{
 			ConnectionId: "conn-1",
@@ -209,7 +211,7 @@ func TestHandler_ListConsumers(t *testing.T) {
 			{Name: "c1", Stream: "orders"},
 			{Name: "c2", Stream: "orders"},
 		}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.ListConsumers(t.Context(), connect.NewRequest(&managementpb.ListConsumersRequest{
 			ConnectionId: "conn-1",
@@ -223,7 +225,7 @@ func TestHandler_ListConsumers(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{consumerErr: errors.New("fetch failed")}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.ListConsumers(t.Context(), connect.NewRequest(&managementpb.ListConsumersRequest{
 			ConnectionId: "conn-1",
@@ -239,7 +241,7 @@ func TestHandler_CreateConsumer(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{consumerInfo: &entities.ConsumerInfo{Name: "c1", Stream: "orders"}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.CreateConsumer(t.Context(), connect.NewRequest(&managementpb.CreateConsumerRequest{
 			ConnectionId: "conn-1",
@@ -254,7 +256,7 @@ func TestHandler_CreateConsumer(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{consumerErr: errs.ErrWorkQueueConsumerNotAllowed}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.CreateConsumer(t.Context(), connect.NewRequest(&managementpb.CreateConsumerRequest{
 			ConnectionId: "conn-1",
@@ -271,7 +273,7 @@ func TestHandler_DeleteConsumer(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.DeleteConsumer(t.Context(), connect.NewRequest(&managementpb.DeleteConsumerRequest{
 			ConnectionId: "conn-1",
@@ -286,7 +288,7 @@ func TestHandler_DeleteConsumer(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{consumerErr: errs.ErrNATSTimeout}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.DeleteConsumer(t.Context(), connect.NewRequest(&managementpb.DeleteConsumerRequest{
 			ConnectionId: "conn-1",
@@ -302,7 +304,7 @@ func TestHandler_DeleteConsumer(t *testing.T) {
 func TestHandler_GetKVBucket_ReportsTheMirroredBucket(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{kvInfo: &entities.KVBucketInfo{Bucket: "CONFIG_EU", MirrorOf: "CONFIG"}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	resp, err := handler.GetKVBucket(t.Context(), connect.NewRequest(&managementpb.GetKVBucketRequest{
 		ConnectionId: "conn-1",
@@ -319,7 +321,7 @@ func TestHandler_CreateKVBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{kvInfo: &entities.KVBucketInfo{Bucket: "kv1"}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -333,7 +335,7 @@ func TestHandler_CreateKVBucket(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{kvErr: errs.ErrJetStreamNotEnabled}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -349,7 +351,7 @@ func TestHandler_GetKVBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{kvInfo: &entities.KVBucketInfo{Bucket: "kv1"}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.GetKVBucket(t.Context(), connect.NewRequest(&managementpb.GetKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -363,7 +365,7 @@ func TestHandler_GetKVBucket(t *testing.T) {
 	t.Run("NotFound", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{kvErr: errs.ErrBucketNotFound}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.GetKVBucket(t.Context(), connect.NewRequest(&managementpb.GetKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -379,7 +381,7 @@ func TestHandler_DeleteKVBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.DeleteKVBucket(t.Context(), connect.NewRequest(&managementpb.DeleteKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -393,7 +395,7 @@ func TestHandler_DeleteKVBucket(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{kvErr: errors.New("delete failed")}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.DeleteKVBucket(t.Context(), connect.NewRequest(&managementpb.DeleteKVBucketRequest{
 			ConnectionId: "conn-1",
@@ -411,7 +413,7 @@ func TestHandler_CreateObjectBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{objInfo: &entities.ObjectBucketInfo{Bucket: "obj1"}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.CreateObjectBucket(t.Context(), connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 			ConnectionId: "conn-1",
@@ -425,7 +427,7 @@ func TestHandler_CreateObjectBucket(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{objErr: errs.ErrObjectAlreadyExists}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.CreateObjectBucket(t.Context(), connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 			ConnectionId: "conn-1",
@@ -441,7 +443,7 @@ func TestHandler_GetObjectBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{objInfo: &entities.ObjectBucketInfo{Bucket: "obj1"}}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.GetObjectBucket(t.Context(), connect.NewRequest(&managementpb.GetObjectBucketRequest{
 			ConnectionId: "conn-1",
@@ -455,7 +457,7 @@ func TestHandler_GetObjectBucket(t *testing.T) {
 	t.Run("NotFound", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{objErr: errs.ErrBucketNotFound}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.GetObjectBucket(t.Context(), connect.NewRequest(&managementpb.GetObjectBucketRequest{
 			ConnectionId: "conn-1",
@@ -471,7 +473,7 @@ func TestHandler_DeleteObjectBucket(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		resp, err := handler.DeleteObjectBucket(t.Context(), connect.NewRequest(&managementpb.DeleteObjectBucketRequest{
 			ConnectionId: "conn-1",
@@ -485,7 +487,7 @@ func TestHandler_DeleteObjectBucket(t *testing.T) {
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
 		svc := &mockNatsService{objErr: errors.New("delete failed")}
-		handler := New(svc, svc, svc, svc, svc, nil, nil)
+		handler := newHandler(svc)
 
 		_, err := handler.DeleteObjectBucket(t.Context(), connect.NewRequest(&managementpb.DeleteObjectBucketRequest{
 			ConnectionId: "conn-1",

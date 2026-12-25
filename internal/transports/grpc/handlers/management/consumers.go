@@ -26,7 +26,11 @@ func (h *Handler) ListConsumers(
 	req *connect.Request[managementpb.ListConsumersRequest],
 ) (*connect.Response[managementpb.ListConsumersResponse], error) {
 	in := req.Msg
-	consumers, err := h.natsService.GetStreamConsumers(ctx, in.GetConnectionId(), in.GetStreamName())
+	client, err := h.streams(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	consumers, err := client.GetStreamConsumers(ctx, in.GetStreamName())
 	if err != nil {
 		return nil, err
 	}

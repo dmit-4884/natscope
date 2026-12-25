@@ -14,18 +14,19 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
 // --- Mocks ---
 
-// mockNATSSvc embeds nats.StreamReader and overrides only the methods the
+// mockNATSSvc embeds natsclient.StreamReader and overrides only the methods the
 // streams handler calls.
 type mockNATSSvc struct {
-	natssvc.StreamReader
+	natsclient.StreamReader
 	listResult  []entities.StreamInfo
 	listErr     error
 	namesResult []string
@@ -34,11 +35,11 @@ type mockNATSSvc struct {
 	relations   *entities.StreamRelations
 }
 
-func (m *mockNATSSvc) ListStreams(_ context.Context, _ string) ([]entities.StreamInfo, error) {
+func (m *mockNATSSvc) ListStreams(_ context.Context) ([]entities.StreamInfo, error) {
 	return m.listResult, m.listErr
 }
 
-func (m *mockNATSSvc) ListStreamNames(_ context.Context, _ string) ([]string, error) {
+func (m *mockNATSSvc) ListStreamNames(_ context.Context) ([]string, error) {
 	return m.namesResult, m.listErr
 }
 
@@ -46,8 +47,12 @@ func (m *mockNATSSvc) GetStreamRelations(_ context.Context, _ string) (*entities
 	return m.relations, m.listErr
 }
 
-func (m *mockNATSSvc) GetStreamInfo(_ context.Context, _ string, _ string) (*entities.StreamInfo, error) {
+func (m *mockNATSSvc) GetStreamInfo(_ context.Context, _ string) (*entities.StreamInfo, error) {
 	return m.getResult, m.getErr
+}
+
+func newHandler(nats *mockNATSSvc) *Handler {
+	return New(clienttest.Always[natsclient.StreamReader](nats), nats)
 }
 
 // --- Tests ---
@@ -57,7 +62,7 @@ func TestHandler_ListStreams(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{listResult: []entities.StreamInfo{
+		h := newHandler(&mockNATSSvc{listResult: []entities.StreamInfo{
 			{Config: entities.StreamConfig{Name: "ORDERS"}},
 			{Config: entities.StreamConfig{Name: "EVENTS"}},
 		}})
@@ -73,7 +78,7 @@ func TestHandler_ListStreams(t *testing.T) {
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
+		h := newHandler(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
 
 		_, err := h.ListStreams(t.Context(), connect.NewRequest(&streamspb.ListStreamsRequest{
 			ConnectionId: "conn1",
@@ -87,7 +92,7 @@ func TestHandler_ListStreamNames(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{namesResult: []string{"EVENTS", "ORDERS"}})
+		h := newHandler(&mockNATSSvc{namesResult: []string{"EVENTS", "ORDERS"}})
 
 		resp, err := h.ListStreamNames(t.Context(), connect.NewRequest(&streamspb.ListStreamNamesRequest{
 			ConnectionId: "conn1",
@@ -98,7 +103,7 @@ func TestHandler_ListStreamNames(t *testing.T) {
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
+		h := newHandler(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
 
 		_, err := h.ListStreamNames(t.Context(), connect.NewRequest(&streamspb.ListStreamNamesRequest{
 			ConnectionId: "conn1",
@@ -112,7 +117,7 @@ func TestHandler_GetStream(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{getResult: &entities.StreamInfo{
+		h := newHandler(&mockNATSSvc{getResult: &entities.StreamInfo{
 			Config: entities.StreamConfig{Name: "ORDERS"},
 		}})
 
@@ -128,7 +133,7 @@ func TestHandler_GetStream(t *testing.T) {
 
 	t.Run("NotFound", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{getErr: errs.ErrStreamNotFound})
+		h := newHandler(&mockNATSSvc{getErr: errs.ErrStreamNotFound})
 
 		_, err := h.GetStream(t.Context(), connect.NewRequest(&streamspb.GetStreamRequest{
 			ConnectionId: "conn1",
@@ -144,7 +149,7 @@ func TestHandler_GetStreamRelations(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
 		start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-		h := New(&mockNATSSvc{relations: &entities.StreamRelations{
+		h := newHandler(&mockNATSSvc{relations: &entities.StreamRelations{
 			Nodes: []entities.StreamRelationNode{
 				{ID: "AGG", Name: "AGG", Kind: entities.StreamNodeStream, Info: &entities.StreamInfo{
 					Config: entities.StreamConfig{Name: "AGG", Replicas: 3},
@@ -197,7 +202,7 @@ func TestHandler_GetStreamRelations(t *testing.T) {
 
 	t.Run("ServiceError", func(t *testing.T) {
 		t.Parallel()
-		h := New(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
+		h := newHandler(&mockNATSSvc{listErr: errs.ErrNATSConnectionFailed})
 
 		_, err := h.GetStreamRelations(t.Context(), connect.NewRequest(&streamspb.GetStreamRelationsRequest{ConnectionId: "conn1"}))
 		assert.ErrorIs(t, err, errs.ErrNATSConnectionFailed)

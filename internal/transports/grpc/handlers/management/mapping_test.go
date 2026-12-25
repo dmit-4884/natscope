@@ -36,7 +36,7 @@ func (s *objectStoreStub) GetObject(_ context.Context, _ string, _ string, _ str
 func TestHandler_CreateStream_MapsNestedConfig(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	start := "2026-01-02T03:04:05Z"
 	_, err := handler.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -80,7 +80,7 @@ func TestHandler_CreateStream_MapsNestedConfig(t *testing.T) {
 func TestHandler_CreateStream_LeavesUnsetNestedConfigNil(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	_, err := handler.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{ConnectionId: "conn-1", Name: "orders"}))
 	require.NoError(t, err)
@@ -98,7 +98,7 @@ func TestHandler_CreateStream_LeavesUnsetNestedConfigNil(t *testing.T) {
 func TestHandler_CreateStream_RejectsMalformedStartTime(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	bad := "yesterday"
 	_, err := handler.CreateStream(t.Context(), connect.NewRequest(&managementpb.CreateStreamRequest{
@@ -114,7 +114,7 @@ func TestHandler_CreateStream_RejectsMalformedStartTime(t *testing.T) {
 func TestHandler_UpdateStream_MapsNestedConfig(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	_, err := handler.UpdateStream(t.Context(), connect.NewRequest(&managementpb.UpdateStreamRequest{
 		ConnectionId:     "conn-1",
@@ -140,7 +140,7 @@ func TestHandler_UpdateStream_MapsNestedConfig(t *testing.T) {
 func TestHandler_UpdateStream_LeavesUnsetNestedConfigNil(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{streamInfo: &entities.StreamInfo{}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	_, err := handler.UpdateStream(t.Context(), connect.NewRequest(&managementpb.UpdateStreamRequest{ConnectionId: "conn-1", StreamName: "orders"}))
 	require.NoError(t, err)
@@ -155,7 +155,7 @@ func TestHandler_UpdateStream_LeavesUnsetNestedConfigNil(t *testing.T) {
 func TestHandler_CreateKVBucket_MapsNestedConfig(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{kvInfo: &entities.KVBucketInfo{Bucket: "kv1"}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	_, err := handler.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
@@ -203,7 +203,7 @@ func TestHandler_CreateKVBucket_MapsNestedConfig(t *testing.T) {
 func TestHandler_CreateKVBucket_LeavesUnsetNestedConfigNil(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{kvInfo: &entities.KVBucketInfo{Bucket: "kv1"}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	_, err := handler.CreateKVBucket(t.Context(), connect.NewRequest(&managementpb.CreateKVBucketRequest{
 		ConnectionId: "conn-1",
@@ -221,7 +221,7 @@ func TestHandler_CreateKVBucket_LeavesUnsetNestedConfigNil(t *testing.T) {
 func TestHandler_CreateObjectBucket_MapsPlacement(t *testing.T) {
 	t.Parallel()
 	svc := &mockNatsService{objInfo: &entities.ObjectBucketInfo{Bucket: "obj1"}}
-	handler := New(svc, svc, svc, svc, svc, nil, nil)
+	handler := newHandler(svc)
 
 	_, err := handler.CreateObjectBucket(t.Context(), connect.NewRequest(&managementpb.CreateObjectBucketRequest{
 		ConnectionId: "conn-1",

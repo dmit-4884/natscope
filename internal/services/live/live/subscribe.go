@@ -103,7 +103,15 @@ func (s *Service) follow(ctx context.Context, connectionID string, in *entities.
 			opts.SeenAt = *in.SeenAt
 		}
 	}
-	for event, err := range s.natsService.FollowStream(ctx, connectionID, in.Name, opts) {
+	client, err := s.streams(ctx, connectionID)
+	if err != nil {
+		select {
+		case <-ctx.Done():
+		case out <- item{err: err}:
+		}
+		return
+	}
+	for event, err := range client.FollowStream(ctx, in.Name, opts) {
 		it := item{started: event.Started, message: event.Message, gap: event.Gap, err: err, sequence: event.Sequence}
 		select {
 		case <-ctx.Done():

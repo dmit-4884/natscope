@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	slogx "github.com/altessa-s/go-slogx"
@@ -20,7 +21,7 @@ import (
 
 // Service implements messagessvc.Service.
 type Service struct {
-	natsService     natssvc.StreamReader
+	streams         natssvc.ClientAs[natsclient.StreamReader]
 	protoService    protosvc.Codec
 	settingsService settingssvc.Service
 	logger          *slog.Logger
@@ -28,12 +29,12 @@ type Service struct {
 
 // New creates a new messages coordinator service.
 func New(
-	natsService natssvc.StreamReader,
+	streams natssvc.ClientAs[natsclient.StreamReader],
 	protoService protosvc.Codec,
 	settingsService settingssvc.Service,
 ) *Service {
 	return &Service{
-		natsService:     natsService,
+		streams:         streams,
 		protoService:    protoService,
 		settingsService: settingsService,
 		logger:          slog.Default().With(slogx.Module("service:messages")),
@@ -50,7 +51,11 @@ func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*e
 	// What is not decoded is needed only as far as the list shows it.
 	opts.CutPayloadsOver = decodeLimit(opts.MaxPayloadBytes)
 
-	resp, err := s.natsService.GetMessages(ctx, in.ConnectionID, in.StreamName, opts)
+	client, err := s.streams(ctx, in.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.GetMessages(ctx, in.StreamName, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +98,11 @@ func decodeLimit(maxBytes int32) int64 {
 
 // Get fetches and decodes a single message, with the full payload unless the request caps it.
 func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*entities.Message, error) {
-	msg, err := s.natsService.GetMessage(ctx, in.ConnectionID, in.StreamName, in.Sequence)
+	client, err := s.streams(ctx, in.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	msg, err := client.GetMessage(ctx, in.StreamName, in.Sequence)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +113,11 @@ func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*ent
 
 // Next fetches and decodes the first matching message at or after the start sequence, with the full payload like Get.
 func (s *Service) Next(ctx context.Context, in *entities.MessageNextRequest) (*entities.Message, error) {
-	msg, err := s.natsService.GetNextMessage(ctx, in.ConnectionID, in.StreamName, in.StartSeq, in.Subjects)
+	client, err := s.streams(ctx, in.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	msg, err := client.GetNextMessage(ctx, in.StreamName, in.StartSeq, in.Subjects)
 	if err != nil || msg == nil {
 		return nil, err
 	}

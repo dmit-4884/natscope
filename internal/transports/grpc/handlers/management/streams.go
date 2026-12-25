@@ -40,7 +40,11 @@ func (h *Handler) CreateStream(
 	}
 	cr.Sources = sources
 
-	stream, err := h.natsService.CreateStream(ctx, in.GetConnectionId(), *cr)
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	stream, err := client.CreateStream(ctx, *cr)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +78,11 @@ func (h *Handler) UpdateStream(
 	}
 	ur.Metadata = metadataPatch(in.Metadata)
 
-	stream, err := h.natsService.UpdateStream(ctx, in.GetConnectionId(), in.GetStreamName(), *ur)
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	stream, err := client.UpdateStream(ctx, in.GetStreamName(), *ur)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +97,11 @@ func (h *Handler) DeleteStream(
 	req *connect.Request[managementpb.DeleteStreamRequest],
 ) (*connect.Response[managementpb.DeleteStreamResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteStream(ctx, in.GetConnectionId(), in.GetStreamName()); err != nil {
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteStream(ctx, in.GetStreamName()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteStreamResponse{}), nil
@@ -102,7 +114,11 @@ func (h *Handler) PurgeStream(
 ) (*connect.Response[managementpb.PurgeStreamResponse], error) {
 	in := req.Msg
 	pr := *convert.Convert(in, &entities.StreamPurgeRequest{})
-	purged, err := h.natsService.PurgeStream(ctx, in.GetConnectionId(), in.GetStreamName(), pr)
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	purged, err := client.PurgeStream(ctx, in.GetStreamName(), pr)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +131,11 @@ func (h *Handler) CountPurge(
 	req *connect.Request[managementpb.CountPurgeRequest],
 ) (*connect.Response[managementpb.CountPurgeResponse], error) {
 	in := req.Msg
-	messages, err := h.natsService.CountPurge(ctx, in.GetConnectionId(), in.GetStreamName(), *convert.Convert(in, &entities.StreamPurgeRequest{}))
+	client, err := h.streams(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	messages, err := client.CountPurge(ctx, in.GetStreamName(), *convert.Convert(in, &entities.StreamPurgeRequest{}))
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +149,11 @@ func (h *Handler) CountOverLimits(
 ) (*connect.Response[managementpb.CountOverLimitsResponse], error) {
 	in := req.Msg
 	limits := convert.Convert(in, &entities.StreamLimits{}, protoCodecs)
-	over, err := h.natsService.CountOverLimits(ctx, in.GetConnectionId(), in.GetStreamName(), *limits)
+	client, err := h.streams(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	over, err := client.CountOverLimits(ctx, in.GetStreamName(), *limits)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +166,11 @@ func (h *Handler) SealStream(
 	req *connect.Request[managementpb.SealStreamRequest],
 ) (*connect.Response[managementpb.SealStreamResponse], error) {
 	in := req.Msg
-	stream, err := h.natsService.SealStream(ctx, in.GetConnectionId(), in.GetStreamName())
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	stream, err := client.SealStream(ctx, in.GetStreamName())
 	if err != nil {
 		return nil, err
 	}
@@ -157,13 +185,11 @@ func (h *Handler) DeleteMessage(
 	req *connect.Request[managementpb.DeleteMessageRequest],
 ) (*connect.Response[managementpb.DeleteMessageResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteMessage(
-		ctx,
-		in.GetConnectionId(),
-		in.GetStreamName(),
-		in.GetSequence(),
-		in.GetSecure(),
-	); err != nil {
+	client, err := h.streamManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteMessage(ctx, in.GetStreamName(), in.GetSequence(), in.GetSecure()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteMessageResponse{}), nil

@@ -15,19 +15,19 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 // fakeStream follows by handing out the events it was given.
 type fakeStream struct {
-	natssvc.StreamReader
+	natsclient.StreamReader
 	events []entities.FollowEvent
 	err    error
 	opts   chan entities.FollowOptions
 }
 
-func (f *fakeStream) FollowStream(ctx context.Context, _, _ string, opts entities.FollowOptions) iter.Seq2[entities.FollowEvent, error] {
+func (f *fakeStream) FollowStream(ctx context.Context, _ string, opts entities.FollowOptions) iter.Seq2[entities.FollowEvent, error] {
 	return func(yield func(entities.FollowEvent, error) bool) {
 		f.opts <- opts
 		for _, event := range f.events {
@@ -60,7 +60,7 @@ func watchStream(t *testing.T, req *entities.LiveSubscribeRequest, events []enti
 	t.Helper()
 	req.ConnectionID, req.Stream = "conn", &entities.LiveStreamSource{Name: "S"}
 	stream := &fakeStream{events: events, opts: make(chan entities.FollowOptions, 1)}
-	svc := New(stream, &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
+	svc := New(clienttest.Always[natsclient.StreamReader](stream), &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
@@ -149,7 +149,7 @@ func TestSubscribe_CountsAGapOfTheStream(t *testing.T) {
 func TestSubscribe_EndsWithTheErrorOfTheStream(t *testing.T) {
 	t.Parallel()
 	stream := &fakeStream{err: errs.ErrStreamNotFound, opts: make(chan entities.FollowOptions, 1)}
-	svc := New(stream, &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
+	svc := New(clienttest.Always[natsclient.StreamReader](stream), &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
 	from, created := uint64(7), time.Now()
 
 	err := svc.Subscribe(t.Context(), &entities.LiveSubscribeRequest{

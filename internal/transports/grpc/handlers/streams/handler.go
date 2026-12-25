@@ -11,6 +11,7 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -21,12 +22,13 @@ import (
 
 // Handler implements the Connect StreamsServiceHandler interface.
 type Handler struct {
-	natsService natssvc.StreamReader
+	streams   natssvc.ClientAs[natsclient.StreamReader]
+	relations natssvc.RelationsReader
 }
 
 // New creates a new StreamsService handler.
-func New(natsService natssvc.StreamReader) *Handler {
-	return &Handler{natsService: natsService}
+func New(streams natssvc.ClientAs[natsclient.StreamReader], relations natssvc.RelationsReader) *Handler {
+	return &Handler{streams: streams, relations: relations}
 }
 
 // HTTPHandler returns the Connect route and handler.
@@ -39,7 +41,11 @@ func (h *Handler) ListStreams(
 	ctx context.Context,
 	req *connect.Request[streamspb.ListStreamsRequest],
 ) (*connect.Response[streamspb.ListStreamsResponse], error) {
-	streamList, err := h.natsService.ListStreams(ctx, req.Msg.ConnectionId)
+	client, err := h.streams(ctx, req.Msg.ConnectionId)
+	if err != nil {
+		return nil, err
+	}
+	streamList, err := client.ListStreams(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +59,11 @@ func (h *Handler) ListStreamNames(
 	ctx context.Context,
 	req *connect.Request[streamspb.ListStreamNamesRequest],
 ) (*connect.Response[streamspb.ListStreamNamesResponse], error) {
-	names, err := h.natsService.ListStreamNames(ctx, req.Msg.ConnectionId)
+	client, err := h.streams(ctx, req.Msg.ConnectionId)
+	if err != nil {
+		return nil, err
+	}
+	names, err := client.ListStreamNames(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +75,11 @@ func (h *Handler) GetStream(
 	ctx context.Context,
 	req *connect.Request[streamspb.GetStreamRequest],
 ) (*connect.Response[streamspb.GetStreamResponse], error) {
-	stream, err := h.natsService.GetStreamInfo(ctx, req.Msg.ConnectionId, req.Msg.StreamName)
+	client, err := h.streams(ctx, req.Msg.ConnectionId)
+	if err != nil {
+		return nil, err
+	}
+	stream, err := client.GetStreamInfo(ctx, req.Msg.StreamName)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +93,7 @@ func (h *Handler) GetStreamRelations(
 	ctx context.Context,
 	req *connect.Request[streamspb.GetStreamRelationsRequest],
 ) (*connect.Response[streamspb.GetStreamRelationsResponse], error) {
-	relations, err := h.natsService.GetStreamRelations(ctx, req.Msg.ConnectionId)
+	relations, err := h.relations.GetStreamRelations(ctx, req.Msg.ConnectionId)
 	if err != nil {
 		return nil, err
 	}

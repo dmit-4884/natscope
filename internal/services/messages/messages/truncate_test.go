@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 // TestTruncate_HappyPath verifies DataBase64 truncates on a clean
@@ -189,12 +189,12 @@ func TestTruncate_CutsThePreviewBetweenCharacters(t *testing.T) {
 
 // pageReader answers a list with one message per size and keeps the options it was asked with.
 type pageReader struct {
-	natssvc.StreamReader
+	natsclient.StreamReader
 	sizes []int
 	opts  entities.GetMessagesOptions
 }
 
-func (r *pageReader) GetMessages(_ context.Context, _, _ string, opts entities.GetMessagesOptions) (*entities.MessagesResponse, error) {
+func (r *pageReader) GetMessages(_ context.Context, _ string, opts entities.GetMessagesOptions) (*entities.MessagesResponse, error) {
 	r.opts = opts
 	page := &entities.MessagesResponse{}
 	for _, size := range r.sizes {
@@ -229,7 +229,7 @@ func TestList_LetsOnlyPayloadsItDoesNotDecodeBeCut(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			reader, codec := &pageReader{sizes: []int{100, 800, 801, 1 << 20}}, &sizesCodec{}
-			_, err := New(reader, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: &tt.maxBytes})
+			_, err := New(clienttest.Always[natsclient.StreamReader](reader), codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: &tt.maxBytes})
 			require.NoError(t, err)
 			assert.Equal(t, tt.cutOver, reader.opts.CutPayloadsOver)
 			assert.Equal(t, tt.decoded, codec.decoded)
@@ -258,7 +258,7 @@ func (c *largeCodec) DecodeMessages(_ context.Context, messages []*entities.Mess
 func TestList_ShowsTheStartOfADecodedFormAsItIs(t *testing.T) {
 	t.Parallel()
 	for _, maxBytes := range []int32{100, entities.DefaultMaxPayloadBytesInList} {
-		page, err := New(&pageReader{sizes: []int{10}}, &largeCodec{size: 1 << 20}, noSettings{}).
+		page, err := New(clienttest.Always[natsclient.StreamReader](&pageReader{sizes: []int{10}}), &largeCodec{size: 1 << 20}, noSettings{}).
 			List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: &maxBytes})
 		require.NoError(t, err)
 
@@ -271,7 +271,7 @@ func TestList_ShowsTheStartOfADecodedFormAsItIs(t *testing.T) {
 func TestList_HoldsNoDecodedFormLongerThanItShows(t *testing.T) {
 	t.Parallel()
 	codec := &largeCodec{size: 1 << 20}
-	page, err := New(&pageReader{sizes: make([]int, 50)}, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{})
+	page, err := New(clienttest.Always[natsclient.StreamReader](&pageReader{sizes: make([]int, 50)}), codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{})
 	require.NoError(t, err)
 	assert.Less(t, codec.held, 50*int(entities.DefaultMaxPayloadBytesInList))
 	for _, message := range page.Messages {
@@ -280,7 +280,7 @@ func TestList_HoldsNoDecodedFormLongerThanItShows(t *testing.T) {
 	}
 
 	codec = &largeCodec{size: 1 << 20}
-	page, err = New(&pageReader{sizes: []int{1}}, codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: new(int32(0))})
+	page, err = New(clienttest.Always[natsclient.StreamReader](&pageReader{sizes: []int{1}}), codec, noSettings{}).List(t.Context(), &entities.MessageListRequest{MaxPayloadBytes: new(int32(0))})
 	require.NoError(t, err)
 	assert.Len(t, page.Messages[0].Decoding.Decoded, 1<<20, "whole bodies come with their whole decoded form")
 }

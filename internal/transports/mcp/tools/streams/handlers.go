@@ -23,7 +23,11 @@ func (t *Toolset) listStreams(ctx context.Context, _ *mcp.CallToolRequest, in mc
 	if err != nil {
 		return nil, listStreamsOutput{}, err
 	}
-	list, err := t.streams.ListStreams(ctx, connID)
+	client, err := t.streams(ctx, connID)
+	if err != nil {
+		return nil, listStreamsOutput{}, err
+	}
+	list, err := client.ListStreams(ctx)
 	if err != nil {
 		return nil, listStreamsOutput{}, err
 	}
@@ -37,7 +41,11 @@ func (t *Toolset) getStream(ctx context.Context, _ *mcp.CallToolRequest, in stre
 	if err != nil {
 		return nil, streamView{}, err
 	}
-	info, err := t.streams.GetStreamInfo(ctx, connID, in.Stream)
+	client, err := t.streams(ctx, connID)
+	if err != nil {
+		return nil, streamView{}, err
+	}
+	info, err := client.GetStreamInfo(ctx, in.Stream)
 	if err != nil {
 		return nil, streamView{}, err
 	}
@@ -53,7 +61,7 @@ func (t *Toolset) getStreamRelations(
 	if err != nil {
 		return nil, relationsOutput{}, err
 	}
-	relations, err := t.streams.GetStreamRelations(ctx, connID)
+	relations, err := t.relations.GetStreamRelations(ctx, connID)
 	if err != nil {
 		return nil, relationsOutput{}, err
 	}
@@ -104,7 +112,11 @@ func (t *Toolset) listConsumers(ctx context.Context, _ *mcp.CallToolRequest, in 
 
 func (t *Toolset) consumers(ctx context.Context, connID, stream string) ([]consumerView, []unreadableStreamView, error) {
 	if stream != "" {
-		infos, err := t.streams.GetStreamConsumers(ctx, connID, stream)
+		client, err := t.streams(ctx, connID)
+		if err != nil {
+			return nil, nil, err
+		}
+		infos, err := client.GetStreamConsumers(ctx, stream)
 		if err != nil {
 			return nil, nil, err
 		}

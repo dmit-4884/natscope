@@ -10,6 +10,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
@@ -20,8 +22,6 @@ import (
 // and consumer CRUD plus KV and object-store management. The roles are injected
 // separately so fx can resolve each, then embedded here for internal use.
 type natsDeps struct {
-	natssvc.StreamReader
-	natssvc.StreamManager
 	natssvc.ConsumerManager
 	natssvc.KVStore
 	natssvc.ObjectStore
@@ -29,15 +29,17 @@ type natsDeps struct {
 
 // Handler implements the Connect ManagementServiceHandler interface.
 type Handler struct {
-	natsService natsDeps
-	codec       protosvc.Codec
-	settings    settingssvc.Service
+	streams       natssvc.ClientAs[natsclient.StreamReader]
+	streamManager natssvc.ClientAs[natsclient.StreamManager]
+	natsService   natsDeps
+	codec         protosvc.Codec
+	settings      settingssvc.Service
 }
 
 // New creates a new ManagementService handler; codec and settings decode and encode KV values.
 func New(
-	streamReader natssvc.StreamReader,
-	streamManager natssvc.StreamManager,
+	streams natssvc.ClientAs[natsclient.StreamReader],
+	streamManager natssvc.ClientAs[natsclient.StreamManager],
 	consumerManager natssvc.ConsumerManager,
 	kvStore natssvc.KVStore,
 	objectStore natssvc.ObjectStore,
@@ -45,9 +47,11 @@ func New(
 	settings settingssvc.Service,
 ) *Handler {
 	return &Handler{
-		natsService: natsDeps{streamReader, streamManager, consumerManager, kvStore, objectStore},
-		codec:       codec,
-		settings:    settings,
+		streams:       streams,
+		streamManager: streamManager,
+		natsService:   natsDeps{consumerManager, kvStore, objectStore},
+		codec:         codec,
+		settings:      settings,
 	}
 }
 

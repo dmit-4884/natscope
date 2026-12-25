@@ -12,6 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/messagefilter"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -75,7 +76,7 @@ type searchPlan struct {
 	maxPayload            int32
 }
 
-func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequest) (*searchPlan, error) {
+func (s *Service) planSearch(ctx context.Context, client natsclient.StreamReader, in *entities.MessageSearchRequest) (*searchPlan, error) {
 	opts := s.buildOptions(ctx, &entities.MessageListRequest{Direction: in.Direction, MaxPayloadBytes: in.MaxPayloadBytes})
 	plan := &searchPlan{
 		backward:    opts.Direction != entities.DirectionForward,
@@ -83,7 +84,7 @@ func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequ
 		maxPayload:  opts.MaxPayloadBytes,
 	}
 
-	info, err := s.natsService.GetStreamInfo(ctx, in.ConnectionID, in.StreamName)
+	info, err := client.GetStreamInfo(ctx, in.StreamName)
 	if err != nil {
 		return nil, err
 	}
@@ -99,14 +100,14 @@ func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequ
 		hi = min(hi, *in.ToSeq)
 	}
 	if in.FromTime != nil {
-		seq, err := s.natsService.SeqAtTime(ctx, in.ConnectionID, in.StreamName, plan.fetchMethod, *in.FromTime)
+		seq, err := client.SeqAtTime(ctx, in.StreamName, plan.fetchMethod, *in.FromTime)
 		if err != nil {
 			return nil, err
 		}
 		lo = max(lo, seq)
 	}
 	if in.ToTime != nil {
-		seq, err := s.natsService.SeqAtTime(ctx, in.ConnectionID, in.StreamName, plan.fetchMethod, in.ToTime.Add(time.Nanosecond))
+		seq, err := client.SeqAtTime(ctx, in.StreamName, plan.fetchMethod, in.ToTime.Add(time.Nanosecond))
 		if err != nil {
 			return nil, err
 		}
@@ -133,7 +134,8 @@ func (s *Service) planSearch(ctx context.Context, in *entities.MessageSearchRequ
 
 // searchRun tracks one run and streams its events.
 type searchRun struct {
-	s       *Service
+	// client is the one the plan was made with: the numbers of another server mean other messages.
+	client  natsclient.StreamReader
 	ctx     context.Context
 	in      *entities.MessageSearchRequest
 	plan    *searchPlan
@@ -156,13 +158,17 @@ func (s *Service) Search(ctx context.Context, in *entities.MessageSearchRequest,
 	if err != nil {
 		return err
 	}
-	plan, err := s.planSearch(ctx, in)
+	client, err := s.streams(ctx, in.ConnectionID)
+	if err != nil {
+		return err
+	}
+	plan, err := s.planSearch(ctx, client, in)
 	if err != nil {
 		return err
 	}
 
 	run := &searchRun{
-		s: s, ctx: ctx, in: in, plan: plan, matcher: matcher, emit: emit, started: searchClock(),
+		client: client, ctx: ctx, in: in, plan: plan, matcher: matcher, emit: emit, started: searchClock(),
 		decoder: s.protoService.NewDecoder(ctx, s.settingsService.DetectsTypes(ctx)),
 	}
 	run.resume = plan.from
@@ -183,7 +189,7 @@ func (s *Service) Search(ctx context.Context, in *entities.MessageSearchRequest,
 
 func (r *searchRun) scan(from, to uint64, visit func(*entities.Message) bool) error {
 	opts := entities.ScanOptions{SubjectFilter: r.in.SubjectFilter, FromSeq: from, ToSeq: to, FetchMethod: r.plan.fetchMethod}
-	for msg, err := range r.s.natsService.ScanMessages(r.ctx, r.in.ConnectionID, r.in.StreamName, opts) {
+	for msg, err := range r.client.ScanMessages(r.ctx, r.in.StreamName, opts) {
 		if err != nil {
 			return err
 		}

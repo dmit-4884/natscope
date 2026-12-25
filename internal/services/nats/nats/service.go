@@ -73,8 +73,7 @@ func (s *Service) Close() {
 // Compile-time checks that Service satisfies every segregated NATS role.
 var (
 	_ natssvc.ConnectionManager = (*Service)(nil)
-	_ natssvc.StreamReader      = (*Service)(nil)
-	_ natssvc.StreamManager     = (*Service)(nil)
+	_ natssvc.RelationsReader   = (*Service)(nil)
 	_ natssvc.ConsumerManager   = (*Service)(nil)
 	_ natssvc.Publisher         = (*Service)(nil)
 	_ natssvc.Requester         = (*Service)(nil)

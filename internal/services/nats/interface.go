@@ -6,7 +6,6 @@ package nats
 import (
 	"context"
 	"io"
-	"iter"
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -39,120 +38,10 @@ type ConnectionManager interface {
 	TestConnection(ctx context.Context, in *entities.TestConnectionRequest) (*entities.TestConnectionResult, error)
 }
 
-// StreamReader provides read-only access to JetStream streams and their
-// messages.
-type StreamReader interface {
-	// ListStreams returns all JetStream streams (parallel fetch).
-	ListStreams(ctx context.Context, connectionID string) ([]entities.StreamInfo, error)
-
-	// ListStreamNames returns the names of all JetStream streams, sorted.
-	ListStreamNames(ctx context.Context, connectionID string) ([]string, error)
-
+// RelationsReader tells how the streams of a connection feed each other.
+type RelationsReader interface {
 	// GetStreamRelations returns which streams source, mirror or republish into which.
 	GetStreamRelations(ctx context.Context, connectionID string) (*entities.StreamRelations, error)
-
-	// GetStreamInfo returns detail for one stream.
-	GetStreamInfo(ctx context.Context, connectionID string, streamName string) (*entities.StreamInfo, error)
-
-	// GetStreamConsumers returns all consumers for a stream (parallel fetch).
-	GetStreamConsumers(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-	) ([]entities.ConsumerInfo, error)
-
-	// GetMessages fetches a page with subject filtering (NATS wildcards * and >).
-	GetMessages(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-		opts entities.GetMessagesOptions,
-	) (*entities.MessagesResponse, error)
-
-	// GetMessage fetches one message by sequence number.
-	GetMessage(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-		sequence uint64,
-	) (*entities.Message, error)
-
-	// GetNextMessage returns the first message at or after startSeq on any of subjects (every subject when empty),
-	// or nil when none matches; it reads the stream directly.
-	GetNextMessage(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-		startSeq uint64,
-		subjects []string,
-	) (*entities.Message, error)
-
-	// ScanMessages reads the stored messages in opts' range oldest first; stopping the iteration releases what the
-	// scan holds on the server.
-	ScanMessages(ctx context.Context, connectionID, streamName string, opts entities.ScanOptions) iter.Seq2[*entities.Message, error]
-
-	// FollowStream yields the messages of a stream from opts.FromSequence on and every one stored later, in order, with a
-	// gap wherever a message is missing; the first event tells where it starts. It takes nothing from the consumers of
-	// the stream. It ends with ctx or with an error.
-	FollowStream(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-		opts entities.FollowOptions,
-	) iter.Seq2[entities.FollowEvent, error]
-
-	// SeqAtTime returns the first sequence stored at or after t, or the last sequence plus one when none is.
-	SeqAtTime(ctx context.Context, connectionID, streamName, fetchMethod string, t time.Time) (uint64, error)
-}
-
-// StreamManager creates, mutates, and deletes JetStream streams and their
-// messages.
-type StreamManager interface {
-	// CreateStream creates a JetStream stream.
-	CreateStream(
-		ctx context.Context,
-		connectionID string,
-		config entities.StreamCreateRequest,
-	) (*entities.StreamInfo, error)
-
-	// UpdateStream updates mutable fields of a stream.
-	UpdateStream(
-		ctx context.Context,
-		connectionID string,
-		name string,
-		config entities.StreamUpdateRequest,
-	) (*entities.StreamInfo, error)
-
-	// DeleteStream deletes a stream and its data (irreversible).
-	DeleteStream(ctx context.Context, connectionID string, name string) error
-
-	// PurgeStream removes messages by subject or keep-count, returning the count
-	// purged.
-	PurgeStream(
-		ctx context.Context,
-		connectionID string,
-		name string,
-		req entities.StreamPurgeRequest,
-	) (uint64, error)
-
-	// CountPurge counts the messages PurgeStream would remove with the same options.
-	CountPurge(ctx context.Context, connectionID string, name string, req entities.StreamPurgeRequest) (uint64, error)
-
-	// CountOverLimits counts the stored messages the server removes as soon as limits are saved.
-	CountOverLimits(ctx context.Context, connectionID string, name string, limits entities.StreamLimits) (*entities.OverLimits, error)
-
-	// SealStream makes a stream read-only (irreversible); returns updated info.
-	SealStream(ctx context.Context, connectionID string, name string) (*entities.StreamInfo, error)
-
-	// DeleteMessage deletes a message by sequence (secure overwrites data first);
-	// ErrMsgNotFound if missing, precondition error if deletes denied.
-	DeleteMessage(
-		ctx context.Context,
-		connectionID string,
-		streamName string,
-		sequence uint64,
-		secure bool,
-	) error
 }
 
 // ConsumerManager creates, mutates, and deletes JetStream consumers.

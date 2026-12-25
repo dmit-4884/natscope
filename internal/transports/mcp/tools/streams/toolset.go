@@ -20,14 +20,20 @@ const (
 
 // Toolset serves list_streams, get_stream, get_stream_relations and list_consumers.
 type Toolset struct {
-	conns   *mcptransport.Connections
-	streams natssvc.StreamReader
-	stats   natssvc.ClientAs[natsclient.StatsReader]
+	conns     *mcptransport.Connections
+	streams   natssvc.ClientAs[natsclient.StreamReader]
+	relations natssvc.RelationsReader
+	stats     natssvc.ClientAs[natsclient.StatsReader]
 }
 
 // New creates the streams toolset.
-func New(conns *mcptransport.Connections, streams natssvc.StreamReader, stats natssvc.ClientAs[natsclient.StatsReader]) *Toolset {
-	return &Toolset{conns: conns, streams: streams, stats: stats}
+func New(
+	conns *mcptransport.Connections,
+	streams natssvc.ClientAs[natsclient.StreamReader],
+	relations natssvc.RelationsReader,
+	stats natssvc.ClientAs[natsclient.StatsReader],
+) *Toolset {
+	return &Toolset{conns: conns, streams: streams, relations: relations, stats: stats}
 }
 
 // Register adds the toolset's tools to s.

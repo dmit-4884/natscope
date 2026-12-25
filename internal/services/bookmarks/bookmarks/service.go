@@ -12,6 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	bookmarkssvc "github.com/dmit-4884/natscope/internal/services/bookmarks"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -23,11 +24,11 @@ var _ bookmarkssvc.Service = (*Service)(nil)
 // Service implements bookmarks.Service over a Storage.
 type Service struct {
 	storage storage.Storage
-	streams natssvc.StreamReader
+	streams natssvc.ClientAs[natsclient.StreamReader]
 }
 
 // New creates a new bookmarks Service.
-func New(st storage.Storage, streams natssvc.StreamReader) *Service {
+func New(st storage.Storage, streams natssvc.ClientAs[natsclient.StreamReader]) *Service {
 	return &Service{storage: st, streams: streams}
 }
 
@@ -35,11 +36,15 @@ func New(st storage.Storage, streams natssvc.StreamReader) *Service {
 func (s *Service) Create(ctx context.Context, in *entities.BookmarkCreate) (*entities.Bookmark, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	stream, err := s.streams.GetStreamInfo(ctx, in.ConnectionID, in.StreamName)
+	client, err := s.streams(ctx, in.ConnectionID)
 	if err != nil {
 		return nil, err
 	}
-	message, err := s.streams.GetMessage(ctx, in.ConnectionID, in.StreamName, in.Sequence)
+	stream, err := client.GetStreamInfo(ctx, in.StreamName)
+	if err != nil {
+		return nil, err
+	}
+	message, err := client.GetMessage(ctx, in.StreamName, in.Sequence)
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	livesvc "github.com/dmit-4884/natscope/internal/services/live"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
@@ -36,17 +37,17 @@ const (
 // Compile-time check that Service satisfies livesvc.Service.
 var _ livesvc.Service = (*Service)(nil)
 
-// natsDeps bundles the narrow NATS roles the live service needs: stream metadata
-// reads plus live subscriptions. The roles are injected separately so fx can
+// natsDeps bundles the narrow NATS roles the live service needs besides
+// reading streams. The roles are injected separately so fx can
 // resolve each, then embedded here for internal use.
 type natsDeps struct {
-	natssvc.StreamReader
 	natssvc.Subscriber
 	natssvc.KVStore
 }
 
 // Service implements livesvc.Service.
 type Service struct {
+	streams         natssvc.ClientAs[natsclient.StreamReader]
 	natsService     natsDeps
 	protoService    protosvc.Codec
 	settingsService settingssvc.Service
@@ -58,14 +59,15 @@ type Service struct {
 
 // New creates a live Service.
 func New(
-	streamReader natssvc.StreamReader,
+	streams natssvc.ClientAs[natsclient.StreamReader],
 	subscriber natssvc.Subscriber,
 	kvStore natssvc.KVStore,
 	protoService protosvc.Codec,
 	settingsService settingssvc.Service,
 ) *Service {
 	return &Service{
-		natsService:     natsDeps{streamReader, subscriber, kvStore},
+		streams:         streams,
+		natsService:     natsDeps{subscriber, kvStore},
 		protoService:    protoService,
 		settingsService: settingsService,
 		sessions:        make(map[*session]struct{}),
