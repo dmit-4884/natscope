@@ -6,13 +6,13 @@ package history
 import (
 	"context"
 	"log/slog"
-	"unicode/utf8"
 
 	"github.com/altessa-s/go-convert"
 	"github.com/altessa-s/go-normalize"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 	slogx "github.com/altessa-s/go-slogx"
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
 	storage "github.com/dmit-4884/natscope/internal/storages/history"
@@ -47,7 +47,7 @@ func (s *Service) Record(
 		entry.PayloadSize = len(in.PayloadJSON)
 	}
 	if len(entry.PayloadJSON) > entities.HistoryPayloadPreviewBytes {
-		entry.PayloadJSON = truncateAtRuneBoundary(entry.PayloadJSON, entities.HistoryPayloadPreviewBytes)
+		entry.PayloadJSON = corestrings.TruncateBytes(entry.PayloadJSON, entities.HistoryPayloadPreviewBytes, "")
 		entry.PayloadTruncated = true
 	}
 
@@ -77,18 +77,6 @@ func (s *Service) List(
 	in *entities.PublishHistoryList,
 ) (*entities.List[entities.PublishHistories], error) {
 	return s.storage.List(ctx, in)
-}
-
-// truncateAtRuneBoundary cuts s to at most maxBytes without splitting a UTF-8 rune.
-func truncateAtRuneBoundary(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
-	}
-	cut := maxBytes
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
 }
 
 // Compile-time interface check.

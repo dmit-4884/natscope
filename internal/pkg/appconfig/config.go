@@ -13,16 +13,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/go-ozzo/ozzo-validation/v4"
-
 	"github.com/altessa-s/go-atlas-core/runtime/appinfo"
-	"github.com/altessa-s/go-atlas/config/http"
-	"github.com/altessa-s/go-atlas/config/node"
-	"github.com/altessa-s/go-atlas/config/observability"
 	"github.com/altessa-s/go-nomos/loader"
-	"github.com/altessa-s/go-nomos/validation"
 
 	"github.com/dmit-4884/natscope/internal/pkg/logconsole"
+
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
+	httpconfig "github.com/altessa-s/go-atlas/config/http"
+	nodeconfig "github.com/altessa-s/go-atlas/config/node"
+	observabilityconfig "github.com/altessa-s/go-atlas/config/observability"
+	validationconfig "github.com/altessa-s/go-nomos/validation"
+	validation "github.com/go-ozzo/ozzo-validation/v4"
 )
 
 // Config is the main natscope service configuration.
@@ -193,17 +194,7 @@ func validateLoggerOutputFormat(value any) error {
 
 // AllowedHostsList returns the trimmed, non-empty entries of AllowedHosts.
 func (c *Config) AllowedHostsList() []string {
-	if c.AllowedHosts == "" {
-		return nil
-	}
-	parts := strings.Split(c.AllowedHosts, ",")
-	hosts := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
-			hosts = append(hosts, p)
-		}
-	}
-	return hosts
+	return corestrings.Split(c.AllowedHosts, corestrings.SplitOptions{Separator: ",", TrimSpace: true, SkipEmpty: true})
 }
 
 // WebAuthConfig holds HTTP basic auth credentials guarding the listener.

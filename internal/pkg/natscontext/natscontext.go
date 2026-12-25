@@ -25,6 +25,7 @@ import (
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	coreio "github.com/altessa-s/go-atlas-core/io"
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 )
 
 const (
@@ -197,12 +198,7 @@ func plainSubject(s string) bool {
 }
 
 func urls(raw string) []string {
-	var out []string
-	for u := range strings.SplitSeq(raw, ",") {
-		if u = strings.TrimSpace(u); u != "" {
-			out = append(out, u)
-		}
-	}
+	out := corestrings.Split(raw, corestrings.SplitOptions{Separator: ",", TrimSpace: true, SkipEmpty: true})
 	if len(out) == 0 {
 		return []string{nats.DefaultURL}
 	}

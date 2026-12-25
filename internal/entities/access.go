@@ -18,3 +18,8 @@ type AccessCheck struct {
 	Operation string
 	Subject   string
 }
+
+// DeniedAccess is the outcome of an operation the server refused on a subject.
+func DeniedAccess(operation, subject string) AccessCheck {
+	return AccessCheck{Status: AccessDenied, Operation: operation, Subject: subject}
+}

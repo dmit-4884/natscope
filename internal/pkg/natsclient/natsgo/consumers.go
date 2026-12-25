@@ -226,7 +226,7 @@ func unreadableStream(name string, err error) entities.UnreadableStream {
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok {
 		return entities.UnreadableStream{
 			Stream: name,
-			Access: &entities.AccessCheck{Status: entities.AccessDenied, Operation: permErr.Operation, Subject: permErr.Subject},
+			Access: new(entities.DeniedAccess(permErr.Operation, permErr.Subject)),
 		}
 	}
 	return entities.UnreadableStream{Stream: name, Err: err}

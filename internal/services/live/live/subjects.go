@@ -147,11 +147,7 @@ func liveErrorFor(subject string, err error) *entities.LiveError {
 		return &entities.LiveError{
 			Code:    liveErrSubscribePermissionDenied,
 			Message: permErr.Error(),
-			Access: &entities.AccessCheck{
-				Status:    entities.AccessDenied,
-				Operation: permErr.Operation,
-				Subject:   permErr.Subject,
-			},
+			Access:  new(entities.DeniedAccess(permErr.Operation, permErr.Subject)),
 		}
 	}
 	return &entities.LiveError{Code: liveErrSubscribeTargetFailed, Message: fmt.Sprintf("subject %q: %v", subject, err)}

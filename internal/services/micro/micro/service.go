@@ -72,7 +72,7 @@ func (s *Service) ListServices(ctx context.Context, connectionID string, skipSta
 
 func accessOf(subject string, err error) (entities.AccessCheck, error) {
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok {
-		return entities.AccessCheck{Status: entities.AccessDenied, Operation: permErr.Operation, Subject: permErr.Subject}, nil
+		return entities.DeniedAccess(permErr.Operation, permErr.Subject), nil
 	}
 	if err != nil {
 		return entities.AccessCheck{}, err

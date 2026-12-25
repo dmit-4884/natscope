@@ -191,7 +191,7 @@ func publishFailure(err error) *entities.PublishResult {
 		result = softFailure("NATS did not confirm the message in time. The stream may still have stored it, so check before you publish it again.")
 	}
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok {
-		result.Access = &entities.AccessCheck{Status: entities.AccessDenied, Operation: permErr.Operation, Subject: permErr.Subject}
+		result.Access = new(entities.DeniedAccess(permErr.Operation, permErr.Subject))
 	}
 	return result
 }

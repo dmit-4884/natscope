@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/errs"
+
+	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 )
 
 const maskedUserinfo = "***"
@@ -73,13 +75,9 @@ func StripCredentials(urls []string) []string {
 
 // splitServers gives every server of a comma-separated entry an entry of its own.
 func splitServers(urls []string) []string {
-	var out []string
+	out := make([]string, 0, len(urls))
 	for _, entry := range urls {
-		for server := range strings.SplitSeq(entry, ",") {
-			if server = strings.TrimSpace(server); server != "" {
-				out = append(out, server)
-			}
-		}
+		out = append(out, corestrings.Split(entry, corestrings.SplitOptions{Separator: ",", TrimSpace: true, SkipEmpty: true})...)
 	}
 	return out
 }
