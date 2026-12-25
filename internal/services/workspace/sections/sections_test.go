@@ -400,6 +400,20 @@ func TestSources_AreMatchedByName(t *testing.T) {
 	assert.NotNil(t, got["unfinished"].ActiveSchema, "a repeated import finishes the job")
 }
 
+func TestSources_AnEmptyPathIsNoChange(t *testing.T) {
+	t.Parallel()
+	w := newWorkspace(t)
+	repository := "https://example.com/shop.git"
+	w.source(&entities.ProtoSourceCreate{Name: "shop", SourceType: entities.SourceTypeGit, Repository: repository})
+
+	report := w.load(file(t, map[string]any{"proto_sources": []protoSourceItem{
+		{Name: "shop", SourceType: "git", Repository: repository, ImportRoots: []string{""}, ExcludePrefixes: []string{""}},
+	}}), replace)["proto_sources"]
+
+	assert.Equal(t, []string{"shop"}, report.Unchanged)
+	assert.Empty(t, report.Changed)
+}
+
 func TestSources_WarnOfADirectoryThatIsNotHere(t *testing.T) {
 	t.Parallel()
 	w := newWorkspace(t)

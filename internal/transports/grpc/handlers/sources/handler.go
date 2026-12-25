@@ -209,12 +209,22 @@ func (h *Handler) ListSources(
 	}), nil
 }
 
+// pathsFromProto returns nil for a list to leave alone and an empty one for a list to clear.
+func pathsFromProto(patch *sourcespb.PathsPatch) []string {
+	if patch == nil {
+		return nil
+	}
+	return append([]string{}, patch.Values...)
+}
+
 // UpdateSource updates a proto source.
 func (h *Handler) UpdateSource(
 	ctx context.Context,
 	req *connect.Request[sourcespb.UpdateSourceRequest],
 ) (*connect.Response[sourcespb.UpdateSourceResponse], error) {
-	updateReq := convert.Convert(req.Msg, &entities.ProtoSourceUpdate{})
+	updateReq := convert.Convert(req.Msg, &entities.ProtoSourceUpdate{}, convert.WithIgnoreFields("ImportRoots", "ExcludePrefixes"))
+	updateReq.ImportRoots = pathsFromProto(req.Msg.ImportRoots)
+	updateReq.ExcludePrefixes = pathsFromProto(req.Msg.ExcludePrefixes)
 
 	source, err := h.protoService.UpdateSource(ctx, updateReq)
 	if err != nil {

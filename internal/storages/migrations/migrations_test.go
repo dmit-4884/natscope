@@ -139,6 +139,41 @@ func TestSettingsWithinBounds_KeepsWhatTheRulesTake(t *testing.T) {
 	}
 }
 
+// TestSourcePaths_ReadsOneEmptyPathAsNone opens a database with sources saved in a form without paths.
+func TestSourcePaths_ReadsOneEmptyPathAsNone(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "natscope.db")
+	db := openWith(t, path, "000001_init.sql", "000002_drop_subscription_mode.sql", "000003_bookmarks.sql")
+	exec := func(query string, args ...any) {
+		_, err := db.Queryer(t.Context()).ExecContext(t.Context(), query, args...)
+		require.NoError(t, err)
+	}
+	for id, lists := range map[string][3]string{"blank": {`[""]`, `[""]`, "\x01"}, "set": {`["gen"]`, `[""]`, "gen\x01"}} {
+		exec(`INSERT INTO proto_sources (id, name, source_type, enabled, repository, watcher_enabled, import_roots, exclude_prefixes, created_at, updated_at)
+			VALUES (?, ?, 'git', 1, '', 0, ?, ?, 0, 0)`, id, id, lists[0], lists[1])
+		exec(`INSERT INTO proto_schemas (source_id, revision, fingerprint, message_types, target_files, compile_settings, files_digest, compiled_at, descriptor_set)
+			VALUES (?, 'r', 'f', '[]', '[]', ?, '', 0, x'00')`, id, lists[2])
+	}
+	require.NoError(t, db.Close())
+
+	db, err := sqlitedb.Open(t.Context(), path, migrations.FS)
+	require.NoError(t, err)
+	defer db.Close()
+	rows, err := db.Queryer(t.Context()).QueryContext(t.Context(), `SELECT id, import_roots, exclude_prefixes, compile_settings
+		FROM proto_sources JOIN proto_schemas ON source_id = id`)
+	require.NoError(t, err)
+	defer rows.Close()
+	got := map[string][3]string{}
+	for rows.Next() {
+		var id string
+		var lists [3]string
+		require.NoError(t, rows.Scan(&id, &lists[0], &lists[1], &lists[2]))
+		got[id] = lists
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, map[string][3]string{"blank": {`[]`, `[]`, ""}, "set": {`["gen"]`, `[]`, "gen\x01"}}, got)
+}
+
 // TestBookmarks_KeepsTheHeaders opens a database of the version before, where a header had one value.
 func TestBookmarks_KeepsTheHeaders(t *testing.T) {
 	t.Parallel()

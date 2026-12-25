@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
+	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
 	natstypes "github.com/dmit-4884/natscope/proto/gen/types/nats"
 )
 
@@ -108,4 +109,25 @@ func createStream(t *testing.T, env *e2eEnv, connID string, req *managementpb.Cr
 	req.ConnectionId = connID
 	_, err := env.management.CreateStream(t.Context(), connect.NewRequest(req))
 	require.NoError(t, err)
+}
+
+// TestUpdateSourceReplacesOnlyTheListsItIsSent checks that an absent list of paths keeps the stored one and an empty one
+// clears it.
+func TestUpdateSourceReplacesOnlyTheListsItIsSent(t *testing.T) {
+	env := setupE2E(t)
+	id := createLocalSource(t, env, "shop", map[string]string{"gen/shop.proto": "syntax = \"proto3\";\npackage shop;\nmessage Order { string id = 1; }\n"})
+	update := func(roots, excludes *sourcespb.PathsPatch) (importRoots, excludePrefixes []string) {
+		t.Helper()
+		resp, err := env.sources.UpdateSource(t.Context(), connect.NewRequest(&sourcespb.UpdateSourceRequest{Id: id, ImportRoots: roots, ExcludePrefixes: excludes}))
+		require.NoError(t, err)
+		return resp.Msg.GetSource().GetImportRoots(), resp.Msg.GetSource().GetExcludePrefixes()
+	}
+
+	roots, excludes := update(&sourcespb.PathsPatch{Values: []string{"gen"}}, &sourcespb.PathsPatch{Values: []string{"vendor"}})
+	assert.Equal(t, []string{"gen"}, roots)
+	assert.Equal(t, []string{"vendor"}, excludes)
+
+	roots, excludes = update(nil, &sourcespb.PathsPatch{})
+	assert.Equal(t, []string{"gen"}, roots)
+	assert.Empty(t, excludes)
 }

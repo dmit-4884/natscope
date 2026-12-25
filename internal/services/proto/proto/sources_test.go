@@ -764,6 +764,50 @@ func TestUpdateSource(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
 }
 
+func TestUpdateSource_Paths(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct{ update, want []string }{
+		"left out":              {nil, []string{"gen", "pb"}},
+		"cleared":               {[]string{}, nil},
+		"nothing but blanks":    {[]string{"", "."}, nil},
+		"written in other ways": {[]string{"./gen/", "gen", "api"}, []string{"gen", "api"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := newTestEnv(t)
+			src, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+				Name: "shop", SourceType: entities.SourceTypeGit, Repository: "https://example.com/shop.git",
+				ImportRoots: []string{"./gen", "", "pb"}, ExcludePrefixes: []string{"./gen", "", "pb"},
+			})
+			require.NoError(t, err)
+
+			_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, ImportRoots: tt.update, ExcludePrefixes: tt.update})
+			require.NoError(t, err)
+
+			got, err := env.svc.GetSource(t.Context(), src.Id)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.want, got.ImportRoots)
+			assert.ElementsMatch(t, tt.want, got.ExcludePrefixes)
+		})
+	}
+}
+
+func TestUpdateSource_ClearingNoPathsBuildsNothingAnew(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
+	_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	env.backdateSchema(t, src.Id)
+
+	_, err = env.svc.UpdateSource(t.Context(), &entities.ProtoSourceUpdate{Id: src.Id, ImportRoots: []string{}, ExcludePrefixes: []string{""}})
+	require.NoError(t, err)
+	env.svc.catchUp(t.Context(), src.Id)
+
+	assert.False(t, env.compiledSinceBackdate(t, src.Id))
+}
+
 func TestUpdateSource_WatchesAChangedPath(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)

@@ -14,6 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
+	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 )
 
 // CreateSource creates a proto source.
@@ -52,6 +53,8 @@ func (s *Service) forgetSource(ctx context.Context, id string) {
 // URL becomes the token.
 func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+
+	in.ImportRoots, in.ExcludePrefixes = protoutils.NormalizeRoots(in.ImportRoots), protoutils.NormalizeRoots(in.ExcludePrefixes)
 
 	if in.Name == "" {
 		return errs.InvalidRequest("a proto source needs a name")
@@ -100,6 +103,7 @@ func (s *Service) ListAllSources(ctx context.Context) (entities.ProtoSources, er
 // UpdateSource updates a proto source. A repository on another server drops the stored token, unless in brings one for it.
 func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpdate) (*entities.ProtoSource, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
+	in.ImportRoots, in.ExcludePrefixes = replacementPaths(in.ImportRoots), replacementPaths(in.ExcludePrefixes)
 
 	// Token wire semantics: nil = no change, empty string = remove.
 	removeToken := in.Token != nil && *in.Token == ""
@@ -158,6 +162,14 @@ func (s *Service) UpdateSource(ctx context.Context, in *entities.ProtoSourceUpda
 		slog.String("name", current.Name))
 
 	return current, nil
+}
+
+// replacementPaths normalizes the paths of an update: nil leaves the stored ones, an empty list clears them.
+func replacementPaths(paths []string) []string {
+	if paths == nil {
+		return nil
+	}
+	return append([]string{}, protoutils.NormalizeRoots(paths)...)
 }
 
 // DeleteSource deletes a proto source with its token, schemas and files; payloads mapped to it stop decoding.

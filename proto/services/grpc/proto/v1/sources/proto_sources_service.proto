@@ -148,11 +148,15 @@ message UpdateSourceRequest {
   // Optional. New access token; an empty one removes the stored token.
   optional string token = 4;
   optional string local_path = 5;
-  // Optional. Override import roots; nil/empty leaves prior value untouched
-  // (use repeated empty string only — semantics are "replace if non-nil list").
-  repeated string import_roots = 6;
-  // Optional. Override exclude prefixes; same semantics as above.
-  repeated string exclude_prefixes = 7;
+  // Optional. New import roots, an empty list for none. Absent leaves the stored ones.
+  optional PathsPatch import_roots = 6;
+  // Optional. New exclude prefixes, an empty list for none. Absent leaves the stored ones.
+  optional PathsPatch exclude_prefixes = 7;
+}
+
+// A list of paths that replaces the stored one.
+message PathsPatch {
+  repeated string values = 1;
 }
 
 message UpdateSourceResponse {
