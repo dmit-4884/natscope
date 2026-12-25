@@ -19,7 +19,7 @@ vi.mock('@/contexts/connection', async (importOriginal) => ({
 vi.mock('@/contexts/objects', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/objects')>()),
   useObjectBuckets: () => ({
-    data: [{ ...bucket, objects: 0 }, { ...bucket, bucket: 'locked' }],
+    data: [{ ...bucket, objects: 0 }, { ...bucket, bucket: 'locked' }, { ...bucket, bucket: 'archive', sealed: true }],
     isLoading: false,
     error: null,
     refetch: vi.fn(),
@@ -33,5 +33,12 @@ describe('ObjectsOverviewPage', () => {
     expect(screen.getByText('files').closest('a')).toHaveTextContent('0 objects · 2.00 KB')
     expect(screen.getByText('locked').closest('a')).toHaveTextContent('locked')
     expect(screen.getByText('locked').closest('a')).not.toHaveTextContent('object')
+  })
+
+  it('marks a sealed bucket', () => {
+    render(<MemoryRouter initialEntries={['/c/conn-1/streams']}><ObjectsOverviewPage /></MemoryRouter>)
+
+    expect(screen.getByText('archive').closest('a')).toHaveTextContent('sealed')
+    expect(screen.getByText('files').closest('a')).not.toHaveTextContent('sealed')
   })
 })

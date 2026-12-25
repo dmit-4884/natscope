@@ -126,8 +126,11 @@ describe('LiveLink', () => {
     expect(feed.getState().link).toEqual({ status: 'reconnecting', error: 'Natscope did not answer in time' })
   })
 
-  it('waits for the user when asking again would not help', async () => {
-    calls[0].fail(refusal(Code.NotFound, 'NATS_STREAM_NOT_FOUND'))
+  it.each([
+    ['the stream is gone', refusal(Code.NotFound, 'NATS_STREAM_NOT_FOUND')],
+    ['a right is missing', refusal(Code.PermissionDenied, 'NATS_PERMISSION_VIOLATION')],
+  ])('waits for the user when asking again would not help: %s', async (_, error) => {
+    calls[0].fail(error)
     await later(60_000)
     expect(calls).toHaveLength(1)
     expect(feed.getState().link).toMatchObject({ status: 'stopped', cause: 'failed', error: 'Refused' })
