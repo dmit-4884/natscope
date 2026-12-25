@@ -303,7 +303,8 @@ type SavedConnection struct {
 	// service, never by clients.
 	Meta *ConnectionMeta
 
-	// SecretsMissing means the secrets the connection was saved with are not in the vault; set by the storage.
+	// SecretsMissing means the secrets the connection was saved with are not in the vault; set by the storage. Clear it to
+	// save the connection as one that never had them.
 	SecretsMissing bool
 }
 
@@ -326,10 +327,19 @@ func SavedConnectionNew(init ...func(*SavedConnection)) *SavedConnection {
 	return c
 }
 
+// secrets lists every secret a login can have, nil for one it does not.
+func (a *AuthConfig) secrets() []*string {
+	a = cmp.Or(a, &AuthConfig{})
+	return []*string{a.Password, a.Token, a.NkeySeed, a.Credentials, a.JWT}
+}
+
+func (a *AuthConfig) hasSecrets() bool {
+	return slices.ContainsFunc(a.secrets(), func(s *string) bool { return s != nil })
+}
+
 // secrets lists every secret the connection can have, nil for one it does not.
 func (c *SavedConnection) secrets() []*string {
-	auth, tls := cmp.Or(c.Auth, &AuthConfig{}), cmp.Or(c.TLS, &TlsConfig{})
-	return []*string{auth.Password, auth.Token, auth.NkeySeed, auth.Credentials, auth.JWT, tls.ClientKey}
+	return append(c.Auth.secrets(), cmp.Or(c.TLS, &TlsConfig{}).ClientKey)
 }
 
 // HasSecrets reports whether the connection has any secret.
@@ -337,18 +347,21 @@ func (c *SavedConnection) HasSecrets() bool {
 	return slices.ContainsFunc(c.secrets(), func(s *string) bool { return s != nil })
 }
 
-// Replaced returns c with all the settings of in, which knows of no secret c has. The secrets stay as long as they go to
-// the same user on servers they went to before; dropped tells that some do not.
+// Replaced returns c with all the settings of in, which knows of no secret c has. The secrets, lost ones too, stay as long
+// as they go to the same user on servers they went to before; dropped tells that some do not.
 func (c *SavedConnection) Replaced(in *SavedConnectionCreate) (next *SavedConnection, dropped bool) {
-	next = convert.Convert(in, &SavedConnection{BaseEntity: c.BaseEntity, Meta: c.Meta, SecretsMissing: c.SecretsMissing})
+	next = convert.Convert(in, &SavedConnection{BaseEntity: c.BaseEntity, Meta: c.Meta})
 	trusted := c.trusts(next.URLs)
-	if trusted && next.Auth != nil && c.Auth != nil && ptr.Unwrap(next.Auth.Username) == ptr.Unwrap(c.Auth.Username) {
+	sameUser := next.Auth == nil || c.Auth == nil || ptr.Unwrap(next.Auth.Username) == ptr.Unwrap(c.Auth.Username)
+	if trusted && sameUser {
 		next.Auth.keepSecrets(c.Auth)
 	}
 	if trusted && next.TLS != nil && c.TLS != nil && next.TLS.ClientCert == nil {
 		next.TLS.ClientCert, next.TLS.ClientKey = c.TLS.ClientCert, c.TLS.ClientKey
 	}
 	next.DropEmptyGroups()
+	next.SecretsMissing = c.SecretsMissing && trusted && sameUser && next.TakesSecrets()
+	dropped = c.SecretsMissing && !next.SecretsMissing
 	now := next.secrets()
 	for i, secret := range c.secrets() {
 		dropped = dropped || secret != nil && now[i] == nil
@@ -382,7 +395,8 @@ func (c *SavedConnection) Tried(in *TestConnectionRequest) (*SavedConnection, er
 }
 
 // checkSecretsStay returns errs.ErrConnectionSecretsForSavedServers when next, an edit of c, takes a secret of c to a
-// server it was not entered for. A secret that typed holds came with the edit.
+// server it was not entered for. A secret that typed holds came with the edit. Lost secrets count too: their vault may
+// come back.
 func (c *SavedConnection) checkSecretsStay(next, typed *SavedConnection) error {
 	if c.trusts(next.URLs) {
 		return nil
@@ -393,7 +407,20 @@ func (c *SavedConnection) checkSecretsStay(next, typed *SavedConnection) error {
 			return errs.ErrConnectionSecretsForSavedServers
 		}
 	}
+	if c.SecretsMissing && c.waitsForSecrets(next, typed) {
+		return errs.ErrConnectionSecretsForSavedServers
+	}
 	return nil
+}
+
+// waitsForSecrets reports whether next, an edit of c, still calls for a secret c has lost and typed does not hold.
+func (c *SavedConnection) waitsForSecrets(next, typed *SavedConnection) bool {
+	sameLogin := c.Auth != nil && next.Auth != nil && next.Auth.Method == c.Auth.Method && c.Auth.Method != AuthMethodNone
+	if sameLogin && !typed.Auth.hasSecrets() {
+		return true
+	}
+	hasCert := func(t *TlsConfig) bool { return t != nil && ptr.Unwrap(t.ClientCert) != "" }
+	return hasCert(c.TLS) && hasCert(next.TLS) && (typed.TLS == nil || typed.TLS.ClientKey == nil)
 }
 
 // trusts reports whether the secrets of c went to every server of urls before.
@@ -437,6 +464,7 @@ func (c *SavedConnection) ApplyUpdate(req *SavedConnectionUpdate) error {
 	if err := c.checkSecretsStay(next, &SavedConnection{Auth: req.Auth, TLS: req.TLS}); err != nil {
 		return err
 	}
+	next.SecretsMissing = c.SecretsMissing && c.trusts(next.URLs)
 	next.Touch()
 	*c = *next
 	return nil

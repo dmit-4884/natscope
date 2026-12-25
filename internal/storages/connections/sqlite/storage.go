@@ -179,9 +179,9 @@ func (s *Storage) add(ctx context.Context, change *vaulted.Change, connections [
 }
 
 // put saves connection and the secrets that differ from those it had before. A connection whose secrets are lost stays
-// marked until it gets new ones or needs none.
+// marked until it gets new ones, needs none or its mark is cleared.
 func (s *Storage) put(ctx context.Context, change *vaulted.Change, before vaulted.Set, connection *entities.SavedConnection) error {
-	if before.Lost() && !connection.TakesSecrets() {
+	if before.Lost() && (!connection.SecretsMissing || !connection.TakesSecrets()) {
 		before = vaulted.Set{}
 	}
 	secrets := secretsOf(connection)

@@ -159,7 +159,7 @@ func (s *ProtoSource) Replaced(in *ProtoSourceCreate) (next *ProtoSource, droppe
 	next.SourceType, next.Repository, next.LocalPath = in.SourceType, in.Repository, in.LocalPath
 	next.WatcherEnabled, next.Enabled = in.WatcherEnabled != nil && *in.WatcherEnabled, !in.Disabled
 	next.ImportRoots, next.ExcludePrefixes = in.ImportRoots, in.ExcludePrefixes
-	return next, s.Token != nil && next.Token == nil
+	return next, (s.Token != nil || s.SecretsMissing) && next.Token == nil && !next.SecretsMissing
 }
 
 // defaultPorts are the ports a repository URL can leave out.

@@ -53,7 +53,9 @@ A connection whose secrets are missing from the vault is marked in **Settings â†
 to connect with it until you enter them again. A proto source whose token is missing is marked in **Settings â†’ Proto
 Files**; it decodes with the schema it has, and Natscope leaves the repository alone until you enter the token again or
 remove it. Natscope logs the names of such connections and proto sources when it starts. Restore the vault from a backup
-to get them all back.
+to get them back, except those you entered again or removed. The rule on
+[new servers](../guide/connections.md#stored-credentials-and-new-servers) holds for lost secrets too: a connection takes
+another server once you enter them again or remove them.
 
 ## What counts as a secret
 
