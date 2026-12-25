@@ -3,20 +3,21 @@ import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useClickOutside } from '@/hooks/useClickOutside'
 import { getErrorMessage } from '@/api/errors'
-import { getServerInfo } from '@/api/stats'
 import {
+  connectionKeys,
   tabPage,
   useActiveConnection,
   useConnectionHealth,
   useConnectionPolicy,
   useConnections,
+  usePrefetchServerInfo,
   useSettingsPaths,
   type ConnectionStatus,
 } from '@/contexts/connection'
 import { ConnectionBadges } from '@/components/connections/ConnectionBadges'
 import { LABEL_STRIPE_CLASSES } from '@/components/connections/labelStyles'
 import { STATUS_VIEW } from '@/components/connections/statusView'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { mappingKeys } from '@/contexts/mappings'
 import { useDelayedTrue } from '@/hooks/useDelayedTrue'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
@@ -58,10 +59,8 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
       await Promise.all([
         refetchHealth(),
         // Invalidate every connection-scoped cache under the prefix.
-        queryClient.invalidateQueries({
-          queryKey: [CONNECTION_QUERY_PREFIX, connectionId],
-        }),
-        queryClient.invalidateQueries({ queryKey: ['mappings'] }),
+        queryClient.invalidateQueries({ queryKey: connectionKeys.data(connectionId) }),
+        queryClient.invalidateQueries({ queryKey: mappingKeys.all }),
       ])
     } finally {
       setIsRefreshing(false)
@@ -91,13 +90,7 @@ export default function CompactHeader({ hasSidebar = true }: CompactHeaderProps)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [showConnectionDropdown])
 
-  const prefetchServerInfo = () => {
-    if (!connectionId) return
-    void queryClient.prefetchQuery({
-      queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'serverInfo'],
-      queryFn: ({ signal }) => getServerInfo(connectionId, signal),
-    })
-  }
+  const prefetchServerInfo = usePrefetchServerInfo(connectionId)
 
   const { pathname } = useLocation()
   const settingsPaths = useSettingsPaths()

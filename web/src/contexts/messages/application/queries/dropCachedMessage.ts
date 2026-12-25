@@ -1,10 +1,10 @@
 import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import type { MessagesResponse } from '@/api/messages'
-import { streamKeys } from '@/contexts/streams'
+import { messageKeys } from './messageKeys'
 
 /** Takes a message that left its stream out of the lists on the screen, and has them read again. */
 export function dropCachedMessage(queryClient: QueryClient, connectionId: string, streamName: string, sequence: number): void {
-  const queryKey = [...streamKeys.messages(connectionId, streamName), 'pages']
+  const queryKey = messageKeys.lists(connectionId, streamName)
   queryClient.setQueriesData<InfiniteData<MessagesResponse, number | null>>(
     { queryKey },
     (data) =>

@@ -1,8 +1,7 @@
 import { getErrorMessage } from '@/api/errors'
-import { getServerInfo, type ServerInfoResponse } from '@/api/stats'
+import type { ServerInfoResponse } from '@/api/stats'
 import { STATUS_VIEW } from '@/components/connections/statusView'
-import { useConnectionHealth } from '@/contexts/connection'
-import { useConnectionQuery } from '@/hooks/useConnectionQuery'
+import { useConnectionHealth, useServerInfo } from '@/contexts/connection'
 import { formatBytes, formatNumber } from '@/utils/formatters'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { Spinner, CloseIcon, Modal, Badge, CopyButton } from '@/components/ui'
@@ -51,11 +50,7 @@ function limitHint(limit: number, format: (n: number) => string): string {
 }
 
 export default function ServerInfo({ connectionId, onClose }: Props) {
-  const { data, isLoading, error, refetch } = useConnectionQuery({
-    key: ['serverInfo'],
-    connectionId,
-    fetcher: (signal) => getServerInfo(connectionId, signal),
-  })
+  const { data, isLoading, error, refetch } = useServerInfo(connectionId)
   const { status, rtt } = useConnectionHealth(connectionId)
 
   return (

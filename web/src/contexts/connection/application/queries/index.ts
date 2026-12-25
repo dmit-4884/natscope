@@ -6,4 +6,6 @@ export {
   useServerCapabilities,
   type CapabilityKey,
 } from './useServerCapabilities'
+export { connectionKeys } from './connectionKeys'
+export { usePrefetchServerInfo, useServerInfo } from './useServerInfo'
 export { useCliContexts } from './useCliContexts'

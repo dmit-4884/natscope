@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { focusManager, useQueryClient } from '@tanstack/react-query'
+import { mappingKeys } from '@/contexts/mappings'
 import { onTabMessage, rereadSharedData } from '@/hooks/sharedData'
 import { unshareConnectionDrafts } from '@/stores/drafts/draftStore'
 import { forgetConnectionData } from '../connectionData'
@@ -33,7 +34,7 @@ export function useSharedData(): void {
       focusManager.subscribe((focused) => {
         // The mappings alone: a return to the tab is no reason to decode every message again.
         if (focused) rereadSharedData(queryClient, ['connections', 'settings', 'templates', 'bookmarks'])
-        if (focused) void queryClient.invalidateQueries({ queryKey: ['mappings'] })
+        if (focused) void queryClient.invalidateQueries({ queryKey: mappingKeys.all })
       }),
     [queryClient],
   )

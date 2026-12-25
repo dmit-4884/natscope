@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { messageKeys } from './messageKeys'
 import { readStored, type MessageIdentity } from './storedMessage'
 
 /**
@@ -11,7 +11,7 @@ export function storedMessageQuery(connectionId: string | null, streamName: stri
   // A caller may pass a whole message, whose payload has no place in a key.
   const identity = message && { sequence: message.sequence, timestamp: message.timestamp }
   return queryOptions({
-    queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'messages', streamName, 'stored', identity, maxPayloadBytes],
+    queryKey: messageKeys.stored(connectionId, streamName, identity, maxPayloadBytes),
     queryFn: ({ signal }) => readStored(connectionId!, streamName!, identity!, signal, maxPayloadBytes),
     enabled: !!connectionId && !!streamName && identity !== null,
     staleTime: 0,
@@ -23,7 +23,7 @@ export function useStoredMessage(connectionId: string | null, streamName: string
     ...storedMessageQuery(connectionId, streamName, message, maxPayloadBytes),
     // The beginning of the payload stays until all of it is there.
     placeholderData: (previous, query) => {
-      const before = query?.queryKey[5] as MessageIdentity | null | undefined
+      const before = query?.queryKey[5]
       return before?.sequence === message?.sequence && before?.timestamp === message?.timestamp ? previous : undefined
     },
     refetchOnWindowFocus: true,

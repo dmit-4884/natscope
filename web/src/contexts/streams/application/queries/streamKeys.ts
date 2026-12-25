@@ -18,6 +18,6 @@ export const streamKeys = {
   consumers: (connectionId: string | null | undefined, name: string) =>
     [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'consumers', name] as const,
   // Prefix key matching every paged/filtered messages query for a stream.
-  messages: (connectionId: string | null | undefined, name: string) =>
+  messages: (connectionId: string | null | undefined, name: string | null) =>
     [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'messages', name] as const,
 }

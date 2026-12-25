@@ -3,7 +3,7 @@ import { toast } from '@/utils/toast'
 import * as api from '@/api/management'
 import { describeUpdateFailure } from '@/api/configChanged'
 import { describeFailure, getErrorReason } from '@/api/errors'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { streamKeys } from '@/contexts/streams'
 import type { KVBucketConfig, KVBucketUpdate } from '@/types/management'
 import { keyChanged } from '../keyChanged'
 import { kvKeys } from '../queries/kvKeys'
@@ -14,9 +14,7 @@ function invalidateAllKVViews(queryClient: QueryClient, connectionId: string | u
   if (bucket) {
     queryClient.invalidateQueries({ queryKey: kvKeys.bucket(connectionId, bucket) })
   }
-  queryClient.invalidateQueries({
-    queryKey: [CONNECTION_QUERY_PREFIX, connectionId ?? null, 'streams'],
-  })
+  queryClient.invalidateQueries({ queryKey: streamKeys.list(connectionId) })
 }
 
 export function useCreateKVBucket(connectionId: string | undefined) {

@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query'
 import { getConnections, type SavedConnection } from '@/api/connections'
 import { clearRequestHistory } from '@/contexts/messages'
 import { tellTabs } from '@/hooks/sharedData'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { dropConfigEdits } from '@/stores/drafts/editorDrafts'
 import { closeOpenMessages } from '@/stores/drafts/messagesView'
 import { stableJson } from '@/utils/stableJson'
@@ -18,7 +17,7 @@ export function forgetConnectionData(queryClient: QueryClient, connectionId: str
   closeOpenMessages(connectionId)
   dropConfigEdits(connectionId)
   clearRequestHistory(queryClient, connectionId)
-  void queryClient.resetQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
+  void queryClient.resetQueries({ queryKey: connectionKeys.data(connectionId) })
 }
 
 /** Call it after an edit that `leadsElsewhere`. */

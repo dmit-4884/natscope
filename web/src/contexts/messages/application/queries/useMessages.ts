@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { getMessages, type GetMessagesParams } from '@/api/messages'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { historyId } from '@/shared/domain/sequence'
 import type { Message } from '@/types/nats'
+import { messageKeys } from './messageKeys'
 
 type PageQuery = Pick<GetMessagesParams, 'subject_filter' | 'start_seq' | 'start_time' | 'direction'> & { limit: number }
 
@@ -13,7 +13,7 @@ type PageQuery = Pick<GetMessagesParams, 'subject_filter' | 'start_seq' | 'start
  */
 export function useMessages(connectionId: string | null, streamName: string | null, { limit, ...query }: PageQuery, enabled = true) {
   const pages = useInfiniteQuery({
-    queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'messages', streamName, 'pages', query, limit],
+    queryKey: messageKeys.list(connectionId, streamName, query, limit),
     queryFn: ({ pageParam, signal }) =>
       getMessages(
         streamName!,

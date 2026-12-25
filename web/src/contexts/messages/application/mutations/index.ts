@@ -9,3 +9,4 @@ export {
 } from './useRequestMessage'
 export { useCorePublish } from './useCorePublish'
 export { useDeleteMessage } from './useDeleteMessage'
+export { usePublishMessage } from './usePublishMessage'

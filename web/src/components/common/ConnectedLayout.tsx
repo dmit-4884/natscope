@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, Outlet } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  connectionKeys,
   isConnectionGone,
   rememberTabPage,
   useActiveConnection,
@@ -10,7 +11,6 @@ import {
 } from '@/contexts/connection'
 import type { SavedConnection } from '@/api/connections'
 import { rereadSharedData } from '@/hooks/sharedData'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { isSettingsPath } from '@/utils/paths'
 import { toast } from '@/utils/toast'
 import { Spinner } from '@/components/ui'
@@ -41,7 +41,7 @@ function useServerMoves(connection: SavedConnection | null, url: string | undefi
     last.current = { connectionId, url }
     if (previous?.connectionId !== connectionId || previous.url === url) return
     toast.info(`${name} went over from ${previous.url} to ${url}`)
-    void queryClient.invalidateQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connectionId] })
+    void queryClient.invalidateQueries({ queryKey: connectionKeys.data(connectionId) })
   }, [connectionId, name, url, queryClient])
 }
 

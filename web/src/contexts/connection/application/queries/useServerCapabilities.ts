@@ -1,5 +1,4 @@
-import { getServerInfo } from '@/api/stats'
-import { useConnectionQuery } from '@/hooks/useConnectionQuery'
+import { useServerInfo } from './useServerInfo'
 
 export type CapabilityKey =
   | 'consumerPause'
@@ -49,18 +48,11 @@ const CAPABILITIES_STALE_TIME_MS = 5 * 60_000
 
 /**
  * Version-gated feature support of the active connection's server.
- * Shares the ['serverInfo'] connection-scoped cache entry with the
- * ServerInfo modal, so at most one RPC is in flight.
  */
 export function useServerCapabilities(
   connectionId: string | null | undefined,
 ): UseServerCapabilitiesResult {
-  const { data } = useConnectionQuery({
-    key: ['serverInfo'],
-    connectionId,
-    fetcher: (signal) => getServerInfo(connectionId!, signal),
-    staleTime: CAPABILITIES_STALE_TIME_MS,
-  })
+  const { data } = useServerInfo(connectionId ?? null, CAPABILITIES_STALE_TIME_MS)
 
   const caps = data?.capabilities
   const capabilities: ServerCapabilities | undefined = caps

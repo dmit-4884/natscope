@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
+import { objectKeys } from '@/contexts/objects'
+import { streamKeys } from '@/contexts/streams'
 import { useDialogA11y } from '@/hooks/useDialogA11y'
 import { useCompactLayout } from '@/hooks/useMediaQuery'
 import { usePreferencesStore } from '@/stores/preferencesStore'
@@ -134,13 +135,13 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
 
   const invalidateStreams = useCallback(() => {
     queryClient.invalidateQueries({
-      queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'streams'],
+      queryKey: streamKeys.list(connectionId),
     })
   }, [queryClient, connectionId])
 
   const invalidateObjects = useCallback(() => {
     queryClient.invalidateQueries({
-      queryKey: [CONNECTION_QUERY_PREFIX, connectionId, 'objects', 'buckets'],
+      queryKey: objectKeys.buckets(connectionId),
     })
   }, [queryClient, connectionId])
 

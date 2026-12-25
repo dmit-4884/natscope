@@ -1,19 +1,16 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CONNECTION_QUERY_PREFIX } from '@/hooks/useConnectionQuery'
 import { useStillCurrent } from '@/hooks/useStillCurrent'
 import { useSubmit } from '@/hooks/useSubmit'
 import { onSubmitShortcut } from '@/hooks/submitShortcut'
 import { toast } from '@/utils/toast'
-import { describeFailure, getErrorMessage } from '@/api/errors'
-import { publishMessage, validateJSON, type PublishRequest, type ValidationResult } from '@/api/publish'
+import { getErrorMessage } from '@/api/errors'
+import { validateJSON, type ValidationResult } from '@/api/publish'
 import { getProtoMessageExample } from '@/api/proto'
 import { getMessages } from '@/api/messages'
 import { formatBytes } from '@/utils/formatters'
 import { useTypeDescription } from '@/contexts/proto'
-import { isMappingChanged } from '@/api/configChanged'
-import { mappingKeys, useSubjectMapping } from '@/contexts/mappings'
-import { streamKeys } from '@/contexts/streams'
+import { useSubjectMapping } from '@/contexts/mappings'
+import { usePublishMessage } from '@/contexts/messages'
 import { DraftNotKept } from '@/components/common/DraftNotKept'
 import { MappingLookupNotice } from '@/components/common/MappingLookupNotice'
 import TemplateJsonEditor from '@/components/common/TemplateJsonEditor'
@@ -120,7 +117,6 @@ export default function PublishContent({
   const setMessageJson = (json: string) => onDraftChange({ messageJson: json })
   const setHeaders = (next: HeaderEntry[]) => onDraftChange({ headers: next })
 
-  const queryClient = useQueryClient()
 
   const patternHasWildcards = useMemo(() => hasWildcards(subjectPattern), [subjectPattern])
   const patternSegments = useMemo(() => parsePattern(subjectPattern), [subjectPattern])
@@ -179,36 +175,7 @@ export default function PublishContent({
   const { data: protoDescription, isLoading: protoLoading } = useTypeDescription(sourceId ?? null, messageType ?? null, true, schemaFingerprint, SCHEMA_REFRESH_MS)
   const protoMessage = protoDescription?.messages[0]
 
-  const publishMutation = useMutation({
-    mutationFn: ({ request }: { request: PublishRequest; streamName: string; on: string; repeats: boolean }) => publishMessage(request),
-    onSuccess: (response, { on, request, repeats }) => {
-      if (request.without_ack) {
-        toast.success(`Message sent to ${response.stream}${on}. The stream has No Ack on, so NATS does not confirm it.`)
-        return
-      }
-      const counter = response.counter_value !== undefined ? ` · counter is now ${response.counter_value}` : ''
-      toast.success(`Message published to ${response.stream}${on}, sequence: ${response.sequence}${counter}`)
-      if (repeats) toast.info(`The schedule runs until you delete message #${response.sequence}.`)
-      if (response.duplicate) {
-        toast.warning('Message was a duplicate (matched Nats-Msg-Id within the dedup window)')
-      }
-      if (response.history_error) {
-        toast.warning(`The message is published but missing from the publish history: ${response.history_error}`)
-      }
-    },
-    onError: (error, { streamName: stream, on }) => {
-      toast.error(describeFailure(`publish to ${stream}${on}`, error))
-      if (isMappingChanged(error)) void queryClient.invalidateQueries({ queryKey: mappingKeys.all })
-    },
-    // After an error too: a publish that timed out may still have reached the stream.
-    onSettled: (response, _error, sent) => {
-      const connection = sent.request.connection_id
-      const stream = response?.stream ?? sent.streamName
-      queryClient.invalidateQueries({ queryKey: [CONNECTION_QUERY_PREFIX, connection, 'publishHistory'] })
-      queryClient.invalidateQueries({ queryKey: streamKeys.messages(connection, stream) })
-      queryClient.invalidateQueries({ queryKey: streamKeys.detail(connection, stream) })
-    },
-  })
+  const publishMutation = usePublishMessage()
 
   useEffect(() => {
     if (!messageJson.includes('{{')) return
