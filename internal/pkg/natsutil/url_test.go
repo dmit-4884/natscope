@@ -166,6 +166,22 @@ func TestSplitCredentialsUnparseableWithUserinfoIsRejected(t *testing.T) {
 	}
 }
 
+// TestSplitCredentials_ACommaInThePassword checks both halves of an address that its password cuts into two servers.
+func TestSplitCredentials_ACommaInThePassword(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"nats://bob:s3cr3t,x@h1:4222", "bob:s3cr3t,x@h1:4222", "tls://h0:4222,nats://bob:1s3cr3t,x@h1", "wss://bob:s3cr3t,x@h1/nats"} {
+		_, _, err := SplitCredentials([]string{raw})
+
+		require.ErrorIs(t, err, errs.ErrConnectionURLInvalid, raw)
+		assert.NotContains(t, err.Error(), "s3cr3t")
+		assert.Contains(t, err.Error(), "%2C")
+	}
+	for _, raw := range []string{"nats://[::1]:4222", "[fe80::1]:4222", "h", "h:4222", "wss://h:443/a:b", "nats://bob:s3cr3t%2Cx@h1:4222"} {
+		_, _, err := SplitCredentials([]string{raw})
+		require.NoError(t, err, raw)
+	}
+}
+
 func TestStripCredentialsMasksWhatItCannotParse(t *testing.T) {
 	t.Parallel()
 

@@ -74,7 +74,7 @@ const DOMAIN_REASON_LABELS: Record<string, string> = {
   CLI_CONTEXTS_HOST_DISABLED: "Other machines may reach this Natscope, so it does not read this host's nats CLI contexts: upload the files instead",
   CONNECTION_READ_ONLY: 'This connection is read-only. Turn it off in the connection settings to make changes',
   CONNECTION_NAME_REQUIRED: 'Connection name is required',
-  CONNECTION_URL_INVALID: 'A server URL is invalid. Write / ? # and @ in a password as %2F %3F %23 and %40',
+  CONNECTION_URL_INVALID: 'A server URL is invalid. Write , / ? # and @ in a password as %2C %2F %3F %23 and %40',
   CONNECTION_LABEL_INVALID: 'A label is at most 16 characters, without control characters, in one of the offered colors',
   CONNECTION_URL_CREDENTIALS_MIXED:
     'Server URLs embed different credentials — use one set, or move them to the auth fields',

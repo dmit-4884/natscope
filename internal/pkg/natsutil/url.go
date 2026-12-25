@@ -27,7 +27,7 @@ type URLCredentials struct {
 // entry may list several servers separated by commas, as nats.go accepts; each
 // becomes a URL of its own. URLs embedding different credentials yield
 // [errs.ErrConnectionURLCredentialsMixed]. A URL with "@" that fails to parse
-// or holds one behind the host yields [errs.ErrConnectionURLInvalid].
+// or holds one behind the host, and one whose port is no number, yield [errs.ErrConnectionURLInvalid].
 func SplitCredentials(urls []string) ([]string, *URLCredentials, error) {
 	if len(urls) == 0 {
 		return urls, nil, nil
@@ -113,6 +113,10 @@ func MaskURLs(urls []string) string {
 // A URL with "@" that still fails to parse, or whose password a delimiter has cut, returns [errs.ErrConnectionURLInvalid].
 func splitOne(raw string) (string, *URLCredentials, error) {
 	if !strings.Contains(raw, "@") {
+		// The comma of a password makes two servers of one, and the first ends in the beginning of the password.
+		if m := wordAsPort.FindStringSubmatch(raw); m != nil {
+			return "", nil, invalidURL(m[1] + maskedUserinfo)
+		}
 		return raw, nil, nil
 	}
 
@@ -124,7 +128,7 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 
 	u, err := url.Parse(target)
 	if err != nil || hasStrayCredentials(u) {
-		return "", nil, fmt.Errorf("%w: %q (write / ? # and @ in a password as %%2F %%3F %%23 and %%40)", errs.ErrConnectionURLInvalid, MaskURL(raw))
+		return "", nil, invalidURL(MaskURL(raw))
 	}
 	if u.User == nil {
 		return raw, nil, nil
@@ -146,6 +150,13 @@ func splitOne(raw string) (string, *URLCredentials, error) {
 	default:
 		return cleaned, nil, nil
 	}
+}
+
+// wordAsPort matches an address whose port is no number, up to the port.
+var wordAsPort = regexp.MustCompile(`^((?:[a-zA-Z]+://)?[^:/?#\[\]]+:)[^/?#]*[^0-9/?#]`)
+
+func invalidURL(masked string) error {
+	return fmt.Errorf("%w: %q (write , / ? # and @ in a password as %%2C %%2F %%3F %%23 and %%40)", errs.ErrConnectionURLInvalid, masked)
 }
 
 // hasStrayCredentials reports an "@" behind the host. Only a WebSocket address has a path, so in any other one a "/", "?"
