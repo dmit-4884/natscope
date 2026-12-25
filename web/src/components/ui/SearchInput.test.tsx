@@ -92,6 +92,27 @@ describe('SearchInput', () => {
     expect(field().value).toBe('ab')
   })
 
+  describe('on a page too slow to show every text', () => {
+    const show = (value: string) => <SearchInput value={value} onChange={() => undefined} debounce={0} />
+
+    it('takes a text from elsewhere that it had skipped', () => {
+      const { rerender } = render(show(''))
+      for (const text of ['o', '', 'o']) type(text)
+      rerender(show('o'))
+      rerender(show('')) // a link to the page without a search
+      expect(field().value).toBe('')
+    })
+
+    it('keeps a key typed while an older text comes', () => {
+      const { rerender } = render(show(''))
+      for (const text of ['o', '', 'o', 'or']) type(text)
+      for (const text of ['o', '', 'o', 'or']) {
+        rerender(show(text))
+        expect(field().value).toBe('or')
+      }
+    })
+  })
+
   it('reports a pause in typing once, and nothing when it opens', async () => {
     const onChange = vi.fn()
     function Owner() {

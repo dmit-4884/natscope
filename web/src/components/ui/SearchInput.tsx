@@ -75,10 +75,11 @@ export function SearchInput({
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout>>()
   /** What the field has reported and not seen in `value` yet, oldest first. */
   const reported = useRef<string[]>([])
-  const latest = useRef({ value, onChange })
+  const latest = useRef({ value, onChange, text: localValue })
   useLayoutEffect(() => {
-    latest.current = { value, onChange }
+    latest.current = { value, onChange, text: localValue }
   })
+  const shown = useRef(value)
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -91,8 +92,12 @@ export function SearchInput({
   // A value kept in the address comes back after the page has drawn itself anew, when the user may have typed on. Only a
   // value that did not come from this field takes the place of its text.
   useEffect(() => {
+    const before = shown.current
+    shown.current = value
+    // A slow page skips some of the texts. Once it shows the newest one, and the user has not typed on, those are not to come.
+    const hasCaughtUp = before === reported.current.at(-1) && before === latest.current.text
     const own = reported.current.indexOf(value)
-    if (own >= 0) {
+    if (own >= 0 && !hasCaughtUp) {
       reported.current.splice(0, own + 1)
       return
     }
