@@ -12,8 +12,6 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/altessa-s/go-atlas-core/retry"
-
 	"github.com/dmit-4884/natscope/internal/errs"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
@@ -105,7 +103,7 @@ func (c *Client) resolveSeqByTimeDirect(
 	target time.Time,
 ) (uint64, error) {
 	nextPresent := func(seq uint64) (uint64, time.Time, bool, error) {
-		msg, err := c.nextMsgWithRetry(ctx, stream, seq, everySubject)
+		msg, err := c.getMsgWithRetry(ctx, stream, seq, jetstream.WithGetMsgSubject(everySubject))
 		if err != nil {
 			// No present message at/after seq — treat as past the end.
 			if errors.Is(err, jetstream.ErrMsgNotFound) {
@@ -121,35 +119,6 @@ func (c *Client) resolveSeqByTimeDirect(
 		return 0, wrapErr(err)
 	}
 	return seq, nil
-}
-
-// nextMsgWithRetry is a next-by-subject GetMsg with getMsgWithRetry's transient
-// retry behavior (ErrMsgNotFound terminal, parent-ctx cancel aborts).
-func (c *Client) nextMsgWithRetry(
-	ctx context.Context,
-	stream jetstream.Stream,
-	seq uint64,
-	subject string,
-) (*jetstream.RawStreamMsg, error) {
-	var msg *jetstream.RawStreamMsg
-	err := retry.Do(ctx, func(ctx context.Context) error {
-		attemptCtx, cancel := corecontext.WithMaxTimeout(ctx, perAttemptTimeout)
-		defer cancel()
-		got, err := stream.GetMsg(attemptCtx, seq, jetstream.WithGetMsgSubject(subject))
-		if err != nil {
-			return err
-		}
-		msg = got
-		return nil
-	},
-		retry.WithMaxAttempts(transientFetchRetries),
-		retry.WithNextDelay(func(int, error) time.Duration { return transientFetchBackoff }),
-		retry.WithShouldRetry(fetchRetryable(ctx)),
-	)
-	if err != nil {
-		return nil, wrapErr(noAnswer(err))
-	}
-	return msg, nil
 }
 
 // resolveSeqByTimeConsumer uses an ephemeral DeliverByStartTime consumer for

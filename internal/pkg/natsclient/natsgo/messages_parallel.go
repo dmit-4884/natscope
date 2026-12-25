@@ -104,12 +104,13 @@ func (c *Client) getMsgWithRetry(
 	ctx context.Context,
 	stream jetstream.Stream,
 	seq uint64,
+	opts ...jetstream.GetMsgOpt,
 ) (*jetstream.RawStreamMsg, error) {
 	var msg *jetstream.RawStreamMsg
 	err := retry.Do(ctx, func(ctx context.Context) error {
 		attemptCtx, cancel := corecontext.WithMaxTimeout(ctx, perAttemptTimeout)
 		defer cancel()
-		got, err := stream.GetMsg(attemptCtx, seq)
+		got, err := stream.GetMsg(attemptCtx, seq, opts...)
 		if err != nil {
 			return err
 		}

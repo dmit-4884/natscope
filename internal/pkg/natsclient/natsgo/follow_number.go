@@ -119,7 +119,7 @@ func (f *follower) readTo(ctx context.Context, info *jetstream.StreamInfo, shelf
 
 // lastMissing finds where a run of missing messages that reaches end stops, no further than last.
 func (f *follower) lastMissing(ctx context.Context, end, last uint64) (uint64, error) {
-	next, err := f.c.nextMsgWithRetry(ctx, f.stream, end+1, everySubject)
+	next, err := f.c.getMsgWithRetry(ctx, f.stream, end+1, jetstream.WithGetMsgSubject(everySubject))
 	switch {
 	case errors.Is(err, jetstream.ErrMsgNotFound):
 		return last, nil

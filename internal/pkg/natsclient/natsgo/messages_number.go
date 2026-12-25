@@ -296,7 +296,7 @@ func (r *numberReader) readLanes(ctx context.Context, start, end uint64, count, 
 
 // next asks for the first message at or after seq, nil when there is none.
 func (r *numberReader) next(ctx context.Context, seq uint64) (*jetstream.RawStreamMsg, error) {
-	msg, err := r.c.nextMsgWithRetry(ctx, r.stream, seq, r.filter)
+	msg, err := r.c.getMsgWithRetry(ctx, r.stream, seq, jetstream.WithGetMsgSubject(r.filter))
 	switch {
 	case errors.Is(err, jetstream.ErrMsgNotFound):
 		return nil, nil //nolint:nilnil // nil, nil means that no message follows
