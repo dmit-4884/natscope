@@ -24,10 +24,4 @@ type Service interface {
 
 	// SetCallback sets the function to call when changes are detected.
 	SetCallback(cb ChangeCallback)
-
-	// Start begins the event loop.
-	Start() error
-
-	// Stop shuts down the watcher and all watches.
-	Stop()
 }
