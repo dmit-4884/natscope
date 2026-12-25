@@ -6,6 +6,7 @@ package proto
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime"
@@ -56,6 +57,10 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 		return r
 	}
 	msg, offset, err := protoutils.Unframe(data, framing)
+	if errors.Is(err, protoutils.ErrInflatedTooLarge) {
+		r.Error = tooLargeReason
+		return r
+	}
 	if err != nil {
 		r.Error = fmt.Sprintf("Cannot unwrap the %s framing: %v", framing.Kind, err)
 		return r
@@ -67,7 +72,12 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 		return r
 	}
 	if framing.Kind == entities.FramingNone {
-		for _, w := range protoutils.FindFramings(data) {
+		framed, err := protoutils.FindFramings(data)
+		if err != nil {
+			r.Error = tooLargeReason
+			return r
+		}
+		for _, w := range framed {
 			if inner := snap.Schema.Decode(md, w.Message); inner.Complete() || (inner.Declared && w.Framing.Kind != entities.FramingDelimited) {
 				r.Status, r.Framing = entities.DecodeMismatch, w.Framing
 				r.Error = fmt.Sprintf("The payload is in %s framing: set that framing on the mapping.", framingNames[w.Framing.Kind])
@@ -91,6 +101,17 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 		r.Error = fmt.Sprintf("The field at byte %d breaks: %v", r.ValidBytes, d.Err)
 	}
 	return r
+}
+
+const (
+	// tooLargeReason is what a person reads for protoutils.ErrInflatedTooLarge.
+	tooLargeReason = "The compressed message is over 4 MiB unpacked, the most Natscope decompresses, so it is shown as it came."
+
+	tooManyTypesReason = "The payload is too large to try every message type on it: open Detect type, or add a mapping for the subject."
+)
+
+func undecoded(reason string) *entities.DecodeResult {
+	return &entities.DecodeResult{Status: entities.DecodeFailed, Error: reason}
 }
 
 var framingNames = map[entities.FramingKind]string{
@@ -137,7 +158,8 @@ func (s *Service) DecodeMessages(ctx context.Context, messages []*entities.Messa
 	if detect {
 		var undetected []*entities.Message
 		for _, msg := range messages {
-			if msg.Decoding == nil && msg.ContentType == entities.ContentTypeBinary && dec.learned(msg.Subject) {
+			hasType := msg.Decoding != nil && msg.Decoding.MessageType != ""
+			if !hasType && msg.ContentType == entities.ContentTypeBinary && dec.learned(msg.Subject) {
 				undetected = append(undetected, msg)
 			}
 		}

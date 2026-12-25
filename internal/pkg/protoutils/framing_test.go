@@ -107,18 +107,27 @@ func TestUnframe_CompressedGRPC(t *testing.T) {
 	assert.Equal(t, -1, offset, "inflated bytes don't map onto the payload")
 }
 
-func TestUnframe_RejectsGzipBomb(t *testing.T) {
+func TestUnframe_InflatesUpTo4MiB(t *testing.T) {
 	t.Parallel()
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	_, err := zw.Write(make([]byte, 17<<20))
-	require.NoError(t, err)
-	require.NoError(t, zw.Close())
-	header := []byte{1, 0, 0, 0, 0}
-	binary.BigEndian.PutUint32(header[1:], uint32(buf.Len()))
+	frame := func(size int) []byte {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, err := zw.Write(make([]byte, size))
+		require.NoError(t, err)
+		require.NoError(t, zw.Close())
+		header := []byte{1, 0, 0, 0, 0}
+		binary.BigEndian.PutUint32(header[1:], uint32(buf.Len()))
+		return append(header, buf.Bytes()...)
+	}
 
-	_, _, err = protoutils.Unframe(append(header, buf.Bytes()...), entities.Framing{Kind: entities.FramingGRPC})
-	require.ErrorContains(t, err, "inflates past")
+	got, _, err := protoutils.Unframe(frame(4<<20), entities.Framing{Kind: entities.FramingGRPC})
+	require.NoError(t, err)
+	assert.Len(t, got, 4<<20)
+
+	_, _, err = protoutils.Unframe(frame(4<<20+1), entities.Framing{Kind: entities.FramingGRPC})
+	require.ErrorIs(t, err, protoutils.ErrInflatedTooLarge)
+	_, err = protoutils.FindFramings(frame(4<<20 + 1))
+	require.ErrorIs(t, err, protoutils.ErrInflatedTooLarge)
 }
 
 func TestUnframe_Rejects(t *testing.T) {
@@ -169,7 +178,9 @@ func TestFindFramings(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var got []entities.Framing
-			for _, w := range protoutils.FindFramings(tt.data) {
+			framings, err := protoutils.FindFramings(tt.data)
+			require.NoError(t, err)
+			for _, w := range framings {
 				got = append(got, w.Framing)
 			}
 			assert.Equal(t, tt.want, got)

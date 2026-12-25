@@ -4,9 +4,11 @@
 package proto
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -298,6 +300,34 @@ func TestGeneralizeSubject(t *testing.T) {
 			assert.Equal(t, tt.want, generalizeSubject(tt.subject))
 		})
 	}
+}
+
+// Hundreds of types can fit a dense payload, and each of them would read it anew.
+func TestDetect_APayloadTooLargeForEveryType(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t)
+	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
+	var file strings.Builder
+	file.WriteString("syntax = \"proto3\";\npackage many;\n")
+	for i := range 300 {
+		fmt.Fprintf(&file, "message List%d { repeated int64 ids = 1; string note = 2; }\n", i)
+	}
+	src, _ := env.createLocal(t, map[string]string{"many.proto": file.String()})
+	_, _, err := env.svc.RefreshSource(t.Context(), src.Id)
+	require.NoError(t, err)
+	dense := bytes.Repeat([]byte{0x08, 0x01}, 1<<20)
+
+	got := detectWith(t, env, "dense", dense)
+	require.NotNil(t, got)
+	assert.Equal(t, entities.DecodeFailed, got.Status)
+	assert.Equal(t, tooManyTypesReason, got.Error)
+
+	candidates, err := env.svc.DetectTypes(t.Context(), dense, "", 3)
+	require.NoError(t, err)
+	require.Len(t, candidates, 3, "a person still gets the likeliest types")
+	assert.Zero(t, candidates[0].UnknownBytes)
+
+	assert.Nil(t, detectWith(t, env, "small", dense[:200]), "every type was tried, and they all fit alike")
 }
 
 func TestConfident(t *testing.T) {

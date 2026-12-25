@@ -94,13 +94,14 @@ Natscope strips it before decoding and adds it back when you publish.
 
 | Framing | Bytes around the message |
 |---------|--------------------------|
-| **gRPC frame** | A compression flag and a 4-byte length. Natscope inflates gzip-compressed frames. |
+| **gRPC frame** | A compression flag and a 4-byte length. Natscope inflates gzip-compressed frames of up to 4 MiB unpacked. |
 | **Confluent Schema Registry** | A magic byte, the 4-byte schema id and the message indexes. Set the schema id the producer uses. |
 | **Varint length-delimited** | A varint length, as written by `writeDelimitedTo`. |
 | **Custom prefix and suffix bytes** | Fixed bytes before and after the message, entered as hex. |
 
 When a payload is a gRPC frame, a Confluent message or length-delimited and its mapping sets no framing, the message
-viewer names the framing to set.
+viewer names the framing to set. A compressed gRPC message that takes more than 4 MiB unpacked stays as it came, and the
+viewer says why.
 
 ### Pin a schema version
 
@@ -127,7 +128,8 @@ message type by how well the payload decodes as it, with a fit score and a decod
 click **Decode as this type**, or save it as a mapping under a pattern you choose.
 
 Natscope looks for a message inside gRPC, Confluent and length-delimited framing as well, and saves the framing it found
-with the mapping. It remembers the detected type per subject and forgets it when a schema reloads. Turn detection off
+with the mapping. When a payload is too large to try every type on it, the viewer says so; **Detect type** then ranks the
+likeliest ones. Natscope remembers the detected type per subject and forgets it when a schema reloads. Turn detection off
 under **Settings → Preferences → Messages → Detect message types**.
 
 ## Read a payload
@@ -145,7 +147,7 @@ One bad value does not hide the rest of the message. Notices above the payload s
 - **Values outside the rules of their type**: a `Timestamp` holding milliseconds, a `Duration` with two signs, text that is
   not UTF-8. Natscope shows the plain fields of the value, such as `seconds` and `nanos`.
 - **Types missing from the schemas**: a `google.protobuf.Any` holds a type none of your sources define. Its bytes show as
-  base64 next to `@type`.
+  base64 next to `@type`. So do those of an `Any` inside 32 others.
 - **Decoded the first N bytes**: the payload breaks partway through. Natscope shows what decoded before
   the break and the error that stopped it.
 

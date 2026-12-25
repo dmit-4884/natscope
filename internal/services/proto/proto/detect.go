@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 )
@@ -31,9 +32,10 @@ var (
 type candidate struct {
 	protoutils.Candidate
 
-	snap    *registry.Snapshot
-	framing entities.Framing
-	message []byte
+	detection *protoutils.Detection
+	snap      *registry.Snapshot
+	framing   entities.Framing
+	message   []byte
 }
 
 func (c candidate) typeName() string { return string(c.Message.FullName()) }
@@ -44,9 +46,12 @@ func (s *Service) DetectTypes(ctx context.Context, data []byte, sourceID string,
 	if err != nil {
 		return nil, err
 	}
-	ranked := rankTypes(snaps, data, limit, false)
+	ranked, _, err := rankTypes(snaps, data, limit, false)
+	if err != nil {
+		return nil, errs.InvalidRequest(tooLargeReason)
+	}
 	out := make([]entities.TypeCandidate, 0, limit)
-	for _, c := range ranked[:min(len(ranked), limit)] {
+	for _, c := range wholeScores(ranked[:min(len(ranked), limit)]) {
 		out = append(out, entities.TypeCandidate{
 			SourceID:       c.snap.SourceID,
 			SourceRevision: c.snap.Revision,
@@ -60,19 +65,42 @@ func (s *Service) DetectTypes(ctx context.Context, data []byte, sourceID string,
 	return out, nil
 }
 
-// rankTypes ranks the types of snaps by how well data decodes as each, bare or inside a framing whose header it has.
-func rankTypes(snaps []*registry.Snapshot, data []byte, perSource int, declaredOnly bool) []candidate {
-	var out []candidate
-	for _, w := range append([]protoutils.Wrapped{{Message: data}}, protoutils.FindFramings(data)...) {
+// rankTypes ranks the types of snaps by how well data decodes as each, bare or inside a framing whose header it has;
+// cutShort reports that data was too large to try them all.
+func rankTypes(snaps []*registry.Snapshot, data []byte, perSource int, declaredOnly bool) (out []candidate, cutShort bool, err error) {
+	framed, err := protoutils.FindFramings(data)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, w := range append([]protoutils.Wrapped{{Message: data}}, framed...) {
+		detection := protoutils.NewDetection(w.Message)
 		for _, snap := range snaps {
-			for _, c := range snap.Schema.DetectTypes(w.Message, snap.Descriptor.MessageTypes, perSource, declaredOnly) {
-				out = append(out, candidate{Candidate: c, snap: snap, framing: w.Framing, message: w.Message})
+			for _, c := range detection.Types(snap.Schema, snap.Descriptor.MessageTypes, perSource, declaredOnly) {
+				out = append(out, candidate{Candidate: c, detection: detection, snap: snap, framing: w.Framing, message: w.Message})
 			}
 		}
+		cutShort = cutShort || detection.CutShort
 	}
-	slices.SortStableFunc(out, func(a, b candidate) int {
+	sortCandidates(out)
+	return out, cutShort, nil
+}
+
+func sortCandidates(candidates []candidate) {
+	slices.SortStableFunc(candidates, func(a, b candidate) int {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.typeName(), b.typeName()), cmp.Compare(a.snap.SourceID, b.snap.SourceID))
 	})
+}
+
+// wholeScores replaces the scores that come from a part of the payload.
+func wholeScores(candidates []candidate) []candidate {
+	out := make([]candidate, 0, len(candidates))
+	for _, c := range candidates {
+		if whole, ok := c.detection.Whole(c.snap.Schema, c.Candidate); ok {
+			c.Candidate = whole
+			out = append(out, c)
+		}
+	}
+	sortCandidates(out)
 	return out
 }
 
@@ -88,6 +116,7 @@ func (s *Service) snapshotsFor(ctx context.Context, sourceID string) ([]*registr
 }
 
 // decodeDetected decodes data as the type its subject was found to carry, or detects one; nil when no type is a clear fit.
+// A payload too large for that gets a result that says so.
 // Only finds are remembered: a payload that fits nothing says nothing about the next one on its subject.
 func (d *decoder) decodeDetected(ctx context.Context, subject string, data []byte) *entities.DecodeResult {
 	key := generalizeSubject(subject)
@@ -96,7 +125,14 @@ func (d *decoder) decodeDetected(ctx context.Context, subject string, data []byt
 			return r
 		}
 	}
-	best, ok := confident(rankTypes(d.active(), data, detectCandidates, true))
+	ranked, cutShort, err := rankTypes(d.active(), data, detectCandidates, true)
+	if err != nil {
+		return undecoded(tooLargeReason)
+	}
+	if cutShort {
+		return undecoded(tooManyTypesReason)
+	}
+	best, ok := confident(ranked)
 	if !ok {
 		return nil
 	}

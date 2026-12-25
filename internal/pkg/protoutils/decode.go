@@ -4,8 +4,11 @@
 package protoutils
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -85,18 +88,26 @@ type wireTag struct {
 	typ    protowire.Type
 }
 
-// topFields lists the fields of a payload without looking into them; valid counts the bytes they take, and err says why
-// the rest is not a field.
+// topFields lists the numbers and wire types of the fields of a payload, each once and sorted, without looking into them;
+// valid counts the bytes the fields take, and err says why the rest is not a field.
 func topFields(data []byte) (fields []wireTag, valid int, err error) {
+	seen := make(map[wireTag]struct{})
+	var last wireTag
 	for valid < len(data) {
 		number, typ, n := protowire.ConsumeField(data[valid:])
 		if n < 0 {
-			return fields, valid, protowire.ParseError(n)
+			err = protowire.ParseError(n)
+			break
 		}
-		fields = append(fields, wireTag{number, typ})
+		if tag := (wireTag{number, typ}); tag != last {
+			seen[tag], last = struct{}{}, tag
+		}
 		valid += n
 	}
-	return fields, valid, nil
+	fields = slices.SortedFunc(maps.Keys(seen), func(a, b wireTag) int {
+		return cmp.Or(cmp.Compare(a.number, b.number), cmp.Compare(a.typ, b.typ))
+	})
+	return fields, valid, err
 }
 
 // reader fills messages from their bytes and keeps the issues met on the way.

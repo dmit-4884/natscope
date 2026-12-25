@@ -27,8 +27,13 @@ const (
 	gRPCFrameCompressedFlag   byte = 0x01
 	confluentMagic            byte = 0x00
 	confluentHeaderSize            = 5
-	maxInflatedBytes               = 16 << 20
+
+	// maxInflatedBytes is the largest message gRPC takes unless told otherwise. ErrInflatedTooLarge names it.
+	maxInflatedBytes = 4 << 20
 )
+
+// ErrInflatedTooLarge is returned for a compressed gRPC frame whose message is larger than Natscope decompresses.
+var ErrInflatedTooLarge = errors.New("the compressed gRPC frame inflates past 4 MiB")
 
 // Unframe strips the framing around a protobuf message; offset is where the message starts in data,
 // -1 when the message was decompressed and its bytes don't map onto data.
@@ -81,7 +86,7 @@ func unframeGRPC(data []byte) ([]byte, int, error) {
 		}
 		inflated, err := io.ReadAll(coreio.NewLimitedReadCloser(zr, maxInflatedBytes))
 		if errors.Is(err, coreio.ErrReadLimitExceeded) {
-			return nil, 0, fmt.Errorf("compressed gRPC frame inflates past %d bytes", maxInflatedBytes)
+			return nil, 0, ErrInflatedTooLarge
 		}
 		if err != nil {
 			return nil, 0, fmt.Errorf("inflate gRPC frame: %w", err)
@@ -159,12 +164,16 @@ type Wrapped struct {
 }
 
 // FindFramings lists the framings whose header fits data, the surest first. Only the message inside tells whether one of
-// them is really there: the first bytes of a bare message can look like a header too.
-func FindFramings(data []byte) []Wrapped {
+// them is really there: the first bytes of a bare message can look like a header too. ErrInflatedTooLarge when data is a
+// gRPC frame with a message too large to read.
+func FindFramings(data []byte) ([]Wrapped, error) {
 	var out []Wrapped
 	for _, kind := range []entities.FramingKind{entities.FramingGRPC, entities.FramingConfluent, entities.FramingDelimited} {
 		f := entities.Framing{Kind: kind}
 		msg, _, err := Unframe(data, f)
+		if errors.Is(err, ErrInflatedTooLarge) {
+			return nil, err
+		}
 		if err != nil || len(msg) == 0 {
 			continue
 		}
@@ -173,5 +182,5 @@ func FindFramings(data []byte) []Wrapped {
 		}
 		out = append(out, Wrapped{Framing: f, Message: msg})
 	}
-	return out
+	return out, nil
 }
