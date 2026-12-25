@@ -5,7 +5,6 @@ package publish
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -110,17 +109,9 @@ func (h *Handler) EncodeMessage(
 		return nil, err
 	}
 
-	resp := &publishpb.EncodeMessageResponse{
-		DataSize: int64(result.DataSize),
-	}
-	if result.DataBase64 != "" {
-		data, decErr := base64.StdEncoding.DecodeString(result.DataBase64)
-		if decErr == nil {
-			resp.Data = data
-		}
-	}
-	resp.Error = ptr.WrapNonZero(result.Error)
-	return connect.NewResponse(resp), nil
+	return connect.NewResponse(&publishpb.EncodeMessageResponse{
+		Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error),
+	}), nil
 }
 
 // ValidateJson validates JSON data against protobuf validation rules.

@@ -67,9 +67,8 @@ type Codec interface {
 	// snapshot.
 	EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]byte, error)
 
-	// Validate validates base64-encoded protobuf data against buf.validate rules
-	// within a snapshot.
-	Validate(ctx context.Context, dataBase64 string, req entities.CodecRequest) (*entities.ValidationResult, error)
+	// Validate validates req.Data against buf.validate rules within a snapshot.
+	Validate(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error)
 
 	// EncodeWithValidation encodes JSON to protobuf and validates the result.
 	EncodeWithValidation(

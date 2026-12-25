@@ -5,7 +5,6 @@ package publish
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -228,11 +227,7 @@ func TestHandler_EncodeMessage(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
-		proto := &stubProtoService{encodeResult: &entities.EncodeResult{
-			Success:    true,
-			DataBase64: base64.StdEncoding.EncodeToString([]byte("hello")),
-			DataSize:   5,
-		}}
+		proto := &stubProtoService{encodeResult: &entities.EncodeResult{Data: []byte("hello")}}
 		handler := New(&mockPublishService{}, proto)
 
 		resp, err := handler.EncodeMessage(t.Context(), connect.NewRequest(&publishpb.EncodeMessageRequest{

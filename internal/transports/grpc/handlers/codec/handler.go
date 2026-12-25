@@ -5,7 +5,6 @@ package codec
 
 import (
 	"context"
-	"encoding/base64"
 	"net/http"
 
 	"connectrpc.com/connect"
@@ -127,14 +126,7 @@ func (h *Handler) EncodeMessage(
 		return nil, err
 	}
 
-	pbResult := &protopb.EncodeResult{DataSize: int64(result.DataSize)}
-	if result.DataBase64 != "" {
-		data, decErr := base64.StdEncoding.DecodeString(result.DataBase64)
-		if decErr == nil {
-			pbResult.Data = data
-		}
-	}
-	pbResult.Error = ptr.WrapNonZero(result.Error)
+	pbResult := &protopb.EncodeResult{Data: result.Data, DataSize: int64(len(result.Data)), Error: ptr.WrapNonZero(result.Error)}
 	return connect.NewResponse(&codecpb.EncodeMessageResponse{Result: pbResult}), nil
 }
 
@@ -145,8 +137,8 @@ func (h *Handler) ValidateMessage(
 	req *connect.Request[codecpb.ValidateMessageRequest],
 ) (*connect.Response[codecpb.ValidateMessageResponse], error) {
 	in := req.Msg
-	dataBase64 := base64.StdEncoding.EncodeToString(in.Data)
-	result, err := h.protoService.Validate(ctx, dataBase64, entities.CodecRequest{
+	result, err := h.protoService.Validate(ctx, entities.CodecRequest{
+		Data:        in.Data,
 		SourceID:    in.SourceId,
 		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
 		MessageType: in.MessageType,

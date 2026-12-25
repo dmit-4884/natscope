@@ -5,7 +5,6 @@ package proto
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
 
 	"github.com/dmit-4884/natscope/internal/entities"
@@ -74,13 +73,9 @@ func (s *Service) encode(ctx context.Context, req entities.CodecRequest) (*encod
 func (s *Service) Encode(ctx context.Context, req entities.CodecRequest) (*entities.EncodeResult, error) {
 	out, err := s.encode(ctx, req)
 	if err != nil {
-		return &entities.EncodeResult{Success: false, Error: err.Error()}, nil
+		return &entities.EncodeResult{Error: err.Error()}, nil
 	}
-	return &entities.EncodeResult{
-		Success:    true,
-		DataBase64: base64.StdEncoding.EncodeToString(out.framed),
-		DataSize:   len(out.framed),
-	}, nil
+	return &entities.EncodeResult{Data: out.framed}, nil
 }
 
 // EncodeRaw converts JSON data to framed protobuf bytes using the resolved snapshot.
@@ -92,18 +87,8 @@ func (s *Service) EncodeRaw(ctx context.Context, req entities.CodecRequest) ([]b
 	return out.framed, nil
 }
 
-// Validate validates protobuf data against buf.validate rules within the
-// resolved snapshot.
-func (s *Service) Validate(
-	ctx context.Context,
-	dataBase64 string,
-	req entities.CodecRequest,
-) (*entities.ValidationResult, error) {
-	data, err := base64.StdEncoding.DecodeString(dataBase64)
-	if err != nil {
-		return &entities.ValidationResult{Valid: false, Error: "Invalid base64 data."}, nil
-	}
-
+// Validate validates req.Data against buf.validate rules within the resolved snapshot.
+func (s *Service) Validate(ctx context.Context, req entities.CodecRequest) (*entities.ValidationResult, error) {
 	snap, err := s.snapshotForRequest(ctx, req)
 	if err != nil {
 		return &entities.ValidationResult{Valid: false, Error: err.Error()}, nil
@@ -112,7 +97,7 @@ func (s *Service) Validate(
 	if !ok {
 		return &entities.ValidationResult{Valid: false, Error: typeMissing(snap, req.MessageType).Error()}, nil
 	}
-	return snap.Schema.Validate(md, data), nil
+	return snap.Schema.Validate(md, req.Data), nil
 }
 
 // EncodeWithValidation encodes JSON to framed protobuf and validates the message.
@@ -122,14 +107,9 @@ func (s *Service) EncodeWithValidation(
 ) (*entities.EncodeResult, []*entities.ValidationViolation, error) {
 	out, err := s.encode(ctx, req)
 	if err != nil {
-		return &entities.EncodeResult{Success: false, Error: err.Error()}, nil, nil
+		return &entities.EncodeResult{Error: err.Error()}, nil, nil
 	}
-	result := &entities.EncodeResult{
-		Success:    true,
-		DataBase64: base64.StdEncoding.EncodeToString(out.framed),
-		DataSize:   len(out.framed),
-	}
-	return result, out.schema.Validate(out.md, out.message).Violations, nil
+	return &entities.EncodeResult{Data: out.framed}, out.schema.Validate(out.md, out.message).Violations, nil
 }
 
 // ValidateJSON is the one-shot encode+validate pipeline; encode, snapshot,
@@ -140,7 +120,7 @@ func (s *Service) ValidateJSON(ctx context.Context, req entities.CodecRequest) (
 		msg := "Failed to encode/validate message: " + err.Error()
 		return &entities.ValidationResult{Valid: false, Error: msg}, nil
 	}
-	if !result.Success {
+	if result.Error != "" {
 		return &entities.ValidationResult{Valid: false, Error: result.Error}, nil
 	}
 	return &entities.ValidationResult{

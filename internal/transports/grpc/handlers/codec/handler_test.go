@@ -40,7 +40,7 @@ func (m *mockProtoSvc) Encode(_ context.Context, _ entities.CodecRequest) (*enti
 }
 
 func (m *mockProtoSvc) Validate(
-	_ context.Context, _ string, _ entities.CodecRequest,
+	_ context.Context, _ entities.CodecRequest,
 ) (*entities.ValidationResult, error) {
 	return m.validateResult, m.validateErr
 }
@@ -87,8 +87,7 @@ func TestHandler_EncodeMessage(t *testing.T) {
 
 	t.Run("Success", func(t *testing.T) {
 		t.Parallel()
-		// "AQID" decodes to bytes {1,2,3}.
-		svc := &mockProtoSvc{encodeResult: &entities.EncodeResult{DataBase64: "AQID", DataSize: 3}}
+		svc := &mockProtoSvc{encodeResult: &entities.EncodeResult{Data: []byte{1, 2, 3}}}
 		handler := New(svc)
 
 		resp, err := handler.EncodeMessage(t.Context(), connect.NewRequest(&codecpb.EncodeMessageRequest{

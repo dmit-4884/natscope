@@ -204,9 +204,9 @@ func TestEncode_Framing(t *testing.T) {
 
 	result, violations, err := env.svc.EncodeWithValidation(t.Context(), req)
 	require.NoError(t, err)
-	require.True(t, result.Success)
+	require.Empty(t, result.Error)
 	assert.Empty(t, violations)
-	assert.Equal(t, len(raw), result.DataSize)
+	assert.Equal(t, raw, result.Data)
 
 	decoded, err := env.svc.Decode(t.Context(), entities.CodecRequest{
 		SourceID: src.Id, MessageType: "shop.Refund", Data: raw, Framing: req.Framing,
