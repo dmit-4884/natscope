@@ -16,6 +16,11 @@ import (
 // onFileWatcherChange is the debounced local-source change handler; the
 // per-source lock stops overlapping bursts from persisting stale snapshots.
 func (s *Service) onFileWatcherChange(ctx context.Context, sourceID string) {
+	leave, ok := s.background.enter()
+	if !ok {
+		return
+	}
+	defer leave()
 	ctx, cancel := corecontext.ApplyTimeout(ctx, fileWatcherDebounceTimeout)
 	defer cancel()
 	defer panics.Handle(ctx)

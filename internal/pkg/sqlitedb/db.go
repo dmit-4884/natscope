@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ncruces/go-sqlite3"
 	"github.com/ncruces/go-sqlite3/driver"
@@ -53,10 +54,10 @@ func Open(ctx context.Context, path string, migrations fs.FS) (*DB, error) {
 
 	db := &DB{pool: pool, path: path}
 	if err = db.migrate(ctx, migrations); err != nil {
-		return nil, errors.Join(describeOpenError(path, err), db.Close())
+		return nil, errors.Join(describeOpenError(path, err), db.Close()) //nolint:contextcheck // Close has a deadline of its own
 	}
 	if db.file, err = os.Stat(path); err != nil {
-		return nil, errors.Join(fmt.Errorf("open database %s: %w", path, err), db.Close())
+		return nil, errors.Join(fmt.Errorf("open database %s: %w", path, err), db.Close()) //nolint:contextcheck // as above
 	}
 	return db, nil
 }
@@ -73,9 +74,20 @@ func (db *DB) checkFile() error {
 	return nil
 }
 
-// Close releases the lock on the database file.
+// closeTimeout is how long Close waits for the statement or transaction that runs.
+const closeTimeout = 5 * time.Second
+
+// Close waits for what runs, moves the write-ahead log into the database file and releases the lock on it. Statements that
+// come later fail.
 func (db *DB) Close() error {
-	return db.pool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+	defer cancel()
+	// SQLite merges the log when the last connection closes, and one in use closes only after the pool.
+	conn, err := db.pool.Conn(ctx)
+	if err != nil {
+		return errors.Join(fmt.Errorf("close database %s while a transaction runs: %w", db.path, err), db.pool.Close())
+	}
+	return errors.Join(db.pool.Close(), conn.Close())
 }
 
 // createFile makes an empty database file with fileMode, which SQLite would create with the process umask instead.

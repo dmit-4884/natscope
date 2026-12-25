@@ -168,8 +168,12 @@ func (s *Service) activate(
 }
 
 // recordCompile puts the result of b on the source without Touch, because a compile is not an edit. A source that misses
-// it still decodes with the schema it has, so a failure goes to the log.
+// it still decodes with the schema it has, so a failure goes to the log. A build the end of the service called off says
+// nothing about the source.
 func (s *Service) recordCompile(ctx context.Context, sourceID string, b *build) {
+	if b.schema == nil && s.background.stopping() {
+		return
+	}
 	defer s.activity.sourcesChanged()
 	_, err := s.sourcesStorage.Update(context.WithoutCancel(ctx), sourceID, func(src *entities.ProtoSource) {
 		src.LastCompile = b.result()

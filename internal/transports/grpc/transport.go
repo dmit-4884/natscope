@@ -51,6 +51,8 @@ type Transport struct {
 	allowedHosts []string
 	baseCtx      context.Context //nolint:containedctx // canceled by GracefulStop
 	cancelBase   context.CancelFunc
+	// drainTimeout is how long GracefulStop waits for the requests that run.
+	drainTimeout time.Duration
 }
 
 // Server hardening limits. Read/Write timeouts are deliberately absent — live
@@ -60,6 +62,9 @@ const (
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 120 * time.Second
 	maxHeaderBytes    = 1 << 20 // 1 MiB
+
+	// defaultDrainTimeout is a part of the time the whole program has to stop, so that the database still closes in order.
+	defaultDrainTimeout = 10 * time.Second
 )
 
 // devTrustedOrigins allow cross-origin state-changing requests; cover the Vite
@@ -101,6 +106,7 @@ func New(
 		connectOpt:   connectOpts,
 		loopback:     loopback,
 		allowedHosts: allowedHosts,
+		drainTimeout: defaultDrainTimeout,
 	}
 	return t, nil
 }
@@ -280,8 +286,8 @@ func (t *Transport) Serve() error {
 	return nil
 }
 
-// GracefulStop shuts the HTTP server down, returning when in-flight requests
-// complete or ctx fires. It cancels the request base context first so streaming handlers end.
+// GracefulStop ends the requests: it cancels their contexts, which also ends the streams, and waits for them no longer than
+// drainTimeout. One that does not come to its end by then loses its connection, which is no error.
 func (t *Transport) GracefulStop(ctx context.Context) error {
 	if t.server == nil {
 		return nil
@@ -289,5 +295,12 @@ func (t *Transport) GracefulStop(ctx context.Context) error {
 	if t.cancelBase != nil {
 		t.cancelBase()
 	}
-	return t.server.Shutdown(ctx)
+	ctx, cancel := context.WithTimeout(ctx, t.drainTimeout)
+	defer cancel()
+	err := t.server.Shutdown(ctx)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	t.logger.WarnContext(ctx, "some requests did not end in time, stopping without them", slog.Duration("waited", t.drainTimeout))
+	return t.server.Close()
 }

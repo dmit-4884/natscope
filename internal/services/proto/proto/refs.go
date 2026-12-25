@@ -31,19 +31,13 @@ func (s *Service) ListRefs(ctx context.Context, sourceID string) ([]entities.Pro
 	}
 }
 
-// finishing lets a build that was asked for run to its end when the caller leaves, as the page tells how it went to
-// whoever comes back.
-func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), buildTimeout)
-}
-
 // SelectRef points a Git or BSR source at a ref; compile errors come back in the outcome.
 func (s *Service) SelectRef(ctx context.Context, sourceID, ref string) (*entities.ProtoSource, *entities.CompileOutcome, error) {
 	src, err := s.refSource(ctx, sourceID)
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := finishing(ctx)
+	ctx, cancel := s.background.finishing(ctx)
 	defer cancel()
 	defer s.activity.build(sourceID)()
 	resolved, err := s.resolveRef(ctx, src, ref)
@@ -60,7 +54,7 @@ func (s *Service) RefreshSource(ctx context.Context, sourceID string) (*entities
 		return nil, nil, err
 	}
 
-	ctx, cancel := finishing(ctx)
+	ctx, cancel := s.background.finishing(ctx)
 	defer cancel()
 	defer s.activity.build(sourceID)()
 	var outcome *entities.CompileOutcome

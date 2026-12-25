@@ -7,37 +7,49 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/altessa-s/go-atlas-core/runtime/panics"
-
 	"github.com/dmit-4884/natscope/internal/entities"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-// Start restores file watchers, then builds missing schemas, catches up with files edited while Natscope was not running
-// and refreshes tracked branches in the background.
+// Start restores the file watchers in the background, then builds missing schemas, catches up with files edited while
+// Natscope was not running and refreshes tracked branches. Neither a large directory nor a slow disk holds up the start of
+// the program or the other sources.
 func (s *Service) Start(ctx context.Context) {
 	sources, err := s.sourcesStorage.ListAll(ctx)
 	if err != nil {
 		s.logger.WarnContext(ctx, "startup: list sources failed", slogx.Error(err))
 		return
 	}
+	ready := make(chan *entities.ProtoSource, len(sources))
+	enabled := 0
 	for _, src := range sources {
-		if watchable(src) {
-			_, _ = s.followDirectory(ctx, src.Id) //nolint:errcheck // the compile that follows puts the error on the source
+		if !src.Enabled {
+			continue
 		}
+		enabled++
+		if !watchable(src) {
+			ready <- src
+			continue
+		}
+		s.background.run(func(ctx context.Context) {
+			_, _ = s.followDirectory(ctx, src.Id) //nolint:errcheck // the watcher keeps the reason for the source
+			s.activity.sourcesChanged()
+			ready <- src
+		})
 	}
-
-	bg := context.WithoutCancel(ctx)
-	go func() {
-		defer panics.Handle(bg)
-		for _, src := range sources {
-			if src.Enabled {
-				s.warmUp(bg, src)
+	// One after another: a build takes memory.
+	s.background.run(func(ctx context.Context) {
+		for range enabled {
+			select {
+			case src := <-ready:
+				s.warmUp(ctx, src)
+			case <-ctx.Done():
+				return
 			}
 		}
-	}()
+	})
 }
 
 func (s *Service) warmUp(ctx context.Context, src *entities.ProtoSource) {
@@ -76,14 +88,12 @@ func (s *Service) catchUp(ctx context.Context, sourceID string) {
 	}
 }
 
-func (s *Service) catchUpInBackground(ctx context.Context, sourceID string) {
-	bg := context.WithoutCancel(ctx)
-	go func() {
-		defer panics.Handle(bg)
-		ctx, cancel := corecontext.ApplyTimeout(bg, buildTimeout)
+func (s *Service) catchUpInBackground(sourceID string) {
+	s.background.run(func(ctx context.Context) {
+		ctx, cancel := corecontext.ApplyTimeout(ctx, buildTimeout)
 		defer cancel()
 		s.catchUp(ctx, sourceID)
-	}()
+	})
 }
 
 func (s *Service) logRefresh(ctx context.Context, src *entities.ProtoSource) {

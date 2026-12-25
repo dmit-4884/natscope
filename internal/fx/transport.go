@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"time"
 
 	"connectrpc.com/connect"
 	"go.uber.org/fx"
@@ -135,10 +136,8 @@ func TransportsModule() fx.Option {
 			ps.SetOnReloadCallback(func(_ int) {
 				liveSvc.BroadcastReload(entities.LiveReloadSchemas)
 			})
-			lc.Append(fx.StartHook(func(ctx context.Context) error {
-				ps.Start(ctx)
-				return nil
-			}))
+			// Appended after the transport, so it stops first: requests that wait for a build end with it.
+			lc.Append(fx.StartStopHook(ps.Start, ps.Stop))
 			return nil
 		}),
 	)
@@ -252,6 +251,9 @@ func compressionOption(loopback bool) connect.HandlerOption {
 	return connect.WithCompressMinBytes(compressMinBytes)
 }
 
+// internalDrainTimeout is how long the internal server waits for its requests, such as a profile that is being taken.
+const internalDrainTimeout = 2 * time.Second
+
 // newHTTPServer creates and initializes an HTTP server for internal endpoints
 // (health checks, metrics, pprof). Returns nil if HTTP is not configured.
 func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle, exporter *metricsExporter) (*httpserver.Server, error) {
@@ -300,7 +302,14 @@ func newHTTPServer(cfg *appconfig.Config, lc fx.Lifecycle, exporter *metricsExpo
 	}
 
 	lc.Append(fx.StartHook(srv.Start))
-	lc.Append(fx.StopHook(srv.Shutdown))
+	lc.Append(fx.StopHook(func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, internalDrainTimeout)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil && ctx.Err() == nil {
+			return err
+		}
+		return nil
+	}))
 
 	return srv, nil
 }

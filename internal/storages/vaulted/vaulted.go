@@ -65,6 +65,9 @@ func Lost(ctx context.Context, db *sqlitedb.DB, vault secrets.Vault) ([]string, 
 	}
 	var lost []string
 	for _, row := range all {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		values, err := vault.Get(ctx, row.namespace, row.key)
 		if err != nil {
 			return nil, err

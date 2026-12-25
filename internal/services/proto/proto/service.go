@@ -53,6 +53,8 @@ type Service struct {
 
 	reloadMu sync.RWMutex
 	onReload ProtoReloadCallback
+
+	background background
 }
 
 // New creates a new proto service.
@@ -79,6 +81,7 @@ func New(
 		registryCache:      registry.NewCache(descriptorsStorage),
 		learned:            panics.MustResult(lru.NewCache[string, learnedType](maxLearnedSubjects)),
 		activity:           newActivity(),
+		background:         newBackground(),
 	}
 
 	fileWatcher.SetCallback(s.onFileWatcherChange)

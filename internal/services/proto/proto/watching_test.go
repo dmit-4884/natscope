@@ -4,8 +4,6 @@
 package proto
 
 import (
-	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -15,8 +13,6 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	sourcessqlite "github.com/dmit-4884/natscope/internal/storages/proto/sources/sqlite"
 )
 
 func (w *fakeWatcher) fail(err error) {
@@ -46,49 +42,27 @@ func TestSetWatcher_ADisabledSourceIsWatchedOnceEnabled(t *testing.T) {
 	}, 5*time.Second, 5*time.Millisecond, "the schema of the files already there")
 }
 
-func TestSetWatcher_ADirectoryThatCannotBeWatchedChangesNothing(t *testing.T) {
+// TestSources_ADirectoryThatCannotBeWatchedKeepsTheWatcherOn asks for the watcher in each way there is.
+func TestSources_ADirectoryThatCannotBeWatchedKeepsTheWatcherOn(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
-	src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
-	reason := errs.InvalidRequest("too many files")
-	env.watcher.fail(reason)
+	switched, dir := env.createLocal(t, map[string]string{"shop.proto": orderV1})
+	env.watcher.fail(errs.InvalidRequest("too many files"))
 
-	_, err := env.svc.SetWatcher(t.Context(), src.Id, true)
-
-	require.Equal(t, reason, err)
-	assert.False(t, env.watcher.isWatching(src.Id))
-	stored, err := env.svc.GetSource(t.Context(), src.Id)
+	created, err := env.svc.CreateSource(t.Context(), &entities.ProtoSourceCreate{
+		Name: "created", SourceType: entities.SourceTypeLocal, LocalPath: &dir, WatcherEnabled: new(true),
+	})
 	require.NoError(t, err)
-	assert.False(t, stored.WatcherEnabled)
-
-	_, err = env.sources.Update(t.Context(), src.Id, func(src *entities.ProtoSource) { src.WatcherEnabled = true })
+	switched, err = env.svc.SetWatcher(t.Context(), switched.Id, true)
 	require.NoError(t, err)
-	_, err = env.svc.SetWatcher(t.Context(), src.Id, true)
-	require.Equal(t, reason, err)
-	assert.True(t, env.watcher.isWatching(src.Id), "the watcher keeps the reason of a source that has it on")
-}
 
-// deletingWatcher deletes the source it is told to watch.
-type deletingWatcher struct {
-	fakeWatcher
-	sources *sourcessqlite.Storage
-}
-
-func (w *deletingWatcher) Watch(sourceID, dirPath string) error {
-	return errors.Join(w.fakeWatcher.Watch(sourceID, dirPath), w.sources.Delete(context.Background(), sourceID))
-}
-
-func TestSetWatcher_AChangeThatIsNotSavedStopsTheWatch(t *testing.T) {
-	t.Parallel()
-	env := newTestEnv(t)
-	src, _ := env.createLocal(t, map[string]string{"shop.proto": orderV1})
-	watcher := &deletingWatcher{sources: env.sources}
-	env.svc.fileWatcher = watcher
-
-	_, err := env.svc.SetWatcher(t.Context(), src.Id, true)
-
-	require.ErrorIs(t, err, errs.ErrProtoSourceNotFound)
-	assert.False(t, watcher.isWatching(src.Id))
+	for name, src := range map[string]*entities.ProtoSource{"created": created, "switched": switched} {
+		assert.True(t, src.WatcherEnabled, name)
+		stored, err := env.svc.GetSource(t.Context(), src.Id)
+		require.NoError(t, err)
+		assert.True(t, stored.WatcherEnabled, name)
+		assert.Equal(t, "too many files", env.svc.Activity(stored).WatchProblem, name)
+	}
 }
 
 func TestActivity_TellsWhyChangesGoUnnoticed(t *testing.T) {

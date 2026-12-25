@@ -5,6 +5,8 @@ package e2e
 
 import (
 	"context"
+	"net"
+	"os"
 	"testing"
 	"time"
 
@@ -12,8 +14,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
+
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
 	livepb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/live"
+	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
+	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
 )
 
 // TestGracefulShutdown_ClosesOpenLiveStream checks that Stop ends an open Live stream promptly.
@@ -68,4 +74,55 @@ func TestGracefulShutdown_ClosesOpenLiveStream(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("Live stream never observed shutdown")
 	}
+}
+
+// TestGracefulShutdown_CallsOffAGitLoad stops natscope while a Git server keeps it waiting: everything closes in time, and one
+// file holds the workspace, as the backup instructions say.
+func TestGracefulShutdown_CallsOffAGitLoad(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = silent.Close() })
+	asked := make(chan net.Conn, 8)
+	go func() {
+		for {
+			conn, err := silent.Accept()
+			if err != nil {
+				return
+			}
+			asked <- conn
+		}
+	}()
+	dir := t.TempDir()
+	env := setupE2EWith(t, func(cfg *appconfig.Config) {
+		cfg.Storage.Local.DataDir = dir
+		cfg.Secrets = &appconfig.SecretsConfig{Backend: appconfig.SecretsBackendFile}
+	})
+	created, err := env.sources.CreateSource(t.Context(), connect.NewRequest(&sourcespb.CreateSourceRequest{
+		Name: "silent", SourceType: protopb.SourceType_SOURCE_TYPE_GIT, Repository: new("http://" + silent.Addr().String() + "/x.git"),
+	}))
+	require.NoError(t, err)
+	answered := make(chan struct{})
+	go func() {
+		defer close(answered)
+		_, _ = env.sources.SelectRef(t.Context(), connect.NewRequest(&sourcespb.SelectRefRequest{
+			SourceId: created.Msg.GetSource().GetId(), Ref: "refs/heads/main",
+		}))
+	}()
+	conn := <-asked
+	defer conn.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	started := time.Now()
+	require.NoError(t, env.app.Stop(ctx))
+
+	assert.Less(t, time.Since(started), 5*time.Second)
+	<-answered
+	var names []string
+	files, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	for _, file := range files {
+		names = append(names, file.Name())
+	}
+	assert.ElementsMatch(t, []string{"natscope.db", "vault.key"}, names)
 }

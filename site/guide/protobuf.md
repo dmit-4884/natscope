@@ -54,9 +54,10 @@ Edit a `.proto` in a watched local directory and every open page has the recompi
 of the mappings included. Live tails re-decode with it without reconnecting. Changes of `buf.yaml`, `buf.work.yaml`
 and `buf.lock` count too, and so does a directory that you delete and create again.
 
-On macOS, watching takes a file descriptor for every file in the directory. Natscope refuses to watch a
-directory that would take more than half of what the system allows it, and the card says **not watching** with the
-reason. Pick a smaller directory, or turn the watcher off and press **Compile now** after a change.
+A directory can be too large to watch. On macOS every file in it takes a file descriptor, and Natscope uses up to half of
+those the system allows it. On Linux every folder takes a watch, up to `fs.inotify.max_user_watches`. Past that limit the
+card says **Not watching** with the reason, and the source decodes with the schema it has. Pick a smaller directory, or turn
+the watcher off and press **Compile now** after a change.
 
 ## Map subjects to types
 

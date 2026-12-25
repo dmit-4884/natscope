@@ -210,15 +210,9 @@ func (s *Service) SetEnabled(ctx context.Context, sourceID string, enabled bool)
 	return source, nil
 }
 
-// SetWatcher enables or disables the file watcher of a source with a local directory. A directory that cannot be
-// watched leaves the source as it was; a disabled source is watched once it is enabled.
+// SetWatcher enables or disables the file watcher of a source with a local directory; a disabled source is watched once
+// it is enabled.
 func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool) (*entities.ProtoSource, error) {
-	unlock, err := s.watchLocks.Lock(ctx, sourceID)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-
 	source, err := s.sourcesStorage.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
@@ -226,31 +220,14 @@ func (s *Service) SetWatcher(ctx context.Context, sourceID string, enabled bool)
 	if source.SourceType != entities.SourceTypeLocal {
 		return nil, errs.InvalidRequest("only a source with a local directory can be watched")
 	}
-
-	watched := source.WatcherEnabled
-	source.WatcherEnabled = enabled
-	watch := watchable(source)
-	if watch {
-		err = s.fileWatcher.Watch(sourceID, *source.LocalPath)
-	}
-	if err == nil {
-		source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
-			src.WatcherEnabled = enabled
-			src.Touch()
-		})
-	}
+	source, err = s.sourcesStorage.Update(ctx, sourceID, func(src *entities.ProtoSource) {
+		src.WatcherEnabled = enabled
+		src.Touch()
+	})
 	if err != nil {
-		if watch && !watched {
-			s.fileWatcher.Unwatch(sourceID)
-		}
 		return nil, err
 	}
-
-	if watch {
-		s.catchUpInBackground(ctx, sourceID)
-	} else {
-		s.fileWatcher.Unwatch(sourceID)
-	}
+	s.watchAndBuild(ctx, sourceID)
 
 	s.activity.sourcesChanged()
 	s.logger.InfoContext(ctx, "watcher state changed",

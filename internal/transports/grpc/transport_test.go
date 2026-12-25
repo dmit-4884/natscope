@@ -4,11 +4,13 @@
 package grpc
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -109,5 +111,51 @@ func TestTransport_SetsSecurityHeaders(t *testing.T) {
 		assert.Equal(t, "DENY", header.Get("X-Frame-Options"), name)
 		assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"), name)
 		assert.Equal(t, "same-origin", header.Get("Referrer-Policy"), name)
+	}
+}
+
+// TestGracefulStop_LeavesARequestThatDoesNotEnd stops a transport while one request ends with its context and another does
+// not.
+func TestGracefulStop_LeavesARequestThatDoesNotEnd(t *testing.T) {
+	t.Parallel()
+	transport, err := New("127.0.0.1:0", nil, slog.New(slog.DiscardHandler), true, nil)
+	require.NoError(t, err)
+	release, running := make(chan struct{}), make(chan struct{}, 2)
+	t.Cleanup(func() { close(release) })
+	ended := make(chan struct{})
+	transport.Mount("/polite", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		running <- struct{}{}
+		<-r.Context().Done()
+		close(ended)
+	}))
+	transport.Mount("/deaf", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		running <- struct{}{}
+		<-release
+	}))
+	require.NoError(t, transport.Listen(t.Context()))
+	go func() { _ = transport.Serve() }()
+	for _, path := range []string{"/polite", "/deaf"} {
+		go func() {
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+transport.listener.Addr().String()+path, http.NoBody)
+			if !assert.NoError(t, err) {
+				return
+			}
+			if answer, err := http.DefaultClient.Do(request); err == nil {
+				_ = answer.Body.Close()
+			}
+		}()
+		<-running
+	}
+
+	transport.drainTimeout = 100 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	started := time.Now()
+	require.NoError(t, transport.GracefulStop(ctx), "what others have to close goes on")
+	assert.Less(t, time.Since(started), 2*time.Second)
+	select {
+	case <-ended:
+	default:
+		t.Error("a request that listens to its context has not ended")
 	}
 }

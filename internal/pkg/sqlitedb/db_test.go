@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,6 +76,37 @@ func TestOpen_KeepsDataAcrossRestarts(t *testing.T) {
 	db := openAt(t, path, script(createItems))
 	insertItem(t, db, "a", 1)
 	require.NoError(t, db.Close())
+
+	db = openAt(t, path, script(createItems))
+	assert.Equal(t, 1, countItems(t, db))
+	require.NoError(t, db.Close())
+}
+
+// TestClose_WaitsForTheTransactionThatRuns closes a database in the middle of a transaction: one file holds everything
+// afterwards, as a backup needs it.
+func TestClose_WaitsForTheTransactionThatRuns(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db := openAt(t, path, script(createItems))
+	began, saved := make(chan struct{}), make(chan error, 1)
+	go func() {
+		saved <- db.WithTransaction(t.Context(), func(ctx context.Context) error {
+			close(began)
+			time.Sleep(200 * time.Millisecond)
+			_, err := db.Queryer(ctx).ExecContext(ctx, "INSERT INTO items VALUES ('a', 'item a', NULL, 1, '[]', '{}')")
+			return err
+		})
+	}()
+	<-began
+
+	require.NoError(t, db.Close())
+
+	files, err := os.ReadDir(filepath.Dir(path))
+	require.NoError(t, err)
+	assert.Len(t, files, 1, "the log is merged into the database")
+	require.NoError(t, <-saved)
+	_, err = db.Queryer(t.Context()).ExecContext(t.Context(), "DELETE FROM items")
+	require.Error(t, err, "nothing changes a closed database")
 
 	db = openAt(t, path, script(createItems))
 	assert.Equal(t, 1, countItems(t, db))

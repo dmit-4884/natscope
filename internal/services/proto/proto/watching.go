@@ -41,13 +41,14 @@ func (s *Service) followDirectory(ctx context.Context, sourceID string) (watch b
 }
 
 // watchAndBuild follows the directory of a changed source and builds the schema of the files already there, so the
-// source decodes without waiting for a file change, a refresh or a restart.
+// source decodes without waiting for a file change, a refresh or a restart. A directory that cannot be watched does not
+// change what the source asks for: Activity tells the reason, and every build tries again.
 func (s *Service) watchAndBuild(ctx context.Context, sourceID string) {
 	watch, err := s.followDirectory(ctx, sourceID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "source directory not watched", slog.String("source_id", sourceID), slogx.Error(err))
 	}
 	if watch {
-		s.catchUpInBackground(ctx, sourceID)
+		s.catchUpInBackground(sourceID)
 	}
 }

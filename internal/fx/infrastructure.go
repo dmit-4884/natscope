@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"go.uber.org/fx"
 
@@ -46,7 +47,7 @@ func InfrastructureModule() fx.Option {
 		fx.Provide(newSecretsVault),
 		fx.Invoke(func(lc fx.Lifecycle, db *sqlitedb.DB, vault secrets.Vault) {
 			// In the background: a keychain takes its time with every secret.
-			lc.Append(fx.StartHook(func() { go warnOfLostSecrets(context.Background(), db, vault) }))
+			inBackground(lc, func(ctx context.Context) { warnOfLostSecrets(ctx, db, vault) })
 		}),
 		fx.Provide(fx.Annotate(natsgo.NewDialer, fx.As(new(natsclient.Dialer)))),
 		fx.Provide(fx.Annotate(
@@ -84,9 +85,37 @@ func newSecretsVault(cfg *appconfig.Config, db *sqlitedb.DB) (secrets.Vault, err
 	}
 }
 
+// backgroundStopTimeout is how long the end of the program waits for a task in the background. A keychain that asks the user
+// for a password does not notice that nobody wants its answer any more.
+const backgroundStopTimeout = 2 * time.Second
+
+// inBackground runs task beside the program, which calls it off when it stops.
+func inBackground(lc fx.Lifecycle, task func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	lc.Append(fx.Hook{
+		OnStart: func(context.Context) error {
+			go func() {
+				defer close(done)
+				defer panics.Handle(ctx)
+				task(ctx)
+			}()
+			return nil
+		},
+		OnStop: func(stopCtx context.Context) error {
+			cancel()
+			select {
+			case <-done:
+			case <-stopCtx.Done():
+			case <-time.After(backgroundStopTimeout):
+			}
+			return nil
+		},
+	})
+}
+
 // warnOfLostSecrets logs what was saved with secrets the vault does not have any more.
 func warnOfLostSecrets(ctx context.Context, db *sqlitedb.DB, vault secrets.Vault) {
-	defer panics.Handle(ctx)
 	lgr := slog.Default().With(slogx.Module("infra:secrets"))
 	lost, err := vaulted.Lost(ctx, db, vault)
 	if err != nil {
