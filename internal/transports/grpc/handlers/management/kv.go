@@ -155,7 +155,7 @@ func (h *Handler) GetKVKey(
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.GetKVKeyResponse{
-		Entry: kvEntryToProto(ctx, entry, h.codec.NewDecoder(ctx, h.detectsTypes(ctx))),
+		Entry: kvEntryToProto(ctx, entry, h.codec.NewDecoder(ctx, h.settings.DetectsTypes(ctx))),
 	}), nil
 }
 
@@ -169,7 +169,7 @@ func (h *Handler) GetKVKeyHistory(
 	if err != nil {
 		return nil, err
 	}
-	decoder := h.codec.NewDecoder(ctx, h.detectsTypes(ctx))
+	decoder := h.codec.NewDecoder(ctx, h.settings.DetectsTypes(ctx))
 	return connect.NewResponse(&managementpb.GetKVKeyHistoryResponse{
 		Entries: slices.To(entries, func(e entities.KVEntry) *natspb.KVEntry {
 			return kvEntryToProto(ctx, &e, decoder)
@@ -185,11 +185,6 @@ func kvEntryToProto(ctx context.Context, e *entities.KVEntry, decoder protosvc.D
 	}
 	pb.Decoded = pbconv.DecodeResultToProto(decoder.Decode(ctx, e.Subject(), data))
 	return pb
-}
-
-func (h *Handler) detectsTypes(ctx context.Context) bool {
-	cfg, err := h.settings.Get(ctx)
-	return err != nil || cfg.DetectsTypes()
 }
 
 // PutKVKey stores base64 bytes, or JSON encoded as a Protobuf message, under a key.

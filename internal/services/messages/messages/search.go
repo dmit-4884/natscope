@@ -163,7 +163,7 @@ func (s *Service) Search(ctx context.Context, in *entities.MessageSearchRequest,
 
 	run := &searchRun{
 		s: s, ctx: ctx, in: in, plan: plan, matcher: matcher, emit: emit, started: searchClock(),
-		decoder: s.protoService.NewDecoder(ctx, s.detectsTypes(ctx)),
+		decoder: s.protoService.NewDecoder(ctx, s.settingsService.DetectsTypes(ctx)),
 	}
 	run.resume = plan.from
 	if plan.backward {

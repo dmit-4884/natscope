@@ -70,11 +70,6 @@ func decodeEntry(ctx context.Context, e *entities.KVEntry, decoder protosvc.Deco
 	return decoder.Decode(ctx, e.Subject(), data)
 }
 
-func (t *Toolset) newDecoder(ctx context.Context) protosvc.Decoder {
-	cfg, err := t.settings.Get(ctx)
-	return t.codec.NewDecoder(ctx, err != nil || cfg.DetectsTypes())
-}
-
 func (t *Toolset) getEntry(ctx context.Context, _ *mcp.CallToolRequest, in keyInput) (*mcp.CallToolResult, entryView, error) {
 	connID, err := t.conns.Resolve(ctx, in.Connection)
 	if err != nil {
@@ -85,7 +80,7 @@ func (t *Toolset) getEntry(ctx context.Context, _ *mcp.CallToolRequest, in keyIn
 		return nil, entryView{}, err
 	}
 	limit := mcptransport.Limit(in.MaxValueBytes, defaultValueBytes, maxValueBytes)
-	return nil, newEntryView(entry, limit, decodeEntry(ctx, entry, t.newDecoder(ctx))), nil
+	return nil, newEntryView(entry, limit, decodeEntry(ctx, entry, t.codec.NewDecoder(ctx, t.settings.DetectsTypes(ctx)))), nil
 }
 
 func (t *Toolset) getHistory(ctx context.Context, _ *mcp.CallToolRequest, in historyInput) (*mcp.CallToolResult, historyOutput, error) {
@@ -100,7 +95,7 @@ func (t *Toolset) getHistory(ctx context.Context, _ *mcp.CallToolRequest, in his
 	limit := mcptransport.Limit(in.MaxValueBytes, defaultValueBytes, maxValueBytes)
 	count := min(len(entries), mcptransport.Limit(in.Limit, defaultHistoryLimit, maxHistoryLimit))
 	out := historyOutput{Entries: make([]entryView, 0, count), Total: len(entries)}
-	decoder := t.newDecoder(ctx)
+	decoder := t.codec.NewDecoder(ctx, t.settings.DetectsTypes(ctx))
 	for i := len(entries) - 1; i >= len(entries)-count; i-- {
 		out.Entries = append(out.Entries, newEntryView(&entries[i], limit, decodeEntry(ctx, &entries[i], decoder)))
 	}

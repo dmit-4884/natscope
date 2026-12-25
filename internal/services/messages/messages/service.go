@@ -64,7 +64,7 @@ func (s *Service) List(ctx context.Context, in *entities.MessageListRequest) (*e
 
 	// A small compressed payload may decode to megabytes, so no decoded form waits for the rest of the page. The payload
 	// itself stays whole until the end: a message may be decoded again once its subject has a type.
-	s.protoService.DecodeMessages(ctx, toDecodeList, s.detectsTypes(ctx), func(m *entities.Message) {
+	s.protoService.DecodeMessages(ctx, toDecodeList, s.settingsService.DetectsTypes(ctx), func(m *entities.Message) {
 		previewDecoded(m, int(opts.MaxPayloadBytes))
 	})
 
@@ -97,7 +97,7 @@ func (s *Service) Get(ctx context.Context, in *entities.MessageGetRequest) (*ent
 	if err != nil {
 		return nil, err
 	}
-	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx), nil)
+	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.settingsService.DetectsTypes(ctx), nil)
 	truncate(msg, int(in.MaxPayloadBytes))
 	return msg, nil
 }
@@ -108,13 +108,8 @@ func (s *Service) Next(ctx context.Context, in *entities.MessageNextRequest) (*e
 	if err != nil || msg == nil {
 		return nil, err
 	}
-	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.detectsTypes(ctx), nil)
+	s.protoService.DecodeMessages(ctx, []*entities.Message{msg}, s.settingsService.DetectsTypes(ctx), nil)
 	return msg, nil
-}
-
-func (s *Service) detectsTypes(ctx context.Context) bool {
-	cfg, err := s.settingsService.Get(ctx)
-	return err != nil || cfg.DetectsTypes()
 }
 
 // buildOptions builds NATS-service options, applying user-settings

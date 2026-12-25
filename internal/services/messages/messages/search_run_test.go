@@ -92,6 +92,8 @@ func (noSettings) Get(context.Context) (*entities.UserSettings, error) {
 	return nil, errors.New("no settings")
 }
 
+func (noSettings) DetectsTypes(context.Context) bool { return true }
+
 var errStopped = errors.New("stopped by the client")
 
 type runResult struct {

@@ -4,6 +4,8 @@
 package settings
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,6 +15,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/storages/storagetest"
 
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
+	settingsstorage "github.com/dmit-4884/natscope/internal/storages/settings"
 	settingssqlite "github.com/dmit-4884/natscope/internal/storages/settings/sqlite"
 )
 
@@ -256,4 +259,22 @@ func TestGet_CachedUntilUpdateOrReset(t *testing.T) {
 	afterReset, err := svc.Get(t.Context())
 	require.NoError(t, err)
 	assert.Nil(t, afterReset.Messages)
+}
+
+type unreadableStorage struct{ settingsstorage.Storage }
+
+func (unreadableStorage) Get(context.Context) (*entities.UserSettings, error) {
+	return nil, errors.New("disk")
+}
+
+func TestDetectsTypes(t *testing.T) {
+	t.Parallel()
+	svc := setupService(t)
+	assert.True(t, svc.DetectsTypes(t.Context()), "on until somebody turns it off")
+
+	_, err := svc.Update(t.Context(), &entities.UserSettingsUpdate{Messages: &entities.MessageSettings{DetectTypes: new(false)}})
+	require.NoError(t, err)
+	assert.False(t, svc.DetectsTypes(t.Context()))
+
+	assert.True(t, New(unreadableStorage{}).DetectsTypes(t.Context()), "settings that cannot be read hide no message")
 }

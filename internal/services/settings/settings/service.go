@@ -54,6 +54,12 @@ func (s *Service) Get(ctx context.Context) (*entities.UserSettings, error) {
 	return result, nil
 }
 
+// DetectsTypes tells whether unmapped payloads get auto-detected types.
+func (s *Service) DetectsTypes(ctx context.Context) bool {
+	cfg, err := s.Get(ctx)
+	return err != nil || cfg.DetectsTypes()
+}
+
 // Update partially updates settings (creates if not exists).
 func (s *Service) Update(ctx context.Context, in *entities.UserSettingsUpdate) (*entities.UserSettings, error) {
 	return s.save(ctx, func(existing *entities.UserSettings) { existing.ApplyUpdate(in) })
