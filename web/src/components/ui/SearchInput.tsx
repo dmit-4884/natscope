@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type KeyboardEvent } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, type KeyboardEvent } from 'react'
 import { cn } from '@/utils/cn'
 import { formatCount } from '@/utils/formatters'
 import { CloseIcon } from './icons'
@@ -72,6 +72,12 @@ export function SearchInput({
   const inputRef = useRef<HTMLInputElement>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
   const blurTimeoutRef = useRef<ReturnType<typeof setTimeout>>()
+  /** What the field has reported and not seen in `value` yet, oldest first. */
+  const reported = useRef<string[]>([])
+  const latest = useRef({ value, onChange })
+  useLayoutEffect(() => {
+    latest.current = { value, onChange }
+  })
 
   // Cleanup timeouts on unmount
   useEffect(() => {
@@ -81,26 +87,33 @@ export function SearchInput({
     }
   }, [])
 
-  // Sync external value
+  // A value kept in the address comes back after the page has drawn itself anew, when the user may have typed on. Only a
+  // value that did not come from this field takes the place of its text.
   useEffect(() => {
+    const own = reported.current.indexOf(value)
+    if (own >= 0) {
+      reported.current.splice(0, own + 1)
+      return
+    }
+    reported.current = []
+    clearTimeout(debounceRef.current)
     setLocalValue(value)
   }, [value])
 
-  // Debounced onChange
-  useEffect(() => {
-    if (debounce > 0) {
-      debounceRef.current = setTimeout(() => {
-        onChange(localValue)
-      }, debounce)
-      return () => {
-        if (debounceRef.current) {
-          clearTimeout(debounceRef.current)
-        }
+  const change = useCallback(
+    (text: string, delay = debounce) => {
+      const report = () => {
+        if (text === (reported.current.at(-1) ?? latest.current.value)) return
+        reported.current.push(text)
+        latest.current.onChange(text)
       }
-    } else {
-      onChange(localValue)
-    }
-  }, [localValue, debounce, onChange])
+      setLocalValue(text)
+      clearTimeout(debounceRef.current)
+      if (delay > 0) debounceRef.current = setTimeout(report, delay)
+      else report()
+    },
+    [debounce],
+  )
 
   const allSuggestions = [
     ...(recentSearches || []),
@@ -131,7 +144,7 @@ export function SearchInput({
         case 'Enter':
           if (selectedIndex >= 0) {
             e.preventDefault()
-            setLocalValue(filteredSuggestions[selectedIndex])
+            change(filteredSuggestions[selectedIndex])
             setShowSuggestions(false)
             setSelectedIndex(-1)
           }
@@ -142,12 +155,11 @@ export function SearchInput({
           break
       }
     },
-    [showSuggestions, filteredSuggestions, selectedIndex]
+    [showSuggestions, filteredSuggestions, selectedIndex, change]
   )
 
   const handleClear = () => {
-    setLocalValue('')
-    onChange('')
+    change('', 0)
     inputRef.current?.focus()
   }
 
@@ -206,7 +218,7 @@ export function SearchInput({
         ref={inputRef}
         type="text"
         value={localValue}
-        onChange={(e) => setLocalValue(e.target.value)}
+        onChange={(e) => change(e.target.value)}
         onFocus={() => setShowSuggestions(true)}
         onBlur={() => {
           if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current)
@@ -252,7 +264,7 @@ export function SearchInput({
               key={suggestion}
               type="button"
               onClick={() => {
-                setLocalValue(suggestion)
+                change(suggestion)
                 setShowSuggestions(false)
               }}
               className={cn(
