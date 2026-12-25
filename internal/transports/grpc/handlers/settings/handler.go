@@ -12,7 +12,8 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
@@ -34,7 +35,7 @@ func New(settingsService settingssvc.Service) *Handler {
 // StatusErrorConvert as an interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return settingsconnect.NewSettingsServiceHandler(h, opts...)
 }
@@ -53,7 +54,7 @@ func (h *Handler) GetSettings(
 			result,
 			&settingstypespb.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-			grpchelpers.ProtoCodecs,
+			pbconv.ProtoCodecs,
 		),
 	}), nil
 }
@@ -74,7 +75,7 @@ func (h *Handler) UpdateSettings(
 			result,
 			&settingstypespb.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-			grpchelpers.ProtoCodecs,
+			pbconv.ProtoCodecs,
 		),
 	}), nil
 }
@@ -93,7 +94,7 @@ func (h *Handler) ResetSettings(
 			result,
 			&settingstypespb.UserSettings{},
 			convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-			grpchelpers.ProtoCodecs,
+			pbconv.ProtoCodecs,
 		),
 	}), nil
 }

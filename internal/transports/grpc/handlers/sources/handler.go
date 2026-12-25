@@ -14,7 +14,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"
@@ -36,14 +37,14 @@ func New(protoService protosvc.SourceManager) *Handler {
 // StatusErrorConvert as an interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return sourcesconnect.NewSourcesServiceHandler(h, opts...)
 }
 
 func (h *Handler) sourceToProto(s *entities.ProtoSource) *protopb.ProtoSource {
 	pb := convert.Convert(s, &protopb.ProtoSource{},
-		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("SelectedRef", "Building", "WatchProblem"))
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), pbconv.ProtoCodecs, convert.WithIgnoreFields("SelectedRef", "Building", "WatchProblem"))
 	pb.SourceType = sourceTypeToProto(s.SourceType)
 	pb.HasToken = s.Token != nil
 	activity := h.protoService.Activity(s)

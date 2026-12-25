@@ -11,7 +11,8 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	streamspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/streams"
@@ -33,7 +34,7 @@ func New(natsService natssvc.StreamReader) *Handler {
 // interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return streamsconnect.NewStreamsServiceHandler(h, opts...)
 }
@@ -48,7 +49,7 @@ func (h *Handler) ListStreams(
 		return nil, err
 	}
 	return connect.NewResponse(&streamspb.ListStreamsResponse{
-		Streams: *convert.Convert(streamList, &[]*natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
+		Streams: *convert.Convert(streamList, &[]*natspb.StreamInfo{}, pbconv.ProtoCodecs),
 	}), nil
 }
 
@@ -74,7 +75,7 @@ func (h *Handler) GetStream(
 		return nil, err
 	}
 	return connect.NewResponse(&streamspb.GetStreamResponse{
-		Stream: convert.Convert(stream, &natspb.StreamInfo{}, grpchelpers.ProtoCodecs),
+		Stream: convert.Convert(stream, &natspb.StreamInfo{}, pbconv.ProtoCodecs),
 	}), nil
 }
 
@@ -87,5 +88,5 @@ func (h *Handler) GetStreamRelations(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(convert.Convert(relations, &streamspb.GetStreamRelationsResponse{}, grpchelpers.ProtoCodecs)), nil
+	return connect.NewResponse(convert.Convert(relations, &streamspb.GetStreamRelationsResponse{}, pbconv.ProtoCodecs)), nil
 }

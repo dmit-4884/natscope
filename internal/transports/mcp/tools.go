@@ -15,11 +15,12 @@ import (
 
 	"github.com/altessa-s/go-normalize"
 
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
+
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/status"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 )
 
 var schemaOptions = &jsonschema.ForOptions{
@@ -111,7 +112,7 @@ func toolError(ctx context.Context, err error) error {
 	if ae, ok := errors.AsType[*agentError](err); ok {
 		return ae
 	}
-	st := status.Convert(grpchelpers.StatusErrorConvert(ctx, err))
+	st := status.Convert(errstatus.Convert(ctx, err))
 	for _, d := range st.Details() {
 		if info, ok := d.(*errdetails.ErrorInfo); ok && info.GetReason() != "" {
 			return fmt.Errorf("%s [%s]", st.Message(), info.GetReason())

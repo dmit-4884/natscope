@@ -16,7 +16,9 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	"google.golang.org/grpc/codes"
 
@@ -38,19 +40,19 @@ func New(service bookmarkssvc.Service) *Handler {
 
 // HTTPHandler returns the Connect route + handler.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
-	opts = append(opts, connect.WithInterceptors(grpchelpers.NewHandlerErrorInterceptor(statusError)))
+	opts = append(opts, connect.WithInterceptors(interceptors.NewHandlerErrorInterceptor(statusError)))
 	return bookmarksconnect.NewBookmarksServiceHandler(h, opts...)
 }
 
 func statusError(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, errs.ErrBookmarkNotFound):
-		return grpchelpers.NewStatus(codes.NotFound, "the bookmark was deleted", "BOOKMARK_NOT_FOUND")
+		return errstatus.New(codes.NotFound, "the bookmark was deleted", "BOOKMARK_NOT_FOUND")
 	case errors.Is(err, errs.ErrBookmarkOtherMessage):
-		return grpchelpers.NewStatus(codes.Aborted,
+		return errstatus.New(codes.Aborted,
 			"another message has this sequence now: the stream was made anew since you opened it", "BOOKMARK_OTHER_MESSAGE")
 	}
-	return grpchelpers.StatusErrorConvert(ctx, err)
+	return errstatus.Convert(ctx, err)
 }
 
 func toProto(b *entities.Bookmark) *bookmarkstypespb.Bookmark {
@@ -58,7 +60,7 @@ func toProto(b *entities.Bookmark) *bookmarkstypespb.Bookmark {
 		b,
 		&bookmarkstypespb.Bookmark{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-		grpchelpers.ProtoCodecs,
+		pbconv.ProtoCodecs,
 	)
 }
 
@@ -79,7 +81,7 @@ func (h *Handler) CreateBookmark(
 	ctx context.Context,
 	req *connect.Request[bookmarkspb.CreateBookmarkRequest],
 ) (*connect.Response[bookmarkspb.CreateBookmarkResponse], error) {
-	bookmark, err := h.service.Create(ctx, convert.Convert(req.Msg, &entities.BookmarkCreate{}, grpchelpers.ProtoCodecs))
+	bookmark, err := h.service.Create(ctx, convert.Convert(req.Msg, &entities.BookmarkCreate{}, pbconv.ProtoCodecs))
 	if err != nil {
 		return nil, err
 	}

@@ -13,9 +13,10 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	templatessvc "github.com/dmit-4884/natscope/internal/services/templates"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	templatespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates"
 	templatesconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/templates/v1/templates/grpc_templatesconnect"
 	templatestypespb "github.com/dmit-4884/natscope/proto/gen/types/templates"
@@ -35,7 +36,7 @@ func New(service templatessvc.Service) *Handler {
 // StatusErrorConvert as an interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return templatesconnect.NewTemplatesServiceHandler(h, opts...)
 }
@@ -49,15 +50,15 @@ func toProto(t *entities.MessageTemplate) *templatestypespb.MessageTemplate {
 		&templatestypespb.MessageTemplate{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
 		convert.WithIgnoreFields("Headers"),
-		grpchelpers.ProtoCodecs,
+		pbconv.ProtoCodecs,
 	)
-	out.Headers = grpchelpers.MessageHeadersToProto(t.Headers)
+	out.Headers = pbconv.MessageHeadersToProto(t.Headers)
 	return out
 }
 
 func toCreate(in *templatespb.TemplateBulkCreateItem) *entities.MessageTemplateCreate {
 	out := convert.Convert(in, &entities.MessageTemplateCreate{}, convert.WithIgnoreFields("Headers"))
-	out.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
+	out.Headers = pbconv.MessageHeadersFromProto(in.Headers)
 	return out
 }
 
@@ -68,7 +69,7 @@ func (h *Handler) CreateTemplate(
 ) (*connect.Response[templatespb.CreateTemplateResponse], error) {
 	in := req.Msg
 	createReq := convert.Convert(in, &entities.MessageTemplateCreate{}, convert.WithIgnoreFields("Headers"))
-	createReq.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
+	createReq.Headers = pbconv.MessageHeadersFromProto(in.Headers)
 	t, err := h.service.Create(ctx, createReq)
 	if err != nil {
 		return nil, err
@@ -84,7 +85,7 @@ func (h *Handler) UpdateTemplate(
 	in := req.Msg
 	updateReq := convert.Convert(in, &entities.MessageTemplateUpdate{}, convert.WithIgnoreFields("Headers", "Wildcards"))
 	if in.Headers != nil {
-		if updateReq.Headers = grpchelpers.MessageHeadersFromProto(in.Headers.Values); updateReq.Headers == nil {
+		if updateReq.Headers = pbconv.MessageHeadersFromProto(in.Headers.Values); updateReq.Headers == nil {
 			updateReq.Headers = map[string][]string{}
 		}
 	}

@@ -14,7 +14,8 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
@@ -36,7 +37,7 @@ func New(service messagessvc.Service) *Handler {
 // interceptor (no handler-private domain errors).
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return messagesconnect.NewMessagesServiceHandler(h, opts...)
 }
@@ -50,7 +51,7 @@ func (h *Handler) ListMessages(
 	// StartTime (*timestamppb.Timestamp <-> *time.Time) is handled by the tspb
 	// codec; Direction is an enum -> domain string with no codec, mapped below.
 	listReq := convert.Convert(in, &entities.MessageListRequest{},
-		grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Direction"))
+		pbconv.ProtoCodecs, convert.WithIgnoreFields("Direction"))
 	listReq.Direction = directionFromProto(in.Direction)
 
 	resp, err := h.service.List(ctx, listReq)
@@ -111,9 +112,9 @@ func directionFromProto(d messagespb.Direction) string {
 }
 
 func messageToProto(m *entities.Message) *natspb.NatsMessage {
-	pb := convert.Convert(m, &natspb.NatsMessage{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Headers", "Decoding"))
-	pb.Headers = grpchelpers.MessageHeadersToProto(m.Headers)
-	pb.Decoding = grpchelpers.DecodeResultToProto(m.Decoding)
+	pb := convert.Convert(m, &natspb.NatsMessage{}, pbconv.ProtoCodecs, convert.WithIgnoreFields("Headers", "Decoding"))
+	pb.Headers = pbconv.MessageHeadersToProto(m.Headers)
+	pb.Decoding = pbconv.DecodeResultToProto(m.Decoding)
 	return pb
 }
 
@@ -123,7 +124,7 @@ func (h *Handler) SearchMessages(
 	req *connect.Request[messagespb.SearchMessagesRequest],
 	stream *connect.ServerStream[messagespb.SearchMessagesResponse],
 ) error {
-	in := convert.Convert(req.Msg, &entities.MessageSearchRequest{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Direction"))
+	in := convert.Convert(req.Msg, &entities.MessageSearchRequest{}, pbconv.ProtoCodecs, convert.WithIgnoreFields("Direction"))
 	in.Direction = directionFromProto(req.Msg.GetDirection())
 	return h.service.Search(ctx, in, func(event *entities.MessageSearchEvent) error {
 		return stream.Send(searchEventToProto(event))

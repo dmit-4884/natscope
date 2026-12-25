@@ -16,7 +16,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 
 	"google.golang.org/grpc/codes"
 
@@ -42,7 +43,7 @@ func New(service workspacesvc.Service) *Handler {
 // StatusErrorConvert as the per-handler error interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithReadMaxBytes(maxRequestBytes), connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return workspaceconnect.NewWorkspaceServiceHandler(h, opts...)
 }
@@ -51,12 +52,12 @@ func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handl
 // converter.
 func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
 	if fileErr, ok := errors.AsType[*errs.WorkspaceFileError](err); ok {
-		return grpchelpers.NewStatus(codes.InvalidArgument, fileErr.Error(), "WORKSPACE_FILE_UNUSABLE")
+		return errstatus.New(codes.InvalidArgument, fileErr.Error(), "WORKSPACE_FILE_UNUSABLE")
 	}
 	if problems, ok := errors.AsType[*errs.WorkspaceProblemsError](err); ok {
-		return grpchelpers.NewStatus(codes.InvalidArgument, problems.Error(), "WORKSPACE_ENTRIES_REFUSED")
+		return errstatus.New(codes.InvalidArgument, problems.Error(), "WORKSPACE_ENTRIES_REFUSED")
 	}
-	return grpchelpers.StatusErrorConvert(ctx, err)
+	return errstatus.Convert(ctx, err)
 }
 
 // ListSections returns the registered sections with counts.

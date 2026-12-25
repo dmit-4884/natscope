@@ -16,13 +16,13 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/transports/deadline"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	slogx "github.com/altessa-s/go-slogx"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 )
 
 // Path is where the handler is mounted.
@@ -171,7 +171,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeMessage(w, http.StatusRequestTimeout, err.Error())
 		return
 	}
-	st := status.Convert(grpchelpers.StatusErrorConvert(r.Context(), err))
+	st := status.Convert(errstatus.Convert(r.Context(), err))
 	code, ok := httpStatuses[st.Code()]
 	if !ok {
 		code = http.StatusInternalServerError

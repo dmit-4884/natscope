@@ -13,7 +13,8 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
 	historypb "github.com/dmit-4884/natscope/proto/gen/services/grpc/history/v1/history"
@@ -35,7 +36,7 @@ func New(historyService historysvc.Service) *Handler {
 // interceptor since history surfaces only common storage errors.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return historyconnect.NewHistoryServiceHandler(h, opts...)
 }
@@ -68,10 +69,10 @@ func (h *Handler) ListPublishHistory(
 				item,
 				&historytypespb.PublishHistory{},
 				convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-				grpchelpers.ProtoCodecs,
+				pbconv.ProtoCodecs,
 				convert.WithIgnoreFields("Headers"),
 			)
-			entry.Headers = grpchelpers.MessageHeadersToProto(item.Headers)
+			entry.Headers = pbconv.MessageHeadersToProto(item.Headers)
 			return entry
 		}),
 		NextPageToken: list.NextCursor,

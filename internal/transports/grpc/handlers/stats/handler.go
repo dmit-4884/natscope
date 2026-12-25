@@ -11,8 +11,11 @@ import (
 
 	"github.com/altessa-s/go-convert"
 
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
+
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	statsconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats/grpc_nats_statsconnect"
 	natspb "github.com/dmit-4884/natscope/proto/gen/types/nats"
@@ -40,7 +43,7 @@ func New(statsReader natssvc.StatsReader, connManager natssvc.ConnectionManager)
 // interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return statsconnect.NewStatsServiceHandler(h, opts...)
 }
@@ -54,10 +57,10 @@ func (h *Handler) GetAllConsumers(
 	if err != nil {
 		return nil, err
 	}
-	resp := convert.Convert(overview, &statspb.GetAllConsumersResponse{}, grpchelpers.ProtoCodecs)
+	resp := convert.Convert(overview, &statspb.GetAllConsumersResponse{}, pbconv.ProtoCodecs)
 	for i, unreadable := range overview.UnreadableStreams {
 		if unreadable.Err != nil {
-			resp.UnreadableStreams[i].Error = grpchelpers.ErrorMessage(ctx, unreadable.Err)
+			resp.UnreadableStreams[i].Error = errstatus.Message(ctx, unreadable.Err)
 		}
 	}
 	return connect.NewResponse(resp), nil
@@ -88,7 +91,7 @@ func (h *Handler) GetServerInfo(
 	}
 	pb := convert.Convert(info, &natspb.ServerInfo{})
 	if info.JetstreamErr != nil {
-		pb.JetstreamError = grpchelpers.ErrorMessage(ctx, info.JetstreamErr)
+		pb.JetstreamError = errstatus.Message(ctx, info.JetstreamErr)
 	}
 	return connect.NewResponse(&statspb.GetServerInfoResponse{ServerInfo: pb}), nil
 }

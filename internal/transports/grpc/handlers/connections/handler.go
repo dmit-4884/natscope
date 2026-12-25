@@ -17,7 +17,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/connections"
@@ -39,7 +40,7 @@ func New(connService connectionssvc.Service) *Handler {
 // StatusErrorConvert as an interceptor to map domain errors before the wire.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return connectionsconnect.NewConnectionsServiceHandler(h, opts...)
 }
@@ -49,7 +50,7 @@ func (h *Handler) CreateConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.CreateConnectionRequest],
 ) (*connect.Response[connectionspb.CreateConnectionResponse], error) {
-	createReq := convert.Convert(req.Msg, &entities.SavedConnectionCreate{}, grpchelpers.ProtoCodecs)
+	createReq := convert.Convert(req.Msg, &entities.SavedConnectionCreate{}, pbconv.ProtoCodecs)
 
 	conn, err := h.connService.Create(ctx, createReq)
 	if err != nil {
@@ -89,7 +90,7 @@ func (h *Handler) UpdateConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.UpdateConnectionRequest],
 ) (*connect.Response[connectionspb.UpdateConnectionResponse], error) {
-	updateReq := convert.Convert(req.Msg, &entities.SavedConnectionUpdate{}, grpchelpers.ProtoCodecs)
+	updateReq := convert.Convert(req.Msg, &entities.SavedConnectionUpdate{}, pbconv.ProtoCodecs)
 
 	conn, err := h.connService.Update(ctx, updateReq)
 	if err != nil {
@@ -117,7 +118,7 @@ func (h *Handler) TestConnection(
 	ctx context.Context,
 	req *connect.Request[connectionspb.TestConnectionRequest],
 ) (*connect.Response[connectionspb.TestConnectionResponse], error) {
-	testReq := convert.Convert(req.Msg, &entities.TestConnectionRequest{}, grpchelpers.ProtoCodecs)
+	testReq := convert.Convert(req.Msg, &entities.TestConnectionRequest{}, pbconv.ProtoCodecs)
 	result, err := h.connService.TestConnection(ctx, testReq)
 	if err != nil {
 		return nil, err
@@ -195,7 +196,7 @@ func toProtoConnection(conn *entities.SavedConnection) *natspb.SavedConnection {
 		conn,
 		&natspb.SavedConnection{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-		grpchelpers.ProtoCodecs,
+		pbconv.ProtoCodecs,
 	)
 	redactSecrets(pb)
 	return pb

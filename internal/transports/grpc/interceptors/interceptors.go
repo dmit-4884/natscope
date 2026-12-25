@@ -1,7 +1,8 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package grpchelpers
+// Package interceptors holds what every Connect handler shares: request validation, error conversion and the vtprotobuf codec.
+package interceptors
 
 import (
 	"context"
@@ -9,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/reasoncodes"
 
 	"google.golang.org/grpc/codes"
@@ -83,7 +85,7 @@ type ErrorConverter func(ctx context.Context, err error) error
 // converter into *connect.Error (unary+streaming).
 func NewHandlerErrorInterceptor(convert ErrorConverter) connect.Interceptor {
 	if convert == nil {
-		convert = StatusErrorConvert
+		convert = errstatus.Convert
 	}
 	return &handlerErrorMapper{convert: convert}
 }
@@ -116,7 +118,7 @@ func (m *handlerErrorMapper) WrapStreamingHandler(next connect.StreamingHandlerF
 }
 
 // statusErrToConnectWith translates a service-layer error into *connect.Error;
-// handler converter runs first, falling through to StatusErrorConvert.
+// handler converter runs first, falling through to errstatus.Convert.
 func statusErrToConnectWith(ctx context.Context, err error, convert ErrorConverter) error {
 	if err == nil {
 		return nil
@@ -126,7 +128,7 @@ func statusErrToConnectWith(ctx context.Context, err error, convert ErrorConvert
 		return err
 	}
 
-	// Converters fall through to StatusErrorConvert for the common set (or it's
+	// Converters fall through to errstatus.Convert for the common set (or it's
 	// the default).
 	return statusToConnectError(convert(ctx, err))
 }

@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
 	"google.golang.org/grpc/codes"
 )
@@ -18,23 +18,23 @@ import (
 func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, errs.ErrProtoSourceNotFound):
-		return grpchelpers.NewStatus(codes.NotFound, "proto source not found", "PROTO_SOURCE_NOT_FOUND")
+		return errstatus.New(codes.NotFound, "proto source not found", "PROTO_SOURCE_NOT_FOUND")
 	case errors.Is(err, errs.ErrProtoSourceNameAlreadyInUse):
-		return grpchelpers.NewStatus(codes.AlreadyExists, "proto source name already in use", "PROTO_SOURCE_NAME_ALREADY_IN_USE")
+		return errstatus.New(codes.AlreadyExists, "proto source name already in use", "PROTO_SOURCE_NAME_ALREADY_IN_USE")
 	case errors.Is(err, errs.ErrProtoSourceSecretsMissing):
-		return grpchelpers.NewStatus(codes.FailedPrecondition, errs.ErrProtoSourceSecretsMissing.Error(), "PROTO_SOURCE_SECRETS_MISSING")
+		return errstatus.New(codes.FailedPrecondition, errs.ErrProtoSourceSecretsMissing.Error(), "PROTO_SOURCE_SECRETS_MISSING")
 	case errors.Is(err, errs.ErrProtoRefNotFound):
-		return grpchelpers.NewStatus(codes.NotFound, "ref not found", "PROTO_REF_NOT_FOUND")
+		return errstatus.New(codes.NotFound, "ref not found", "PROTO_REF_NOT_FOUND")
 	}
 	if regErr, ok := errors.AsType[*errs.RegistryError](err); ok {
 		switch regErr.Code {
 		case "not_found":
-			return grpchelpers.NewStatus(codes.NotFound, regErr.Error(), "BSR_NOT_FOUND")
+			return errstatus.New(codes.NotFound, regErr.Error(), "BSR_NOT_FOUND")
 		case "unauthenticated", "permission_denied":
-			return grpchelpers.NewStatus(codes.PermissionDenied, regErr.Error(), "BSR_ACCESS_DENIED")
+			return errstatus.New(codes.PermissionDenied, regErr.Error(), "BSR_ACCESS_DENIED")
 		default:
-			return grpchelpers.NewStatus(codes.Unavailable, regErr.Error(), "BSR_UNAVAILABLE")
+			return errstatus.New(codes.Unavailable, regErr.Error(), "BSR_UNAVAILABLE")
 		}
 	}
-	return grpchelpers.StatusErrorConvert(ctx, err)
+	return errstatus.Convert(ctx, err)
 }

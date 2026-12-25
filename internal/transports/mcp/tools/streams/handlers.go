@@ -13,7 +13,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 )
@@ -125,7 +125,7 @@ func unreadableStreamViewOf(ctx context.Context, u entities.UnreadableStream) un
 	if u.Access != nil {
 		return unreadableStreamView{Stream: u.Stream, Reason: "no permission to " + u.Access.Operation + " to " + u.Access.Subject}
 	}
-	return unreadableStreamView{Stream: u.Stream, Reason: grpchelpers.ErrorMessage(ctx, u.Err)}
+	return unreadableStreamView{Stream: u.Stream, Reason: errstatus.Message(ctx, u.Err)}
 }
 
 // consumerViewOf merges a consumer's state and config into one view.

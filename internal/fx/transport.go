@@ -35,6 +35,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/streams"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/templates"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/importrules"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
 	"github.com/dmit-4884/natscope/internal/transports/hostcheck"
 
 	httpfactory "github.com/altessa-s/go-atlas/factory/transport/http/server"
@@ -46,7 +47,6 @@ import (
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	grpctransport "github.com/dmit-4884/natscope/internal/transports/grpc"
 	workspaceHandler "github.com/dmit-4884/natscope/internal/transports/grpc/handlers/workspace"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
 	connectionsTools "github.com/dmit-4884/natscope/internal/transports/mcp/tools/connections"
 	kvTools "github.com/dmit-4884/natscope/internal/transports/mcp/tools/kv"
@@ -201,12 +201,12 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 	connectOpts := []connect.HandlerOption{
 		// vtprotobuf-aware codec: skips reflection for all codegen'd types
 		// except google.rpc.Status (Connect's internal error type).
-		connect.WithCodec(grpchelpers.VTCodec{}),
+		connect.WithCodec(interceptors.VTCodec{}),
 		connect.WithReadMaxBytes(maxRequestBytes),
 		connect.WithInterceptors(
 			// Validation runs once globally for every RPC; per-handler error
 			// conversion is registered separately by each Handler.HTTPHandler.
-			grpchelpers.NewValidationConnectInterceptor(),
+			interceptors.NewValidationConnectInterceptor(),
 		),
 		compressionOption(cfg.BindsLoopback()),
 	}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	managementpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
@@ -183,7 +183,7 @@ func kvEntryToProto(ctx context.Context, e *entities.KVEntry, decoder protosvc.D
 	if err != nil || len(data) == 0 {
 		return pb
 	}
-	pb.Decoded = grpchelpers.DecodeResultToProto(decoder.Decode(ctx, e.Subject(), data))
+	pb.Decoded = pbconv.DecodeResultToProto(decoder.Decode(ctx, e.Subject(), data))
 	return pb
 }
 
@@ -229,7 +229,7 @@ func (h *Handler) kvValue(ctx context.Context, in *managementpb.PutKVKeyRequest)
 		SourceID:    pv.GetSourceId(),
 		MessageType: pv.GetMessageType(),
 		Fingerprint: pv.GetFingerprint(),
-		Framing:     grpchelpers.FramingFromProto(pv.GetFraming()),
+		Framing:     pbconv.FramingFromProto(pv.GetFraming()),
 	})
 	if err != nil {
 		return nil, &errs.ProtoEncodeError{Description: err.Error()}

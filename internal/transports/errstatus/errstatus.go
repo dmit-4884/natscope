@@ -1,10 +1,10 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-// Package grpchelpers translates application errors (sentinels in errs,
+// Package errstatus translates application errors (sentinels in errs,
 // SDK-free) into gRPC/Connect status; per-handler converters delegate here for
 // cross-cutting errors.
-package grpchelpers
+package errstatus
 
 import (
 	"context"
@@ -151,27 +151,27 @@ var commonDomainErrors = []struct {
 	{errs.ErrLiveTakenOver, errorMapping{codes.Aborted, "another tab of this browser went live instead", "LIVE_TAKEN_OVER"}},
 }
 
-// StatusErrorConvert maps cross-cutting errors (common+NATS domain sentinels,
+// Convert maps cross-cutting errors (common+NATS domain sentinels,
 // structured NATS API errors, context cancel/deadline) to gRPC status.
-func StatusErrorConvert(_ context.Context, err error) error {
+func Convert(_ context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
 
 	if reqErr, ok := errors.AsType[*errs.InvalidRequestError](err); ok && reqErr != nil {
-		return NewStatus(codes.InvalidArgument, reqErr.Reason, "INVALID_REQUEST")
+		return New(codes.InvalidArgument, reqErr.Reason, "INVALID_REQUEST")
 	}
 	if valErr, ok := errors.AsType[*errs.NATSValidationError](err); ok && valErr != nil {
-		return NewStatus(codes.InvalidArgument, valErr.Error(), "NATS_INVALID_ARGUMENT")
+		return New(codes.InvalidArgument, valErr.Error(), "NATS_INVALID_ARGUMENT")
 	}
 	if encErr, ok := errors.AsType[*errs.ProtoEncodeError](err); ok && encErr != nil {
-		return NewStatus(codes.InvalidArgument, encErr.Error(), "PROTO_ENCODE_FAILED")
+		return New(codes.InvalidArgument, encErr.Error(), "PROTO_ENCODE_FAILED")
 	}
 	if featErr, ok := errors.AsType[*errs.FeatureUnsupportedError](err); ok && featErr != nil {
-		return NewStatus(codes.FailedPrecondition, featErr.Error(), "NATS_FEATURE_UNSUPPORTED")
+		return New(codes.FailedPrecondition, featErr.Error(), "NATS_FEATURE_UNSUPPORTED")
 	}
 	if connErr, ok := errors.AsType[*errs.NATSConnectionError](err); ok && connErr != nil && !errors.Is(err, errs.ErrNATSAuthorizationViolation) {
-		return NewStatus(codes.Unavailable, connErr.Error(), "NATS_CONNECTION_FAILED")
+		return New(codes.Unavailable, connErr.Error(), "NATS_CONNECTION_FAILED")
 	}
 	if permErr, ok := errors.AsType[*errs.NATSPermissionError](err); ok && permErr != nil {
 		return statusFromPermissionError(permErr)
@@ -180,7 +180,7 @@ func StatusErrorConvert(_ context.Context, err error) error {
 		return statusFromConfigChangedError(changedErr)
 	}
 	if mappingErr, ok := errors.AsType[*errs.MappingChangedError](err); ok && mappingErr != nil {
-		return NewStatus(codes.Aborted, mappingErr.Error(), "MAPPING_CHANGED")
+		return New(codes.Aborted, mappingErr.Error(), "MAPPING_CHANGED")
 	}
 
 	// Per-handler errors are matched upstream; here we handle only the common set.
@@ -356,12 +356,12 @@ func httpToGRPCCode(code int) codes.Code {
 // statusFromMapping builds a gRPC status with an ErrorInfo Reason from a
 // mapping entry.
 func statusFromMapping(m errorMapping) error {
-	return NewStatus(m.code, m.msg, m.reason)
+	return New(m.code, m.msg, m.reason)
 }
 
-// NewStatus builds a gRPC status error carrying an ErrorInfo Reason; public so
+// New builds a gRPC status error carrying an ErrorInfo Reason; public so
 // per-handler converters produce identically-shaped statuses.
-func NewStatus(code codes.Code, msg, reason string) error {
+func New(code codes.Code, msg, reason string) error {
 	st := status.New(code, msg)
 	if updated, err := st.WithDetails(&errdetails.ErrorInfo{Reason: reason}); err == nil {
 		st = updated
@@ -369,7 +369,7 @@ func NewStatus(code codes.Code, msg, reason string) error {
 	return st.Err()
 }
 
-// ErrorMessage is the text StatusErrorConvert would send for err, safe to show a user or an agent.
-func ErrorMessage(ctx context.Context, err error) string {
-	return status.Convert(StatusErrorConvert(ctx, err)).Message()
+// Message is the text Convert would send for err, safe to show a user or an agent.
+func Message(ctx context.Context, err error) string {
+	return status.Convert(Convert(ctx, err)).Message()
 }

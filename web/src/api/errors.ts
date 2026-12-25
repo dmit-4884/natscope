@@ -6,7 +6,7 @@
  * `ConnectError.details` directly:
  *
  * - `google.rpc.ErrorInfo.reason` — domain failures (`NATS_STREAM_NOT_FOUND`,
- *   `CONNECTION_NAME_IN_USE`, …), attached by `internal/transports/grpc/helpers`.
+ *   `CONNECTION_NAME_IN_USE`, …), attached by `internal/transports/errstatus`.
  * - `io.altessa.badrequest.v1.BadRequest` — request-validation failures, one
  *   `FieldViolation` per broken rule, each carrying a canonical reason code
  *   produced by `internal/transports/grpc/reasoncodes`.
@@ -31,7 +31,7 @@ export interface ValidationViolation {
 
 /**
  * Domain reason codes (`ErrorInfo.reason`) -> human-readable labels, for the codes whose text from the server
- * (`internal/transports/grpc/helpers/errors.go` and the `NewStatus` calls of the handlers) does not suit a person. Any other
+ * (`internal/transports/errstatus/errstatus.go` and the `errstatus.New` calls of the handlers) does not suit a person. Any other
  * code shows the text of the server.
  */
 const DOMAIN_REASON_LABELS: Record<string, string> = {

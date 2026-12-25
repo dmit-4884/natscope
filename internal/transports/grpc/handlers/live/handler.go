@@ -18,7 +18,8 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/convcodecs"
 	"github.com/dmit-4884/natscope/internal/transports/deadline"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -34,7 +35,7 @@ const writeTimeout = 10 * time.Second
 // liveMessageOpts converts entities.NatsMessage to natspb.NatsMessage.
 // IgnoreZeroValues keeps empty Stream nil: codecs bypass the primitive registry.
 var liveMessageOpts = []convert.Option{
-	grpchelpers.ProtoCodecs,
+	pbconv.ProtoCodecs,
 	convert.WithCodecs(convcodecs.BytesBase64),
 	convert.WithFieldMappings(map[string]string{"Data": "DataBase64"}),
 	convert.WithValueMode(convert.IgnoreZeroValues),
@@ -54,7 +55,7 @@ func New(service livesvc.Service) *Handler {
 // interceptor. A client that stops reading loses its stream.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	path, handler := liveconnect.NewLiveServiceHandler(h, opts...)
 	return path, deadline.Writes(handler, writeTimeout)
@@ -74,7 +75,7 @@ func (h *Handler) Subscribe(
 
 // kvChangeOpts converts entities.KVChange to natspb.KVChange: Value bytes go out base64-encoded.
 var kvChangeOpts = []convert.Option{
-	grpchelpers.ProtoCodecs,
+	pbconv.ProtoCodecs,
 	convert.WithCodecs(convcodecs.BytesBase64),
 }
 
@@ -113,7 +114,7 @@ func toSubscribeRequest(in *livepb.SubscribeRequest) *entities.LiveSubscribeRequ
 		convert.Convert(in.GetFilter(), &out.Filter)
 	}
 	if stream := in.GetStream(); stream != nil {
-		out.Stream = convert.Convert(stream, &entities.LiveStreamSource{}, grpchelpers.ProtoCodecs)
+		out.Stream = convert.Convert(stream, &entities.LiveStreamSource{}, pbconv.ProtoCodecs)
 	}
 	if subjects := in.GetSubjects(); subjects != nil {
 		out.Subjects = &entities.LiveSubjectsSource{Subjects: subjects.GetSubjects(), Exclude: subjects.GetExclude()}
@@ -134,7 +135,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 	switch {
 	case ev.Started != nil:
 		out.Event = &livepb.LiveEvent_Started{
-			Started: convert.Convert(ev.Started, &livepb.LiveStarted{}, grpchelpers.ProtoCodecs),
+			Started: convert.Convert(ev.Started, &livepb.LiveStarted{}, pbconv.ProtoCodecs),
 		}
 	case ev.Batch != nil:
 		out.Event = &livepb.LiveEvent_Batch{Batch: &livepb.LiveBatch{
@@ -154,7 +155,7 @@ func toProtoLiveEvent(ev *entities.LiveEvent) *livepb.LiveEvent {
 			Message: ev.Error.Message,
 		}
 		if ev.Error.Access != nil {
-			liveErr.Access = convert.Convert(ev.Error.Access, &natspb.AccessCheck{}, grpchelpers.ProtoCodecs)
+			liveErr.Access = convert.Convert(ev.Error.Access, &natspb.AccessCheck{}, pbconv.ProtoCodecs)
 		}
 		out.Event = &livepb.LiveEvent_Error{Error: liveErr}
 	case ev.Reload != nil:
@@ -173,7 +174,7 @@ func toProtoLiveCounters(c entities.LiveCounters) *livepb.LiveCounters {
 
 func toProtoLiveEntry(e entities.LiveEntry) *livepb.LiveEntry {
 	if e.Gap != nil {
-		return &livepb.LiveEntry{Entry: &livepb.LiveEntry_Gap{Gap: convert.Convert(e.Gap, &livepb.LiveGap{}, grpchelpers.ProtoCodecs)}}
+		return &livepb.LiveEntry{Entry: &livepb.LiveEntry_Gap{Gap: convert.Convert(e.Gap, &livepb.LiveGap{}, pbconv.ProtoCodecs)}}
 	}
 	return &livepb.LiveEntry{Entry: &livepb.LiveEntry_Message{Message: toProtoLiveBatchMessage(e.Message)}}
 }
@@ -182,7 +183,7 @@ func toProtoLiveEntry(e entities.LiveEntry) *livepb.LiveEntry {
 // the batch variant for isolated testing.
 func toProtoLiveMessage(msg *entities.NatsMessage) *natspb.NatsMessage {
 	pb := convert.Convert(msg, &natspb.NatsMessage{}, liveMessageOpts...)
-	pb.Headers = grpchelpers.MessageHeadersToProto(msg.Header)
+	pb.Headers = pbconv.MessageHeadersToProto(msg.Header)
 	pb.DataSize = int32(len(msg.Data))
 	pb.ContentType = string(msg.DetectContentType())
 	if pb.Timestamp == nil {
@@ -194,7 +195,7 @@ func toProtoLiveMessage(msg *entities.NatsMessage) *natspb.NatsMessage {
 // toProtoLiveBatchMessage layers the decoded fields onto toProtoLiveMessage.
 func toProtoLiveBatchMessage(m *entities.LiveMessage) *natspb.NatsMessage {
 	pb := toProtoLiveMessage(&m.NatsMessage)
-	pb.Decoding = grpchelpers.DecodeResultToProto(m.Decoding)
+	pb.Decoding = pbconv.DecodeResultToProto(m.Decoding)
 	pb.Truncated = m.Truncated
 	// Use pre-truncate size so the UI badge shows the real size, not the preview
 	// size.

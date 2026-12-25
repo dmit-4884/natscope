@@ -1,7 +1,8 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package grpchelpers
+// Package pbconv converts between the entities and the generated protobuf types.
+package pbconv
 
 import (
 	"github.com/altessa-s/go-convert"

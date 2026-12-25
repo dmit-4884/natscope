@@ -8,7 +8,7 @@ import (
 	"errors"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
 	"google.golang.org/grpc/codes"
 )
@@ -17,7 +17,7 @@ import (
 // fall through.
 func (h *Handler) StatusErrorConvert(ctx context.Context, err error) error {
 	if errors.Is(err, errs.ErrSettingsNotFound) {
-		return grpchelpers.NewStatus(codes.NotFound, "settings not found", "SETTINGS_NOT_FOUND")
+		return errstatus.New(codes.NotFound, "settings not found", "SETTINGS_NOT_FOUND")
 	}
-	return grpchelpers.StatusErrorConvert(ctx, err)
+	return errstatus.Convert(ctx, err)
 }

@@ -11,14 +11,14 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	grpc_nats_management "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/management"
 )
 
 // protoCodecs bridges time.Time↔Timestamp and time.Duration↔Duration (converter
 // type-gap).
-var protoCodecs = grpchelpers.ProtoCodecs
+var protoCodecs = pbconv.ProtoCodecs
 
 // replicasMapping maps entity Replicas onto proto NumReplicas (KV/Object
 // BucketInfo).

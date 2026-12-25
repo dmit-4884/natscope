@@ -13,7 +13,8 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -40,7 +41,7 @@ func New(mappingsService mappingssvc.Service, protoService protosvc.Registry) *H
 // StatusErrorConvert as an interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(h.StatusErrorConvert),
+		interceptors.NewHandlerErrorInterceptor(h.StatusErrorConvert),
 	))
 	return mappingsconnect.NewMappingsServiceHandler(h, opts...)
 }
@@ -51,7 +52,7 @@ func (h *Handler) CreateMapping(
 	req *connect.Request[mappingspb.CreateMappingRequest],
 ) (*connect.Response[mappingspb.CreateMappingResponse], error) {
 	createReq := convert.Convert(req.Msg, &entities.SubjectMappingCreate{}, convert.WithIgnoreFields("Framing"))
-	createReq.Framing = grpchelpers.FramingFromProto(req.Msg.Framing)
+	createReq.Framing = pbconv.FramingFromProto(req.Msg.Framing)
 
 	mapping, err := h.mappingsService.Create(ctx, createReq)
 	if err != nil {
@@ -68,7 +69,7 @@ func (h *Handler) UpdateMapping(
 ) (*connect.Response[mappingspb.UpdateMappingResponse], error) {
 	updateReq := convert.Convert(req.Msg, &entities.SubjectMappingUpdate{}, convert.WithIgnoreFields("Framing"))
 	if req.Msg.Framing != nil {
-		framing := grpchelpers.FramingFromProto(req.Msg.Framing)
+		framing := pbconv.FramingFromProto(req.Msg.Framing)
 		updateReq.Framing = &framing
 	}
 
@@ -81,8 +82,8 @@ func (h *Handler) UpdateMapping(
 
 func mappingToProto(m *entities.SubjectMapping) *mappingstypespb.SubjectMapping {
 	pb := convert.Convert(m, &mappingstypespb.SubjectMapping{},
-		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Framing"))
-	pb.Framing = grpchelpers.FramingToProto(m.Framing)
+		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways), pbconv.ProtoCodecs, convert.WithIgnoreFields("Framing"))
+	pb.Framing = pbconv.FramingToProto(m.Framing)
 	return pb
 }
 
@@ -131,7 +132,7 @@ func (h *Handler) BatchSaveMappings(
 	in := req.Msg
 	items := slices.To(in.Mappings, func(m *mappingspb.MappingBulkItem) *entities.SubjectMappingCreate {
 		item := convert.Convert(m, &entities.SubjectMappingCreate{}, convert.WithIgnoreFields("Framing"))
-		item.Framing = grpchelpers.FramingFromProto(m.Framing)
+		item.Framing = pbconv.FramingFromProto(m.Framing)
 		return item
 	})
 

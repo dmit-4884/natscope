@@ -16,7 +16,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// TestStatusErrorConvert exercises both the domain mapping and the grpchelpers fallback so delegation regressions are caught.
+// TestStatusErrorConvert exercises both the domain mapping and the errstatus fallback so delegation regressions are caught.
 func TestStatusErrorConvert(t *testing.T) {
 	t.Parallel()
 	h := &Handler{}

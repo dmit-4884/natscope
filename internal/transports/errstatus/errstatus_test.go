@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package grpchelpers
+package errstatus
 
 import (
 	"context"
@@ -227,7 +227,7 @@ func TestStatusErrorConvert(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			result := StatusErrorConvert(ctx, tt.err)
+			result := Convert(ctx, tt.err)
 			assertGRPCError(t, result, tt.wantCode, tt.wantReason)
 		})
 	}
@@ -235,14 +235,14 @@ func TestStatusErrorConvert(t *testing.T) {
 
 func TestStatusErrorConvert_Nil(t *testing.T) {
 	t.Parallel()
-	assert.NoError(t, StatusErrorConvert(t.Context(), nil))
+	assert.NoError(t, Convert(t.Context(), nil))
 }
 
 func TestInvalidRequestErrorMessage(t *testing.T) {
 	t.Parallel()
 	err := fmt.Errorf("create source: %w", errs.InvalidRequest("unknown source type %q", "svn"))
 
-	st, ok := status.FromError(StatusErrorConvert(t.Context(), err))
+	st, ok := status.FromError(Convert(t.Context(), err))
 	require.True(t, ok)
 	assert.Equal(t, codes.InvalidArgument, st.Code())
 	assert.Equal(t, `unknown source type "svn"`, st.Message())
@@ -252,7 +252,7 @@ func TestNATSValidationErrorMessage(t *testing.T) {
 	t.Parallel()
 
 	valErr := &errs.NATSValidationError{Description: `nats: invalid stream name: "bad name"`}
-	result := StatusErrorConvert(t.Context(), valErr)
+	result := Convert(t.Context(), valErr)
 
 	st, ok := status.FromError(result)
 	require.True(t, ok)
@@ -266,7 +266,7 @@ func TestFeatureUnsupportedErrorMessage(t *testing.T) {
 	featErr := fmt.Errorf("reset consumer: %w", &errs.FeatureUnsupportedError{
 		Feature: "consumer reset", MinVersion: "2.14", ServerVersion: "2.12.3",
 	})
-	result := StatusErrorConvert(t.Context(), featErr)
+	result := Convert(t.Context(), featErr)
 	assertGRPCError(t, result, codes.FailedPrecondition, "NATS_FEATURE_UNSUPPORTED")
 	st, ok := status.FromError(result)
 	require.True(t, ok)
@@ -280,7 +280,7 @@ func TestNATSPermissionErrorMessage(t *testing.T) {
 	permErr := fmt.Errorf("publish: %w", &errs.NATSPermissionError{
 		Operation: errs.PermissionOperationPublish, Subject: "secret.op",
 	})
-	result := StatusErrorConvert(t.Context(), permErr)
+	result := Convert(t.Context(), permErr)
 	assertGRPCError(t, result, codes.PermissionDenied, "NATS_PERMISSION_VIOLATION")
 	st, ok := status.FromError(result)
 	require.True(t, ok)
@@ -294,7 +294,7 @@ func TestProtoEncodeErrorMessage(t *testing.T) {
 	t.Parallel()
 
 	encErr := &errs.ProtoEncodeError{Description: `Cannot convert JSON to 'o.v1.Order': unknown field "x"`}
-	st, ok := status.FromError(StatusErrorConvert(t.Context(), encErr))
+	st, ok := status.FromError(Convert(t.Context(), encErr))
 	require.True(t, ok)
 	assert.Equal(t, codes.InvalidArgument, st.Code())
 	assert.Equal(t, `Cannot convert JSON to 'o.v1.Order': unknown field "x"`, st.Message())
@@ -305,7 +305,7 @@ func TestNATSAPIErrorMetadata(t *testing.T) {
 	t.Parallel()
 
 	apiErr := &errs.NATSAPIError{Code: 412, ErrorCode: 10026, Description: "maximum consumers exceeded"}
-	result := StatusErrorConvert(t.Context(), apiErr)
+	result := Convert(t.Context(), apiErr)
 
 	st, ok := status.FromError(result)
 	require.True(t, ok)

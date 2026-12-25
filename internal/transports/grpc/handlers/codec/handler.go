@@ -14,9 +14,10 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	codecpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec"
 	codecconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/codec/grpc_proto_codecconnect"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -36,7 +37,7 @@ func New(protoService protosvc.Codec) *Handler {
 // shared interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return codecconnect.NewCodecServiceHandler(h, opts...)
 }
@@ -53,9 +54,9 @@ func (h *Handler) DecodeMessage(
 		SourceID:    in.SourceId,
 		Fingerprint: ptr.Unwrap(in.Fingerprint, ""),
 		MessageType: in.MessageType,
-		Framing:     grpchelpers.FramingFromProto(in.Framing),
+		Framing:     pbconv.FramingFromProto(in.Framing),
 	})
-	return connect.NewResponse(&codecpb.DecodeMessageResponse{Result: grpchelpers.DecodeResultToProto(result)}), nil
+	return connect.NewResponse(&codecpb.DecodeMessageResponse{Result: pbconv.DecodeResultToProto(result)}), nil
 }
 
 // DecodeWire reads protobuf binary data without a schema.
@@ -88,7 +89,7 @@ func (h *Handler) DetectMessageType(
 	return connect.NewResponse(&codecpb.DetectMessageTypeResponse{
 		Candidates: slices.To(candidates, func(c entities.TypeCandidate) *protopb.TypeCandidate {
 			pb := convert.Convert(c, &protopb.TypeCandidate{}, convert.WithIgnoreFields("Decoded", "Framing"))
-			pb.Decoded, pb.Framing = string(c.Decoded), grpchelpers.FramingToProto(c.Framing)
+			pb.Decoded, pb.Framing = string(c.Decoded), pbconv.FramingToProto(c.Framing)
 			return pb
 		}),
 	}), nil
@@ -99,7 +100,7 @@ const defaultDetectLimit = 5
 func wireFieldsToProto(fields []*entities.WireField) []*protopb.WireField {
 	return slices.To(fields, func(f *entities.WireField) *protopb.WireField {
 		pb := convert.Convert(f, &protopb.WireField{}, convert.WithIgnoreFields("WireType", "Message"))
-		pb.WireType = grpchelpers.WireTypeToProto(f.WireType)
+		pb.WireType = pbconv.WireTypeToProto(f.WireType)
 		pb.Message = wireFieldsToProto(f.Message)
 		return pb
 	})

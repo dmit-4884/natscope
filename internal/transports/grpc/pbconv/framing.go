@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package grpchelpers
+package pbconv
 
 import (
 	"github.com/dmit-4884/natscope/internal/entities"

@@ -12,10 +12,12 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/transports/errstatus"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/interceptors"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	publishsvc "github.com/dmit-4884/natscope/internal/services/publish"
-	grpchelpers "github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
 	publishpb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish"
 	publishconnect "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/publish/grpc_nats_publishconnect"
 	protopb "github.com/dmit-4884/natscope/proto/gen/types/proto"
@@ -39,7 +41,7 @@ func New(publishService publishsvc.Service, protoService protosvc.Codec) *Handle
 // interceptor.
 func (h *Handler) HTTPHandler(opts ...connect.HandlerOption) (string, http.Handler) {
 	opts = append(opts, connect.WithInterceptors(
-		grpchelpers.NewHandlerErrorInterceptor(nil),
+		interceptors.NewHandlerErrorInterceptor(nil),
 	))
 	return publishconnect.NewPublishServiceHandler(h, opts...)
 }
@@ -52,15 +54,15 @@ func (h *Handler) PublishMessage(
 ) (*connect.Response[publishpb.PublishMessageResponse], error) {
 	in := req.Msg
 	pr := convert.Convert(in, &entities.PublishRequest{}, convert.WithIgnoreFields("Framing", "Headers"))
-	pr.Framing = grpchelpers.FramingFromProto(in.Framing)
-	pr.Headers = grpchelpers.MessageHeadersFromProto(in.Headers)
+	pr.Framing = pbconv.FramingFromProto(in.Framing)
+	pr.Headers = pbconv.MessageHeadersFromProto(in.Headers)
 	result, err := h.publishService.Publish(ctx, pr)
 	if err != nil {
 		return nil, err
 	}
-	resp := convert.Convert(result, &publishpb.PublishMessageResponse{}, grpchelpers.ProtoCodecs)
+	resp := convert.Convert(result, &publishpb.PublishMessageResponse{}, pbconv.ProtoCodecs)
 	if result.HistoryErr != nil {
-		resp.HistoryError = grpchelpers.ErrorMessage(ctx, result.HistoryErr)
+		resp.HistoryError = errstatus.Message(ctx, result.HistoryErr)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -75,17 +77,17 @@ func (h *Handler) RequestMessage(
 		req.Msg,
 		&entities.RequestMessage{},
 		convert.WithEmbeddedStructs(convert.EmbeddedFillAlways),
-		grpchelpers.ProtoCodecs,
+		pbconv.ProtoCodecs,
 		convert.WithIgnoreFields("Framing", "Headers"),
 	)
-	in.Framing = grpchelpers.FramingFromProto(req.Msg.Framing)
-	in.Headers = grpchelpers.MessageHeadersFromProto(req.Msg.Headers)
+	in.Framing = pbconv.FramingFromProto(req.Msg.Framing)
+	in.Headers = pbconv.MessageHeadersFromProto(req.Msg.Headers)
 	reply, err := h.publishService.Request(ctx, in)
 	if err != nil {
 		return nil, err
 	}
-	out := convert.Convert(reply, &publishpb.RequestMessageResponse{}, grpchelpers.ProtoCodecs, convert.WithIgnoreFields("Headers"))
-	out.Headers = grpchelpers.MessageHeadersToProto(reply.Headers)
+	out := convert.Convert(reply, &publishpb.RequestMessageResponse{}, pbconv.ProtoCodecs, convert.WithIgnoreFields("Headers"))
+	out.Headers = pbconv.MessageHeadersToProto(reply.Headers)
 	return connect.NewResponse(out), nil
 }
 

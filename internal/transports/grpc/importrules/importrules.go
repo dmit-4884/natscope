@@ -18,7 +18,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/transports/grpc/helpers"
+	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	"google.golang.org/protobuf/proto"
 
@@ -40,7 +40,7 @@ type Rules struct{}
 func New() Rules { return Rules{} }
 
 func (Rules) Connection(in *entities.SavedConnectionCreate) error {
-	return check(convert.Convert(in, &connectionspb.CreateConnectionRequest{}, grpchelpers.ProtoCodecs))
+	return check(convert.Convert(in, &connectionspb.CreateConnectionRequest{}, pbconv.ProtoCodecs))
 }
 
 // Source checks everything but the type of the source, which the service names in its own words.
@@ -56,7 +56,7 @@ func (Rules) Mapping(in *entities.SubjectMappingCreate) error {
 
 func (Rules) Template(in *entities.MessageTemplateCreate) error {
 	req := convert.Convert(in, &templatespb.CreateTemplateRequest{}, convert.WithIgnoreFields("Headers"))
-	req.Headers = grpchelpers.MessageHeadersToProto(in.Headers)
+	req.Headers = pbconv.MessageHeadersToProto(in.Headers)
 	return check(req)
 }
 
