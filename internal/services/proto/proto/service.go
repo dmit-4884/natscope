@@ -27,10 +27,6 @@ import (
 	sourcesstorage "github.com/dmit-4884/natscope/internal/storages/proto/sources"
 )
 
-// ProtoReloadCallback runs synchronously inside notifyReload after a recompile
-// — keep it cheap.
-type ProtoReloadCallback func()
-
 // Service implements proto.Service interface.
 type Service struct {
 	logger             *slog.Logger
@@ -52,7 +48,7 @@ type Service struct {
 	watchLocks keylock.Table
 
 	reloadMu sync.RWMutex
-	onReload ProtoReloadCallback
+	onReload func()
 
 	background background
 }
@@ -89,7 +85,7 @@ func New(
 }
 
 // SetOnReloadCallback registers a callback invoked after proto recompilation.
-func (s *Service) SetOnReloadCallback(cb ProtoReloadCallback) {
+func (s *Service) SetOnReloadCallback(cb func()) {
 	s.reloadMu.Lock()
 	s.onReload = cb
 	s.reloadMu.Unlock()

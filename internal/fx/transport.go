@@ -16,7 +16,6 @@ import (
 	"github.com/altessa-s/go-atlas-core/errors"
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
-	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/bookmarks"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/handlers/codec"
@@ -41,9 +40,7 @@ import (
 	httpfactory "github.com/altessa-s/go-atlas/factory/transport/http/server"
 	httpserver "github.com/altessa-s/go-atlas/transport/http/server"
 	slogx "github.com/altessa-s/go-slogx"
-	livesvc "github.com/dmit-4884/natscope/internal/services/live"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
-	protoService "github.com/dmit-4884/natscope/internal/services/proto/proto"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
 	grpctransport "github.com/dmit-4884/natscope/internal/transports/grpc"
 	workspaceHandler "github.com/dmit-4884/natscope/internal/transports/grpc/handlers/workspace"
@@ -125,20 +122,10 @@ func TransportsModule() fx.Option {
 			t.Mount(objectstransport.Path, h)
 		}),
 
-		// New schemas make the live sessions decode anew; also restores local-source watchers.
-		fx.Invoke(func(lc fx.Lifecycle, protoSvc protosvc.Codec, liveSvc livesvc.Service) error {
-			ps, ok := protoSvc.(*protoService.Service)
-			if !ok {
-				// Fail loudly: a silent skip would leave live sessions without
-				// proto-reload broadcasts and never restore local-source watchers.
-				return fmt.Errorf("proto reload wiring: Codec is %T, want *proto.Service", protoSvc)
-			}
-			ps.SetOnReloadCallback(func() {
-				liveSvc.BroadcastReload(entities.LiveReloadSchemas)
-			})
-			// Appended after the transport, so it stops first: requests that wait for a build end with it.
-			lc.Append(fx.StartStopHook(ps.Start, ps.Stop))
-			return nil
+		// Local sources are watched and missing schemas built. Appended after the transport, so it stops first: requests that
+		// wait for a build end with it.
+		fx.Invoke(func(lc fx.Lifecycle, _ *grpctransport.Transport, schemas protosvc.Builder) {
+			lc.Append(fx.StartStopHook(schemas.Start, schemas.Stop))
 		}),
 	)
 }

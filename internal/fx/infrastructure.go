@@ -29,11 +29,6 @@ import (
 	promadapter "github.com/altessa-s/go-atlas/observability/metrics/adapters/prometheus"
 	slogx "github.com/altessa-s/go-slogx"
 	natsgo "github.com/dmit-4884/natscope/internal/pkg/natsclient/natsgo"
-	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
-	fwimpl "github.com/dmit-4884/natscope/internal/services/filewatcher/filewatcher"
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
-	natsimpl "github.com/dmit-4884/natscope/internal/services/nats/nats"
-	connectionsStorage "github.com/dmit-4884/natscope/internal/storages/connections"
 )
 
 // keychainServiceName namespaces OS keychain secrets (NATS auth, TLS keys,
@@ -50,21 +45,6 @@ func InfrastructureModule() fx.Option {
 			inBackground(lc, func(ctx context.Context) { warnOfLostSecrets(ctx, db, vault) })
 		}),
 		fx.Provide(fx.Annotate(natsgo.NewDialer, fx.As(new(natsclient.Dialer)))),
-		fx.Provide(fx.Annotate(
-			newNATSService,
-			fx.As(new(natssvc.ConnectionManager)),
-			fx.As(new(natssvc.StreamReader)),
-			fx.As(new(natssvc.StreamManager)),
-			fx.As(new(natssvc.ConsumerManager)),
-			fx.As(new(natssvc.Publisher)),
-			fx.As(new(natssvc.Requester)),
-			fx.As(new(natssvc.Subscriber)),
-			fx.As(new(natssvc.ServiceDiscoverer)),
-			fx.As(new(natssvc.StatsReader)),
-			fx.As(new(natssvc.KVStore)),
-			fx.As(new(natssvc.ObjectStore)),
-		)),
-		fx.Provide(fx.Annotate(newFileWatcher, fx.As(new(fwsvc.Service)))),
 	)
 }
 
@@ -93,25 +73,20 @@ const backgroundStopTimeout = 2 * time.Second
 func inBackground(lc fx.Lifecycle, task func(ctx context.Context)) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	lc.Append(fx.Hook{
-		OnStart: func(context.Context) error {
-			go func() {
-				defer close(done)
-				defer panics.Handle(ctx)
-				task(ctx)
-			}()
-			return nil
-		},
-		OnStop: func(stopCtx context.Context) error {
-			cancel()
-			select {
-			case <-done:
-			case <-stopCtx.Done():
-			case <-time.After(backgroundStopTimeout):
-			}
-			return nil
-		},
-	})
+	lc.Append(fx.StartStopHook(func() {
+		go func() {
+			defer close(done)
+			defer panics.Handle(ctx)
+			task(ctx)
+		}()
+	}, func(stopCtx context.Context) {
+		cancel()
+		select {
+		case <-done:
+		case <-stopCtx.Done():
+		case <-time.After(backgroundStopTimeout):
+		}
+	}))
 }
 
 // warnOfLostSecrets logs what was saved with secrets the vault does not have any more.
@@ -182,35 +157,4 @@ func newMetricsExporter(cfg *appconfig.Config, lc fx.Lifecycle) (*metricsExporte
 	lc.Append(fx.StopHook(collector.Shutdown))
 
 	return &metricsExporter{collector: collector, handler: handler}, nil
-}
-
-// newNATSService creates a new NATS service with lazy connection support.
-func newNATSService(lc fx.Lifecycle, dialer natsclient.Dialer, connStore connectionsStorage.Storage) *natsimpl.Service {
-	svc := natsimpl.New(dialer, connStore)
-
-	lc.Append(fx.Hook{
-		OnStop: func(ctx context.Context) error {
-			svc.Close()
-			return nil
-		},
-	})
-
-	return svc
-}
-
-// newFileWatcher creates and starts the file watcher service.
-func newFileWatcher(lc fx.Lifecycle) *fwimpl.Service {
-	svc := fwimpl.New()
-
-	lc.Append(fx.Hook{
-		OnStart: func(context.Context) error {
-			return svc.Start()
-		},
-		OnStop: func(context.Context) error {
-			svc.Stop()
-			return nil
-		},
-	})
-
-	return svc
 }

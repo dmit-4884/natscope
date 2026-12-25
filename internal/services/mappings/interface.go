@@ -10,6 +10,12 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 )
 
+// ChangeNotifier tells of changed mappings.
+type ChangeNotifier interface {
+	// SetOnChangeCallback registers cb to run after every successful mapping mutation.
+	SetOnChangeCallback(cb func())
+}
+
 // Service defines the interface for subject mappings management.
 // Implementations must be thread-safe for concurrent access.
 type Service interface {

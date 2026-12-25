@@ -167,3 +167,18 @@ type SourceTransfer interface {
 	// effect, fetches the versions of Git and BSR sources and returns what did not work out; call it after the commit.
 	Import(ctx context.Context, save []entities.ProtoSourceImport, remove []string) (finish func(ctx context.Context) []entities.WorkspaceNote, err error)
 }
+
+// ReloadNotifier tells of schemas that were built anew.
+type ReloadNotifier interface {
+	// SetOnReloadCallback registers cb to run after every rebuild. It runs inside the rebuild: keep it cheap.
+	SetOnReloadCallback(cb func())
+}
+
+// Builder builds schemas in the background while the program runs.
+type Builder interface {
+	// Start watches the local sources, builds the schemas that are missing and refreshes tracked branches.
+	Start(ctx context.Context)
+
+	// Stop calls off the builds that run and waits a moment for them.
+	Stop(ctx context.Context)
+}

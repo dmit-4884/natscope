@@ -4,7 +4,6 @@
 package fx
 
 import (
-	"fmt"
 	"net/http"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/sqlitedb"
 	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
@@ -20,6 +20,8 @@ import (
 	bookmarksService "github.com/dmit-4884/natscope/internal/services/bookmarks/bookmarks"
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	connectionsService "github.com/dmit-4884/natscope/internal/services/connections/connections"
+	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
+	filewatcherService "github.com/dmit-4884/natscope/internal/services/filewatcher/filewatcher"
 	gitfetchersvc "github.com/dmit-4884/natscope/internal/services/gitfetcher"
 	gitfetcherService "github.com/dmit-4884/natscope/internal/services/gitfetcher/gitfetcher"
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
@@ -33,6 +35,7 @@ import (
 	microsvc "github.com/dmit-4884/natscope/internal/services/micro"
 	microService "github.com/dmit-4884/natscope/internal/services/micro/micro"
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	natsService "github.com/dmit-4884/natscope/internal/services/nats/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	protoService "github.com/dmit-4884/natscope/internal/services/proto/proto"
 	publishsvc "github.com/dmit-4884/natscope/internal/services/publish"
@@ -51,6 +54,21 @@ import (
 // ServicesModule provides all business logic services.
 func ServicesModule() fx.Option {
 	return fx.Module("services",
+		fx.Provide(fx.Annotate(
+			newNATSService,
+			fx.As(new(natssvc.ConnectionManager)),
+			fx.As(new(natssvc.StreamReader)),
+			fx.As(new(natssvc.StreamManager)),
+			fx.As(new(natssvc.ConsumerManager)),
+			fx.As(new(natssvc.Publisher)),
+			fx.As(new(natssvc.Requester)),
+			fx.As(new(natssvc.Subscriber)),
+			fx.As(new(natssvc.ServiceDiscoverer)),
+			fx.As(new(natssvc.StatsReader)),
+			fx.As(new(natssvc.KVStore)),
+			fx.As(new(natssvc.ObjectStore)),
+		)),
+		fx.Provide(fx.Annotate(newFileWatcher, fx.As(new(fwsvc.Service)))),
 		fx.Provide(newBSRRegistry),
 		fx.Provide(fx.Annotate(
 			protoService.New,
@@ -59,10 +77,12 @@ func ServicesModule() fx.Option {
 			fx.As(new(protosvc.SourceManager)),
 			fx.As(new(protosvc.SourceLister)),
 			fx.As(new(protosvc.SourceTransfer)),
+			fx.As(new(protosvc.ReloadNotifier)),
+			fx.As(new(protosvc.Builder)),
 		)),
 		fx.Provide(fx.Annotate(newConnectionsService, fx.As(new(connectionssvc.Service)))),
 		fx.Provide(fx.Annotate(bookmarksService.New, fx.As(new(bookmarkssvc.Service)))),
-		fx.Provide(fx.Annotate(mappingsService.New, fx.As(new(mappingssvc.Service)))),
+		fx.Provide(fx.Annotate(mappingsService.New, fx.As(new(mappingssvc.Service)), fx.As(new(mappingssvc.ChangeNotifier)))),
 		fx.Provide(fx.Annotate(historyService.New, fx.As(new(historysvc.Service)))),
 		fx.Provide(fx.Annotate(settingsService.New, fx.As(new(settingssvc.Service)))),
 		fx.Provide(fx.Annotate(templatesService.New, fx.As(new(templatessvc.Service)))),
@@ -72,14 +92,10 @@ func ServicesModule() fx.Option {
 		fx.Provide(fx.Annotate(messagesService.New, fx.As(new(messagessvc.Service)))),
 		fx.Provide(fx.Annotate(microService.New, fx.As(new(microsvc.Service)))),
 
-		// Changed mappings make the live sessions decode anew, like new schemas do.
-		fx.Invoke(func(mappingsSvc mappingssvc.Service, liveSvc livesvc.Service) error {
-			ms, ok := mappingsSvc.(*mappingsService.Service)
-			if !ok {
-				return fmt.Errorf("mappings change wiring: Service is %T, want *mappings.Service", mappingsSvc)
-			}
-			ms.SetOnChangeCallback(func() { liveSvc.BroadcastReload(entities.LiveReloadMappings) })
-			return nil
+		// Changed mappings and new schemas make the live sessions decode anew.
+		fx.Invoke(func(mappings mappingssvc.ChangeNotifier, schemas protosvc.ReloadNotifier, live livesvc.Service) {
+			mappings.SetOnChangeCallback(func() { live.BroadcastReload(entities.LiveReloadMappings) })
+			schemas.SetOnReloadCallback(func() { live.BroadcastReload(entities.LiveReloadSchemas) })
 		}),
 
 		// Workspace export/import: each domain registers a Section into the
@@ -124,4 +140,18 @@ func newConnectionsService(
 // readsHostCliContexts is false once the config lets other machines in: a remote bind, extra host names or web auth.
 func readsHostCliContexts(cfg *appconfig.Config) bool {
 	return !cfg.AllowRemote && len(cfg.AllowedHostsList()) == 0 && !cfg.WebAuth.Enabled()
+}
+
+// newNATSService creates a new NATS service with lazy connection support.
+func newNATSService(lc fx.Lifecycle, dialer natsclient.Dialer, connStore connectionsstorage.Storage) *natsService.Service {
+	svc := natsService.New(dialer, connStore)
+	lc.Append(fx.StopHook(svc.Close))
+	return svc
+}
+
+// newFileWatcher creates and starts the file watcher service.
+func newFileWatcher(lc fx.Lifecycle) *filewatcherService.Service {
+	svc := filewatcherService.New()
+	lc.Append(fx.StartStopHook(svc.Start, svc.Stop))
+	return svc
 }
