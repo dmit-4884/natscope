@@ -6,6 +6,7 @@ package filewatcher
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -192,11 +193,11 @@ func TestWatch_LimitsTheFilesOfAllSourcesTogether(t *testing.T) {
 		writeFile(t, path)
 	}
 	svc := startedService(t)
-	svc.limit = 3
+	svc.budget = entriesUpTo(3)
 
 	err := svc.Watch("large", large)
 	require.ErrorIs(t, err, errs.ErrInvalidRequest)
-	require.ErrorContains(t, err, "hold 4 files and folders, and natscope can watch 3")
+	require.ErrorContains(t, err, "hold more than 3 files and folders, the most natscope can watch here")
 	assert.Equal(t, err, svc.Err("large"))
 	assert.Empty(t, watchedDirs(t, svc, "large"))
 	require.NoError(t, svc.Err("unknown"))
@@ -205,7 +206,7 @@ func TestWatch_LimitsTheFilesOfAllSourcesTogether(t *testing.T) {
 	require.NoError(t, svc.Err("small"))
 	require.NoError(t, svc.Watch("same", small), "a directory counts once")
 	require.NoError(t, svc.Watch("small", small), "the watch it replaces does not count")
-	require.ErrorContains(t, svc.Watch("other", other), "hold 4 files", "the limit is for all sources together")
+	require.ErrorContains(t, svc.Watch("other", other), "hold more than 3", "the limit is for all sources together")
 
 	svc.Unwatch("small")
 	require.Error(t, svc.Watch("other", other), "another source still watches the directory")
@@ -224,7 +225,7 @@ func TestWatch_ReportsAFolderThatGrowsPastTheLimit(t *testing.T) {
 		writeFile(t, filepath.Join(staged, name))
 	}
 	svc := startedService(t)
-	svc.limit = 3
+	svc.budget = entriesUpTo(3)
 	require.NoError(t, svc.Watch("src", dir))
 
 	require.NoError(t, os.Rename(staged, filepath.Join(dir, "vendor")))
@@ -284,4 +285,35 @@ func TestUnwatch_KeepsTheDirectoriesOfOtherSources(t *testing.T) {
 	svc.Unwatch("api")
 	assert.Empty(t, watchedDirs(t, svc, "api"))
 	assert.Empty(t, svc.sizes)
+}
+
+// TestWatch_OthersDoNotWaitForALargeDirectory asks about one source again and again while another one gets a directory of
+// many folders.
+func TestWatch_OthersDoNotWaitForALargeDirectory(t *testing.T) {
+	t.Parallel()
+	large, small := t.TempDir(), t.TempDir()
+	for i := range 3000 {
+		require.NoError(t, os.Mkdir(filepath.Join(large, strconv.Itoa(i)), 0o755))
+	}
+	svc := startedService(t)
+	require.NoError(t, svc.Watch("small", small))
+
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		assert.NoError(t, svc.Watch("large", large))
+	}()
+	answers := 0
+	for waiting := true; waiting; {
+		select {
+		case <-watched:
+			waiting = false
+		default:
+			require.NoError(t, svc.Err("small"))
+			answers++
+			time.Sleep(time.Millisecond)
+		}
+	}
+	assert.Greater(t, answers, 5, "the other source got an answer only once the large directory was watched")
+	assert.Len(t, watchedDirs(t, svc, "large"), 3001)
 }

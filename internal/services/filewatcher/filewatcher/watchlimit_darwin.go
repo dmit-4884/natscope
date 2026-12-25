@@ -8,12 +8,13 @@ import "syscall"
 // descriptorShare is the part of the process's file descriptors that watches may take: one in descriptorShare.
 const descriptorShare = 2
 
-// watchLimit returns how many files and directories the watches may cover together. On macOS a watch holds a file
-// descriptor for each of them, and a process without free descriptors accepts no connections.
-func watchLimit() int {
+// systemBudget counts file descriptors. On macOS a watch holds one for every file and directory in the watched one, and a
+// process without free descriptors accepts no connections.
+func systemBudget() watchBudget {
+	budget := watchBudget{entry: 1, things: "files and folders"}
 	var limit syscall.Rlimit
-	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err != nil {
-		return 0
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); err == nil {
+		budget.limit = int(limit.Cur / descriptorShare) //nolint:gosec // the kernel caps the limit far below MaxInt
 	}
-	return int(limit.Cur / descriptorShare) //nolint:gosec // the kernel caps the limit far below MaxInt
+	return budget
 }

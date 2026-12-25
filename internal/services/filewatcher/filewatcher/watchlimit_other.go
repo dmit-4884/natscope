@@ -5,8 +5,26 @@
 
 package filewatcher
 
-import "math"
+import (
+	"math"
+	"os"
+	"strconv"
+	"strings"
+)
 
-// watchLimit returns how many files and directories the watches may cover together: any number, because the system
-// reports the changes of all of them through one descriptor.
-func watchLimit() int { return math.MaxInt }
+// maxWatchesFile holds the number of watches Linux lets a user have.
+const maxWatchesFile = "/proc/sys/fs/inotify/max_user_watches"
+
+// systemBudget counts watches: a directory takes one, whatever it holds. There are any number of them where the system
+// names no limit.
+func systemBudget() watchBudget {
+	budget := watchBudget{limit: math.MaxInt, directory: 1, things: "folders"}
+	text, err := os.ReadFile(maxWatchesFile)
+	if err != nil {
+		return budget
+	}
+	if limit, err := strconv.Atoi(strings.TrimSpace(string(text))); err == nil {
+		budget.limit = limit
+	}
+	return budget
+}

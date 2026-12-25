@@ -5,6 +5,8 @@ package filewatcher
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -292,6 +294,11 @@ func TestFileFiltering_ProtoFile(t *testing.T) {
 	}
 }
 
+// entriesUpTo is a budget that counts files and folders, as on macOS.
+func entriesUpTo(limit int) watchBudget {
+	return watchBudget{limit: limit, entry: 1, things: "files and folders"}
+}
+
 func TestCollectDirs(t *testing.T) {
 	t.Parallel()
 
@@ -301,7 +308,8 @@ func TestCollectDirs(t *testing.T) {
 		sub := filepath.Join(dir, "subpkg")
 		require.NoError(t, os.MkdirAll(sub, 0o755))
 
-		dirs := collectDirs(dir)
+		dirs, complete := collectDirs(t.Context(), dir, entriesUpTo(100))
+		assert.True(t, complete)
 		assert.Len(t, dirs, 2)
 		assert.Contains(t, dirs, dir)
 		assert.Contains(t, dirs, sub)
@@ -313,7 +321,8 @@ func TestCollectDirs(t *testing.T) {
 		gitDir := filepath.Join(dir, ".git")
 		require.NoError(t, os.MkdirAll(gitDir, 0o755))
 
-		dirs := collectDirs(dir)
+		dirs, complete := collectDirs(t.Context(), dir, entriesUpTo(100))
+		assert.True(t, complete)
 		assert.NotContains(t, dirs, gitDir)
 	})
 
@@ -323,9 +332,37 @@ func TestCollectDirs(t *testing.T) {
 		nmDir := filepath.Join(dir, "node_modules")
 		require.NoError(t, os.MkdirAll(nmDir, 0o755))
 
-		dirs := collectDirs(dir)
+		dirs, complete := collectDirs(t.Context(), dir, entriesUpTo(100))
+		assert.True(t, complete)
 		assert.NotContains(t, dirs, nmDir)
 	})
+}
+
+// TestCollectDirs_EndsAtTheLimit walks a tree of 2,000 entries with a limit far below that.
+func TestCollectDirs_EndsAtTheLimit(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for i := range 200 {
+		dir := filepath.Join(root, fmt.Sprintf("dir%03d", i))
+		require.NoError(t, os.Mkdir(dir, 0o755))
+		for j := range 9 {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.proto", j)), nil, 0o600))
+		}
+	}
+
+	dirs, complete := collectDirs(t.Context(), root, entriesUpTo(20))
+	assert.False(t, complete)
+	assert.Less(t, len(dirs), 30, "the walk went on past the limit")
+
+	dirs, complete = collectDirs(t.Context(), root, watchBudget{limit: 201, directory: 1})
+	assert.True(t, complete, "files cost nothing where only folders are counted")
+	assert.Len(t, dirs, 201)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	dirs, complete = collectDirs(ctx, root, entriesUpTo(math.MaxInt))
+	assert.False(t, complete)
+	assert.Empty(t, dirs, "a walk ends with the service")
 }
 
 func TestWatcherDetectsNewSubdirectory(t *testing.T) {
