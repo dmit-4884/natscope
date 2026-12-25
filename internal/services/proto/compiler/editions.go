@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package proto
+package compiler
 
 import (
 	"bytes"

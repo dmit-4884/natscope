@@ -1,7 +1,8 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package proto
+// Package compiler turns the .proto files of a source into descriptors, and what is wrong with them into diagnostics.
+package compiler
 
 import (
 	"bytes"
@@ -34,8 +35,8 @@ import (
 	slogx "github.com/altessa-s/go-slogx"
 )
 
-// compileOutput is everything one compile pass produced.
-type compileOutput struct {
+// Output is everything one compile pass produced.
+type Output struct {
 	FDS    []protoreflect.FileDescriptor
 	Diags  []entities.CompileDiagnostic
 	Roots  []string
@@ -43,7 +44,7 @@ type compileOutput struct {
 }
 
 // HasErrors reports whether any diagnostic is error-severity.
-func (o *compileOutput) HasErrors() bool {
+func (o *Output) HasErrors() bool {
 	for _, d := range o.Diags {
 		if d.Severity == entities.DiagnosticError {
 			return true
@@ -52,19 +53,19 @@ func (o *compileOutput) HasErrors() bool {
 	return false
 }
 
-// compile resolves the import layout and runs protocompile; error
+// Compile resolves the import layout and runs protocompile; error
 // diagnostics mean no descriptors, err is reserved for non-compile failures.
-func compile(
+func Compile(
 	ctx context.Context,
 	src *entities.ProtoSource,
 	fileSet *entities.ProtoFileSet,
 	diskRoot string,
-) (*compileOutput, error) {
+) (*Output, error) {
 	excludes := protosource.NormalizeRoots(src.ExcludePrefixes)
 	files, excludedCount := filterExcluded(fileSet.Files, excludes)
 
 	layout := protosource.ResolveLayout(files, src.ImportRoots, fileSet.Configs)
-	out := &compileOutput{Diags: layout.Diags, Roots: layout.Roots, Origin: layout.Origin}
+	out := &Output{Diags: layout.Diags, Roots: layout.Roots, Origin: layout.Origin}
 	if excludedCount > 0 {
 		out.Diags = append(out.Diags, entities.CompileDiagnostic{
 			Severity: entities.DiagnosticInfo,
@@ -148,6 +149,9 @@ func compile(
 	return out, nil
 }
 
+// maxImportBytes bounds one file of the buf cache.
+const maxImportBytes = 5 << 20
+
 var errImportTooLarge = errors.New("imported file too large")
 
 func confinedAccessor(roots []string) func(string) (io.ReadCloser, error) {
@@ -161,7 +165,7 @@ func confinedAccessor(roots []string) func(string) (io.ReadCloser, error) {
 			if err != nil {
 				return nil, err
 			}
-			data, err := io.ReadAll(coreio.NewLimitedReadCloser(f, maxUploadFileBytes))
+			data, err := io.ReadAll(coreio.NewLimitedReadCloser(f, maxImportBytes))
 			_ = f.Close() //nolint:errcheck // read-only file
 			if errors.Is(err, coreio.ErrReadLimitExceeded) {
 				return nil, errImportTooLarge
@@ -207,8 +211,8 @@ func filterExcluded(files []entities.ProtoFileEntry, prefixes []string) ([]entit
 	return kept, excluded
 }
 
-// descriptorSet serializes the compiled files and everything they import.
-func (o *compileOutput) descriptorSet() ([]byte, error) {
+// DescriptorSet serializes the compiled files and everything they import.
+func (o *Output) DescriptorSet() ([]byte, error) {
 	descSet := &descriptorpb.FileDescriptorSet{}
 
 	// Collect all file descriptors including dependencies.
@@ -246,8 +250,8 @@ func (o *compileOutput) descriptorSet() ([]byte, error) {
 	return data, nil
 }
 
-// messageTypes returns the full names of all messages of the compiled files, nested ones included.
-func (o *compileOutput) messageTypes() []string {
+// MessageTypes returns the full names of all messages of the compiled files, nested ones included.
+func (o *Output) MessageTypes() []string {
 	var types []string
 	seen := make(map[string]bool)
 

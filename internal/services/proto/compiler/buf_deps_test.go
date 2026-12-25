@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package proto
+package compiler
 
 import (
 	"os"
@@ -17,7 +17,7 @@ import (
 )
 
 // Cache fixtures (mirrored from pkg/protosource tests) to exercise the buf cache
-// layout end-to-end through compile().
+// layout end-to-end through Compile().
 
 const (
 	fixtureCommitProtovalidate = "80ab13bee0bf4272b6161a72bf7034e0"
@@ -189,7 +189,7 @@ message User {
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}
 
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: files}, src)
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: files}, src)
 		require.NoError(t, err, "proto that imports buf/validate/validate.proto must compile when buf cache is populated")
 		require.False(t, out.HasErrors())
 		require.NotEmpty(t, out.FDS)
@@ -201,12 +201,12 @@ message User {
 		setIsolatedCache(t, c.root)
 
 		src := t.TempDir() // no buf.lock
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err)
 		require.True(t, out.HasErrors(), "without buf.lock we have no way to locate BSR deps")
-		assert.Contains(t, summarizeDiagnostics(out.Diags), "validate.proto")
+		assert.Contains(t, Summarize(out.Diags), "validate.proto")
 	})
 
 	t.Run("fails_on_stale_commit_not_in_cache", func(t *testing.T) {
@@ -217,7 +217,7 @@ message User {
 		src := t.TempDir()
 		writeBufLock(t, src, bufLockV2Single(strings.Repeat("0", 32), fixtureDigestB5))
 
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err)
@@ -234,7 +234,7 @@ message User {
 		src := t.TempDir()
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
 
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err)
@@ -250,7 +250,7 @@ message User {
 
 		src := t.TempDir()
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err, "compiler must honor files_dir specified in module.yaml")
@@ -275,7 +275,7 @@ import "google/api/annotations.proto";
 
 message Ping { string id = 1; }
 `
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/api/ping.proto", Content: userProto},
 		}}, src)
 		require.NoError(t, err)
@@ -291,7 +291,7 @@ message Ping { string id = 1; }
 		src := t.TempDir()
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB4))
 
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err, "shake256 (b4) digest in lock must map to b4 cache dir")
@@ -325,7 +325,7 @@ message WithId {
   acme.shared.Id id = 1;
 }
 `
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/api/with_id.proto", Content: userProto},
 		}}, src)
 		require.NoError(t, err)
@@ -348,7 +348,7 @@ message WithId {
 
 		src := t.TempDir()
 		writeBufLock(t, src, bufLockV2Single(fixtureCommitProtovalidate, fixtureDigestB5))
-		out, err := compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
+		out, err := Compile(t.Context(), localSrc, &entities.ProtoFileSet{Files: []entities.ProtoFileEntry{
 			{Path: "blitz/types/user.proto", Content: userProtoImportingProtovalidate},
 		}}, src)
 		require.NoError(t, err, "XDG_CACHE_HOME/buf must be discovered without BUF_CACHE_DIR")

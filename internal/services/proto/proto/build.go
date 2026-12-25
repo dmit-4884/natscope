@@ -15,6 +15,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
+	"github.com/dmit-4884/natscope/internal/services/proto/compiler"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -36,7 +37,7 @@ type build struct {
 }
 
 func failedBuild(diags []entities.CompileDiagnostic, files int) *build {
-	return &build{problem: summarizeDiagnostics(diags), files: files, diags: diags}
+	return &build{problem: compiler.Summarize(diags), files: files, diags: diags}
 }
 
 func (b *build) outcome() *entities.CompileOutcome {
@@ -74,7 +75,7 @@ func (s *Service) buildFiles(
 	diskRoot, digest string,
 ) (*build, error) {
 	b := &build{files: len(fileSet.Files), diags: diags}
-	out, err := compile(ctx, src, fileSet, diskRoot)
+	out, err := compiler.Compile(ctx, src, fileSet, diskRoot)
 	if err != nil {
 		b.problem = err.Error()
 		return b, coreerrs.WrapOperation(err, "compile proto files")
@@ -82,16 +83,16 @@ func (s *Service) buildFiles(
 	b.diags = append(b.diags, out.Diags...)
 	b.roots, b.origin = out.Roots, string(out.Origin)
 	if out.HasErrors() {
-		b.problem = summarizeDiagnostics(b.diags)
+		b.problem = compiler.Summarize(b.diags)
 		return b, nil
 	}
-	set, err := out.descriptorSet()
+	set, err := out.DescriptorSet()
 	if err != nil {
 		b.problem = err.Error()
 		return b, coreerrs.WrapOperation(err, "serialize descriptors")
 	}
 	b.files = len(out.FDS)
-	b.schema = newSchema(src.Id, fileSet.Revision, set, out.messageTypes(), slices.To(out.FDS, protoreflect.FileDescriptor.Path))
+	b.schema = newSchema(src.Id, fileSet.Revision, set, out.MessageTypes(), slices.To(out.FDS, protoreflect.FileDescriptor.Path))
 	b.schema.CompileSettings, b.schema.FilesDigest = compileSettings(src), digest
 	return b, nil
 }

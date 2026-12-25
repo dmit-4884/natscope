@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package proto
+package compiler
 
 import (
 	"fmt"
@@ -35,9 +35,9 @@ func (r *collectingReporter) Warning(err reporter.ErrorWithPos) {
 	r.warnings = append(r.warnings, err)
 }
 
-// summarizeDiagnostics produces a one-line health-badge message: first
+// Summarize produces a one-line health-badge message: first
 // error-severity diagnostic, else a count summary.
-func summarizeDiagnostics(diags []entities.CompileDiagnostic) string {
+func Summarize(diags []entities.CompileDiagnostic) string {
 	for _, d := range diags {
 		if d.Severity == entities.DiagnosticError && d.Message != "" {
 			if d.File != "" {
