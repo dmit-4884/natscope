@@ -79,7 +79,7 @@ func TestEmptyPulls_AreAnErrorOnlyWhileMessagesAreLeft(t *testing.T) {
 	t.Parallel()
 	c := newPullClient()
 	browse := func(consumer jetstream.Consumer) error {
-		_, err := c.pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Millisecond)
+		_, err := c.pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9}, time.Millisecond)
 		return err
 	}
 	scan := func(consumer jetstream.Consumer) error {

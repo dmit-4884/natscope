@@ -98,7 +98,7 @@ func TestPullWindow_ReadsPastARefusedPull(t *testing.T) {
 	t.Parallel()
 	consumer := &refusingConsumer{refusals: 1, msgs: []jetstream.Msg{seqMsg{seq: 7}}}
 
-	got, err := newPullClient().pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Second)
+	got, err := newPullClient().pullWindow(t.Context(), consumer, pageRead{want: 1}, browseWindow{end: 9}, time.Second)
 
 	require.NoError(t, err)
 	require.Len(t, got, 1)
@@ -133,7 +133,7 @@ func TestNoAnswer_IsATimeoutNotADisabledJetStream(t *testing.T) {
 	c := newPullClient()
 	always := &refusingConsumer{refusals: 1 << 30}
 
-	_, browseErr := c.pullWindow(t.Context(), always, pageRead{want: 1}, browseWindow{end: 9, most: 1}, time.Second)
+	_, browseErr := c.pullWindow(t.Context(), always, pageRead{want: 1}, browseWindow{end: 9}, time.Second)
 	_, _, scanErr := c.scanConsumerFrom(t.Context(), consumerStream{consumer: always}, entities.ScanOptions{FromSeq: 1, ToSeq: 1}, 1, time.Second,
 		func(*entities.Message) bool { return false })
 	_, getErr := c.getMsgWithRetry(t.Context(), refusingStream{}, 1)

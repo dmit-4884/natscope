@@ -128,25 +128,16 @@ func (c *Client) countBefore(ctx context.Context, stream jetstream.Stream, info 
 		if info.Config.Retention == jetstream.WorkQueuePolicy {
 			return 0, errs.ErrWorkQueueConsumerNotAllowed
 		}
-		return c.countViaConsumer(ctx, stream, info, filter, seq)
+		return c.countRange(ctx, stream, allSubjects(filter), info.State.FirstSeq, seq-1)
 	}
 	err = readStored(info.Config, fetchMethodConsumer, func() (err error) {
-		count, err = c.countViaConsumer(ctx, stream, info, filter, seq)
+		count, err = c.countRange(ctx, stream, "", info.State.FirstSeq, seq-1)
 		return err
 	}, func() (err error) {
 		count, err = countByNumber(ctx, stream, info, seq)
 		return err
 	})
 	return count, err
-}
-
-func (c *Client) countViaConsumer(ctx context.Context, stream jetstream.Stream, info *jetstream.StreamInfo, filter string, seq uint64) (uint64, error) {
-	all, err := c.pendingFrom(ctx, stream, filter, info.State.FirstSeq)
-	if err != nil {
-		return 0, err
-	}
-	rest, err := c.pendingFrom(ctx, stream, filter, seq)
-	return overflow(all, rest), err
 }
 
 // countByNumber counts the messages before seq from the list of the deleted ones.

@@ -244,15 +244,18 @@ func (f *follower) passOver(ctx context.Context, info *jetstream.StreamInfo, byN
 		}
 		start = max(start, from)
 	}
-	left, err := f.c.pendingFrom(ctx, f.stream, f.opts.SubjectFilter, start)
+	if start == from {
+		return nil, nil //nolint:nilnil // nothing to pass over
+	}
+	skipped, err := f.c.countRange(ctx, f.stream, f.opts.SubjectFilter, from, start-1)
 	if err != nil {
 		return nil, err
 	}
-	if start == from || left >= pending {
+	if skipped == 0 {
 		return nil, nil //nolint:nilnil // nothing to pass over
 	}
 	f.next = start
-	gap := f.gap(entities.LiveGapBacklog, from, start-1, pending-left)
+	gap := f.gap(entities.LiveGapBacklog, from, start-1, skipped)
 	return &gap, nil
 }
 

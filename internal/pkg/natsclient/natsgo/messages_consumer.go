@@ -4,15 +4,19 @@
 package natsgo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
@@ -47,7 +51,8 @@ func browseConsumer(filter string, seq uint64) jetstream.ConsumerConfig {
 }
 
 // pageViaConsumer reads a page through ephemeral consumers. A consumer only goes forward, so a backward page is the end
-// of a window that holds a little more than it.
+// of a window that holds a little more than it. The stream may grow and shrink meanwhile: the counts of the server only
+// guess how wide the window should be, and what was read tells whether the page is full.
 func (c *Client) pageViaConsumer(
 	ctx context.Context,
 	stream jetstream.Stream,
@@ -56,34 +61,29 @@ func (c *Client) pageViaConsumer(
 ) ([]*entities.Message, error) {
 	firstPull := fetchSize(int(info.State.Msgs), int(info.State.Bytes))
 	if !read.backward {
-		return c.readWindow(ctx, stream, read, browseWindow{start: read.from, end: math.MaxUint64, most: uint64(read.want), firstPull: firstPull})
+		return c.readWindow(ctx, stream, read, browseWindow{start: read.from, end: math.MaxUint64, firstPull: firstPull})
 	}
 
 	messages := make([]*entities.Message, 0, read.want)
 	first := max(info.State.FirstSeq, 1)
 	for end := read.from; end >= first && len(messages) < read.want; {
-		start, most, err := c.backwardWindow(ctx, stream, info, read.filter, end, read.want-len(messages))
+		start, expected, err := c.backwardWindow(ctx, stream, info, read.filter, end, read.want-len(messages))
 		if err != nil {
 			return nil, err
 		}
-		if most == 0 {
-			break
-		}
-		found, err := c.readWindow(ctx, stream, read, browseWindow{start: start, end: end, most: most, firstPull: firstPull})
+		found, err := c.readWindow(ctx, stream, read, browseWindow{start: start, end: end, expected: expected, firstPull: firstPull})
 		if err != nil {
 			return nil, err
 		}
 		slices.Reverse(found)
 		messages = append(messages, found...)
-		// The window falls short only when messages left the stream since they were counted.
 		end = start - 1
 	}
 	return messages[:min(len(messages), read.want)], nil
 }
 
-// backwardWindow picks the first sequence of a window ending at end that holds the wanted matches of filter but no more
-// than backwardMost times that, or the stream's first sequence. most is what the window holds at most, 0 when nothing up
-// to end matches.
+// backwardWindow guesses the first sequence of a window ending at end that holds the wanted matches of filter but no more
+// than backwardMost times that, or gives the stream's first sequence. expected is how many the window seems to hold.
 func (c *Client) backwardWindow(
 	ctx context.Context,
 	stream jetstream.Stream,
@@ -91,7 +91,7 @@ func (c *Client) backwardWindow(
 	filter string,
 	end uint64,
 	wanted int,
-) (start, most uint64, err error) {
+) (start, expected uint64, err error) {
 	first, last, want := max(info.State.FirstSeq, 1), info.State.LastSeq, uint64(wanted)
 	span := end - first + 1
 	if filter == "" {
@@ -103,22 +103,11 @@ func (c *Client) backwardWindow(
 		}
 	}
 
-	var above uint64
-	if end < last {
-		if above, err = c.pendingFrom(ctx, stream, filter, end+1); err != nil {
+	total := info.State.Msgs
+	if filter != "" || end != last {
+		if total, err = c.countRange(ctx, stream, filter, first, end); err != nil {
 			return 0, 0, err
 		}
-	}
-	upToEnd := func(seq uint64) (uint64, error) {
-		if filter == "" && seq == first {
-			return overflow(info.State.Msgs, above), nil
-		}
-		n, pendingErr := c.pendingFrom(ctx, stream, filter, seq)
-		return overflow(n, above), pendingErr
-	}
-	total, err := upToEnd(first)
-	if err != nil {
-		return 0, 0, err
 	}
 	if total <= want {
 		return first, total, nil
@@ -129,7 +118,7 @@ func (c *Client) backwardWindow(
 	fewer := end + 1
 	for {
 		start = end - window + 1
-		n, err := upToEnd(start)
+		n, err := c.countRange(ctx, stream, filter, start, end)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -140,7 +129,7 @@ func (c *Client) backwardWindow(
 		}
 		for n > want*backwardMost && fewer-start > 1 {
 			mid := start + (fewer-start)>>1
-			m, err := upToEnd(mid)
+			m, err := c.countRange(ctx, stream, filter, mid, end)
 			if err != nil {
 				return 0, 0, err
 			}
@@ -166,6 +155,22 @@ func scaledWindow(width, n, wanted, span uint64) uint64 {
 	return span
 }
 
+// countRange counts the matches of filter from sequence from to sequence to. The server only counts up to the end of the
+// stream, so this is the difference of two counts. They travel together, and messages that come or go between them make
+// the difference a guess.
+func (c *Client) countRange(ctx context.Context, stream jetstream.Stream, filter string, from, to uint64) (uint64, error) {
+	var above uint64
+	var aboveErr error
+	var counting sync.WaitGroup
+	counting.Go(func() {
+		defer panics.Handle(ctx)
+		above, aboveErr = c.pendingFrom(ctx, stream, filter, to+1)
+	})
+	all, err := c.pendingFrom(ctx, stream, filter, from)
+	counting.Wait()
+	return overflow(all, above), cmp.Or(err, aboveErr)
+}
+
 // pendingFrom counts the matches of filter from seq on.
 func (c *Client) pendingFrom(ctx context.Context, stream jetstream.Stream, filter string, seq uint64) (uint64, error) {
 	consumer, release, err := c.readConsumer(ctx, stream, browseConsumer(filter, seq))
@@ -179,14 +184,16 @@ func (c *Client) pendingFrom(ctx context.Context, stream jetstream.Stream, filte
 // errLostDelivery means a delivery never reached this client, so the window has a hole.
 var errLostDelivery = fmt.Errorf("%w: a message was lost on a slow link, try again", errs.ErrNATSTimeout)
 
-// browseWindow is a range of sequences to read through one consumer: up to end, and no more than most messages.
+// browseWindow is a range of sequences to read through one consumer. expected is how many messages it seems to hold,
+// firstPull how many to ask for at once before their size is known.
 type browseWindow struct {
 	start, end uint64
-	most       uint64
+	expected   uint64
 	firstPull  int
 }
 
-// readWindow reads the messages of window oldest first, and of a backward page only the last ones it wants. A window
+// readWindow reads the messages of window oldest first: the first ones a forward page wants, the last ones a backward page
+// does. A window
 // that lost a delivery on a slow link is read again with twice the wait.
 func (c *Client) readWindow(ctx context.Context, stream jetstream.Stream, read pageRead, window browseWindow) ([]*entities.Message, error) {
 	for wait := scanFetchWait; ; wait *= 2 {
@@ -227,8 +234,15 @@ func (c *Client) pullWindow(
 	messages := make([]*entities.Message, 0, read.want)
 	var received, bytesRead uint64
 	size := max(window.firstPull, 1)
-	for empty := 0; received < window.most; {
-		batch, err := c.fetchPull(ctx, consumer, int(min(window.most-received, uint64(size))), wait)
+	for empty := 0; ; {
+		left := read.want - len(messages)
+		if read.backward {
+			// The message after the expected ones tells that the window ends. Those above it are of no use to the page.
+			if left = read.want; received <= window.expected {
+				left = int(min(window.expected-received+1, scanFetchMax))
+			}
+		}
+		batch, err := c.fetchPull(ctx, consumer, min(left, size), wait)
 		if err != nil {
 			return nil, wrapErr(coreerrs.Wrap(err, "fetch messages"))
 		}
@@ -252,7 +266,7 @@ func (c *Client) pullWindow(
 				messages = messages[1:]
 			}
 			messages = append(messages, read.cut.message(meta.Sequence.Stream, msg.Subject(), meta.Timestamp, msg.Data(), msg.Headers()))
-			if meta.NumPending == 0 || meta.Sequence.Stream == window.end || received == window.most {
+			if meta.NumPending == 0 || meta.Sequence.Stream == window.end || !read.backward && len(messages) == read.want {
 				return messages, nil
 			}
 		}
@@ -272,11 +286,10 @@ func (c *Client) pullWindow(
 			return nil, errLostDelivery
 		}
 		if consumed {
-			break
+			return messages, nil
 		}
 		if empty++; empty >= scanEmptyFetches {
 			return nil, c.silentConsumer(wait)
 		}
 	}
-	return messages, nil
 }
