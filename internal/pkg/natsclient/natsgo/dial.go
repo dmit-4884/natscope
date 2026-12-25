@@ -86,10 +86,11 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 				slogx.String("url", logURL))
 		}),
 		nats.ErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) {
+			// First, as a log nobody reads may block, and a refused call waits for this.
+			client.permWatch.HandleAsyncError(err)
 			d.logger.Warn("NATS async error",
 				slogx.String("url", logURL),
 				slogx.Error(err))
-			client.permWatch.HandleAsyncError(err)
 		}),
 	)
 

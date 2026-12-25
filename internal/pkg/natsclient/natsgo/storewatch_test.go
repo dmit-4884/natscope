@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -303,4 +304,42 @@ func TestMessages_ADeniedReadOrDeleteNamesThePermissionAtOnce(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		requireDenied(t, "DeleteMessage", "$JS.API.STREAM.MSG.DELETE.S", func(ctx context.Context) error { return c.DeleteMessage(ctx, "S", 1, secure) })
 	}
+}
+
+// stuckLog holds every warning until read is closed, as a terminal on pause does.
+type stuckLog struct {
+	slog.Handler
+	read <-chan struct{}
+}
+
+func (l stuckLog) Handle(_ context.Context, record slog.Record) error {
+	if record.Level >= slog.LevelWarn {
+		<-l.read
+	}
+	return nil
+}
+
+func TestDeniedCall_DoesNotWaitForTheLog(t *testing.T) {
+	t.Parallel()
+	url := startTestServer(t, func(o *server.Options) {
+		o.Users = []*server.User{{
+			Username: "app", Password: "pw", Permissions: &server.Permissions{Publish: &server.SubjectPermission{Deny: []string{"svc.>"}}},
+		}}
+	})
+	read := make(chan struct{})
+	dialer := &Dialer{logger: slog.New(stuckLog{Handler: slog.NewTextHandler(io.Discard, nil), read: read})}
+	conn, err := dialer.Dial(t.Context(), &entities.SavedConnection{
+		URLs: []string{url},
+		Auth: &entities.AuthConfig{Method: entities.AuthMethodUserPass, Username: new("app"), Password: new("pw")},
+	})
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	t.Cleanup(func() { close(read) })
+
+	requireDenied(t, "Request", "svc.echo", func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		_, err := conn.Request(ctx, "svc.echo", nil, nil)
+		return err
+	})
 }
