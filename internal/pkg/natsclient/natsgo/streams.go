@@ -340,9 +340,6 @@ func (c *Client) PurgeStream(ctx context.Context, name string, req entities.Stre
 	if err := validateNATSNameLength("stream name", name); err != nil {
 		return 0, wrapErr(err)
 	}
-	if err := checkPurge(req); err != nil {
-		return 0, err
-	}
 
 	stream, err := c.jetStream.Stream(ctx, name)
 	if err != nil {

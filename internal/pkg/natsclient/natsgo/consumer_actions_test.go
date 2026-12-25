@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 )
 
@@ -66,16 +65,4 @@ func TestResetConsumer_AcceptsTheNextSequence(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(4), resp.ResetSeq)
-}
-
-func TestPurgeStream_RefusesSequenceWithKeep(t *testing.T) {
-	t.Parallel()
-	_, url := jetStreamServer(t)
-	streamWithConsumer(t, url, 3)
-	c := dialClient(t, url)
-
-	_, err := c.PurgeStream(t.Context(), "ACT", entities.StreamPurgeRequest{Sequence: 2, Keep: 1})
-
-	require.ErrorIs(t, err, errs.ErrNATSInvalidArgument)
-	assert.Contains(t, err.Error(), "keep")
 }

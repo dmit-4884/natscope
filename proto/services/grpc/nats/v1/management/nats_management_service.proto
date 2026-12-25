@@ -412,6 +412,12 @@ message DeleteStreamResponse {}
 
 // Defines the request message for purging messages from a JetStream stream.
 message PurgeStreamRequest {
+  option (buf.validate.message).cel = {
+    id: "natscope.nats.management.purge_sequence_xor_keep"
+    message: "set the sequence number to stop at or the number of messages to keep, not both"
+    expression: "!(has(this.sequence) && has(this.keep))"
+  };
+
   // Required. Identifier of the NATS connection the stream belongs to.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
 
@@ -422,7 +428,7 @@ message PurgeStreamRequest {
   optional string filter = 3;
 
   // Optional. Purge all messages up to but not including this sequence number.
-  optional uint64 sequence = 4;
+  optional uint64 sequence = 4 [(buf.validate.field).uint64.gt = 0];
 
   // Optional. Number of most recent messages to keep after the purge.
   optional uint64 keep = 5;
@@ -436,6 +442,12 @@ message PurgeStreamResponse {
 
 // Defines the request message for counting what a purge would remove; the options are those of PurgeStreamRequest.
 message CountPurgeRequest {
+  option (buf.validate.message).cel = {
+    id: "natscope.nats.management.purge_sequence_xor_keep"
+    message: "set the sequence number to stop at or the number of messages to keep, not both"
+    expression: "!(has(this.sequence) && has(this.keep))"
+  };
+
   // Required. Identifier of the NATS connection the stream belongs to.
   string connection_id = 1 [(google.api.field_behavior) = REQUIRED, (buf.validate.field).required = true, (buf.validate.field).string.uuid = true];
 
@@ -446,7 +458,7 @@ message CountPurgeRequest {
   optional string filter = 3;
 
   // Optional. The purge stops before this sequence number.
-  optional uint64 sequence = 4;
+  optional uint64 sequence = 4 [(buf.validate.field).uint64.gt = 0];
 
   // Optional. Number of most recent messages the purge keeps.
   optional uint64 keep = 5;

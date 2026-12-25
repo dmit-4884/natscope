@@ -25,6 +25,7 @@ var Catalog = map[string]string{
 	"natscope.nats.messages.start_seq_xor_start_time":   mutuallyExclusiveFields,
 	"natscope.nats.kv.mirror_sources_exclusive":         mutuallyExclusiveFields,
 	"natscope.nats.kv.create_only_without_revision":     mutuallyExclusiveFields,
+	"natscope.nats.management.purge_sequence_xor_keep":  mutuallyExclusiveFields,
 	"natscope.nats.publish.source_id_with_message_type": "SOURCE_ID_REQUIRED",
 	"natscope.connections.name_not_blank":               "NAME_REQUIRED",
 }
