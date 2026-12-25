@@ -56,9 +56,9 @@ func (c *Client) PutObject(ctx context.Context, bucket string, meta entities.Obj
 	return c.PutObjectStream(ctx, bucket, meta, bytes.NewReader(data), int64(len(data)))
 }
 
-// PutObjectStream stores an object read from r for as long as ctx lives, serializing writes per (bucket, name); size,
-// when not negative, lets it refuse one that would overflow the bucket before writing. An upload that fails leaves the
-// object it was to replace as it is.
+// PutObjectStream stores an object read from r for as long as ctx lives, serializing writes per (bucket, name) and, for a
+// version the caller names, per (bucket, id). size, when not negative, lets it refuse an object that would overflow the
+// bucket before writing. An upload that fails leaves the object it was to replace as it is.
 func (c *Client) PutObjectStream(
 	ctx context.Context,
 	bucket string,
@@ -78,6 +78,13 @@ func (c *Client) PutObjectStream(
 		return nil, err
 	}
 	defer unlock()
+	if meta.NUID != "" {
+		unlockID, err := c.lockObjectPut(lookupCtx, bucket, "\x00"+meta.NUID)
+		if err != nil {
+			return nil, err
+		}
+		defer unlockID()
+	}
 
 	upload, err := c.newObjectUpload(lookupCtx, bucket, meta, size)
 	if err != nil {
@@ -160,11 +167,32 @@ func (c *Client) newObjectUpload(ctx context.Context, bucket string, meta entiti
 		u.info.Headers, u.info.Metadata = u.previous.Headers, u.previous.Metadata
 		u.info.Description = cmp.Or(u.info.Description, u.previous.Description)
 	}
+	if meta.NUID != "" {
+		if err := u.checkIDFree(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// The previous version stays until the new one is complete, so the bucket has to hold both.
 	if info := stream.CachedInfo(); info.Config.MaxBytes > 0 && size > info.Config.MaxBytes-int64(info.State.Bytes) { //nolint:gosec // sizes fit int64
 		return nil, errs.ErrObjectBucketCapacityExceeded
 	}
 	return u, nil
+}
+
+// checkIDFree returns errs.ErrObjectUploadIDTaken when the bucket holds an upload with the id of u: the chunks of both
+// would mix, and the end of either removes them all.
+func (u *objectUpload) checkIDFree(ctx context.Context) error {
+	if u.previous != nil && u.previous.NUID == u.info.NUID {
+		return errs.ErrObjectUploadIDTaken
+	}
+	info, err := u.stream.Info(ctx, jetstream.WithSubjectFilter(u.chunkSubject))
+	if err != nil {
+		return err
+	}
+	if info.State.Subjects[u.chunkSubject] > 0 {
+		return errs.ErrObjectUploadIDTaken
+	}
+	return nil
 }
 
 // stored returns the version of the object in the bucket, nil for none or a deleted one, and the message about it.

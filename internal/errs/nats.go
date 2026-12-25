@@ -112,6 +112,9 @@ var ErrObjectBucketCapacityExceeded = errors.New("nats: object write would excee
 // ErrObjectChanged an upload was to replace a version of the object that is not the stored one any more.
 var ErrObjectChanged = errors.New("nats: the object changed")
 
+// ErrObjectUploadIDTaken the bucket holds content under the id an upload was to have.
+var ErrObjectUploadIDTaken = errors.New("nats: the bucket has an upload with this id")
+
 // ErrObjectUploadRunning an upload of the object did not end while another one waited for it.
 var ErrObjectUploadRunning = errors.New("nats: another upload of this object is still running")
 

@@ -68,6 +68,7 @@ func TestStatusErrorConvert(t *testing.T) {
 		{name: "ErrGitRepositoryEmpty", err: errs.ErrGitRepositoryEmpty, wantCode: codes.FailedPrecondition, wantReason: "GIT_REPOSITORY_EMPTY"},
 		{name: "ErrGitUnreachable", err: errs.ErrGitUnreachable, wantCode: codes.Unavailable, wantReason: "GIT_UNREACHABLE"},
 		{name: "ErrObjectDamaged", err: errs.ErrObjectDamaged, wantCode: codes.DataLoss, wantReason: "NATS_OBJECT_DAMAGED"},
+		{name: "ErrObjectUploadIDTaken", err: errs.ErrObjectUploadIDTaken, wantCode: codes.AlreadyExists, wantReason: "NATS_OBJECT_UPLOAD_ID_TAKEN"},
 		{name: "ErrObjectUploadRunning", err: errs.ErrObjectUploadRunning, wantCode: codes.FailedPrecondition, wantReason: "NATS_OBJECT_UPLOAD_RUNNING"},
 		{name: "ErrUnauthorized", err: errs.ErrUnauthorized, wantCode: codes.Unauthenticated, wantReason: "UNAUTHORIZED"},
 		{name: "ErrPermissionDenied", err: errs.ErrPermissionDenied, wantCode: codes.PermissionDenied, wantReason: "PERMISSION_DENIED"},

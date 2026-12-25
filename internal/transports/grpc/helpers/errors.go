@@ -127,6 +127,11 @@ var commonDomainErrors = []struct {
 	{errs.ErrObjectBucketCapacityExceeded, errorMapping{
 		codes.ResourceExhausted, "object write would exceed bucket max_bytes", "NATS_OBJECT_BUCKET_CAPACITY_EXCEEDED",
 	}},
+	{errs.ErrObjectUploadIDTaken, errorMapping{
+		codes.AlreadyExists,
+		"the bucket already holds an upload with this id, so nothing was stored: check whether the object is there, or upload it under a new id",
+		"NATS_OBJECT_UPLOAD_ID_TAKEN",
+	}},
 	{errs.ErrObjectUploadRunning, errorMapping{
 		codes.FailedPrecondition,
 		"another upload of this object is still running: wait until it ends or cancel it, then try again",

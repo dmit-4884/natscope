@@ -53,7 +53,8 @@ const clientTimeout = time.Minute
 // nobody the reason of a failure.
 // An upload with create=true replaces nothing: it fails with 409 when the bucket has an object of that name. One with
 // replace=<nuid> replaces that version, whose description and headers it keeps, and fails with 409 when the bucket holds
-// another one. An id=<nuid> names the new version, so the client can look for it when the answer is lost.
+// another one. An id=<nuid> names the new version, so the client can look for it when the answer is lost; one the bucket
+// holds already fails with 409.
 type Handler struct {
 	objects natssvc.ObjectStore
 	logger  *slog.Logger

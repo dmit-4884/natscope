@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/nats-io/nats.go"
@@ -152,6 +153,63 @@ func TestPutObject_CreateSeesAnObjectStoredMeanwhile(t *testing.T) {
 	require.ErrorIs(t, err, errs.ErrObjectAlreadyExists)
 	requireObject(t, store, "o", []byte("theirs"))
 	assert.EqualValues(t, 2, storedMessages(t, stream))
+}
+
+func TestPutObject_RefusesAnIDTheBucketHolds(t *testing.T) {
+	t.Parallel()
+	const id = "0123456789abcdef0123456789abcdef"
+	content, other := bytes.Repeat([]byte("a"), 300_000), bytes.Repeat([]byte("b"), 200_000)
+	tests := []struct {
+		name  string
+		first []byte
+		again entities.ObjectMeta
+	}{
+		{"a script that lost the answer sends the upload again", content, entities.ObjectMeta{Name: "o", NUID: id}},
+		{"an empty object has no chunks to find", nil, entities.ObjectMeta{Name: "o", NUID: id}},
+		{"the version to replace gives its own id", content, entities.ObjectMeta{Name: "o", NUID: id, Replaces: id}},
+		{"another object has the id", content, entities.ObjectMeta{Name: "second", NUID: id, Create: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c, store, stream := limitedBucket(t, 10<<20)
+			require.NoError(t, put(t, c, entities.ObjectMeta{Name: "o", NUID: id}, tt.first, int64(len(tt.first))))
+			before := storedMessages(t, stream)
+
+			require.ErrorIs(t, put(t, c, tt.again, other, int64(len(other))), errs.ErrObjectUploadIDTaken)
+
+			requireObject(t, store, "o", tt.first)
+			assert.Equal(t, before, storedMessages(t, stream))
+		})
+	}
+
+	t.Run("two objects at once", func(t *testing.T) {
+		t.Parallel()
+		c, store, _ := limitedBucket(t, 10<<20)
+		results := map[string]error{}
+		var mu sync.Mutex
+		var group sync.WaitGroup
+		for _, name := range []string{"first", "second"} {
+			group.Go(func() {
+				err := put(t, c, entities.ObjectMeta{Name: name, NUID: id}, content, int64(len(content)))
+				mu.Lock()
+				defer mu.Unlock()
+				results[name] = err
+			})
+		}
+		group.Wait()
+
+		stored := "first"
+		if results[stored] != nil {
+			stored = "second"
+		}
+		require.NoError(t, results[stored])
+		requireObject(t, store, stored, content)
+		delete(results, stored)
+		for _, err := range results {
+			require.ErrorIs(t, err, errs.ErrObjectUploadIDTaken)
+		}
+	})
 }
 
 func TestPutObject_ReplacesOnlyTheVersionTheCallerNamed(t *testing.T) {
