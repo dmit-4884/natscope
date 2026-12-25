@@ -7,7 +7,6 @@ import (
 	"context"
 	"net"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -154,15 +153,6 @@ func finishConnected(
 
 	result.JetstreamEnabled = jetStreamCheck(ctx, diag, conn, in.Connection, denials)
 	result.Checks = diag.result()
-}
-
-// sanitizeTestError removes raw bytes echoed from the dialed endpoint from the error text.
-func sanitizeTestError(err error) string {
-	msg := err.Error()
-	if strings.HasPrefix(msg, "malformed HTTP") {
-		return "unexpected response from server: not a valid NATS or WebSocket endpoint"
-	}
-	return serverText(natsurl.MaskURL(msg))
 }
 
 // ctxDialer is a nats.CustomDialer that refuses dials once ctx is done and tracks sockets for closeAll.

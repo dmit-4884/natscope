@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	DefaultTimeout         = 30 * time.Second
-	DefaultMessageLimit    = 50
-	DefaultMaxMessageLimit = 500
-	DefaultDirection       = "backward"
+	defaultTimeout         = 30 * time.Second
+	defaultMessageLimit    = 50
+	defaultMaxMessageLimit = 500
+	defaultDirection       = "backward"
 	directionForward       = "forward"
 
 	// Server's ephemeral-consumer idle TTL; reused as the post-CreateConsumer
@@ -75,7 +75,7 @@ type Client struct {
 	// permWatch correlates out-of-band async errors (e.g. permissions
 	// violations) with in-flight requests so they fail fast instead of
 	// blocking until their deadline.
-	permWatch *PermissionWatcher
+	permWatch *permissionWatcher
 
 	// logger is the structured logger with client context.
 	logger *slog.Logger

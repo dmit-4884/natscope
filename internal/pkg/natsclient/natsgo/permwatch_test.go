@@ -37,25 +37,25 @@ func TestParsePermissionViolation(t *testing.T) {
 	tests := []struct {
 		name   string
 		err    error
-		want   PermissionViolation
+		want   permissionViolation
 		wantOK bool
 	}{
 		{
 			name:   "PublishQuoted",
 			err:    errors.New(`nats: Permissions Violation for Publish to "$JS.API.CONSUMER.CREATE.ORDERS.natsgo-browse-x"`),
-			want:   PermissionViolation{Operation: "publish", Subject: "$JS.API.CONSUMER.CREATE.ORDERS.natsgo-browse-x"},
+			want:   permissionViolation{Operation: "publish", Subject: "$JS.API.CONSUMER.CREATE.ORDERS.natsgo-browse-x"},
 			wantOK: true,
 		},
 		{
 			name:   "SubscriptionUnquoted",
 			err:    errors.New("nats: Permissions Violation for Subscription to orders.created"),
-			want:   PermissionViolation{Operation: "subscription", Subject: "orders.created"},
+			want:   permissionViolation{Operation: "subscription", Subject: "orders.created"},
 			wantOK: true,
 		},
 		{
 			name:   "LowercaseText",
 			err:    errors.New(`permissions violation for publish to "$JS.API.STREAM.CREATE.FOO"`),
-			want:   PermissionViolation{Operation: "publish", Subject: "$JS.API.STREAM.CREATE.FOO"},
+			want:   permissionViolation{Operation: "publish", Subject: "$JS.API.STREAM.CREATE.FOO"},
 			wantOK: true,
 		},
 		{name: "NotViolation", err: errors.New("nats: timeout"), wantOK: false},
@@ -66,7 +66,7 @@ func TestParsePermissionViolation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := ParsePermissionViolation(tt.err)
+			got, ok := parsePermissionViolation(tt.err)
 			assert.Equal(t, tt.wantOK, ok)
 			assert.Equal(t, tt.want, got)
 		})
@@ -76,10 +76,10 @@ func TestParsePermissionViolation(t *testing.T) {
 func TestPermissionWatcher_ObserveReportsMatchingSubscriptionViolations(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	var got []error
-	secret := PermissionViolation{Operation: "subscription", Subject: "secret.>"}
-	stop := pw.Observe(func(v PermissionViolation) bool { return v == secret }, func(err error) {
+	secret := permissionViolation{Operation: "subscription", Subject: "secret.>"}
+	stop := pw.Observe(func(v permissionViolation) bool { return v == secret }, func(err error) {
 		got = append(got, err)
 	})
 
@@ -104,7 +104,7 @@ func TestPermissionWatcher_ObserveReportsMatchingSubscriptionViolations(t *testi
 func TestPermissionWatcher_WatchCancelsOnMatchingViolation(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	violation := errors.New(`nats: Permissions Violation for Publish to "$JS.API.CONSUMER.CREATE.ORDERS.abc"`)
 
 	err := pw.Watch(t.Context(), []string{"$JS.API.CONSUMER.CREATE.ORDERS."}, func(ctx context.Context) error {
@@ -121,7 +121,7 @@ func TestPermissionWatcher_WatchCancelsOnMatchingViolation(t *testing.T) {
 func TestPermissionWatcher_WatchPassesThroughFnError(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	fnErr := errors.New("boom")
 
 	err := pw.Watch(t.Context(), []string{"$JS.API.STREAM.CREATE.FOO"}, func(context.Context) error {
@@ -134,7 +134,7 @@ func TestPermissionWatcher_WatchPassesThroughFnError(t *testing.T) {
 func TestPermissionWatcher_UnmatchedViolationGoesToFallback(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	violation := errors.New(`nats: Permissions Violation for Publish to "$JS.API.STREAM.CREATE.OTHER"`)
 
 	err := pw.Watch(t.Context(), []string{"$JS.API.CONSUMER.CREATE.ORDERS."}, func(context.Context) error {
@@ -151,7 +151,7 @@ func TestPermissionWatcher_UnmatchedViolationGoesToFallback(t *testing.T) {
 func TestPermissionWatcher_ExactMatchDoesNotCoverSiblingStream(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	violation := errors.New(`nats: Permissions Violation for Publish to "$JS.API.STREAM.CREATE.ORDERS_V2"`)
 
 	err := pw.Watch(t.Context(), []string{"$JS.API.STREAM.CREATE.ORDERS"}, func(context.Context) error {
@@ -166,7 +166,7 @@ func TestPermissionWatcher_ExactMatchDoesNotCoverSiblingStream(t *testing.T) {
 func TestPermissionWatcher_ViolationDeliveredToAllMatchingWaiters(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	violation := errors.New(`nats: Permissions Violation for Publish to "$JS.API.CONSUMER.CREATE.ORDERS.abc"`)
 
 	first := make(chan error, 1)
@@ -196,7 +196,7 @@ func TestPermissionWatcher_ViolationDeliveredToAllMatchingWaiters(t *testing.T) 
 func TestPermissionWatcher_TakeRecentExpiresOutsideWindow(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	pw.HandleAsyncError(errors.New("nats: slow consumer"))
 
 	assert.NoError(t, pw.TakeRecent(-time.Nanosecond))
@@ -206,7 +206,7 @@ func TestPermissionWatcher_TakeRecentExpiresOutsideWindow(t *testing.T) {
 func TestPermissionWatcher_BeginWatchesUntilEnd(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	subjects := []string{"$JS.API.CONSUMER.LIST.SECRET"}
 	violation := errors.New(`nats: Permissions Violation for Publish to "$JS.API.CONSUMER.LIST.SECRET"`)
 
@@ -228,7 +228,7 @@ func TestPermissionWatcher_BeginWatchesUntilEnd(t *testing.T) {
 func TestPermissionWatcher_MatchesTheOperation(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	pw.TrackReplies("_INBOX.", "_INBOX.mux.*")
 	refusedSubject := errors.New(`nats: Permissions Violation for Subscription to "orders.get"`)
 	refusedNamespace := errors.New(`nats: Permissions Violation for Subscription to "_INBOX.>"`)
@@ -258,7 +258,7 @@ func TestPermissionWatcher_MatchesTheOperation(t *testing.T) {
 func TestPermissionWatcher_RefusedRepliesStayRefusedUntilReconnect(t *testing.T) {
 	t.Parallel()
 
-	pw := NewPermissionWatcher()
+	pw := newPermissionWatcher()
 	pw.TrackReplies("_INBOX.", "_INBOX.mux.*")
 	refused := errors.New(`nats: Permissions Violation for Subscription to "_INBOX.mux.*"`)
 

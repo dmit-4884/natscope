@@ -15,8 +15,8 @@ import (
 func TestValidateLengths(t *testing.T) {
 	t.Parallel()
 
-	assert.NoError(t, validateNATSNameLength("stream name", strings.Repeat("s", MaxNATSNameLength)))
-	assert.ErrorIs(t, validateNATSNameLength("stream name", strings.Repeat("s", MaxNATSNameLength+1)), errs.ErrNATSInvalidArgument)
+	assert.NoError(t, validateNATSNameLength("stream name", strings.Repeat("s", maxNATSNameLength)))
+	assert.ErrorIs(t, validateNATSNameLength("stream name", strings.Repeat("s", maxNATSNameLength+1)), errs.ErrNATSInvalidArgument)
 	assert.NoError(t, validateNATSSubjectLength("subject", strings.Repeat("a.", 300)))
-	assert.ErrorIs(t, validateNATSSubjectLength("subject", strings.Repeat("a", MaxNATSSubjectLength+1)), errs.ErrNATSInvalidArgument)
+	assert.ErrorIs(t, validateNATSSubjectLength("subject", strings.Repeat("a", maxNATSSubjectLength+1)), errs.ErrNATSInvalidArgument)
 }

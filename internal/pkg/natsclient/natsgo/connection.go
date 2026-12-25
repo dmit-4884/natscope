@@ -79,8 +79,8 @@ func (c *Client) Subscribe(
 
 	var stop func()
 	if onDenied != nil {
-		refusal := PermissionViolation{Operation: violatedSubscription, Subject: subject}
-		stop = c.permWatch.Observe(func(v PermissionViolation) bool { return v == refusal }, onDenied)
+		refusal := permissionViolation{Operation: violatedSubscription, Subject: subject}
+		stop = c.permWatch.Observe(func(v permissionViolation) bool { return v == refusal }, onDenied)
 	}
 	sub, err := c.conn.Subscribe(subject, natsHandler)
 	if err != nil {

@@ -36,10 +36,10 @@ func (w *jetStreamWatch) readSubjects(stream, subject string) []string {
 // bucketNamePattern is what nats.go takes for the name of a bucket.
 var bucketNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
-// validateBucketName rejects a name no bucket has, and one whose stream name would exceed MaxNATSNameLength. The name is
+// validateBucketName rejects a name no bucket has, and one whose stream name would exceed maxNATSNameLength. The name is
 // part of the API subject, and the server closes the connection on a subject longer than its control line.
 func validateBucketName(streamPrefix, bucket string) error {
-	if err := validateLength("bucket name", bucket, MaxNATSNameLength-len(streamPrefix)); err != nil {
+	if err := validateLength("bucket name", bucket, maxNATSNameLength-len(streamPrefix)); err != nil {
 		return wrapErr(err)
 	}
 	if !bucketNamePattern.MatchString(bucket) {

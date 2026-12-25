@@ -30,7 +30,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 
 	corectx "github.com/altessa-s/go-atlas-core/context"
-	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
 
 const (
@@ -242,24 +241,6 @@ func (d *diagnosis) connectedDespiteSlowness() {
 		c.Hint = "If connections time out, raise the Connect timeout of the connection."
 		d.checks[step] = c
 	}
-}
-
-// isTimeout reports whether err is a network, context or NATS timeout.
-func isTimeout(err error) bool {
-	if coreerrs.IsContextDeadlineExceeded(err) || errors.Is(err, nats.ErrTimeout) || errors.Is(err, jetstream.ErrAsyncPublishTimeout) {
-		return true
-	}
-	netErr, ok := errors.AsType[net.Error](err)
-	return ok && netErr.Timeout()
-}
-
-// until is the earlier of now plus timeout and ctx's deadline.
-func until(ctx context.Context, timeout time.Duration) time.Time {
-	deadline := time.Now().Add(timeout)
-	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
-		return ctxDeadline
-	}
-	return deadline
 }
 
 // spent reports whether ctx is done or its deadline has passed, which a socket deadline can notice first.
@@ -808,15 +789,15 @@ var authHints = map[entities.AuthMethod]string{
 // denialWatch collects the permission violations the server reports while a test connection is open; it also keeps
 // nats.go from printing them to stderr.
 type denialWatch struct {
-	denied chan PermissionViolation
+	denied chan permissionViolation
 }
 
 func newDenialWatch() *denialWatch {
-	return &denialWatch{denied: make(chan PermissionViolation, 1)}
+	return &denialWatch{denied: make(chan permissionViolation, 1)}
 }
 
 func (w *denialWatch) record(_ *nats.Conn, _ *nats.Subscription, err error) {
-	if v, ok := ParsePermissionViolation(err); ok {
+	if v, ok := parsePermissionViolation(err); ok {
 		select {
 		case w.denied <- v:
 		default:
@@ -890,7 +871,7 @@ func jetStreamCheck(ctx context.Context, d *diagnosis, conn *nats.Conn, cfg *ent
 }
 
 // jetStreamDenied reports a JetStream check the server refused a permission for.
-func jetStreamDenied(d *diagnosis, v PermissionViolation, start time.Time) {
+func jetStreamDenied(d *diagnosis, v permissionViolation, start time.Time) {
 	subject := serverText(v.Subject)
 	if v.Operation == violatedSubscription {
 		d.add(entities.CheckStepJetStream, entities.CheckStatusWarning, "No permission to receive replies on "+subject,

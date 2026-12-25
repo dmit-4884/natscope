@@ -17,7 +17,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 )
 
-func newPullClient() *Client { return &Client{permWatch: NewPermissionWatcher()} }
+func newPullClient() *Client { return &Client{permWatch: newPermissionWatcher()} }
 
 type refusingConsumer struct {
 	jetstream.Consumer

@@ -95,7 +95,7 @@ func TestGetMessages_ReachesEveryMessageAcrossAGap(t *testing.T) {
 
 						newestFirst := slices.Clone(want)
 						slices.Reverse(newestFirst)
-						opts.StartTime, opts.Direction = nil, DefaultDirection
+						opts.StartTime, opts.Direction = nil, defaultDirection
 						assert.Equal(t, newestFirst, readPages(t, c, name, opts), "backward")
 
 						opts.StartSeq = 5000
@@ -129,7 +129,7 @@ func TestGetMessages_AGapCostsNoRequestPerSequence(t *testing.T) {
 		all, _, _ := gapStream(t, js, jetstream.StreamConfig{Name: name, Retention: retention})
 		for _, method := range []string{fetchMethodConsumer, "direct"} {
 			for _, filter := range []string{"", name + ".kept.>"} {
-				for _, direction := range []string{DefaultDirection, directionForward} {
+				for _, direction := range []string{defaultDirection, directionForward} {
 					before := c.conn.Stats()
 					page, err := c.GetMessages(t.Context(), name, entities.GetMessagesOptions{Limit: 50, FetchMethod: method, SubjectFilter: filter, Direction: direction})
 					require.NoError(t, err)
@@ -187,7 +187,7 @@ func TestGetMessages_ADensePageReadsNoMoreThanItShows(t *testing.T) {
 			require.NoError(t, stream.DeleteMsg(t.Context(), deleted))
 		}
 		for _, method := range []string{fetchMethodConsumer, "direct"} {
-			for _, direction := range []string{DefaultDirection, directionForward} {
+			for _, direction := range []string{defaultDirection, directionForward} {
 				opts := entities.GetMessagesOptions{Limit: 50, FetchMethod: method, Direction: direction}
 				for range 3 {
 					before := c.conn.Stats()

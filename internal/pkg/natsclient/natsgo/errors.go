@@ -4,15 +4,18 @@
 package natsgo
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
@@ -122,7 +125,7 @@ func wrapErr(err error) error {
 		return err
 	}
 
-	if v, ok := ParsePermissionViolation(err); ok {
+	if v, ok := parsePermissionViolation(err); ok {
 		return v.asError(err)
 	}
 
@@ -170,4 +173,31 @@ func wrapErr(err error) error {
 	}
 
 	return err
+}
+
+// isTimeout reports whether err is a network, context or NATS timeout.
+func isTimeout(err error) bool {
+	if coreerrs.IsContextDeadlineExceeded(err) || errors.Is(err, nats.ErrTimeout) || errors.Is(err, jetstream.ErrAsyncPublishTimeout) {
+		return true
+	}
+	netErr, ok := errors.AsType[net.Error](err)
+	return ok && netErr.Timeout()
+}
+
+// until is the earlier of now plus timeout and ctx's deadline.
+func until(ctx context.Context, timeout time.Duration) time.Time {
+	deadline := time.Now().Add(timeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		return ctxDeadline
+	}
+	return deadline
+}
+
+// sanitizeTestError removes raw bytes echoed from the dialed endpoint from the error text.
+func sanitizeTestError(err error) string {
+	msg := err.Error()
+	if strings.HasPrefix(msg, "malformed HTTP") {
+		return "unexpected response from server: not a valid NATS or WebSocket endpoint"
+	}
+	return serverText(natsurl.MaskURL(msg))
 }

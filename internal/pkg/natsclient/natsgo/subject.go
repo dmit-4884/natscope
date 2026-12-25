@@ -14,20 +14,20 @@ import (
 
 // Length caps keep user input in a JetStream API subject or PUB line under nats-server's max_control_line.
 const (
-	// MaxNATSNameLength is NATS's own stream/consumer name limit.
-	MaxNATSNameLength = 255
-	// MaxNATSSubjectLength bounds subjects, filters, KV keys and object names.
-	MaxNATSSubjectLength = 1024
+	// maxNATSNameLength is NATS's own stream/consumer name limit.
+	maxNATSNameLength = 255
+	// maxNATSSubjectLength bounds subjects, filters, KV keys and object names.
+	maxNATSSubjectLength = 1024
 )
 
-// validateNATSNameLength rejects a stream or consumer name longer than MaxNATSNameLength.
+// validateNATSNameLength rejects a stream or consumer name longer than maxNATSNameLength.
 func validateNATSNameLength(kind, value string) error {
-	return validateLength(kind, value, MaxNATSNameLength)
+	return validateLength(kind, value, maxNATSNameLength)
 }
 
-// validateNATSSubjectLength rejects a subject, filter, KV key or object name longer than MaxNATSSubjectLength.
+// validateNATSSubjectLength rejects a subject, filter, KV key or object name longer than maxNATSSubjectLength.
 func validateNATSSubjectLength(kind, value string) error {
-	return validateLength(kind, value, MaxNATSSubjectLength)
+	return validateLength(kind, value, maxNATSSubjectLength)
 }
 
 func validateLength(kind, value string, limit int) error {

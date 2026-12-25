@@ -18,7 +18,7 @@ import (
 
 // CountPurge counts the messages PurgeStream would remove with the same options.
 func (c *Client) CountPurge(ctx context.Context, name string, req entities.StreamPurgeRequest) (uint64, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
+	ctx, cancel := corecontext.ApplyTimeout(ctx, defaultTimeout)
 	defer cancel()
 	stream, info, err := c.streamToCount(ctx, name)
 	if err != nil {
@@ -43,7 +43,7 @@ func (c *Client) CountPurge(ctx context.Context, name string, req entities.Strea
 
 // CountOverLimits counts the stored messages the server removes as soon as limits are saved.
 func (c *Client) CountOverLimits(ctx context.Context, name string, limits entities.StreamLimits) (*entities.OverLimits, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
+	ctx, cancel := corecontext.ApplyTimeout(ctx, defaultTimeout)
 	defer cancel()
 	stream, info, err := c.streamToCount(ctx, name)
 	if err != nil {

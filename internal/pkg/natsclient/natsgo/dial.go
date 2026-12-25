@@ -55,9 +55,9 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 	client := &Client{
 		id:             saved.Id,
 		url:            logURL,
-		permWatch:      NewPermissionWatcher(),
+		permWatch:      newPermissionWatcher(),
 		logger:         d.logger,
-		defaultTimeout: DefaultTimeout,
+		defaultTimeout: defaultTimeout,
 	}
 
 	// Add logging handlers

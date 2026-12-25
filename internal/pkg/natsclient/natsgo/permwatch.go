@@ -25,28 +25,28 @@ const (
 	violatedSubscription = "subscription"
 )
 
-// PermissionViolation is a parsed NATS permissions-violation async error.
-type PermissionViolation struct {
+// permissionViolation is a parsed NATS permissions-violation async error.
+type permissionViolation struct {
 	// Operation is the denied verb, "publish" or "subscription".
 	Operation string
 	// Subject is the subject the server denied.
 	Subject string
 }
 
-// ParsePermissionViolation extracts the denied operation and subject from a
+// parsePermissionViolation extracts the denied operation and subject from a
 // NATS async permissions-violation error; ok is false for any other error.
-func ParsePermissionViolation(err error) (PermissionViolation, bool) {
+func parsePermissionViolation(err error) (permissionViolation, bool) {
 	if err == nil {
-		return PermissionViolation{}, false
+		return permissionViolation{}, false
 	}
 	m := permissionViolationRe.FindStringSubmatch(err.Error())
 	if m == nil {
-		return PermissionViolation{}, false
+		return permissionViolation{}, false
 	}
-	return PermissionViolation{Operation: strings.ToLower(m[1]), Subject: m[2]}, true
+	return permissionViolation{Operation: strings.ToLower(m[1]), Subject: m[2]}, true
 }
 
-func (v PermissionViolation) asError(cause error) *errs.NATSPermissionError {
+func (v permissionViolation) asError(cause error) *errs.NATSPermissionError {
 	operation := errs.PermissionOperationPublish
 	if v.Operation == violatedSubscription {
 		operation = errs.PermissionOperationSubscribe
@@ -69,7 +69,7 @@ func widenInboxDenial(err error, inboxPrefix string) error {
 	return &errs.NATSPermissionError{Operation: permErr.Operation, Subject: inboxPrefix + ">", Cause: permErr.Cause}
 }
 
-// PermissionWatcher correlates out-of-band NATS permissions violations with
+// permissionWatcher correlates out-of-band NATS permissions violations with
 // in-flight requests. The server reports a violation asynchronously and never
 // answers the offending request, so an uncorrelated caller blocks until its
 // deadline; a caller under Watch is canceled the moment the violation arrives.
@@ -82,7 +82,7 @@ func widenInboxDenial(err error, inboxPrefix string) error {
 //
 // Violations that match no watched call, and non-violation async errors,
 // are retained for TakeRecent as the time-window fallback.
-type PermissionWatcher struct {
+type permissionWatcher struct {
 	mu        sync.Mutex
 	waiters   map[*permissionWaiter]struct{}
 	observers map[*permissionObserver]struct{}
@@ -94,21 +94,21 @@ type PermissionWatcher struct {
 	repliesErr  error
 }
 
-// NewPermissionWatcher returns a watcher ready to receive async errors.
-func NewPermissionWatcher() *PermissionWatcher {
-	return &PermissionWatcher{
+// newPermissionWatcher returns a watcher ready to receive async errors.
+func newPermissionWatcher() *permissionWatcher {
+	return &permissionWatcher{
 		waiters:   make(map[*permissionWaiter]struct{}),
 		observers: make(map[*permissionObserver]struct{}),
 	}
 }
 
 type permissionObserver struct {
-	match func(PermissionViolation) bool
+	match func(permissionViolation) bool
 	fn    func(error)
 }
 
 // Observe calls fn with *errs.NATSPermissionError for every violation match accepts until stop is called.
-func (pw *PermissionWatcher) Observe(match func(PermissionViolation) bool, fn func(error)) (stop func()) {
+func (pw *permissionWatcher) Observe(match func(permissionViolation) bool, fn func(error)) (stop func()) {
 	observer := &permissionObserver{match: match, fn: fn}
 	pw.mu.Lock()
 	pw.observers[observer] = struct{}{}
@@ -122,14 +122,14 @@ func (pw *PermissionWatcher) Observe(match func(PermissionViolation) bool, fn fu
 
 // TrackReplies names the connection's shared reply subscription, which every request waits on, and the prefix of
 // its inboxes, whose whole namespace a refusal reports as the missing permission.
-func (pw *PermissionWatcher) TrackReplies(inboxPrefix, subject string) {
+func (pw *permissionWatcher) TrackReplies(inboxPrefix, subject string) {
 	pw.mu.Lock()
 	pw.inboxPrefix, pw.replies = inboxPrefix, subject
 	pw.mu.Unlock()
 }
 
 // ResetReplies forgets a refused reply subscription; a reconnect makes it again and the server decides anew.
-func (pw *PermissionWatcher) ResetReplies() {
+func (pw *permissionWatcher) ResetReplies() {
 	pw.mu.Lock()
 	pw.repliesErr = nil
 	pw.mu.Unlock()
@@ -148,7 +148,7 @@ type permissionWaiter struct {
 // matches reports whether a violation concerns this waiter. Publish subjects
 // ending in "." match as prefixes (token boundary), others exactly; a refused
 // subscription matches only the shared reply subscription or the waiter's own inbox.
-func (w *permissionWaiter) matches(v PermissionViolation, replies string) bool {
+func (w *permissionWaiter) matches(v permissionViolation, replies string) bool {
 	if v.Operation != violatedPublish {
 		return (w.replies && replies != "" && v.Subject == replies) || (w.inbox != "" && v.Subject == w.inbox)
 	}
@@ -167,7 +167,7 @@ func (w *permissionWaiter) matches(v PermissionViolation, replies string) bool {
 // HandleAsyncError feeds an async error from nats.ErrorHandler. A permissions
 // violation cancels every in-flight call it concerns; everything else is
 // retained for TakeRecent.
-func (pw *PermissionWatcher) HandleAsyncError(err error) {
+func (pw *permissionWatcher) HandleAsyncError(err error) {
 	if err == nil {
 		return
 	}
@@ -176,7 +176,7 @@ func (pw *PermissionWatcher) HandleAsyncError(err error) {
 	var permErr error
 
 	pw.mu.Lock()
-	if v, ok := ParsePermissionViolation(err); ok {
+	if v, ok := parsePermissionViolation(err); ok {
 		delivered := false
 		waiterErr := err
 		if v.Operation != violatedPublish && pw.replies != "" && v.Subject == pw.replies {
@@ -216,23 +216,23 @@ func (pw *PermissionWatcher) HandleAsyncError(err error) {
 // Watch runs a publish under a context that is canceled as soon as a
 // violation for one of the subjects arrives; the violation replaces fn's
 // error. Subject entries ending in "." match as prefixes, others exactly.
-func (pw *PermissionWatcher) Watch(ctx context.Context, subjects []string, fn func(ctx context.Context) error) error {
+func (pw *permissionWatcher) Watch(ctx context.Context, subjects []string, fn func(ctx context.Context) error) error {
 	return pw.watch(ctx, &permissionWaiter{subjects: subjects}, fn)
 }
 
 // WatchRequest is Watch for a request whose reply comes through the shared
 // reply subscription: a refusal of that subscription fails it too, at once
 // when the refusal is already known.
-func (pw *PermissionWatcher) WatchRequest(ctx context.Context, subjects []string, fn func(ctx context.Context) error) error {
+func (pw *permissionWatcher) WatchRequest(ctx context.Context, subjects []string, fn func(ctx context.Context) error) error {
 	return pw.watch(ctx, &permissionWaiter{subjects: subjects, replies: true}, fn)
 }
 
 // WatchInbox is Watch for a call that subscribes to its own reply inbox.
-func (pw *PermissionWatcher) WatchInbox(ctx context.Context, subjects []string, inbox string, fn func(ctx context.Context) error) error {
+func (pw *permissionWatcher) WatchInbox(ctx context.Context, subjects []string, inbox string, fn func(ctx context.Context) error) error {
 	return pw.watch(ctx, &permissionWaiter{subjects: subjects, inbox: inbox}, fn)
 }
 
-func (pw *PermissionWatcher) watch(ctx context.Context, waiter *permissionWaiter, fn func(ctx context.Context) error) error {
+func (pw *permissionWatcher) watch(ctx context.Context, waiter *permissionWaiter, fn func(ctx context.Context) error) error {
 	ctx, end, refused := pw.begin(ctx, waiter)
 	if refused {
 		return end()
@@ -248,13 +248,13 @@ func (pw *PermissionWatcher) watch(ctx context.Context, waiter *permissionWaiter
 // returned context is canceled as soon as a matching violation arrives, or
 // right away when the shared reply subscription is already refused. end stops
 // the watch and returns that violation, if any.
-func (pw *PermissionWatcher) Begin(ctx context.Context, subjects []string) (context.Context, func() error) {
+func (pw *permissionWatcher) Begin(ctx context.Context, subjects []string) (context.Context, func() error) {
 	ctx, end, _ := pw.begin(ctx, &permissionWaiter{subjects: subjects, replies: true})
 	return ctx, end
 }
 
 // begin registers waiter; refused reports a request whose reply subscription is already refused, which end returns.
-func (pw *PermissionWatcher) begin(ctx context.Context, waiter *permissionWaiter) (_ context.Context, end func() error, refused bool) {
+func (pw *permissionWatcher) begin(ctx context.Context, waiter *permissionWaiter) (_ context.Context, end func() error, refused bool) {
 	ctx, cancel := context.WithCancel(ctx)
 	waiter.cancel = cancel
 	pw.mu.Lock()
@@ -279,12 +279,12 @@ func (pw *PermissionWatcher) begin(ctx context.Context, waiter *permissionWaiter
 
 // explainTimeout names the cause of err, a call that timed out: a permissions violation retained within window takes
 // its place, any other retained async error joins it.
-func (pw *PermissionWatcher) explainTimeout(err error, window time.Duration) error {
+func (pw *permissionWatcher) explainTimeout(err error, window time.Duration) error {
 	async := pw.TakeRecent(window)
 	if async == nil {
 		return wrapErr(err)
 	}
-	if v, ok := ParsePermissionViolation(async); ok {
+	if v, ok := parsePermissionViolation(async); ok {
 		return v.asError(async)
 	}
 	return wrapErr(errors.Join(err, async))
@@ -292,7 +292,7 @@ func (pw *PermissionWatcher) explainTimeout(err error, window time.Duration) err
 
 // TakeRecent returns and clears the last uncorrelated async error when it
 // arrived within window; an older retained error is discarded.
-func (pw *PermissionWatcher) TakeRecent(window time.Duration) error {
+func (pw *permissionWatcher) TakeRecent(window time.Duration) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
 

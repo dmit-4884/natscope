@@ -183,7 +183,7 @@ func TestGetMessages_RandomStreamsReadLikeAPlainWalk(t *testing.T) {
 				}
 				newestFirst := append([]uint64{}, want[:at]...)
 				slices.Reverse(newestFirst)
-				opts.Direction = DefaultDirection
+				opts.Direction = defaultDirection
 				assert.Equal(t, newestFirst, readPages(t, c, name, opts), "%s backward by %d from %d", label, limit, start)
 
 				scan := entities.ScanOptions{FromSeq: start, ToSeq: info.State.LastSeq, SubjectFilter: filter, FetchMethod: method}

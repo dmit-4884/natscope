@@ -51,7 +51,7 @@ func (c *Client) apiSubject(suffix string) string {
 // (core NATS requests have no SDK-side default) and watched for out-of-band
 // permissions violations.
 func (c *Client) request(ctx context.Context, subject string, data []byte) (*nats.Msg, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
+	ctx, cancel := corecontext.ApplyTimeout(ctx, defaultTimeout)
 	defer cancel()
 	return c.permWatch.Request(ctx, c.conn, subject, data, apiSubjects(c.api, subject))
 }

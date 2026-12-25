@@ -83,7 +83,7 @@ func TestBucketNames_ALongOneIsRefusedBeforeItReachesTheServer(t *testing.T) {
 	assert.True(t, c.IsConnected(), "the server closes a connection that sends a subject longer than its control line")
 	assert.Zero(t, c.conn.Stats().Reconnects)
 
-	longest := strings.Repeat("b", MaxNATSNameLength-len(kvStreamPrefix))
+	longest := strings.Repeat("b", maxNATSNameLength-len(kvStreamPrefix))
 	_, err := c.CreateKVBucket(t.Context(), entities.KVBucketConfig{Bucket: longest})
 	require.NoError(t, err)
 }

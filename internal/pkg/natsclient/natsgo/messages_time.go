@@ -63,14 +63,14 @@ func searchSeqByTime(firstSeq, lastSeq uint64, target time.Time, nextPresent nex
 }
 
 // resolveSeqByTime maps a target time to the paging start sequence (0 for
-// empty streams); bounded by DefaultTimeout so a jump-to-time click can't hang.
+// empty streams); bounded by defaultTimeout so a jump-to-time click can't hang.
 func (c *Client) resolveSeqByTime(
 	ctx context.Context,
 	streamName string,
 	fetchMethod string,
 	target time.Time,
 ) (uint64, error) {
-	ctx, cancel := corecontext.ApplyTimeout(ctx, DefaultTimeout)
+	ctx, cancel := corecontext.ApplyTimeout(ctx, defaultTimeout)
 	defer cancel()
 
 	stream, err := c.jetStream.Stream(ctx, streamName)

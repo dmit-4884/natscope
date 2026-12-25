@@ -43,9 +43,9 @@ func (c *Client) GetMessages(
 
 	limit := opts.Limit
 	if limit <= 0 {
-		limit = DefaultMessageLimit
+		limit = defaultMessageLimit
 	}
-	limit = min(limit, DefaultMaxMessageLimit)
+	limit = min(limit, defaultMaxMessageLimit)
 
 	// Jump-to-time: resolve target time to a start sequence, then page as a
 	// start_seq request would.
@@ -211,7 +211,7 @@ func (c *Client) Publish(ctx context.Context, subject string, data []byte, heade
 			return err
 		}
 		if last := c.conn.LastError(); last != nil && last != before { //nolint:errorlint // identity check
-			if v, ok := ParsePermissionViolation(last); ok && v.Operation == violatedPublish && v.Subject == subject {
+			if v, ok := parsePermissionViolation(last); ok && v.Operation == violatedPublish && v.Subject == subject {
 				return last
 			}
 		}

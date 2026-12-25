@@ -91,7 +91,7 @@ func (w *jetStreamWatch) subjectsFor(name string, templates ...string) []string 
 // translated through wrapErr exactly once, at this boundary. Streams,
 // consumers, listers and fetch batches returned by the wrapped client are
 // wrapped transitively.
-func watchJetStream(js jetstream.JetStream, pw *PermissionWatcher, api string) jetstream.JetStream {
+func watchJetStream(js jetstream.JetStream, pw *permissionWatcher, api string) jetstream.JetStream {
 	return &jetStreamWatch{JetStream: js, pw: pw, api: api}
 }
 
@@ -99,7 +99,7 @@ func watchJetStream(js jetstream.JetStream, pw *PermissionWatcher, api string) j
 // through unwatched.
 type jetStreamWatch struct {
 	jetstream.JetStream
-	pw  *PermissionWatcher
+	pw  *permissionWatcher
 	api string
 }
 
@@ -417,7 +417,7 @@ func (l *consumerInfoLister) Err() error { return l.w.listerErr(l.end, l.Consume
 
 // Request performs a core NATS request under a permissions watch for the watched
 // subjects, so a denied request fails fast instead of waiting out its deadline.
-func (pw *PermissionWatcher) Request(ctx context.Context, nc *nats.Conn, subject string, data []byte, watched []string) (*nats.Msg, error) {
+func (pw *permissionWatcher) Request(ctx context.Context, nc *nats.Conn, subject string, data []byte, watched []string) (*nats.Msg, error) {
 	var msg *nats.Msg
 	err := pw.WatchRequest(ctx, watched, func(ctx context.Context) error {
 		var reqErr error

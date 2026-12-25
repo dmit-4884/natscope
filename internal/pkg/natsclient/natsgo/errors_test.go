@@ -235,7 +235,7 @@ func TestExplainTimeout(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			pw := NewPermissionWatcher()
+			pw := newPermissionWatcher()
 			pw.HandleAsyncError(tt.async)
 			for _, timeout := range []error{context.DeadlineExceeded, nats.ErrTimeout, jetstream.ErrAsyncPublishTimeout} {
 				assert.True(t, isTimeout(timeout))
