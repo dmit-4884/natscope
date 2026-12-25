@@ -7,7 +7,8 @@ import type { StreamConfig, StreamDetail } from '@/types/nats'
 import JsonViewer from '@/components/common/JsonViewer'
 import { fieldKeys, isSet, showSetting, type FieldKey } from '@/components/common/forms/fields'
 import { streamConfigToNatsCli } from '../natsCli'
-import { StatCard, ConfigRow, Flag, ReplicaBadge } from './streamConfigHelpers'
+import { ConfigRow, StatCard } from '../ConfigStats'
+import { Flag, ReplicaBadge } from './streamConfigHelpers'
 import { STREAM_FIELDS } from './streamFields'
 
 const RESTRICTIONS: ReadonlySet<string> = new Set(['sealed', 'deny_delete', 'deny_purge'])

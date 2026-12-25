@@ -2,7 +2,7 @@ import { Button } from '@/components/ui'
 import Tooltip from '@/components/common/Tooltip'
 import type { ConsumerInfo, PriorityPolicy } from '@/types/nats'
 import { formatDateTime, formatNsDuration } from '@/utils/formatters'
-import { ConfigRow } from './consumerHelpers'
+import { ConfigRow } from '../ConfigStats'
 
 const PRIORITY_POLICY_LABELS: Record<PriorityPolicy, string> = {
   none: 'None',
