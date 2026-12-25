@@ -2,7 +2,7 @@ import type { MessageTemplate, TemplateInput } from '@/contexts/templates'
 import { writeClipboard } from '@/utils/clipboard'
 import { listsOfHeaders, readableHeaders } from '@/utils/messageHeaders'
 import { headerNameError } from '@/components/streams/publish/headerValidation'
-import { validateSubject } from '@/components/streams/config/streamConfigUtils'
+import { validateSubject } from '@/shared/domain/subjectRules'
 import { datedFileName, downloadBlob } from '@/utils/download'
 import { formatBytes, formatCount } from '@/utils/formatters'
 

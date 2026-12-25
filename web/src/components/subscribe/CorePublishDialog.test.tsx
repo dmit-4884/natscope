@@ -127,7 +127,7 @@ describe('CorePublishDialog', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
-    expect(screen.getByText('Publish to a literal subject, without * or > wildcards')).toBeInTheDocument()
+    expect(screen.getByText('Enter a literal subject, without * or > wildcards.')).toBeInTheDocument()
   })
 
   it('asks before it sends a payload as typed when the mappings did not load', async () => {

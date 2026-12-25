@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { MappingItem } from '@/api/mappings'
 import { useUnsavedChanges, useLeave } from '@/components/common/unsavedChanges'
-import { validateSubject } from '@/components/streams/config/streamConfigUtils'
+import { validateSubject } from '@/shared/domain/subjectRules'
 import { Button, FieldErrors, Input, SubmitButton } from '@/components/ui'
 import { useMessageTypes, useProtoSources } from '@/contexts/proto'
 import { rivalsOf, shadowOf } from '@/shared/domain/resolveMapping'

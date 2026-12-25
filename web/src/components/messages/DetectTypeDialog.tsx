@@ -8,7 +8,7 @@ import { subjectPattern } from '@/shared/domain/subjectMatch'
 import { FRAMING_LABELS } from '@/components/mappings/framingLabels'
 import { useSettingsPaths } from '@/contexts/connection'
 import { useProtoSources, useTypeCandidates } from '@/contexts/proto'
-import { validateSubject } from '../streams/config/streamConfigUtils'
+import { validateSubject } from '@/shared/domain/subjectRules'
 
 interface Props {
   dataBase64: string

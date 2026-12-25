@@ -1,6 +1,6 @@
 import { NO_FRAMING } from '@/api/framing'
 import type { MappingImportRow, MappingItem } from '@/api/mappings'
-import { validateSubject } from '@/components/streams/config/streamConfigUtils'
+import { validateSubject } from '@/shared/domain/subjectRules'
 import { stableJson } from '@/utils/stableJson'
 import type { ImportedMapping } from './mappingFile'
 

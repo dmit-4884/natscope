@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { validateLiteralSubject } from '@/shared/domain/subjectRules'
 import { getErrorMessage } from '@/api/errors'
 import { getProtoMessageExample } from '@/api/proto'
 import { isMappingChanged } from '@/api/configChanged'
@@ -40,7 +41,6 @@ import {
   firstWildcardRange,
   formatTimeout,
   guessReplyType,
-  literalSubjectError,
   literalSubjects,
   lookupBySubject,
   requestCliCommand,
@@ -85,7 +85,7 @@ export default function RequestPage() {
   }, [])
 
   const subject = draft.subject.trim()
-  const subjectError = literalSubjectError(subject)
+  const subjectError = validateLiteralSubject(subject)
 
   const { data: mappings = [] } = useMappingItems()
   const subjectOptions = useMemo(

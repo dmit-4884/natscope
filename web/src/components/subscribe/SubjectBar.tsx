@@ -1,8 +1,9 @@
 import { memo, useState } from 'react'
+import { validateSubject } from '@/shared/domain/subjectRules'
 import { SubjectAutocomplete } from '@/components/common/SubjectAutocomplete'
 import Tooltip from '@/components/common/Tooltip'
 import { Button, CloseIcon, LockClosedIcon, PlayIcon, StopIcon } from '@/components/ui'
-import { SUBJECT_PRESETS, subscribeSubjectError } from './subscribeUtils'
+import { SUBJECT_PRESETS } from './subscribeUtils'
 
 const MAX_SUBJECTS = 100
 const MAX_STREAM_PICKS = 6
@@ -66,7 +67,7 @@ export const SubjectBar = memo(function SubjectBar({
   const withInput = (): string[] | null => {
     const subject = input.trim()
     if (!subject) return subjects
-    const problem = subscribeSubjectError(subject)
+    const problem = validateSubject(subject)
       ?? (subjects.length >= MAX_SUBJECTS ? `Up to ${MAX_SUBJECTS} subjects at once` : null)
     if (problem) {
       setError(problem)

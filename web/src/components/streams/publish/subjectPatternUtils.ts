@@ -1,5 +1,5 @@
 import { matchSubject, subjectsOverlap } from '@/shared/domain/subjectMatch'
-import { publishSubjectError } from '@/components/subscribe/subscribeUtils'
+import { validateLiteralSubject } from '@/shared/domain/subjectRules'
 import { processHelpers } from '@/utils/helpers'
 
 export interface PatternSegment {
@@ -60,7 +60,7 @@ export function countWildcards(pattern: string): number {
 export function wildcardValueError(wildcard: string, value: string): string | null {
   if (!value.trim()) return null
   const filled = processHelpers(value)
-  const error = publishSubjectError(filled)
+  const error = validateLiteralSubject(filled)
   if (error) return error
   const tokens = filled.split('.').length
   return wildcard === '*' && tokens > 1 ? `* takes one token, and ${filled} has ${tokens}` : null
@@ -90,7 +90,8 @@ export function streamPatternError(pattern: string, streamSubjects: string[] | u
 /** Why a stream with these subjects cannot take a message on the subject, or null. The {{helpers}} count as filled in. */
 export function streamSubjectError(subject: string, streamSubjects: string[] | undefined): string | null {
   const filled = processHelpers(subject)
-  const error = publishSubjectError(filled)
+  if (!filled.trim()) return 'Enter a subject'
+  const error = validateLiteralSubject(filled)
   if (error) return error
   if (!streamSubjects || streamSubjects.some((taken) => matchSubject(filled, taken))) return null
   return notTaken(filled, streamSubjects)

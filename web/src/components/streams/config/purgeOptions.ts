@@ -1,6 +1,6 @@
 import type { StreamPurgeRequest } from '@/types/management'
 import type { Int } from '@/utils/numbers'
-import { validateSubject } from './streamConfigUtils'
+import { validateSubject } from '@/shared/domain/subjectRules'
 
 export type PurgeLimitMode = 'all' | 'sequence' | 'keep'
 

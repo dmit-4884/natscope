@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { validateLiteralSubject } from '@/shared/domain/subjectRules'
 import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import { useActiveConnection } from '@/contexts/connection'
 import { useSubjectMapping } from '@/contexts/mappings'
@@ -23,7 +24,6 @@ import { checkPayload } from '../streams/publish/payloadCheck'
 import { PayloadNote } from '../streams/publish/PayloadNote'
 import { OriginalNotice } from '../streams/publish/OriginalNotice'
 import { base64Size, storedPayload } from '../streams/publish/originalPayload'
-import { publishSubjectError } from './subscribeUtils'
 
 export interface CorePublishDraft extends Pick<MessageDraft, 'original' | 'literal' | 'leftOut'> {
   subject: string
@@ -65,7 +65,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
   const isReply = mode === 'reply'
 
   const trimmed = subject.trim()
-  const subjectError = publishSubjectError(subject)
+  const subjectError = trimmed ? validateLiteralSubject(subject) : 'Enter a subject'
   const [asTyped, setAsTyped] = useState(false)
   const mapping = useSubjectMapping(subjectError || asTyped || isReply ? null : trimmed)
   // An inbox has a new name for every request, so no mapping can name its type: the user picks it.
@@ -144,7 +144,7 @@ export function CorePublishDialog({ connectionId, mode, initial, onClose }: Prop
             readOnly={isReply}
             onChange={(e) => setSubject(e.target.value)}
             error={!!subjectError && !isReply}
-            errorMessage={isReply ? undefined : (subjectError ?? undefined)}
+            errorMessage={isReply ? undefined : subjectError}
           />
           <p className="mt-1 text-xs text-content-tertiary">
             {isReply

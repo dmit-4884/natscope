@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import type { ReplicaInfo } from '@/types/nats'
 import {
   validateStreamName,
-  validateSubject,
   isMirrorConfigured,
   normalizeSubjects,
   replicaState,
@@ -85,22 +84,5 @@ describe('validateStreamName', () => {
 
   it('says nothing about an empty name, the submit reason covers it', () => {
     expect(validateStreamName('')).toBeUndefined()
-  })
-})
-
-describe('validateSubject', () => {
-  it.each(['orders.>', 'orders.*.new', '>', 'a', '$KV.bucket.>'])('accepts %j', (subject) => {
-    expect(validateSubject(subject)).toBeUndefined()
-  })
-
-  it.each([
-    ['a..x', /empty/i],
-    ['.a', /empty/i],
-    ['a.', /empty/i],
-    ['a b', /spaces/i],
-    ['a.>.b', /last/i],
-    ['a.b*', /whole/i],
-  ])('refuses %j', (subject, message) => {
-    expect(validateSubject(subject)).toMatch(message)
   })
 })

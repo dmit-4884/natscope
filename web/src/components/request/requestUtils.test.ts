@@ -6,7 +6,6 @@ import {
   firstWildcardRange,
   formatTimeout,
   guessReplyType,
-  literalSubjectError,
   literalSubjects,
   lookupBySubject,
   requestCliCommand,
@@ -18,22 +17,6 @@ function connectError(code: Code, reason: string): ConnectError {
   err.details = [{ type: ErrorInfoSchema.typeName, value: toBinary(ErrorInfoSchema, create(ErrorInfoSchema, { reason })) }]
   return err
 }
-
-describe('literalSubjectError', () => {
-  it.each(['svc.echo', '$SRV.PING', '$JS.API.INFO', 'orders.{{uuid}}', ''])('accepts %j', (subject) => {
-    expect(literalSubjectError(subject)).toBeNull()
-  })
-
-  it.each([
-    ['svc.*', 'wildcards'],
-    ['svc.>', 'wildcards'],
-    ['svc..echo', 'empty tokens'],
-    ['svc.', 'empty tokens'],
-    ['svc echo', 'spaces'],
-  ])('rejects %j', (subject, fragment) => {
-    expect(literalSubjectError(subject)).toContain(fragment)
-  })
-})
 
 describe('literalSubjects', () => {
   it('keeps only literal patterns', () => {

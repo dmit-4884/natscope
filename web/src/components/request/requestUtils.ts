@@ -1,4 +1,5 @@
 import { Code } from '@connectrpc/connect'
+import { validateLiteralSubject } from '@/shared/domain/subjectRules'
 import { getErrorReason, isErrorCode } from '@/api/errors'
 import type { RequestMessageRequest } from '@/contexts/messages'
 import { matchSubject } from '@/shared/domain/subjectMatch'
@@ -23,18 +24,8 @@ export function formatTimeout(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${ms / 1000} s`
 }
 
-export function literalSubjectError(subject: string): string | null {
-  const trimmed = subject.trim()
-  if (!trimmed) return null
-  if (/\s/.test(trimmed)) return 'A subject cannot contain spaces'
-  const tokens = trimmed.split('.')
-  if (tokens.some((t) => t === '')) return 'A subject cannot have empty tokens'
-  if (tokens.some((t) => t === '*' || t === '>')) return 'Requests need a literal subject without * or > wildcards'
-  return null
-}
-
 export function literalSubjects(patterns: string[]): string[] {
-  return patterns.filter((p) => literalSubjectError(p) === null && p.trim() !== '')
+  return patterns.filter((p) => p.trim() !== '' && !validateLiteralSubject(p))
 }
 
 /** The value stored under the subject, or under a wildcard endpoint subject that covers it. */

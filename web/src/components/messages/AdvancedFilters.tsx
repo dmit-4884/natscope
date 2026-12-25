@@ -2,8 +2,8 @@ import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 're
 import { CloseIcon, DateTimeField, FieldErrors, NumberField, SearchIcon, Toggle } from '@/components/ui'
 import type { FilterValues } from '@/types/messages'
 import { minutesAgoLocal, parseLocalTime, repeatedTimeNote, skippedTimeError, toLocalInput } from '@/utils/localTime'
+import { validateSubject } from '@/shared/domain/subjectRules'
 import { SubjectAutocomplete } from '../common/SubjectAutocomplete'
-import { validateSubject } from '../streams/config/streamConfigUtils'
 import { EMPTY_FILTERS, filterErrors, readingDirection, tidyFilters } from './searchQuery'
 
 const VIEWPORT_MARGIN_PX = 8
