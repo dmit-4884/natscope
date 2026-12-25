@@ -18,12 +18,15 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 )
 
-// fragileClient is a client whose server can go silent, with stall, and then away, with cut.
-func fragileClient(t *testing.T, url string) (c *Client, stall *stallProxy, cut *switchProxy) {
+// fragileClient is a client whose server can go silent, with stall, and then away, with cut. Its calls wait for the server
+// for grace.
+func fragileClient(t *testing.T, url string, grace time.Duration) (c *Client, stall *stallProxy, cut *switchProxy) {
 	t.Helper()
 	stall = newStallProxy(t, strings.TrimPrefix(url, "nats://"))
 	cut = newSwitchProxy(t, strings.TrimPrefix(stall.url, "nats://"))
-	dialed, err := NewDialer().Dial(t.Context(), &entities.SavedConnection{
+	dialer := NewDialer()
+	dialer.linkGrace = grace
+	dialed, err := dialer.Dial(t.Context(), &entities.SavedConnection{
 		URLs:       []string{cut.url},
 		Connection: &entities.ConnectionConfig{ConnectTimeout: new(500 * time.Millisecond)},
 		Reconnect:  &entities.ReconnectConfig{ReconnectWait: new(50 * time.Millisecond)},
@@ -118,7 +121,7 @@ func TestClient_ReadsSayAtOnceThatTheServerIsGone(t *testing.T) {
 		for when, silentAfter := range map[string]time.Duration{"at the start": 0, "on the way": 3 * time.Millisecond} {
 			t.Run(name+", "+when, func(t *testing.T) {
 				t.Parallel()
-				c, stall, cut := fragileClient(t, url)
+				c, stall, cut := fragileClient(t, url, 10*time.Millisecond)
 				t.Cleanup(stall.gate.Unlock)
 				if silentAfter == 0 {
 					stall.gate.Lock()
@@ -129,7 +132,6 @@ func TestClient_ReadsSayAtOnceThatTheServerIsGone(t *testing.T) {
 				go func() { ended <- read(t.Context(), c) }()
 				time.Sleep(200 * time.Millisecond)
 				cut.cutLinks()
-				lost := time.Now()
 
 				select {
 				case err := <-ended:
@@ -137,9 +139,8 @@ func TestClient_ReadsSayAtOnceThatTheServerIsGone(t *testing.T) {
 						return // it was through before the server went silent
 					}
 					require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
-					assert.Less(t, time.Since(lost), 6*time.Second)
-				case <-time.After(15 * time.Second):
-					t.Fatal("still waits 15 seconds after the server has gone")
+				case <-time.After(8 * time.Second): // each request on its own waits for 10 seconds or more
+					t.Fatal("still waits for a server that has gone")
 				}
 			})
 		}
@@ -151,7 +152,7 @@ func TestClient_AReadOutlivesAShortBreak(t *testing.T) {
 	t.Parallel()
 	_, url := jetStreamServer(t)
 	storeLetters(t, url)
-	c, stall, cut := fragileClient(t, url)
+	c, stall, cut := fragileClient(t, url, time.Minute)
 
 	read := 0
 	for _, err := range c.ScanMessages(t.Context(), "LETTERS", entities.ScanOptions{FromSeq: 1, ToSeq: 300, FetchMethod: "direct"}) {

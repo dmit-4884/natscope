@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -26,6 +27,8 @@ import (
 // Dialer establishes nats.go connections and implements natsclient.Dialer.
 type Dialer struct {
 	logger *slog.Logger
+	// linkGrace is how long the calls of a client wait for a lost link to come back.
+	linkGrace time.Duration
 }
 
 var _ natsclient.Dialer = (*Dialer)(nil)
@@ -33,7 +36,8 @@ var _ natsclient.Dialer = (*Dialer)(nil)
 // NewDialer creates a Dialer that opens NATS connections.
 func NewDialer() *Dialer {
 	return &Dialer{
-		logger: slog.Default().With(slogx.Module("natsclient:natsgo")),
+		logger:    slog.Default().With(slogx.Module("natsclient:natsgo")),
+		linkGrace: defaultLinkGrace,
 	}
 }
 
@@ -67,7 +71,7 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			client.link.Store(linkDown)
-			client.permWatch.LinkDown(linkGrace)
+			client.permWatch.LinkDown(d.linkGrace)
 			client.logEnd("NATS disconnected",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL),

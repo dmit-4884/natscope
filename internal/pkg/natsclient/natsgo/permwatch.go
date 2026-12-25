@@ -84,7 +84,7 @@ func widenInboxDenial(err error, inboxPrefix string) error {
 // are retained for TakeRecent as the time-window fallback.
 //
 // The watcher also ends the calls that wait for an answer once the link to the
-// server has been down for linkGrace: the answer went with it.
+// server has been down for a while: the answer went with it.
 type permissionWatcher struct {
 	mu        sync.Mutex
 	waiters   map[*permissionWaiter]struct{}
@@ -96,13 +96,13 @@ type permissionWatcher struct {
 	replies     string
 	repliesErr  error
 
-	// breaking runs from the loss of the link to linkGrace after it; linkErr is set from then on.
+	// breaking runs from the loss of the link to the end of the grace after it; linkErr is set from then on.
 	breaking *time.Timer
 	linkErr  error
 }
 
-// linkGrace is how long a call waits for a lost link to come back. It is longer than the default wait before a reconnect.
-const linkGrace = 3 * time.Second
+// defaultLinkGrace is longer than the default wait before a reconnect.
+const defaultLinkGrace = 3 * time.Second
 
 // newPermissionWatcher returns a watcher ready to receive async errors.
 func newPermissionWatcher() *permissionWatcher {
