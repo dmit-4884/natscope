@@ -37,7 +37,11 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 		return err
 	}
 	defer release()
-	changes, err := s.natsService.WatchKV(ctx, in.ConnectionID, in.Bucket, in.Filter)
+	client, err := s.kv(ctx, in.ConnectionID)
+	if err != nil {
+		return err
+	}
+	changes, err := client.WatchKV(ctx, in.Bucket, in.Filter)
 	if err != nil {
 		return err
 	}
@@ -145,12 +149,17 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 	}
 }
 
-// readBucket reads the watched bucket. An error other than an offline stream or a missing bucket says nothing about
+// readBucket reads the watched bucket. It takes the client anew each time: the pool refuses one that has lost its server at
+// once, and a check that waited for the server would hold up the changes. An error other than an offline stream or a missing bucket says nothing about
 // the watch.
 func (s *Service) readBucket(ctx context.Context, in *entities.KVWatchRequest) (*entities.KVBucketInfo, error) {
 	ctx, cancel := corecontext.WithMaxTimeout(ctx, kvHealthTimeout)
 	defer cancel()
-	return s.natsService.GetKVBucket(ctx, in.ConnectionID, in.Bucket)
+	client, err := s.kv(ctx, in.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	return client.GetKVBucket(ctx, in.Bucket)
 }
 
 // leftUnseen reports whether revisions left a bucket between two readings in a way no watch reports. A bucket holds

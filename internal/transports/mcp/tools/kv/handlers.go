@@ -23,7 +23,11 @@ func (t *Toolset) listBuckets(ctx context.Context, _ *mcp.CallToolRequest, in mc
 	if err != nil {
 		return nil, listBucketsOutput{}, err
 	}
-	buckets, err := t.kv.ListKVBuckets(ctx, connID)
+	client, err := t.kv(ctx, connID)
+	if err != nil {
+		return nil, listBucketsOutput{}, err
+	}
+	buckets, err := client.ListKVBuckets(ctx)
 	if err != nil {
 		return nil, listBucketsOutput{}, err
 	}
@@ -37,7 +41,11 @@ func (t *Toolset) listKeys(ctx context.Context, _ *mcp.CallToolRequest, in listK
 	if err != nil {
 		return nil, listKeysOutput{}, err
 	}
-	list, err := t.kv.ListKVKeys(ctx, connID, in.Bucket, entities.KVKeysQuery{
+	client, err := t.kv(ctx, connID)
+	if err != nil {
+		return nil, listKeysOutput{}, err
+	}
+	list, err := client.ListKVKeys(ctx, in.Bucket, entities.KVKeysQuery{
 		Filter: in.Pattern,
 		Limit:  mcptransport.Limit(in.Limit, defaultKeysLimit, maxKeysLimit),
 	})
@@ -75,7 +83,11 @@ func (t *Toolset) getEntry(ctx context.Context, _ *mcp.CallToolRequest, in keyIn
 	if err != nil {
 		return nil, entryView{}, err
 	}
-	entry, err := t.kv.GetKVKey(ctx, connID, in.Bucket, in.Key)
+	client, err := t.kv(ctx, connID)
+	if err != nil {
+		return nil, entryView{}, err
+	}
+	entry, err := client.GetKVKey(ctx, in.Bucket, in.Key)
 	if err != nil {
 		return nil, entryView{}, err
 	}
@@ -88,7 +100,11 @@ func (t *Toolset) getHistory(ctx context.Context, _ *mcp.CallToolRequest, in his
 	if err != nil {
 		return nil, historyOutput{}, err
 	}
-	entries, err := t.kv.GetKVKeyHistory(ctx, connID, in.Bucket, in.Key)
+	client, err := t.kv(ctx, connID)
+	if err != nil {
+		return nil, historyOutput{}, err
+	}
+	entries, err := client.GetKVKeyHistory(ctx, in.Bucket, in.Key)
 	if err != nil {
 		return nil, historyOutput{}, err
 	}

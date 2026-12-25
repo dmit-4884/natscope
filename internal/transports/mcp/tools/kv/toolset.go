@@ -7,6 +7,8 @@ package kv
 import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
@@ -25,13 +27,13 @@ const (
 // Toolset serves list_kv_buckets, list_kv_keys, get_kv_entry and get_kv_history.
 type Toolset struct {
 	conns    *mcptransport.Connections
-	kv       natssvc.KVStore
+	kv       natssvc.ClientAs[natsclient.KVReader]
 	codec    protosvc.Codec
 	settings settingssvc.Service
 }
 
 // New creates the Key/Value toolset; codec and settings decode Protobuf values.
-func New(conns *mcptransport.Connections, kv natssvc.KVStore, codec protosvc.Codec, settings settingssvc.Service) *Toolset {
+func New(conns *mcptransport.Connections, kv natssvc.ClientAs[natsclient.KVReader], codec protosvc.Codec, settings settingssvc.Service) *Toolset {
 	return &Toolset{conns: conns, kv: kv, codec: codec, settings: settings}
 }
 

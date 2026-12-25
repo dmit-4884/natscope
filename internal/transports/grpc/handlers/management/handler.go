@@ -22,7 +22,6 @@ import (
 // and consumer CRUD plus KV and object-store management. The roles are injected
 // separately so fx can resolve each, then embedded here for internal use.
 type natsDeps struct {
-	natssvc.KVStore
 	natssvc.ObjectStore
 }
 
@@ -31,6 +30,8 @@ type Handler struct {
 	streams         natssvc.ClientAs[natsclient.StreamReader]
 	streamManager   natssvc.ClientAs[natsclient.StreamManager]
 	consumerManager natssvc.ClientAs[natsclient.ConsumerManager]
+	kv              natssvc.ClientAs[natsclient.KVReader]
+	kvManager       natssvc.ClientAs[natsclient.KVManager]
 	natsService     natsDeps
 	codec           protosvc.Codec
 	settings        settingssvc.Service
@@ -41,7 +42,8 @@ func New(
 	streams natssvc.ClientAs[natsclient.StreamReader],
 	streamManager natssvc.ClientAs[natsclient.StreamManager],
 	consumerManager natssvc.ClientAs[natsclient.ConsumerManager],
-	kvStore natssvc.KVStore,
+	kv natssvc.ClientAs[natsclient.KVReader],
+	kvManager natssvc.ClientAs[natsclient.KVManager],
 	objectStore natssvc.ObjectStore,
 	codec protosvc.Codec,
 	settings settingssvc.Service,
@@ -50,7 +52,9 @@ func New(
 		streams:         streams,
 		streamManager:   streamManager,
 		consumerManager: consumerManager,
-		natsService:     natsDeps{kvStore, objectStore},
+		kv:              kv,
+		kvManager:       kvManager,
+		natsService:     natsDeps{objectStore},
 		codec:           codec,
 		settings:        settings,
 	}

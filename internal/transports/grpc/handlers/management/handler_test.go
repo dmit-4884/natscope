@@ -30,7 +30,8 @@ type mockNatsService struct {
 	natsclient.StreamReader
 	natsclient.StreamManager
 	natsclient.ConsumerManager
-	natssvc.KVStore
+	natsclient.KVReader
+	natsclient.KVManager
 	natssvc.ObjectStore
 
 	streamInfo *entities.StreamInfo
@@ -84,20 +85,16 @@ func (m *mockNatsService) DeleteConsumer(_ context.Context, _ string, name strin
 	return m.consumerErr
 }
 
-func (m *mockNatsService) CreateKVBucket(
-	_ context.Context,
-	_ string,
-	cfg entities.KVBucketConfig,
-) (*entities.KVBucketInfo, error) {
+func (m *mockNatsService) CreateKVBucket(_ context.Context, cfg entities.KVBucketConfig) (*entities.KVBucketInfo, error) {
 	m.createdKV = cfg
 	return m.kvInfo, m.kvErr
 }
 
-func (m *mockNatsService) GetKVBucket(_ context.Context, _ string, _ string) (*entities.KVBucketInfo, error) {
+func (m *mockNatsService) GetKVBucket(_ context.Context, _ string) (*entities.KVBucketInfo, error) {
 	return m.kvInfo, m.kvErr
 }
 
-func (m *mockNatsService) DeleteKVBucket(_ context.Context, _ string, bucket string) error {
+func (m *mockNatsService) DeleteKVBucket(_ context.Context, bucket string) error {
 	m.deletedBucket = bucket
 	return m.kvErr
 }
@@ -125,13 +122,15 @@ type natsRoles interface {
 	natsclient.StreamReader
 	natsclient.StreamManager
 	natsclient.ConsumerManager
-	natssvc.KVStore
+	natsclient.KVReader
+	natsclient.KVManager
 	natssvc.ObjectStore
 }
 
 func newHandler(svc natsRoles) *Handler {
 	return New(clienttest.Always[natsclient.StreamReader](svc), clienttest.Always[natsclient.StreamManager](svc),
-		clienttest.Always[natsclient.ConsumerManager](svc), svc, svc, nil, nil)
+		clienttest.Always[natsclient.ConsumerManager](svc),
+		clienttest.Always[natsclient.KVReader](svc), clienttest.Always[natsclient.KVManager](svc), svc, nil, nil)
 }
 
 // --- Stream tests ---

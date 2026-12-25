@@ -198,22 +198,10 @@ type StatsReader interface {
 	GetServerInfo(ctx context.Context) (*entities.ServerInfo, error)
 }
 
-// KVStore manages JetStream KeyValue buckets and keys.
-type KVStore interface {
+// KVReader reads KeyValue buckets and keys.
+type KVReader interface {
 	// ListKVBuckets returns all KeyValue buckets.
 	ListKVBuckets(ctx context.Context) ([]entities.KVBucketInfo, error)
-
-	// CreateKVBucket creates a KeyValue bucket.
-	CreateKVBucket(ctx context.Context, config entities.KVBucketConfig) (*entities.KVBucketInfo, error)
-
-	// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
-	UpdateKVBucket(ctx context.Context, bucket string, update entities.KVBucketUpdateRequest) (*entities.KVBucketInfo, error)
-
-	// PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
-	PurgeKVBucket(ctx context.Context, bucket string) error
-
-	// DeleteKVBucket deletes a KeyValue bucket and its data.
-	DeleteKVBucket(ctx context.Context, bucket string) error
 
 	// GetKVBucket returns info for one KeyValue bucket.
 	GetKVBucket(ctx context.Context, bucket string) (*entities.KVBucketInfo, error)
@@ -230,6 +218,21 @@ type KVStore interface {
 	// GetKVKeyHistory returns the stored revisions of a key, oldest first,
 	// including delete/purge markers.
 	GetKVKeyHistory(ctx context.Context, bucket string, key string) ([]entities.KVEntry, error)
+}
+
+// KVManager creates, changes and deletes KeyValue buckets and keys.
+type KVManager interface {
+	// CreateKVBucket creates a KeyValue bucket.
+	CreateKVBucket(ctx context.Context, config entities.KVBucketConfig) (*entities.KVBucketInfo, error)
+
+	// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
+	UpdateKVBucket(ctx context.Context, bucket string, update entities.KVBucketUpdateRequest) (*entities.KVBucketInfo, error)
+
+	// PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
+	PurgeKVBucket(ctx context.Context, bucket string) error
+
+	// DeleteKVBucket deletes a KeyValue bucket and its data.
+	DeleteKVBucket(ctx context.Context, bucket string) error
 
 	// PutKVKey stores a value, returning its revision. A non-zero
 	// expectedRevision performs a compare-and-swap update.
@@ -298,6 +301,7 @@ type Client interface {
 	Subscriber
 	ServiceDiscoverer
 	StatsReader
-	KVStore
+	KVReader
+	KVManager
 	ObjectStore
 }

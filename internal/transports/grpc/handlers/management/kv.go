@@ -26,7 +26,11 @@ func (h *Handler) ListKVBuckets(
 	ctx context.Context,
 	req *connect.Request[managementpb.ListKVBucketsRequest],
 ) (*connect.Response[managementpb.ListKVBucketsResponse], error) {
-	buckets, err := h.natsService.ListKVBuckets(ctx, req.Msg.GetConnectionId())
+	client, err := h.kv(ctx, req.Msg.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	buckets, err := client.ListKVBuckets(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +54,11 @@ func (h *Handler) CreateKVBucket(
 	)
 	cr.History = uint8(cfg.GetHistory())
 
-	bucket, err := h.natsService.CreateKVBucket(ctx, in.GetConnectionId(), *cr)
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := client.CreateKVBucket(ctx, *cr)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +73,11 @@ func (h *Handler) GetKVBucket(
 	req *connect.Request[managementpb.GetKVBucketRequest],
 ) (*connect.Response[managementpb.GetKVBucketResponse], error) {
 	in := req.Msg
-	info, err := h.natsService.GetKVBucket(ctx, in.GetConnectionId(), in.GetBucket())
+	client, err := h.kv(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	info, err := client.GetKVBucket(ctx, in.GetBucket())
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +99,11 @@ func (h *Handler) UpdateKVBucket(
 	)
 	update.Metadata = metadataPatch(in.Metadata)
 
-	bucket, err := h.natsService.UpdateKVBucket(ctx, in.GetConnectionId(), in.GetBucket(), *update)
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := client.UpdateKVBucket(ctx, in.GetBucket(), *update)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +118,11 @@ func (h *Handler) PurgeKVBucket(
 	req *connect.Request[managementpb.PurgeKVBucketRequest],
 ) (*connect.Response[managementpb.PurgeKVBucketResponse], error) {
 	in := req.Msg
-	if err := h.natsService.PurgeKVBucket(ctx, in.GetConnectionId(), in.GetBucket()); err != nil {
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.PurgeKVBucket(ctx, in.GetBucket()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.PurgeKVBucketResponse{}), nil
@@ -114,7 +134,11 @@ func (h *Handler) DeleteKVBucket(
 	req *connect.Request[managementpb.DeleteKVBucketRequest],
 ) (*connect.Response[managementpb.DeleteKVBucketResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteKVBucket(ctx, in.GetConnectionId(), in.GetBucket()); err != nil {
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteKVBucket(ctx, in.GetBucket()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteKVBucketResponse{}), nil
@@ -126,7 +150,11 @@ func (h *Handler) ListKVKeys(
 	req *connect.Request[managementpb.ListKVKeysRequest],
 ) (*connect.Response[managementpb.ListKVKeysResponse], error) {
 	in := req.Msg
-	list, err := h.natsService.ListKVKeys(ctx, in.GetConnectionId(), in.GetBucket(), entities.KVKeysQuery{
+	client, err := h.kv(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	list, err := client.ListKVKeys(ctx, in.GetBucket(), entities.KVKeysQuery{
 		Filter:         in.GetFilter(),
 		Contains:       in.GetContains(),
 		IncludeDeleted: in.GetIncludeDeleted(),
@@ -150,7 +178,11 @@ func (h *Handler) GetKVKey(
 	req *connect.Request[managementpb.GetKVKeyRequest],
 ) (*connect.Response[managementpb.GetKVKeyResponse], error) {
 	in := req.Msg
-	entry, err := h.natsService.GetKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey())
+	client, err := h.kv(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	entry, err := client.GetKVKey(ctx, in.GetBucket(), in.GetKey())
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +197,11 @@ func (h *Handler) GetKVKeyHistory(
 	req *connect.Request[managementpb.GetKVKeyHistoryRequest],
 ) (*connect.Response[managementpb.GetKVKeyHistoryResponse], error) {
 	in := req.Msg
-	entries, err := h.natsService.GetKVKeyHistory(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey())
+	client, err := h.kv(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	entries, err := client.GetKVKeyHistory(ctx, in.GetBucket(), in.GetKey())
 	if err != nil {
 		return nil, err
 	}
@@ -198,11 +234,15 @@ func (h *Handler) PutKVKey(
 		return nil, err
 	}
 
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
 	var revision uint64
 	if ttl := in.GetTtl().AsDuration(); ttl > 0 || in.GetCreateOnly() {
-		revision, err = h.natsService.CreateKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), value, ttl)
+		revision, err = client.CreateKVKey(ctx, in.GetBucket(), in.GetKey(), value, ttl)
 	} else {
-		revision, err = h.natsService.PutKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), value, in.GetRevision())
+		revision, err = client.PutKVKey(ctx, in.GetBucket(), in.GetKey(), value, in.GetRevision())
 	}
 	if err != nil {
 		return nil, err
@@ -238,7 +278,11 @@ func (h *Handler) DeleteKVKey(
 	req *connect.Request[managementpb.DeleteKVKeyRequest],
 ) (*connect.Response[managementpb.DeleteKVKeyResponse], error) {
 	in := req.Msg
-	if err := h.natsService.DeleteKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.DeleteKVKey(ctx, in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.DeleteKVKeyResponse{}), nil
@@ -250,7 +294,11 @@ func (h *Handler) PurgeKVKey(
 	req *connect.Request[managementpb.PurgeKVKeyRequest],
 ) (*connect.Response[managementpb.PurgeKVKeyResponse], error) {
 	in := req.Msg
-	if err := h.natsService.PurgeKVKey(ctx, in.GetConnectionId(), in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
+	client, err := h.kvManager(ctx, in.GetConnectionId())
+	if err != nil {
+		return nil, err
+	}
+	if err := client.PurgeKVKey(ctx, in.GetBucket(), in.GetKey(), in.GetRevision()); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&managementpb.PurgeKVKeyResponse{}), nil

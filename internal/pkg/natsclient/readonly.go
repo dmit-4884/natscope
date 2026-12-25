@@ -22,6 +22,7 @@ type readOnlyClient struct {
 	Subscriber
 	ServiceDiscoverer
 	StatsReader
+	KVReader
 
 	inner Client
 }
@@ -41,6 +42,7 @@ func newReadOnlyClient(c Client) *readOnlyClient {
 		Subscriber:        c,
 		ServiceDiscoverer: c,
 		StatsReader:       c,
+		KVReader:          c,
 		inner:             c,
 	}
 }
@@ -109,10 +111,6 @@ func (r *readOnlyClient) Request(context.Context, string, []byte, map[string][]s
 	return nil, errs.ErrConnectionReadOnly
 }
 
-func (r *readOnlyClient) ListKVBuckets(ctx context.Context) ([]entities.KVBucketInfo, error) {
-	return r.inner.ListKVBuckets(ctx)
-}
-
 func (r *readOnlyClient) CreateKVBucket(context.Context, entities.KVBucketConfig) (*entities.KVBucketInfo, error) {
 	return nil, errs.ErrConnectionReadOnly
 }
@@ -127,26 +125,6 @@ func (r *readOnlyClient) PurgeKVBucket(context.Context, string) error {
 
 func (r *readOnlyClient) DeleteKVBucket(context.Context, string) error {
 	return errs.ErrConnectionReadOnly
-}
-
-func (r *readOnlyClient) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBucketInfo, error) {
-	return r.inner.GetKVBucket(ctx, bucket)
-}
-
-func (r *readOnlyClient) ListKVKeys(ctx context.Context, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error) {
-	return r.inner.ListKVKeys(ctx, bucket, query)
-}
-
-func (r *readOnlyClient) WatchKV(ctx context.Context, bucket, filter string) (<-chan entities.KVChange, error) {
-	return r.inner.WatchKV(ctx, bucket, filter)
-}
-
-func (r *readOnlyClient) GetKVKey(ctx context.Context, bucket, key string) (*entities.KVEntry, error) {
-	return r.inner.GetKVKey(ctx, bucket, key)
-}
-
-func (r *readOnlyClient) GetKVKeyHistory(ctx context.Context, bucket, key string) ([]entities.KVEntry, error) {
-	return r.inner.GetKVKeyHistory(ctx, bucket, key)
 }
 
 func (r *readOnlyClient) PutKVKey(context.Context, string, string, []byte, uint64) (uint64, error) {

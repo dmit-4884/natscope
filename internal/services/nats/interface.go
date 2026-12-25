@@ -6,7 +6,6 @@ package nats
 import (
 	"context"
 	"io"
-	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
 )
@@ -98,86 +97,6 @@ type Subscriber interface {
 
 	// Reconnects counts how often the pooled connection for connectionID came back after it had lost its server.
 	Reconnects(connectionID string) uint64
-}
-
-// KVStore manages JetStream KeyValue buckets and keys.
-type KVStore interface {
-	// ListKVBuckets returns all KeyValue buckets.
-	ListKVBuckets(ctx context.Context, connectionID string) ([]entities.KVBucketInfo, error)
-
-	// CreateKVBucket creates a KeyValue bucket.
-	CreateKVBucket(
-		ctx context.Context,
-		connectionID string,
-		config entities.KVBucketConfig,
-	) (*entities.KVBucketInfo, error)
-
-	// UpdateKVBucket changes the settings of a bucket that update names and keeps every other one.
-	UpdateKVBucket(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		update entities.KVBucketUpdateRequest,
-	) (*entities.KVBucketInfo, error)
-
-	// PurgeKVBucket removes every key and revision of a bucket, leaving no delete markers.
-	PurgeKVBucket(ctx context.Context, connectionID string, bucket string) error
-
-	// DeleteKVBucket deletes a KeyValue bucket and its data.
-	DeleteKVBucket(ctx context.Context, connectionID string, bucket string) error
-
-	// GetKVBucket returns info for one KeyValue bucket.
-	GetKVBucket(ctx context.Context, connectionID string, bucket string) (*entities.KVBucketInfo, error)
-
-	// WatchKV reports every change from now on to keys matching filter; the channel closes when the watch ends.
-	WatchKV(ctx context.Context, connectionID string, bucket string, filter string) (<-chan entities.KVChange, error)
-
-	// ListKVKeys returns the first query.Limit keys of a bucket by name that match query.
-	ListKVKeys(ctx context.Context, connectionID string, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error)
-
-	// GetKVKey returns value + metadata for a key.
-	GetKVKey(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		key string,
-	) (*entities.KVEntry, error)
-
-	// GetKVKeyHistory returns the stored revisions of a key, oldest first,
-	// including delete/purge markers.
-	GetKVKeyHistory(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		key string,
-	) ([]entities.KVEntry, error)
-
-	// PutKVKey stores a value, returning its revision. A non-zero
-	// expectedRevision performs a compare-and-swap update.
-	PutKVKey(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		key string,
-		value []byte,
-		expectedRevision uint64,
-	) (uint64, error)
-
-	// CreateKVKey creates a key that must not exist yet; a non-zero ttl expires it after that long.
-	CreateKVKey(
-		ctx context.Context,
-		connectionID string,
-		bucket string,
-		key string,
-		value []byte,
-		ttl time.Duration,
-	) (uint64, error)
-
-	// DeleteKVKey deletes a key, unless its revision is not the expected one; zero expects any.
-	DeleteKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error
-
-	// PurgeKVKey removes a key with all its revisions, unless its revision is not the expected one; zero expects any.
-	PurgeKVKey(ctx context.Context, connectionID string, bucket string, key string, expectedRevision uint64) error
 }
 
 // ObjectStore manages JetStream Object Store buckets and objects.

@@ -18,12 +18,12 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 type fakeKVWatch struct {
-	natssvc.KVStore
+	natsclient.KVReader
 	changes chan entities.KVChange
 	err     error
 	bucket  string
@@ -34,12 +34,12 @@ type fakeKVWatch struct {
 	bucketErr error
 }
 
-func (f *fakeKVWatch) WatchKV(_ context.Context, _, bucket, filter string) (<-chan entities.KVChange, error) {
+func (f *fakeKVWatch) WatchKV(_ context.Context, bucket, filter string) (<-chan entities.KVChange, error) {
 	f.bucket, f.filter = bucket, filter
 	return f.changes, f.err
 }
 
-func (f *fakeKVWatch) GetKVBucket(context.Context, string, string) (*entities.KVBucketInfo, error) {
+func (f *fakeKVWatch) GetKVBucket(context.Context, string) (*entities.KVBucketInfo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return new(f.info), f.bucketErr
@@ -90,7 +90,7 @@ func kvWatchService(kv *fakeKVWatch) *Service {
 }
 
 func kvWatchServiceOver(link *fakeSubscriber, kv *fakeKVWatch) *Service {
-	return New(nil, link, kv, fakeCodec{}, fakeSettings{})
+	return New(nil, link, clienttest.Always[natsclient.KVReader](kv), fakeCodec{}, fakeSettings{})
 }
 
 func TestWatchKV_BatchesChangesAndCutsLongValues(t *testing.T) {

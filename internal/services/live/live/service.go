@@ -42,12 +42,12 @@ var _ livesvc.Service = (*Service)(nil)
 // resolve each, then embedded here for internal use.
 type natsDeps struct {
 	natssvc.Subscriber
-	natssvc.KVStore
 }
 
 // Service implements livesvc.Service.
 type Service struct {
 	streams         natssvc.ClientAs[natsclient.StreamReader]
+	kv              natssvc.ClientAs[natsclient.KVReader]
 	natsService     natsDeps
 	protoService    protosvc.Codec
 	settingsService settingssvc.Service
@@ -61,13 +61,14 @@ type Service struct {
 func New(
 	streams natssvc.ClientAs[natsclient.StreamReader],
 	subscriber natssvc.Subscriber,
-	kvStore natssvc.KVStore,
+	kv natssvc.ClientAs[natsclient.KVReader],
 	protoService protosvc.Codec,
 	settingsService settingssvc.Service,
 ) *Service {
 	return &Service{
 		streams:         streams,
-		natsService:     natsDeps{subscriber, kvStore},
+		kv:              kv,
+		natsService:     natsDeps{subscriber},
 		protoService:    protoService,
 		settingsService: settingsService,
 		sessions:        make(map[*session]struct{}),

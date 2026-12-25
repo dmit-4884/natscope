@@ -251,7 +251,7 @@ func TestHandler_GetObject_MapsLink(t *testing.T) {
 			ModTime: modTime,
 			Link:    &entities.ObjectLink{Bucket: "b", Name: "n"},
 		}}
-		handler := New(nil, nil, nil, nil, store, nil, nil)
+		handler := New(nil, nil, nil, nil, nil, store, nil, nil)
 
 		resp, err := handler.GetObject(t.Context(), connect.NewRequest(&managementpb.GetObjectRequest{ConnectionId: "conn-1", Bucket: "b", Name: "o"}))
 		require.NoError(t, err)
@@ -264,7 +264,7 @@ func TestHandler_GetObject_MapsLink(t *testing.T) {
 	t.Run("WithoutLink", func(t *testing.T) {
 		t.Parallel()
 		store := &objectStoreStub{info: &entities.ObjectInfo{Name: "o", ModTime: modTime}}
-		handler := New(nil, nil, nil, nil, store, nil, nil)
+		handler := New(nil, nil, nil, nil, nil, store, nil, nil)
 
 		resp, err := handler.GetObject(t.Context(), connect.NewRequest(&managementpb.GetObjectRequest{ConnectionId: "conn-1", Bucket: "b", Name: "o"}))
 		require.NoError(t, err)
