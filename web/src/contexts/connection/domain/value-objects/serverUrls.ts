@@ -1,4 +1,4 @@
-import { NatsUrl } from './NatsUrl'
+import { readServerAddress } from './serverAddress'
 
 export interface ServerUrls {
   /** The servers to send, trimmed; a comma-separated entry gives several. */
@@ -14,9 +14,9 @@ export function parseServerUrls(entries: string[]): ServerUrls {
   const errors = entries.map((entry) => {
     for (const part of entry.split(',')) {
       if (!part.trim()) continue
-      const result = NatsUrl.create(part)
-      if (result.isErr()) return result.error.message
-      urls.push(result.value.value)
+      const address = readServerAddress(part)
+      if ('error' in address) return address.error
+      urls.push(address.url)
     }
     return undefined
   })

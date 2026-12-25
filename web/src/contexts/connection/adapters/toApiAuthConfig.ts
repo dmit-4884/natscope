@@ -5,7 +5,16 @@ import {
   type AuthConfig as ProtoAuthConfig,
 } from '@/gen/types/nats/nats_connection_pb'
 import type { AuthMethod } from '@/api/connections'
-import type { AuthConfig } from '../domain/value-objects/AuthConfig'
+
+/** A login as the form holds it. */
+export interface AuthConfigInput {
+  method: AuthMethod
+  username?: string
+  password?: string
+  token?: string
+  nkeySeed?: string
+  credentials?: string
+}
 
 const DOMAIN_TO_PROTO: Record<AuthMethod, ProtoAuthMethod> = {
   none: ProtoAuthMethod.UNSPECIFIED,
@@ -16,20 +25,15 @@ const DOMAIN_TO_PROTO: Record<AuthMethod, ProtoAuthMethod> = {
 }
 
 export function toApiAuthConfig(
-  config: AuthConfig | undefined | null,
+  login: AuthConfigInput | undefined,
   opts: { explicit: boolean } = { explicit: false },
 ): ProtoAuthConfig | undefined {
-  if (!config || config.isNone()) {
+  if (!login || login.method === 'none') {
     if (!opts.explicit) return undefined
     return create(AuthConfigSchema, { method: ProtoAuthMethod.UNSPECIFIED })
   }
   return create(AuthConfigSchema, {
-    method: DOMAIN_TO_PROTO[config.method],
-    username: config.username,
-    password: config.password,
-    token: config.token,
-    nkeySeed: config.nkeySeed,
-    credentials: config.credentials,
-    jwt: config.jwt,
+    ...login,
+    method: DOMAIN_TO_PROTO[login.method],
   })
 }

@@ -1,5 +1,5 @@
 import type { AuthMethod, CreateConnectionRequest, SavedConnection, TestConnectionRequest, UpdateConnectionRequest } from '@/api/connections'
-import { AuthConfig, leadsTo, parseServerUrls, toApiAuthConfig, toApiConnectionConfig, toApiTlsConfig } from '@/contexts/connection'
+import { leadsTo, parseServerUrls, toApiAuthConfig, toApiConnectionConfig, toApiTlsConfig, type AuthConfigInput } from '@/contexts/connection'
 import { stableJson } from '@/utils/stableJson'
 import { DEFAULT_CONNECT_TIMEOUT, hasLoginSecret, serverName, typedSecret, type ConnectionFormData } from './connectionFormData'
 
@@ -58,10 +58,10 @@ export function connectionTest(form: ConnectionFormData, saved: SavedConnection 
 }
 
 /** The authentication of the form. `explicit` keeps one without any value, which tells the server to clear or change the method. */
-function buildAuth(form: ConnectionFormData, { explicit }: { explicit: boolean }): AuthConfig | undefined {
+function buildAuth(form: ConnectionFormData, { explicit }: { explicit: boolean }): AuthConfigInput | undefined {
   const fields = authFields(form)
   if (!explicit && !Object.values(fields).some(Boolean)) return undefined
-  return AuthConfig.fromTrusted({ method: form.authMethod, ...fields })
+  return { method: form.authMethod, ...fields }
 }
 
 /**
