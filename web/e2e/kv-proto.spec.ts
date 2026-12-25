@@ -9,16 +9,16 @@ import {
   putKVProto,
   resetSettings,
   restoreSettings,
-  snapshotSettings,
+  getSettings,
 } from './api'
 
 const RUN = Date.now()
 const MAPPED = `e2e_kvp_mapped_${RUN}`
 const DETECTED = `e2e_kvp_auto_${RUN}`
 
-let snapshot: Awaited<ReturnType<typeof snapshotSettings>>
+let snapshot: Awaited<ReturnType<typeof getSettings>>
 test.beforeAll(async () => {
-  snapshot = await snapshotSettings()
+  snapshot = await getSettings()
   await resetSettings()
 })
 test.afterAll(async () => {
@@ -29,7 +29,7 @@ test.afterAll(async () => {
 test.describe('KV Protobuf values', () => {
   test('a mapped bucket stores and edits JSON as Protobuf', async ({ page, env }) => {
     await createKVBucket(env.connectionId, MAPPED)
-    await createMapping(`$KV.${MAPPED}.>`, PROTO_MESSAGE_TYPE, env.protoSourceId)
+    await createMapping({ pattern: `$KV.${MAPPED}.>`, messageType: PROTO_MESSAGE_TYPE, sourceId: env.protoSourceId })
     try {
       await page.goto(env.at(`/kv/${MAPPED}`))
       await page.getByRole('button', { name: 'Create New Key' }).click()
@@ -93,7 +93,7 @@ test.describe('KV Protobuf values', () => {
     const known = [0x0a, 0x03, 0x63, 0x66, 0x67, 0x10, 0x04]
     const unknownField = [...known, 0x48, 0x07]
     await createKVBucket(env.connectionId, bucket)
-    await createMapping(`$KV.${bucket}.>`, PROTO_MESSAGE_TYPE, env.protoSourceId)
+    await createMapping({ pattern: `$KV.${bucket}.>`, messageType: PROTO_MESSAGE_TYPE, sourceId: env.protoSourceId })
     try {
       await putKVBytes(env.connectionId, bucket, 'newer', unknownField)
       await putKVBytes(env.connectionId, bucket, 'cut', [...known, 0x1a, 0x05, 0x61])

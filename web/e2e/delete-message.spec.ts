@@ -6,7 +6,7 @@ import {
   messageExists,
   resetSettings,
   updateBehavior,
-  snapshotSettings,
+  getSettings,
   restoreSettings,
 } from './api'
 
@@ -22,10 +22,10 @@ async function selectNewestPlain(page: import('@playwright/test').Page, seq: num
 }
 
 test.describe('Delete message', () => {
-  let _settingsSnapshot: Awaited<ReturnType<typeof snapshotSettings>>
+  let _settingsSnapshot: Awaited<ReturnType<typeof getSettings>>
 
   test.beforeAll(async () => {
-    _settingsSnapshot = await snapshotSettings()
+    _settingsSnapshot = await getSettings()
     // Default state: confirmation ON.
     await resetSettings()
   })

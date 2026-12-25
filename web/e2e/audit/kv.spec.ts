@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 
 /**
@@ -12,11 +12,11 @@ let cid: string
 
 test.beforeAll(async () => {
   cid = await A.getConnectionId('local')
-  await A.deleteKVBucketIfExists(cid, BUCKET)
-  await A.createKVBucket(cid, { bucket: BUCKET, history: 5, storage: 1 })
+  await A.deleteKVBucket(cid, BUCKET)
+  await A.createKVBucket(cid, BUCKET, { history: 5, storage: 1 })
 })
 test.afterAll(async () => {
-  await A.deleteKVBucketIfExists(cid, BUCKET)
+  await A.deleteKVBucket(cid, BUCKET)
 })
 
 test.describe('kv: bucket + key basics', () => {

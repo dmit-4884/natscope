@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 
 /**
@@ -11,7 +11,7 @@ let cid: string
 
 test.beforeAll(async () => {
   cid = await A.getConnectionId('local')
-  await A.deleteStreamIfExists(cid, N.stream)
+  await A.deleteStream(cid, N.stream)
   await A.createStream(cid, N.stream, { subjects: [N.wildcard], storage: 1 })
   // Seed 6 messages across two leaf subjects.
   for (let i = 1; i <= 6; i++) {
@@ -19,7 +19,7 @@ test.beforeAll(async () => {
   }
 })
 test.afterAll(async () => {
-  await A.deleteStreamIfExists(cid, N.stream)
+  await A.deleteStream(cid, N.stream)
 })
 
 test.describe('messages: list & pagination', () => {

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 import { ensureAuditProtoSource, deleteAuditProtoSource, MESSAGE_TYPE } from './generators/protoSource'
 

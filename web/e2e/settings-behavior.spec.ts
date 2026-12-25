@@ -1,13 +1,13 @@
 import { test, expect, flip } from './fixtures'
-import { createKVBucket, deleteKVBucket, resetSettings, snapshotSettings, restoreSettings, updateBehavior } from './api'
+import { createKVBucket, deleteKVBucket, resetSettings, getSettings, restoreSettings, updateBehavior } from './api'
 
 const PREFERENCES_URL = '/settings/preferences'
 
 // Behavior settings are a global singleton on the backend — snapshot before
 // the suite runs and restore after, so a developer's live config survives.
-let _settingsSnapshot: Awaited<ReturnType<typeof snapshotSettings>>
+let _settingsSnapshot: Awaited<ReturnType<typeof getSettings>>
 test.beforeAll(async () => {
-  _settingsSnapshot = await snapshotSettings()
+  _settingsSnapshot = await getSettings()
   await resetSettings()
 })
 test.afterAll(async () => {

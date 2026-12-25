@@ -7,7 +7,6 @@ import {
   publishRaw,
   resetSettings,
   restoreSettings,
-  snapshotSettings,
   streamLastSeq,
   updateMessageSettings,
 } from './api'
@@ -27,9 +26,9 @@ async function openMessage(page: Page, env: Env, subject: string, seq: number) {
   await expect(page.getByRole('complementary').getByText(`Message #${seq}`)).toBeVisible()
 }
 
-let snapshot: Awaited<ReturnType<typeof snapshotSettings>>
+let snapshot: Awaited<ReturnType<typeof getSettings>>
 test.beforeAll(async () => {
-  snapshot = await snapshotSettings()
+  snapshot = await getSettings()
   await resetSettings()
   await deleteMappingsByPrefix(PREFIX)
 })

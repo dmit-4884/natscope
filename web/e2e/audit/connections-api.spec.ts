@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { CONNECTION_NAME } from '../fixtures'
-import * as A from './api-audit'
+import * as A from '../api'
 
 /**
  * Slice 1 — Connections & auth (API-level). Uses only throwaway connections
@@ -19,11 +19,11 @@ test.afterAll(cleanup)
 
 test.describe('connections: CRUD lifecycle', () => {
   test('CHK create, list, update urls, duplicate, delete', async () => {
-    const created = await A.createConnection({ name: name('crud'), urls: ['nats://localhost:4222'] })
+    const created = await A.createConnection({ name: name('crud'), urls: ['nats://localhost:1'] })
     const id = created.connection!.id
     expect((await A.listConnections()).some((c) => c.id === id)).toBe(true)
 
-    await A.updateConnection({ id, urls: ['nats://localhost:4222', 'nats://127.0.0.1:4222'] })
+    await A.updateConnection({ id, urls: ['nats://localhost:1', 'nats://127.0.0.1:1'] })
     const listed = (await A.listConnections()).find((c) => c.id === id)
     expect(listed?.urls?.length).toBe(2)
 
@@ -39,7 +39,7 @@ test.describe('connections: secret redaction (security P0)', () => {
   test('CHK stored password is never echoed; only has_password presence flag', async () => {
     const created = await A.createConnection({
       name: name('secret'),
-      urls: ['nats://localhost:4222'],
+      urls: ['nats://localhost:1'],
       auth: { method: 'AUTH_METHOD_USER_PASSWORD', username: 'u', password: 'super-secret-pw' },
     })
     const conn = created.connection
@@ -68,7 +68,7 @@ test.describe('connections: TestConnection', () => {
 
 test.describe('connections: validation bounds', () => {
   test('CHK [P2] empty name rejected (min_len=1)', async () => {
-    await expect(A.createConnection({ name: '', urls: ['nats://localhost:4222'] })).rejects.toBeInstanceOf(A.ConnectError)
+    await expect(A.createConnection({ name: '', urls: ['nats://localhost:1'] })).rejects.toBeInstanceOf(A.ConnectError)
   })
   test('CHK [P2] no urls rejected (repeated.min_items=1)', async () => {
     await expect(A.createConnection({ name: name('nourl'), urls: [] })).rejects.toBeInstanceOf(A.ConnectError)
@@ -83,6 +83,6 @@ test.describe('connections: regression — whitespace-name validation (fixed)', 
     // Bug found by this audit and fixed: buf.validate min_len=1 runs on the raw
     // request, so "   " passed and the normalizer then trimmed it to an empty
     // stored name. The service now re-checks the trimmed name → invalid_argument.
-    await expect(A.createConnection({ name: '   ', urls: ['nats://localhost:4222'] })).rejects.toBeInstanceOf(A.ConnectError)
+    await expect(A.createConnection({ name: '   ', urls: ['nats://localhost:1'] })).rejects.toBeInstanceOf(A.ConnectError)
   })
 })

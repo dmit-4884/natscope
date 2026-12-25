@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 import { ensureAuditProtoSource, deleteAuditProtoSource, MESSAGE_TYPE } from './generators/protoSource'
 
@@ -16,10 +16,10 @@ let sourceId: string
 test.beforeAll(async () => {
   cid = await A.getConnectionId('local')
   sourceId = await ensureAuditProtoSource(SRC)
-  await A.deleteStreamIfExists(cid, N.stream)
+  await A.deleteStream(cid, N.stream)
 })
 test.afterAll(async () => {
-  await A.deleteStreamIfExists(cid, N.stream)
+  await A.deleteStream(cid, N.stream)
   for (const m of (await A.listMappings()).mappings ?? []) {
     if (m.pattern.startsWith(N.mappingPrefix)) await A.deleteMapping(m.id).catch(() => {})
   }

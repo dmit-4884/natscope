@@ -20,7 +20,7 @@ export interface MicroServiceSpec {
 /** Serves one NATS Micro service over a bare NATS connection until stop is called. */
 export async function startMicroService(url: string, spec: MicroServiceSpec): Promise<{ stop: () => void }> {
   const { hostname, port } = new URL(url)
-  const socket = connect(Number(port || 4222), hostname)
+  const socket = connect(Number(port), hostname)
   const id = randomUUID().replaceAll('-', '').slice(0, 22)
   const version = spec.version ?? '1.0.0'
   const started = new Date().toISOString()

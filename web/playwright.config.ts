@@ -1,23 +1,24 @@
 import { defineConfig, devices } from '@playwright/test'
 
 /**
- * E2E tests run against the Vite dev server (:5173) proxying gRPC-web calls
- * to the local natscope backend (:4280), which must be running and connected
- * to a local NATS server (nats://localhost:4222, saved connection "local").
+ * The suite starts its own NATS server and natscope, see e2e/globalSetup.ts. The environment may name running ones instead:
+ * NATSCOPE_BACKEND_URL is the natscope the helpers call, and E2E_WEB_PORT the port of its UI on localhost when that is
+ * another one, as with `npm run dev`.
  *
  * Workers = 1: tests share the backend (publish history, templates store)
  * and the browser's localStorage-backed draft store.
  */
-const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5173)
-const WEB_URL = `http://localhost:${WEB_PORT}`
+const WEB_PORT = process.env.E2E_WEB_PORT
+const WEB_URL = WEB_PORT ? `http://localhost:${WEB_PORT}` : process.env.NATSCOPE_BACKEND_URL
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/globalSetup.ts',
   timeout: 30_000,
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  reporter: [['list']],
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL: WEB_URL,
     trace: 'retain-on-failure',
@@ -40,10 +41,4 @@ export default defineConfig({
       use: { ...devices['Desktop Safari'] },
     },
   ],
-  webServer: {
-    command: `npm run dev -- --port ${WEB_PORT} --strictPort`,
-    url: WEB_URL,
-    reuseExistingServer: true,
-    timeout: 60_000,
-  },
 })

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { deleteStream, getSettings, recreateStream, resetSettings, restoreSettings, snapshotSettings } from './api'
+import { deleteStream, getSettings, recreateStream, resetSettings, restoreSettings } from './api'
 import { flip, test, expect } from './fixtures'
 
 const [FIRST, SECOND] = ['0_E2E_TABS_A', '0_E2E_TABS_B']
@@ -49,7 +49,7 @@ test.describe('data shared by the tabs', () => {
   })
 
   test('preferences saved in one tab reach the other and are not taken back by it', async ({ page, context, env }) => {
-    const before = await snapshotSettings()
+    const before = await getSettings()
     await resetSettings()
     const other = await context.newPage()
     try {

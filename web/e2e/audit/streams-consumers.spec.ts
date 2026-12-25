@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 
 /**
@@ -11,12 +11,12 @@ let cid: string
 
 test.beforeAll(async () => {
   cid = await A.getConnectionId('local')
-  await A.deleteStreamIfExists(cid, N.stream)
-  await A.deleteStreamIfExists(cid, N.stream2)
+  await A.deleteStream(cid, N.stream)
+  await A.deleteStream(cid, N.stream2)
 })
 test.afterAll(async () => {
-  await A.deleteStreamIfExists(cid, N.stream)
-  await A.deleteStreamIfExists(cid, N.stream2)
+  await A.deleteStream(cid, N.stream)
+  await A.deleteStream(cid, N.stream2)
 })
 
 test.describe('streams: lifecycle', () => {
@@ -58,7 +58,7 @@ test.describe('streams: lifecycle', () => {
 
 test.describe('streams: seal is irreversible', () => {
   test('CHK sealed stream rejects data ops (purge & message delete)', async () => {
-    await A.deleteStreamIfExists(cid, N.stream2)
+    await A.deleteStream(cid, N.stream2)
     await A.createStream(cid, N.stream2, { subjects: [`${N.subjectRoot}2.>`], storage: 1 })
     const pub = await A.publish(cid, `${N.subjectRoot}2.x`, `${N.subjectRoot}2.>`, 'x')
     await A.sealStream(cid, N.stream2)
@@ -67,20 +67,20 @@ test.describe('streams: seal is irreversible', () => {
     // The real irreversibility guarantee: no data may be removed from a sealed stream.
     await expect(A.purgeStream(cid, N.stream2)).rejects.toBeInstanceOf(A.ConnectError)
     await expect(A.deleteMessage(cid, N.stream2, Number(pub.sequence ?? '1'))).rejects.toBeInstanceOf(A.ConnectError)
-    await A.deleteStreamIfExists(cid, N.stream2)
+    await A.deleteStream(cid, N.stream2)
   })
 
   test('CHK [finding] config UPDATE on a sealed stream is permitted by NATS (not blocked)', async () => {
     // Documents a discrepancy discovery flagged as "all updates fail server-side":
     // in reality NATS accepts config changes on a sealed stream; only data ops are blocked.
     const s = `${N.stream}_SEALCFG`
-    await A.deleteStreamIfExists(cid, s)
+    await A.deleteStream(cid, s)
     await A.createStream(cid, s, { subjects: [`${N.subjectRoot}sc.>`], storage: 1, maxMsgs: '-1' })
     await A.sealStream(cid, s)
     await A.updateStream(cid, s, { maxMsgs: '10' })
     const got = await A.getStream(cid, s)
     expect(String(got.stream?.config?.maxMsgs)).toBe('10')
-    await A.deleteStreamIfExists(cid, s)
+    await A.deleteStream(cid, s)
   })
 })
 
@@ -91,12 +91,12 @@ test.describe('streams: DeleteMessage bounds & deny_delete', () => {
 
   test('CHK deny_delete stream refuses DeleteMessage', async () => {
     const s = `${N.stream}_DENY`
-    await A.deleteStreamIfExists(cid, s)
+    await A.deleteStream(cid, s)
     await A.createStream(cid, s, { subjects: [`${N.subjectRoot}deny.>`], denyDelete: true, storage: 1 })
     const pub = await A.publish(cid, `${N.subjectRoot}deny.x`, `${N.subjectRoot}deny.>`, 'x')
     expect(pub.error ?? '').toBe('')
     await expect(A.deleteMessage(cid, s, Number(pub.sequence ?? '1'))).rejects.toBeInstanceOf(A.ConnectError)
-    await A.deleteStreamIfExists(cid, s)
+    await A.deleteStream(cid, s)
   })
 })
 
@@ -109,11 +109,11 @@ test.describe('streams: create validation', () => {
 test.describe('consumers: lifecycle', () => {
   const stream = `${N.stream}_C`
   test.beforeAll(async () => {
-    await A.deleteStreamIfExists(cid, stream)
+    await A.deleteStream(cid, stream)
     await A.createStream(cid, stream, { subjects: [`${N.subjectRoot}c.>`], storage: 1 })
   })
   test.afterAll(async () => {
-    await A.deleteStreamIfExists(cid, stream)
+    await A.deleteStream(cid, stream)
   })
 
   test('CHK create durable pull consumer, list, delete', async () => {

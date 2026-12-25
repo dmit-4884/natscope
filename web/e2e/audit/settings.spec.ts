@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 
 /**
  * Slice 12 — Settings (API-level). Runs against the isolated audit data dir,

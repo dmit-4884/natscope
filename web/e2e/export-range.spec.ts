@@ -1,5 +1,5 @@
 import { test, expect, downloadedText, STREAM, PLAIN_SUBJECT, type Env } from './fixtures'
-import { publishRaw, streamMessageCount, resetSettings, snapshotSettings, restoreSettings } from './api'
+import { publishRaw, streamMessageCount, resetSettings, getSettings, restoreSettings } from './api'
 
 const messagesUrl = `/streams/${STREAM}/messages`
 
@@ -18,10 +18,10 @@ async function downloadExport(page: import('@playwright/test').Page): Promise<st
 }
 
 test.describe('Export full range', () => {
-  let _settingsSnapshot: Awaited<ReturnType<typeof snapshotSettings>>
+  let _settingsSnapshot: Awaited<ReturnType<typeof getSettings>>
 
   test.beforeAll(async () => {
-    _settingsSnapshot = await snapshotSettings()
+    _settingsSnapshot = await getSettings()
     await resetSettings() // default export format = json
   })
   test.afterAll(async () => {

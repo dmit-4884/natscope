@@ -51,7 +51,7 @@ test.beforeAll(async () => {
   })
   sourceId = created.source?.id ?? ''
   await call(SOURCES, 'RefreshSource', { sourceId })
-  await createMapping('e2e.nested.>', 'e2enested.Order', sourceId)
+  await createMapping({ pattern: 'e2e.nested.>', messageType: 'e2enested.Order', sourceId })
 })
 
 test.afterAll(async () => {

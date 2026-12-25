@@ -9,7 +9,6 @@ import {
   recreateStream,
   resetSettings,
   restoreSettings,
-  snapshotSettings,
   updateBehavior,
 } from './api'
 import { test, expect } from './fixtures'
@@ -36,9 +35,9 @@ const focusRing = (target: Locator) =>
 const RING = 'solid 2px rgb(59, 130, 246)'
 
 test.describe('double clicks', () => {
-  let settings: Awaited<ReturnType<typeof snapshotSettings>>
+  let settings: Awaited<ReturnType<typeof getSettings>>
   test.beforeAll(async () => {
-    settings = await snapshotSettings()
+    settings = await getSettings()
     await resetSettings()
   })
   test.afterAll(async () => {

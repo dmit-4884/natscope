@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import * as A from './api-audit'
+import * as A from '../api'
 import { ns } from './fixtures-audit'
 
 /**
@@ -12,11 +12,11 @@ let cid: string
 
 test.beforeAll(async () => {
   cid = await A.getConnectionId('local')
-  await A.deleteObjectBucketIfExists(cid, BUCKET)
+  await A.deleteObjectBucket(cid, BUCKET)
   await A.createObjectBucket(cid, { bucket: BUCKET, storage: 1 })
 })
 test.afterAll(async () => {
-  await A.deleteObjectBucketIfExists(cid, BUCKET)
+  await A.deleteObjectBucket(cid, BUCKET)
 })
 
 test.describe('objects: put/get', () => {
@@ -53,11 +53,11 @@ test.describe('objects: list & delete', () => {
 test.describe('objects: seal', () => {
   test('CHK sealing a bucket rejects further puts', async () => {
     const sealed = `${BUCKET}-sealed`
-    await A.deleteObjectBucketIfExists(cid, sealed)
+    await A.deleteObjectBucket(cid, sealed)
     await A.createObjectBucket(cid, { bucket: sealed, storage: 1 })
     await A.putObject(cid, sealed, 'before.txt', 'ok')
     await A.sealObjectBucket(cid, sealed)
     await expect(A.putObject(cid, sealed, 'after.txt', 'nope')).rejects.toBeInstanceOf(A.ConnectError)
-    await A.deleteObjectBucketIfExists(cid, sealed)
+    await A.deleteObjectBucket(cid, sealed)
   })
 })

@@ -6,7 +6,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as A from '../api-audit'
+import * as A from '../../api'
 
 export const MESSAGE_TYPE = 'audit.codec.Outer'
 export const AUDIT_PROTO = `syntax = "proto3";

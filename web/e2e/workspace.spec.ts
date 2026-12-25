@@ -82,7 +82,7 @@ test.describe('Workspace export/import', () => {
 
   test('a replacement counts only for the reviewed strategy and sections', async ({ page, env }) => {
     const pattern = `${TEST_PREFIX}${Date.now()}`
-    await createMapping(pattern, 'e2e.E2EMessage', env.protoSourceId)
+    await createMapping({ pattern, messageType: 'e2e.E2EMessage', sourceId: env.protoSourceId })
     const imports: string[] = []
     page.on('request', (request) => {
       if (request.url().endsWith('/ImportWorkspace')) imports.push(request.url())
@@ -152,7 +152,7 @@ test.describe('Workspace export/import', () => {
 
   test('a lost answer leaves the outcome open and asks for the word again', async ({ page, env }) => {
     const pattern = `${TEST_PREFIX}${Date.now()}`
-    await createMapping(`${pattern}.gone`, 'e2e.E2EMessage', env.protoSourceId)
+    await createMapping({ pattern: `${pattern}.gone`, messageType: 'e2e.E2EMessage', sourceId: env.protoSourceId })
     const mappings = await call<{ mappings: { pattern: string; messageType: string; sourceId: string }[] }>(
       'natscope.mappings.v1.MappingsService', 'ListMappings', { pageSize: 500 },
     )
