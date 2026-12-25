@@ -6,6 +6,7 @@ package grpc
 import (
 	"log/slog"
 	"net/http"
+	"net/url"
 	"testing"
 	"testing/fstest"
 
@@ -62,6 +63,38 @@ func TestTransport_ChecksHost(t *testing.T) {
 			t.Parallel()
 			address := start(t, tt.loopback, tt.user, tt.allowedHosts...)
 			assert.Equal(t, tt.want, get(t, address, "natscope.example.com").StatusCode)
+		})
+	}
+}
+
+func TestTransport_ChecksCredentials(t *testing.T) {
+	t.Parallel()
+	address := start(t, true, "admin")
+
+	tests := []struct {
+		name  string
+		login *url.Userinfo
+		want  int
+	}{
+		{name: "right name and password", login: url.UserPassword("admin", "password"), want: http.StatusOK},
+		{name: "wrong password", login: url.UserPassword("admin", "guess"), want: http.StatusUnauthorized},
+		{name: "wrong name", login: url.UserPassword("guest", "password"), want: http.StatusUnauthorized},
+		{name: "empty password", login: url.UserPassword("admin", ""), want: http.StatusUnauthorized},
+		{name: "no credentials", want: http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+"/", http.NoBody)
+			require.NoError(t, err)
+			request.URL.User = tt.login
+
+			answer, err := http.DefaultClient.Do(request)
+			require.NoError(t, err)
+			require.NoError(t, answer.Body.Close())
+
+			assert.Equal(t, tt.want, answer.StatusCode)
+			assert.Equal(t, tt.want == http.StatusUnauthorized, answer.Header.Get("WWW-Authenticate") != "", "asks the browser to log in")
 		})
 	}
 }
