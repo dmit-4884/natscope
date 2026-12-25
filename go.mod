@@ -2,8 +2,6 @@ module github.com/dmit-4884/natscope
 
 go 1.27.0
 
-toolchain go1.27.5
-
 // npm packages may ship Go files, and ./... would pick them up.
 ignore node_modules
 
