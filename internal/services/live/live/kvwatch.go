@@ -115,7 +115,7 @@ func (s *Service) WatchKV(ctx context.Context, in *entities.KVWatchRequest, emit
 			if err := flush(); err != nil {
 				return err
 			}
-			if s.natsService.LinkDown(in.ConnectionID) {
+			if s.links.LinkDown(in.ConnectionID) {
 				if err := report(true); err != nil {
 					return err
 				}

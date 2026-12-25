@@ -52,8 +52,12 @@ type listener struct {
 // listen subscribes to the subjects of in. A subject that cannot be subscribed to is reported in denials as long as
 // another one can.
 func (s *Service) listen(ctx context.Context, connectionID string, in *entities.LiveSubjectsSource) (*listener, error) {
+	client, err := s.subscriber(ctx, connectionID)
+	if err != nil {
+		return nil, err
+	}
 	l := &listener{
-		arrivals:       newArrivals(func() uint64 { return s.natsService.Reconnects(connectionID) }),
+		arrivals:       newArrivals(func() uint64 { return s.links.Reconnects(connectionID) }),
 		exclude:        in.Exclude,
 		denials:        make(chan *entities.LiveError, len(in.Subjects)),
 		silentSubjects: make(map[string]struct{}),
@@ -67,7 +71,7 @@ func (s *Service) listen(ctx context.Context, connectionID string, in *entities.
 		}
 		seen[subject] = true
 		earlier := slices.Clone(l.targets)
-		sub, err := s.natsService.Subscribe(ctx, connectionID, subject, func(msg *entities.NatsMessage) {
+		sub, err := client.Subscribe(ctx, subject, func(msg *entities.NatsMessage) {
 			l.markLive(subject)
 			l.route(ctx, earlier, msg, func(msg *entities.NatsMessage) { l.accept(subject, msg) })
 		}, func(err error) { l.reportDenied(subject, err) })

@@ -32,7 +32,7 @@ func (s *Service) Subscribe(ctx context.Context, in *entities.LiveSubscribeReque
 		return err
 	}
 	defer release()
-	connectionGone, err := s.natsService.ConnectionGone(ctx, in.ConnectionID)
+	connectionGone, err := s.links.ConnectionGone(ctx, in.ConnectionID)
 	if err != nil {
 		return err
 	}

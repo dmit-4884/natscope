@@ -37,21 +37,6 @@ func (s *Service) GetConnectionHealth(ctx context.Context, connectionID string) 
 	return c.Health(ctx)
 }
 
-// Subscribe creates a Core NATS subscription for the given subject.
-func (s *Service) Subscribe(
-	ctx context.Context,
-	connectionID string,
-	subject string,
-	handler entities.MessageHandler,
-	onDenied func(error),
-) (entities.Subscription, error) {
-	c, err := s.client(ctx, connectionID)
-	if err != nil {
-		return nil, err
-	}
-	return c.Subscribe(ctx, subject, handler, onDenied)
-}
-
 // LinkDown reports whether the pooled connection for connectionID has lost its server.
 func (s *Service) LinkDown(connectionID string) bool {
 	c, ok := s.pool.Pooled(connectionID)

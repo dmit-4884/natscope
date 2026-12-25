@@ -239,7 +239,7 @@ func (s *session) sendStats() error {
 }
 
 func (s *session) checkLink() error {
-	down := s.service.natsService.LinkDown(s.connectionID)
+	down := s.service.links.LinkDown(s.connectionID)
 	if s.listener != nil {
 		s.listener.arrivals.check(down, s.listener.dropped())
 	}

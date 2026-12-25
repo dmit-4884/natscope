@@ -15,8 +15,7 @@ import (
 type ClientAs[Role any] func(ctx context.Context, connectionID string) (Role, error)
 
 // ConnectionManager manages the lifecycle and health of NATS connections.
-// Thread-safe; connection IDs are SavedConnection.Id, connected lazily via
-// getConnection.
+// Thread-safe; connection IDs are SavedConnection.Id, connected lazily.
 type ConnectionManager interface {
 	// DisconnectFromPool drops a live connection from the pool (on
 	// saved-connection update/delete).
@@ -39,17 +38,8 @@ type RelationsReader interface {
 	GetStreamRelations(ctx context.Context, connectionID string) (*entities.StreamRelations, error)
 }
 
-// Subscriber creates live subscriptions over core NATS and tells how their connection is.
-type Subscriber interface {
-	// Subscribe creates a Core NATS subscription for live streaming.
-	Subscribe(
-		ctx context.Context,
-		connectionID string,
-		subject string,
-		handler entities.MessageHandler,
-		onDenied func(error),
-	) (entities.Subscription, error)
-
+// LinkWatcher tells how a connection fares while something lives on it.
+type LinkWatcher interface {
 	// ConnectionGone returns a channel that closes once the live connection for connectionID, made if there is none, is
 	// closed or replaced, and the subscriptions over it with it.
 	ConnectionGone(ctx context.Context, connectionID string) (<-chan struct{}, error)

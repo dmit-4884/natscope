@@ -17,9 +17,10 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
+	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
-	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 	settingssvc "github.com/dmit-4884/natscope/internal/services/settings"
 )
@@ -38,8 +39,6 @@ func (f fakeSubscription) Delivers(subject string) bool {
 }
 
 type fakeSubscriber struct {
-	natssvc.Subscriber
-
 	mu       sync.Mutex
 	onDenied map[string]func(error)
 	handlers map[string]entities.MessageHandler
@@ -50,13 +49,7 @@ type fakeSubscriber struct {
 	gone  chan struct{}
 }
 
-func (f *fakeSubscriber) Subscribe(
-	_ context.Context,
-	_ string,
-	subject string,
-	handler entities.MessageHandler,
-	onDenied func(error),
-) (entities.Subscription, error) {
+func (f *fakeSubscriber) Subscribe(_ context.Context, subject string, handler entities.MessageHandler, onDenied func(error)) (entities.Subscription, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.onDenied[subject] = onDenied
@@ -98,6 +91,13 @@ type fakeCodec struct{ protosvc.Codec }
 
 func (fakeCodec) NewDecoder(context.Context, bool) protosvc.Decoder { return fakeDecoder{} }
 
+// newService makes a live service over doubles; nil stands for one the test does without.
+func newService(streams natsclient.StreamReader, sub *fakeSubscriber, kv natsclient.KVReader) *Service {
+	return New(
+		clienttest.Always(streams), clienttest.Always[natsclient.Subscriber](sub), clienttest.Always(kv), sub, fakeCodec{}, fakeSettings{},
+	)
+}
+
 type fakeSettings struct{ settingssvc.Service }
 
 func (fakeSettings) Get(context.Context) (*entities.UserSettings, error) {
@@ -108,7 +108,7 @@ func TestSubscribe_ReportsADeniedSubjectAndKeepsTheOthers(t *testing.T) {
 	t.Parallel()
 
 	sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
-	svc := New(nil, sub, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, sub, nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -161,7 +161,7 @@ func TestSubscribe_ACoveredSubjectTakesOverWhenItsWildcardIsDenied(t *testing.T)
 	t.Parallel()
 
 	sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
-	svc := New(nil, sub, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, sub, nil)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -293,7 +293,7 @@ func startFakeSessionWith(t *testing.T, req *entities.LiveSubscribeRequest) (*fa
 func startFakeSessionOn(t *testing.T, sub *fakeSubscriber, req *entities.LiveSubscribeRequest) (*fakeSubscriber, <-chan *entities.LiveEvent, func()) {
 	t.Helper()
 
-	svc := New(nil, sub, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, sub, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 
 	events := make(chan *entities.LiveEvent, 64)
@@ -418,7 +418,7 @@ func TestSubscribe_MutedSubjectsTakeNoRoomFromWantedOnes(t *testing.T) {
 	t.Parallel()
 
 	sub := &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}
-	svc := New(nil, sub, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, sub, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 

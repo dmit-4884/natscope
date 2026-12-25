@@ -19,7 +19,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
-	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 type fakeKVWatch struct {
@@ -90,7 +89,7 @@ func kvWatchService(kv *fakeKVWatch) *Service {
 }
 
 func kvWatchServiceOver(link *fakeSubscriber, kv *fakeKVWatch) *Service {
-	return New(nil, link, clienttest.Always[natsclient.KVReader](kv), fakeCodec{}, fakeSettings{})
+	return newService(nil, link, kv)
 }
 
 func TestWatchKV_BatchesChangesAndCutsLongValues(t *testing.T) {

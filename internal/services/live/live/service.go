@@ -37,18 +37,12 @@ const (
 // Compile-time check that Service satisfies livesvc.Service.
 var _ livesvc.Service = (*Service)(nil)
 
-// natsDeps bundles the narrow NATS roles the live service needs besides
-// reading streams. The roles are injected separately so fx can
-// resolve each, then embedded here for internal use.
-type natsDeps struct {
-	natssvc.Subscriber
-}
-
 // Service implements livesvc.Service.
 type Service struct {
 	streams         natssvc.ClientAs[natsclient.StreamReader]
+	subscriber      natssvc.ClientAs[natsclient.Subscriber]
 	kv              natssvc.ClientAs[natsclient.KVReader]
-	natsService     natsDeps
+	links           natssvc.LinkWatcher
 	protoService    protosvc.Codec
 	settingsService settingssvc.Service
 
@@ -60,15 +54,17 @@ type Service struct {
 // New creates a live Service.
 func New(
 	streams natssvc.ClientAs[natsclient.StreamReader],
-	subscriber natssvc.Subscriber,
+	subscriber natssvc.ClientAs[natsclient.Subscriber],
 	kv natssvc.ClientAs[natsclient.KVReader],
+	links natssvc.LinkWatcher,
 	protoService protosvc.Codec,
 	settingsService settingssvc.Service,
 ) *Service {
 	return &Service{
 		streams:         streams,
+		subscriber:      subscriber,
 		kv:              kv,
-		natsService:     natsDeps{subscriber},
+		links:           links,
 		protoService:    protoService,
 		settingsService: settingsService,
 		sessions:        make(map[*session]struct{}),

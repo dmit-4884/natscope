@@ -16,7 +16,6 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
-	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 )
 
 // fakeStream follows by handing out the events it was given.
@@ -60,7 +59,7 @@ func watchStream(t *testing.T, req *entities.LiveSubscribeRequest, events []enti
 	t.Helper()
 	req.ConnectionID, req.Stream = "conn", &entities.LiveStreamSource{Name: "S"}
 	stream := &fakeStream{events: events, opts: make(chan entities.FollowOptions, 1)}
-	svc := New(clienttest.Always[natsclient.StreamReader](stream), &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(stream, &fakeSubscriber{}, nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
@@ -149,7 +148,7 @@ func TestSubscribe_CountsAGapOfTheStream(t *testing.T) {
 func TestSubscribe_EndsWithTheErrorOfTheStream(t *testing.T) {
 	t.Parallel()
 	stream := &fakeStream{err: errs.ErrStreamNotFound, opts: make(chan entities.FollowOptions, 1)}
-	svc := New(clienttest.Always[natsclient.StreamReader](stream), &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(stream, &fakeSubscriber{}, nil)
 	from, created := uint64(7), time.Now()
 
 	err := svc.Subscribe(t.Context(), &entities.LiveSubscribeRequest{
@@ -163,7 +162,7 @@ func TestSubscribe_EndsWithTheErrorOfTheStream(t *testing.T) {
 
 func TestSubscribe_RefusesARequestThatCannotWork(t *testing.T) {
 	t.Parallel()
-	svc := New(nil, &fakeSubscriber{}, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, &fakeSubscriber{}, nil)
 	for name, req := range map[string]*entities.LiveSubscribeRequest{
 		"no source":       {},
 		"no subject":      {Subjects: &entities.LiveSubjectsSource{}},
@@ -285,7 +284,7 @@ func TestSlots_KeepConnectionsFreeForThePages(t *testing.T) {
 
 func TestSubscribe_EndsWhenAnotherTabTakesOver(t *testing.T) {
 	t.Parallel()
-	svc := New(nil, &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}, nil)
 	request := func(takeOver bool) *entities.LiveSubscribeRequest {
 		return &entities.LiveSubscribeRequest{
 			ConnectionID: "conn", Subjects: &entities.LiveSubjectsSource{Subjects: []string{"a"}},
@@ -313,7 +312,7 @@ func TestSubscribe_EndsWhenAnotherTabTakesOver(t *testing.T) {
 
 func TestSubscribe_SaysWhatWasReloaded(t *testing.T) {
 	t.Parallel()
-	svc := New(nil, &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}, nil, fakeCodec{}, fakeSettings{})
+	svc := newService(nil, &fakeSubscriber{onDenied: map[string]func(error){}, handlers: map[string]entities.MessageHandler{}}, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	events := make(chan *entities.LiveEvent, 64)

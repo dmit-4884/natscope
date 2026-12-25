@@ -83,7 +83,7 @@ func TestSubscribe_ANewSessionOutlivesTheDeadClientItReplaces(t *testing.T) {
 	t.Parallel()
 	dialer := &mortalDialer{}
 	nats := natssvcimpl.New(dialer, anyConnection{})
-	svc := New(nil, nats, nil, fakeCodec{}, fakeSettings{})
+	svc := New(nil, natssvcimpl.As(nats, func(c natsclient.Client) natsclient.Subscriber { return c }), nil, nats, fakeCodec{}, fakeSettings{})
 	oldStarted, oldEnded := startSession(t, svc, "c1")
 	<-oldStarted
 	otherStarted, otherEnded := startSession(t, svc, "c2")
