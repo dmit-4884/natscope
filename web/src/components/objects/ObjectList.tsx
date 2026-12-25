@@ -3,15 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { useObjectBuckets } from '@/contexts/objects'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
+import { EmptyState, ObjectStoreIcon, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
-
-const OBJECTS_ICON = (
-  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-  </svg>
-)
 
 interface ObjectListProps {
   connectionId: string
@@ -45,7 +39,7 @@ export default function ObjectList({ connectionId }: ObjectListProps) {
     return (
       <EmptyState
         size="sm"
-        icon={OBJECTS_ICON}
+        icon={<ObjectStoreIcon className="w-full h-full" />}
         title="No object stores"
         description="Create your first bucket to upload and share blobs."
         action={

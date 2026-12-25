@@ -3,14 +3,8 @@ import { useConnectionPolicy, useConnectionPaths } from '@/contexts/connection'
 import { useObjectBuckets } from '@/contexts/objects'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
-import { Badge, EmptyState, PlusIcon, QueryErrorState, StaleNotice, SkeletonRows } from '@/components/ui'
+import { Badge, EmptyState, ObjectStoreIcon, PlusIcon, QueryErrorState, SkeletonRows, StaleNotice } from '@/components/ui'
 import type { ConnectionOutletContext } from '../common/ConnectedLayout'
-
-const OBJECTS_ICON = (
-  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-  </svg>
-)
 
 export default function ObjectsOverviewPage() {
   const paths = useConnectionPaths()
@@ -46,7 +40,7 @@ export default function ObjectsOverviewPage() {
           <QueryErrorState error={error} onRetry={() => refetch()} />
         ) : buckets.length === 0 ? (
           <EmptyState
-            icon={OBJECTS_ICON}
+            icon={<ObjectStoreIcon className="w-full h-full" />}
             title="No object buckets"
             description="Create a bucket to store files and binary objects on this server."
             action={

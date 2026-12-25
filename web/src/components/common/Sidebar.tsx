@@ -8,7 +8,7 @@ import { usePreferencesStore } from '@/stores/preferencesStore'
 import { useSidebarUiStore } from '@/stores/sidebarUiStore'
 import { useConnectionPolicy } from '@/contexts/connection'
 import { connectionPaths, isInSection, type ConnectionPaths } from '@/utils/paths'
-import { PlusIcon, ServicesIcon, SignalIcon, StarIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
+import { KVStoreIcon, ObjectStoreIcon, PlusIcon, ServicesIcon, SignalIcon, StarIcon, StreamsIcon, SwitchHorizontalIcon, UsersIcon } from '@/components/ui'
 import { useSubscribeStatus, type SubscribeStatus } from '../subscribe/subscribeSession'
 import StreamList from '../streams/StreamList'
 import KVList from '../kv/KVList'
@@ -114,22 +114,6 @@ function PageLink({ entry, active, listening }: PageEntryProps) {
 
 export const SIDEBAR_PANEL_ID = 'main-sidebar'
 
-const STREAMS_ICON = (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-  </svg>
-)
-const KV_ICON = (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
-  </svg>
-)
-const OBJECTS_ICON = (
-  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
-  </svg>
-)
-
 export default function Sidebar({ connectionId, drawerOnly = false }: SidebarProps) {
   const { streamName } = useParams()
   const location = useLocation()
@@ -188,7 +172,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           }`}
           aria-label="Streams"
         >
-          {STREAMS_ICON}
+          <StreamsIcon />
         </button>
       </Tooltip>
       <Tooltip content="KV Stores">
@@ -202,7 +186,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           }`}
           aria-label="KV Stores"
         >
-          {KV_ICON}
+          <KVStoreIcon />
         </button>
       </Tooltip>
       <Tooltip content="Object Store">
@@ -216,7 +200,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
           }`}
           aria-label="Object Store"
         >
-          {OBJECTS_ICON}
+          <ObjectStoreIcon />
         </button>
       </Tooltip>
       {entries.map((entry) => (
@@ -240,7 +224,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
       <div className="flex-1 overflow-auto scrollbar-thin">
         <CollapsibleSection
           title="Streams"
-          icon={STREAMS_ICON}
+          icon={<StreamsIcon />}
           defaultOpen={true}
           storageKey="streams"
           isActive={isStreams}
@@ -252,7 +236,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
 
         <CollapsibleSection
           title="KV Stores"
-          icon={KV_ICON}
+          icon={<KVStoreIcon />}
           defaultOpen={false}
           storageKey="kv"
           isActive={isKV}
@@ -264,7 +248,7 @@ export default function Sidebar({ connectionId, drawerOnly = false }: SidebarPro
 
         <CollapsibleSection
           title="Object Store"
-          icon={OBJECTS_ICON}
+          icon={<ObjectStoreIcon />}
           defaultOpen={false}
           storageKey="objects"
           isActive={isObjects}

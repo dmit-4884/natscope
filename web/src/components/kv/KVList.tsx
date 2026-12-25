@@ -3,15 +3,9 @@ import { Link, useParams } from 'react-router-dom'
 import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { useStreamNames } from '@/contexts/streams'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
+import { EmptyState, KVStoreIcon, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
-
-const KV_ICON = (
-  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
-  </svg>
-)
 
 const KV_STREAM_PREFIX = 'KV_'
 
@@ -47,7 +41,7 @@ export default function KVList({ connectionId }: KVListProps) {
     return (
       <EmptyState
         size="sm"
-        icon={KV_ICON}
+        icon={<KVStoreIcon className="w-full h-full" />}
         title="No KV stores"
         description="Create your first key-value bucket to start storing data."
         action={

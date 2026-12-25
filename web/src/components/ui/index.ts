@@ -96,4 +96,7 @@ export {
   ReplyIcon,
   PlayIcon,
   StopIcon,
+  StreamsIcon,
+  KVStoreIcon,
+  ObjectStoreIcon,
 } from './icons'

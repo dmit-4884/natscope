@@ -3,16 +3,10 @@ import { Link, useParams } from 'react-router-dom'
 import { useConnectionPolicy, useSidebarLayoutPending, useConnectionPaths } from '@/contexts/connection'
 import { isRegularStreamName, useStreamNames } from '@/contexts/streams'
 import ErrorAlert from '@/components/ui/ErrorAlert'
-import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows } from '@/components/ui'
+import { EmptyState, PlusIcon, RefreshIcon, SkeletonRows, StreamsIcon } from '@/components/ui'
 import { SidebarResourceList } from '@/components/common/sidebar/SidebarResourceList'
 import { getErrorMessage } from '@/api/errors'
 import { streamNameOf } from '@/utils/paths'
-
-const STREAMS_ICON = (
-  <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-  </svg>
-)
 
 interface StreamListProps {
   connectionId: string
@@ -40,7 +34,7 @@ export default function StreamList({ connectionId }: StreamListProps) {
     return (
       <EmptyState
         size="sm"
-        icon={STREAMS_ICON}
+        icon={<StreamsIcon className="w-full h-full" />}
         title="No streams"
         description="Create your first stream to start publishing messages."
         action={
