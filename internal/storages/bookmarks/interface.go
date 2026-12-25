@@ -19,8 +19,9 @@ type Storage interface {
 	// List returns every bookmark of a connection, last added first.
 	List(ctx context.Context, connectionID string) ([]*entities.Bookmark, error)
 
-	// SetNote changes the note; errs.ErrBookmarkNotFound when there is no such bookmark.
-	SetNote(ctx context.Context, id, note string) (*entities.Bookmark, error)
+	// Update stores the note mutate leaves; the message of a bookmark does not change. errs.ErrBookmarkNotFound when there is
+	// no such bookmark.
+	Update(ctx context.Context, id string, mutate func(existing *entities.Bookmark)) (*entities.Bookmark, error)
 
 	// Delete removes a bookmark; errs.ErrBookmarkNotFound when there is none.
 	Delete(ctx context.Context, id string) error

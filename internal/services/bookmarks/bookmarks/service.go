@@ -65,7 +65,10 @@ func (s *Service) List(ctx context.Context, connectionID string) ([]*entities.Bo
 
 // SetNote changes the note of a bookmark.
 func (s *Service) SetNote(ctx context.Context, id, note string) (*entities.Bookmark, error) {
-	return s.storage.SetNote(ctx, id, strings.TrimSpace(note))
+	return s.storage.Update(ctx, id, func(existing *entities.Bookmark) {
+		existing.Note = strings.TrimSpace(note)
+		existing.Touch()
+	})
 }
 
 // Delete removes a bookmark.

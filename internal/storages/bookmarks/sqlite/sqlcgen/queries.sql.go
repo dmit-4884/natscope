@@ -92,6 +92,28 @@ func (q *Queries) FindBookmark(ctx context.Context, arg FindBookmarkParams) (Boo
 	return i, err
 }
 
+const getBookmark = `-- name: GetBookmark :one
+SELECT id, connection_id, stream, stream_created_at, sequence, subject, message_time, note, created_at, updated_at FROM bookmarks WHERE id = ?
+`
+
+func (q *Queries) GetBookmark(ctx context.Context, id string) (BookmarkRow, error) {
+	row := q.db.QueryRowContext(ctx, getBookmark, id)
+	var i BookmarkRow
+	err := row.Scan(
+		&i.ID,
+		&i.ConnectionID,
+		&i.Stream,
+		&i.StreamCreatedAt,
+		&i.Sequence,
+		&i.Subject,
+		&i.MessageTime,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listBookmarks = `-- name: ListBookmarks :many
 SELECT id, connection_id, stream, stream_created_at, sequence, subject, message_time, note, created_at, updated_at FROM bookmarks WHERE connection_id = ? ORDER BY created_at DESC, id DESC
 `
@@ -130,8 +152,8 @@ func (q *Queries) ListBookmarks(ctx context.Context, connectionID string) ([]Boo
 	return items, nil
 }
 
-const setNote = `-- name: SetNote :one
-UPDATE bookmarks SET note = ?, updated_at = ? WHERE id = ? RETURNING id, connection_id, stream, stream_created_at, sequence, subject, message_time, note, created_at, updated_at
+const setNote = `-- name: SetNote :exec
+UPDATE bookmarks SET note = ?, updated_at = ? WHERE id = ?
 `
 
 type SetNoteParams struct {
@@ -140,20 +162,7 @@ type SetNoteParams struct {
 	ID        string
 }
 
-func (q *Queries) SetNote(ctx context.Context, arg SetNoteParams) (BookmarkRow, error) {
-	row := q.db.QueryRowContext(ctx, setNote, arg.Note, arg.UpdatedAt, arg.ID)
-	var i BookmarkRow
-	err := row.Scan(
-		&i.ID,
-		&i.ConnectionID,
-		&i.Stream,
-		&i.StreamCreatedAt,
-		&i.Sequence,
-		&i.Subject,
-		&i.MessageTime,
-		&i.Note,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+func (q *Queries) SetNote(ctx context.Context, arg SetNoteParams) error {
+	_, err := q.db.ExecContext(ctx, setNote, arg.Note, arg.UpdatedAt, arg.ID)
+	return err
 }

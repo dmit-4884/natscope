@@ -1,12 +1,10 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-// Package sqlite keeps bookmarks in SQLite.
 package sqlite
 
 import (
 	"context"
-	"time"
 
 	"github.com/altessa-s/go-atlas-core/collections/slices"
 
@@ -56,12 +54,17 @@ func (s *Storage) List(ctx context.Context, connectionID string) ([]*entities.Bo
 	return slices.To(rows, toBookmark), err
 }
 
-func (s *Storage) SetNote(ctx context.Context, id, note string) (*entities.Bookmark, error) {
-	row, err := s.queries(ctx).SetNote(ctx, sqlcgen.SetNoteParams{ID: id, Note: note, UpdatedAt: time.Now().UnixMilli()})
-	if err != nil {
-		return nil, dbErrors.Translate(err)
-	}
-	return toBookmark(row), nil
+func (s *Storage) Update(ctx context.Context, id string, mutate func(existing *entities.Bookmark)) (*entities.Bookmark, error) {
+	return sqlitedb.Transact(ctx, s.db, func(ctx context.Context) (*entities.Bookmark, error) {
+		row, err := s.queries(ctx).GetBookmark(ctx, id)
+		if err != nil {
+			return nil, dbErrors.Translate(err)
+		}
+		existing := toBookmark(row)
+		mutate(existing)
+		err = s.queries(ctx).SetNote(ctx, sqlcgen.SetNoteParams{ID: id, Note: existing.Note, UpdatedAt: existing.UpdatedAt.UnixMilli()})
+		return existing, dbErrors.Translate(err)
+	})
 }
 
 func (s *Storage) Delete(ctx context.Context, id string) error {
@@ -70,34 +73,4 @@ func (s *Storage) Delete(ctx context.Context, id string) error {
 
 func (s *Storage) queries(ctx context.Context) *sqlcgen.Queries {
 	return sqlcgen.New(s.db.Queryer(ctx))
-}
-
-func toBookmark(r sqlcgen.BookmarkRow) *entities.Bookmark {
-	return &entities.Bookmark{
-		Id:              r.ID,
-		CreatedAt:       time.UnixMilli(r.CreatedAt).UTC(),
-		UpdatedAt:       time.UnixMilli(r.UpdatedAt).UTC(),
-		ConnectionID:    r.ConnectionID,
-		StreamName:      r.Stream,
-		StreamCreatedAt: time.UnixMilli(r.StreamCreatedAt).UTC(),
-		Sequence:        r.Sequence,
-		Subject:         r.Subject,
-		MessageTime:     time.UnixMilli(r.MessageTime).UTC(),
-		Note:            r.Note,
-	}
-}
-
-func fromBookmark(b *entities.Bookmark) sqlcgen.AddBookmarkParams {
-	return sqlcgen.AddBookmarkParams{
-		ID:              b.Id,
-		ConnectionID:    b.ConnectionID,
-		Stream:          b.StreamName,
-		StreamCreatedAt: b.StreamCreatedAt.UnixMilli(),
-		Sequence:        b.Sequence,
-		Subject:         b.Subject,
-		MessageTime:     b.MessageTime.UnixMilli(),
-		Note:            b.Note,
-		CreatedAt:       b.CreatedAt.UnixMilli(),
-		UpdatedAt:       b.UpdatedAt.UnixMilli(),
-	}
 }

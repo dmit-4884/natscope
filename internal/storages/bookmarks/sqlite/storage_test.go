@@ -60,19 +60,22 @@ func TestAdd_KeepsEveryFieldAndOneBookmarkPerMessage(t *testing.T) {
 	assert.Equal(t, []*entities.Bookmark{anew, first}, list)
 }
 
-func TestSetNoteAndDelete(t *testing.T) {
+func TestUpdateAndDelete(t *testing.T) {
 	t.Parallel()
 	storage, _, connectionID := openStorage(t)
 	added, err := storage.Add(t.Context(), bookmark(connectionID, born, 7))
 	require.NoError(t, err)
 
-	changed, err := storage.SetNote(t.Context(), added.Id, "checked")
+	changed, err := storage.Update(t.Context(), added.Id, func(b *entities.Bookmark) { b.Note = "checked" })
 	require.NoError(t, err)
 	assert.Equal(t, "checked", changed.Note)
+	list, err := storage.List(t.Context(), connectionID)
+	require.NoError(t, err)
+	assert.Equal(t, []*entities.Bookmark{changed}, list)
 
 	require.NoError(t, storage.Delete(t.Context(), added.Id))
 	require.ErrorIs(t, storage.Delete(t.Context(), added.Id), errs.ErrBookmarkNotFound)
-	_, err = storage.SetNote(t.Context(), added.Id, "late")
+	_, err = storage.Update(t.Context(), added.Id, func(*entities.Bookmark) {})
 	require.ErrorIs(t, err, errs.ErrBookmarkNotFound)
 }
 
