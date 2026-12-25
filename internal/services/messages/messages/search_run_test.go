@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/services/nats/clienttest"
 
@@ -45,6 +46,8 @@ type fakeStream struct {
 	onYield     func(*entities.Message)
 	// setup is what each scan costs before its first message, as a consumer create or a first fetch does.
 	setup time.Duration
+	// lostAt is the sequence at which the server goes away, once.
+	lostAt uint64
 }
 
 func (f *fakeStream) has(seq uint64) bool { return seq >= f.first && seq <= f.last && !f.deleted[seq] }
@@ -65,6 +68,11 @@ func (f *fakeStream) ScanMessages(ctx context.Context, _ string, opts entities.S
 			}
 			if !f.has(seq) {
 				continue
+			}
+			if seq == f.lostAt {
+				f.lostAt = 0
+				yield(nil, errs.ErrNATSConnectionClosed)
+				return
 			}
 			f.clock.now = f.clock.now.Add(f.clock.step)
 			payload := "hay"
@@ -200,6 +208,39 @@ func TestSearchStopAndSearchFurtherNeitherSkipsNorRepeats(t *testing.T) {
 				assert.Equal(t, expectedMatches(f, dir == "backward"), got)
 			})
 		}
+	}
+}
+
+// TestSearchKeepsWhatItFoundBeforeTheServerWentAway goes on from where the run failed, as "Try again" does.
+func TestSearchKeepsWhatItFoundBeforeTheServerWentAway(t *testing.T) {
+	for _, dir := range []entities.Direction{"backward", "forward"} {
+		t.Run(string(dir), func(t *testing.T) {
+			f := &fakeStream{first: 1, last: 6000, match: 7, lostAt: 3001, clock: &fakeClock{now: time.Unix(0, 0), step: time.Microsecond}}
+			want := expectedMatches(f, dir == "backward")
+			s := newFakeSearch(t, f)
+			var found []uint64
+			var resume uint64
+			req := entities.MessageSearchRequest{Direction: dir, Text: "needle"}
+			err := s.Search(t.Context(), &req, func(ev *entities.MessageSearchEvent) error {
+				for _, m := range ev.Matches {
+					found = append(found, m.Sequence)
+				}
+				if ev.Progress != nil {
+					resume = ev.Progress.ResumeSeq
+				}
+				return nil
+			})
+			require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
+			if dir == "forward" {
+				assert.Len(t, found, 3000/7, "every match read before the end was sent")
+				assert.Equal(t, uint64(3001), resume)
+			}
+
+			req.CursorSeq = &resume
+			rest := searchAll(t, s, req, func(int) int { return 0 })
+
+			assert.Equal(t, want, append(found, rest...))
+		})
 	}
 }
 

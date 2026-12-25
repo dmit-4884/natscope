@@ -34,6 +34,7 @@ func TestWrapErr_SentinelMapping(t *testing.T) {
 		{"ConnectionClosed", nats.ErrConnectionClosed, errs.ErrNATSConnectionClosed},
 		{"ConnectionDraining", nats.ErrConnectionDraining, errs.ErrNATSConnectionClosed},
 		{"Disconnected", nats.ErrDisconnected, errs.ErrNATSConnectionClosed},
+		{"ServerShutdown", jetstream.ErrServerShutdown, errs.ErrNATSConnectionClosed},
 		{"Timeout", nats.ErrTimeout, errs.ErrNATSTimeout},
 		{"Authorization", nats.ErrAuthorization, errs.ErrNATSAuthorizationViolation},
 		{"AuthExpired", nats.ErrAuthExpired, errs.ErrNATSAuthorizationViolation},

@@ -1,0 +1,170 @@
+// Copyright 2026 The Natscope Authors
+// SPDX-License-Identifier: MIT
+
+package natsgo
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats.go/jetstream"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/dmit-4884/natscope/internal/entities"
+	"github.com/dmit-4884/natscope/internal/errs"
+)
+
+// fragileClient is a client whose server can go silent, with stall, and then away, with cut.
+func fragileClient(t *testing.T, url string) (c *Client, stall *stallProxy, cut *switchProxy) {
+	t.Helper()
+	stall = newStallProxy(t, strings.TrimPrefix(url, "nats://"))
+	cut = newSwitchProxy(t, strings.TrimPrefix(stall.url, "nats://"))
+	dialed, err := NewDialer().Dial(t.Context(), &entities.SavedConnection{
+		URLs:       []string{cut.url},
+		Connection: &entities.ConnectionConfig{ConnectTimeout: new(500 * time.Millisecond)},
+		Reconnect:  &entities.ReconnectConfig{ReconnectWait: new(50 * time.Millisecond)},
+	})
+	require.NoError(t, err)
+	t.Cleanup(dialed.Close)
+	c, ok := dialed.(*Client)
+	require.True(t, ok)
+	return c, stall, cut
+}
+
+// storeLetters stores 300 messages in the stream LETTERS and 20 revisions of a key beside others in the bucket kv.
+func storeLetters(t *testing.T, url string) {
+	t.Helper()
+	js := dialClient(t, url).jetStream
+	_, err := js.CreateStream(t.Context(), jetstream.StreamConfig{Name: "LETTERS", Subjects: []string{"letters.*"}, AllowDirect: true})
+	require.NoError(t, err)
+	kv, err := js.CreateKeyValue(t.Context(), jetstream.KeyValueConfig{Bucket: "kv", History: 20})
+	require.NoError(t, err)
+	for i := range 300 {
+		_, err := js.Publish(t.Context(), fmt.Sprintf("letters.%d", i%3), []byte("x"))
+		require.NoError(t, err)
+	}
+	for i := range 20 {
+		_, err := kv.PutString(t.Context(), "key", fmt.Sprint(i))
+		require.NoError(t, err)
+		_, err = kv.PutString(t.Context(), fmt.Sprintf("other-%d", i), "x")
+		require.NoError(t, err)
+	}
+}
+
+func scanLetters(ctx context.Context, c *Client, method string) (read int, err error) {
+	for _, err := range c.ScanMessages(ctx, "LETTERS", entities.ScanOptions{FromSeq: 1, ToSeq: 300, FetchMethod: method}) {
+		if err != nil {
+			return read, err
+		}
+		read++
+	}
+	return read, nil
+}
+
+// TestClient_ReadsSayAtOnceThatTheServerIsGone loses the server while a read waits for its answer.
+func TestClient_ReadsSayAtOnceThatTheServerIsGone(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	storeLetters(t, url)
+
+	page := func(ctx context.Context, c *Client, opts entities.GetMessagesOptions) error {
+		_, err := c.GetMessages(ctx, "LETTERS", opts)
+		return err
+	}
+	for name, read := range map[string]func(ctx context.Context, c *Client) error{
+		"search through a consumer": func(ctx context.Context, c *Client) error {
+			_, err := scanLetters(ctx, c, fetchMethodConsumer)
+			return err
+		},
+		"search by number": func(ctx context.Context, c *Client) error {
+			_, err := scanLetters(ctx, c, "direct")
+			return err
+		},
+		"filtered page through a consumer": func(ctx context.Context, c *Client) error {
+			return page(ctx, c, entities.GetMessagesOptions{SubjectFilter: "letters.1", FetchMethod: fetchMethodConsumer})
+		},
+		"filtered page by number": func(ctx context.Context, c *Client) error {
+			return page(ctx, c, entities.GetMessagesOptions{SubjectFilter: "letters.1", FetchMethod: "direct"})
+		},
+		"page of an export": func(ctx context.Context, c *Client) error {
+			return page(ctx, c, entities.GetMessagesOptions{Direction: entities.DirectionForward, StartSeq: 1, Limit: 200})
+		},
+		"time through a consumer": func(ctx context.Context, c *Client) error {
+			_, err := c.SeqAtTime(ctx, "LETTERS", fetchMethodConsumer, time.Now().Add(-time.Hour))
+			return err
+		},
+		"time by number": func(ctx context.Context, c *Client) error {
+			_, err := c.SeqAtTime(ctx, "LETTERS", "direct", time.Now().Add(-time.Hour))
+			return err
+		},
+		"count of a purge": func(ctx context.Context, c *Client) error {
+			_, err := c.CountPurge(ctx, "LETTERS", entities.StreamPurgeRequest{Filter: "letters.1", Sequence: 200})
+			return err
+		},
+		"history of a key": func(ctx context.Context, c *Client) error {
+			_, err := c.GetKVKeyHistory(ctx, "kv", "key")
+			return err
+		},
+		"list of keys": func(ctx context.Context, c *Client) error {
+			_, err := c.ListKVKeys(ctx, "kv", entities.KVKeysQuery{})
+			return err
+		},
+	} {
+		// The server goes silent before the first answer, or in the middle of them.
+		for when, silentAfter := range map[string]time.Duration{"at the start": 0, "on the way": 3 * time.Millisecond} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				t.Parallel()
+				c, stall, cut := fragileClient(t, url)
+				t.Cleanup(stall.gate.Unlock)
+				if silentAfter == 0 {
+					stall.gate.Lock()
+				} else {
+					time.AfterFunc(silentAfter, stall.gate.Lock)
+				}
+				ended := make(chan error, 1)
+				go func() { ended <- read(t.Context(), c) }()
+				time.Sleep(200 * time.Millisecond)
+				cut.cutLinks()
+				lost := time.Now()
+
+				select {
+				case err := <-ended:
+					if silentAfter > 0 && err == nil {
+						return // it was through before the server went silent
+					}
+					require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
+					assert.Less(t, time.Since(lost), 6*time.Second)
+				case <-time.After(15 * time.Second):
+					t.Fatal("still waits 15 seconds after the server has gone")
+				}
+			})
+		}
+	}
+}
+
+// TestClient_AReadOutlivesAShortBreak loses the link in the middle of a read and gets it back before the read gives up.
+func TestClient_AReadOutlivesAShortBreak(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	storeLetters(t, url)
+	c, stall, cut := fragileClient(t, url)
+
+	read := 0
+	for _, err := range c.ScanMessages(t.Context(), "LETTERS", entities.ScanOptions{FromSeq: 1, ToSeq: 300, FetchMethod: "direct"}) {
+		require.NoError(t, err)
+		if read++; read > 1 {
+			continue
+		}
+		stall.gate.Lock()
+		time.AfterFunc(200*time.Millisecond, cut.cutLinks)
+		time.AfterFunc(700*time.Millisecond, func() {
+			stall.gate.Unlock()
+			cut.restore()
+		})
+	}
+	assert.Equal(t, 300, read)
+}
