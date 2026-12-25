@@ -1,6 +1,4 @@
 import { useRef, useState } from 'react'
-import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { datedFileName, downloadBlob } from '@/utils/download'
 import { toast } from '@/utils/toast'
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
@@ -8,21 +6,12 @@ import { getErrorMessage, isOutcomeUnknown } from '@/api/errors'
 import { Alert, Button, DownloadIcon, SubmitButton, UploadIcon } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import { SettingsSection } from '@/components/settings/SettingsSection'
-import { forgetMovedConnections, useConnections } from '@/contexts/connection'
-import { sharedDataChanged } from '@/hooks/sharedData'
+import { useExportWorkspace, useImportWorkspace, useWorkspacePreview, useWorkspaceSections, type WorkspaceFile } from '@/contexts/workspace'
 import { toggled } from '@/utils/toggled'
-import {
-  listSections,
-  exportWorkspace,
-  validateWorkspace,
-  importWorkspace,
-  type SectionReport,
-  type WorkspaceStrategy,
-} from '@/api/workspace'
+import type { SectionReport, WorkspaceStrategy } from '@/api/workspace'
 import { SettingsPage } from './SettingsPage'
 import { NameList, WorkspaceReport } from './WorkspaceReport'
 
-const SECTIONS_QUERY_KEY = ['workspace', 'sections'] as const
 const REPLACE_CONFIRM_WORD = 'REPLACE'
 
 /** The largest file the server reads. */
@@ -33,12 +22,6 @@ const STRATEGIES: { value: WorkspaceStrategy; label: string; effect: string }[] 
   { value: 'replace', label: 'Replace', effect: 'adds and updates what the file has, deletes the rest' },
 ]
 
-interface WorkspaceFile {
-  id: number
-  name: string
-  bytes: Uint8Array<ArrayBuffer>
-}
-
 /** What came of the last import, on the page until the next file. */
 type Outcome =
   | { status: 'done'; file: string; reports: SectionReport[] }
@@ -48,12 +31,7 @@ type Outcome =
 let filesOpened = 0
 
 export default function WorkspacePage() {
-  const queryClient = useQueryClient()
-  const { data: connections = [] } = useConnections()
-
-  // --- Sections (server state via React Query: handles StrictMode double-mount,
-  // loading, and error without a hand-rolled useEffect) ---
-  const sectionsQuery = useQuery({ queryKey: SECTIONS_QUERY_KEY, queryFn: listSections })
+  const sectionsQuery = useWorkspaceSections()
   const sections = sectionsQuery.data ?? []
   // Without what the title says of an export, such as "(no credentials)".
   const titleOf = (key: string) => (sections.find((s) => s.key === key)?.title ?? key).replace(/ \(.*\)$/, '')
@@ -81,44 +59,18 @@ export default function WorkspacePage() {
   const keys = skipped.size === 0 ? [] : sections.map((s) => s.key).filter((key) => !skipped.has(key))
   const nothingPicked = skipped.size > 0 && keys.length === 0
 
-  // A preview counts for this file, strategy and choice of sections alone. The hash leaves the bytes out.
-  const validation = useQuery({
-    queryKey: ['workspace', 'validation', file, strategy, keys],
-    queryKeyHashFn: () => `workspace-validation-${file?.id}-${strategy}-${keys.join()}`,
-    queryFn: file ? () => validateWorkspace(file.bytes, keys, strategy) : skipToken,
-    // The rows stay in place while a choice of sections is checked; a new file or strategy starts over.
-    placeholderData: (previous, query) =>
-      query?.queryKey[2] === file && query.queryKey[3] === strategy ? previous : undefined,
-    staleTime: 0,
-    gcTime: 0,
-  })
+  const validation = useWorkspacePreview(file, strategy, keys)
   const preview = validation.data
   const validating = validation.isFetching
 
-  const exportMut = useMutation({
-    mutationFn: (keys: string[]) => exportWorkspace(keys),
-    onSuccess: (bytes) => {
-      downloadBlob(new Blob([bytes], { type: 'application/json' }), datedFileName('natscope-workspace', 'json'))
-      toast.success('Workspace exported — secrets (credentials, tokens, TLS keys) were not included')
-    },
-    onError: (e) => toast.error(`Export failed: ${getErrorMessage(e)}`),
-  })
-
-  const importMut = useMutation({
-    mutationFn: (vars: { file: WorkspaceFile; keys: string[]; strat: WorkspaceStrategy; planId: string }) =>
-      importWorkspace(vars.file.bytes, vars.keys, vars.strat, vars.planId),
-    onSuccess: (reports, vars) => {
-      setOutcome({ status: 'done', file: vars.file.name, reports })
+  const exportMut = useExportWorkspace()
+  const importMut = useImportWorkspace({
+    onImported: (reports, { name }) => {
+      setOutcome({ status: 'done', file: name, reports })
       setFile(null)
     },
     onError: (e) => setOutcome({ status: isOutcomeUnknown(e) ? 'unknown' : 'refused', reason: getErrorMessage(e) }),
-    // An import can touch connections, sources, mappings, templates and settings, and with them every decoded message.
-    // The preview of the open file goes stale the same way.
-    onSettled: () => {
-      closeConfirm()
-      sharedDataChanged(queryClient, 'everything')
-      void forgetMovedConnections(queryClient, connections)
-    },
+    onSettled: closeConfirm,
   })
   const { mutateAsync: runImport } = importMut
 
@@ -162,7 +114,7 @@ export default function WorkspacePage() {
     if (!file || !preview || !canImport) return
     setOutcome(null)
     try {
-      await runImport({ file, keys, strat: strategy, planId: preview.planId })
+      await runImport({ file, keys, strategy, planId: preview.planId })
     } catch {
       /* the page shows it */
     }
