@@ -147,17 +147,17 @@ secrets:
 
 ## Docker defaults
 
-The published image sets its own environment, so port mapping works in a container with no extra flags:
+The published image sets its own environment:
 
 ```
 GRPC_WEB_ADDRESS=0.0.0.0:4280
 ALLOW_REMOTE=true
-ALLOW_INSECURE=true
 SECRETS__BACKEND=file
 STORAGE__LOCAL__DATA_DIR=/data
 LIB_DIR=/data/lib
 VAR_DIR=/data/var
 ```
 
-The container binds all its interfaces so `-p` works. Publish on `127.0.0.1` to keep it host-local, or
-set `WEB_AUTH__USERNAME` and `WEB_AUTH__PASSWORD` when it is reachable from elsewhere.
+The container binds all its interfaces so that `-p` works. The run command has to say who may reach it: `-e
+ALLOW_INSECURE=true` together with `-p 127.0.0.1:4280:4280` for this machine alone, or `WEB_AUTH__USERNAME` and
+`WEB_AUTH__PASSWORD` for a network. See [remote access](/reference/remote-access#in-docker).

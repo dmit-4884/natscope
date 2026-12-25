@@ -18,6 +18,9 @@ WEB_AUTH__USERNAME=admin WEB_AUTH__PASSWORD=change-me natscope
 Empty or whitespace-only credentials do not satisfy the gate. `ALLOW_INSECURE=true` skips the auth
 requirement and logs a warning. Read [Remote access](/reference/remote-access) before you use it.
 
+A container that stops right after `docker run` has the same cause: add `-e ALLOW_INSECURE=true` next to
+`-p 127.0.0.1:4280:4280`, or set the two credentials.
+
 ## The UI returns 404
 
 This affects builds from source only. The React app is embedded from `web/dist` at compile time,

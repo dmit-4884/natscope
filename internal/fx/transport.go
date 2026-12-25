@@ -159,6 +159,10 @@ func AsMCPToolset(f any) any {
 const remoteRisk = "anyone who can reach it can act through your saved connections: read and publish messages, " +
 	"delete streams, purge buckets"
 
+// dockerAdvice is for a container, which binds every interface so that its port can be published.
+const dockerAdvice = "In Docker, for this machine alone:  docker run -p 127.0.0.1:4280:4280 -e ALLOW_INSECURE=true ...\n" +
+	"In Docker, for a network:  docker run -p 4280:4280 -e WEB_AUTH__USERNAME=<name> -e WEB_AUTH__PASSWORD=<password> ..."
+
 // newConnectTransport builds the unified Connect transport and wires lifecycle hooks.
 func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport.Transport, error) {
 	lgr := slog.Default().With(slogx.Module("transport:connect"))
@@ -176,8 +180,8 @@ func newConnectTransport(cfg *appconfig.Config, lc fx.Lifecycle) (*grpctransport
 			return nil, fmt.Errorf(
 				"refusing to bind %s without authentication: %s. Set webAuth (WEB_AUTH__USERNAME, WEB_AUTH__PASSWORD), "+
 					"or allowInsecure: true (env ALLOW_INSECURE=true) to accept the risk. The listener has no TLS: "+
-					"put a reverse proxy that terminates it in front",
-				cfg.GRPCWebAddress, remoteRisk)
+					"put a reverse proxy that terminates it in front.\n%s",
+				cfg.GRPCWebAddress, remoteRisk, dockerAdvice)
 		}
 		if !cfg.WebAuth.Enabled() {
 			lgr.Warn("listener is exposed beyond loopback WITHOUT authentication (allowInsecure=true): "+remoteRisk,

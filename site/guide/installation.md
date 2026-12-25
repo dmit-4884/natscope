@@ -22,11 +22,14 @@ natscope
 ## Docker
 
 ```bash
-docker run -d -p 127.0.0.1:4280:4280 -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
+docker run -d -p 127.0.0.1:4280:4280 -e ALLOW_INSECURE=true -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
 ```
 
-Publishing on `127.0.0.1` keeps the UI host-local: the container itself binds all its interfaces so that
-`-p` port mapping works. The image runs as a non-root user, stores everything in `/data`, and uses the
+The container binds all its interfaces so that `-p` works, and Natscope refuses such a bind without a login unless
+`ALLOW_INSECURE=true` accepts it. Publishing on `127.0.0.1` keeps the port on this machine. To open it to a network, replace
+both with `-p 4280:4280` and a login, as [remote access](/reference/remote-access#in-docker) shows.
+
+The image runs as a non-root user, stores everything in `/data`, and uses the
 encrypted file vault for secrets because containers have no OS keychain.
 
 ## Binary

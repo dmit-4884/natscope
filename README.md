@@ -28,8 +28,10 @@ natscope
 ```
 
 ```bash
-docker run -d -p 127.0.0.1:4280:4280 -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
+docker run -d -p 127.0.0.1:4280:4280 -e ALLOW_INSECURE=true -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
 ```
+
+`ALLOW_INSECURE=true` lets the container listen without a login, and `127.0.0.1` in `-p` keeps the port on this machine.
 
 Open <http://localhost:4280> and add a connection. Natscope binds to loopback; read
 [remote access](https://natscope.app/reference/remote-access) before you open it to a network.

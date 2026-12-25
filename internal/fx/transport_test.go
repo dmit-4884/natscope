@@ -44,6 +44,24 @@ func TestNewHTTPServer_WideBindRequiresAllowInsecure(t *testing.T) {
 	}
 }
 
+// TestNewConnectTransport_RefusalTellsWhatToAdd starts on every interface without a login: the refusal holds the settings and
+// the arguments of docker run that solve it.
+func TestNewConnectTransport_RefusalTellsWhatToAdd(t *testing.T) {
+	t.Parallel()
+	cfg := &appconfig.Config{GRPCWebAddress: "0.0.0.0:4280", AllowRemote: true}
+
+	_, err := newConnectTransport(cfg, fxtest.NewLifecycle(t))
+
+	require.ErrorContains(t, err, "refusing to bind 0.0.0.0:4280 without authentication")
+	require.ErrorContains(t, err, "ALLOW_INSECURE=true")
+	require.ErrorContains(t, err, "docker run -p 127.0.0.1:4280:4280 -e ALLOW_INSECURE=true")
+	require.ErrorContains(t, err, "docker run -p 4280:4280 -e WEB_AUTH__USERNAME=<name> -e WEB_AUTH__PASSWORD=<password>")
+
+	cfg.AllowInsecure = true
+	_, err = newConnectTransport(cfg, fxtest.NewLifecycle(t))
+	require.NoError(t, err)
+}
+
 // TestNewHTTPServer_NotConfiguredReturnsNil checks that a missing http section is a no-op.
 func TestNewHTTPServer_NotConfiguredReturnsNil(t *testing.T) {
 	srv, err := newHTTPServer(&appconfig.Config{}, nil, nil)

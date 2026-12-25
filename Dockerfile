@@ -74,12 +74,14 @@ RUN printf '#!/bin/sh\nset -e\nexec /opt/bin/%s "$@"\n' "${APP_NAME}" > /entrypo
 RUN addgroup -S natscope && adduser -S -G natscope -h /home/natscope natscope && \
     mkdir -p /data && chown natscope:natscope /data
 
-# File vault + all-interfaces bind. Fail-closed: won't start without
-# WEB_AUTH__USERNAME/PASSWORD or ALLOW_INSECURE=true. -p 127.0.0.1:4280:4280 keeps it local.
+# -p reaches only a bind to all interfaces. Natscope refuses that without WEB_AUTH__USERNAME and WEB_AUTH__PASSWORD, or
+# ALLOW_INSECURE=true next to -p 127.0.0.1:4280:4280, which keeps the port on the host.
 ENV GRPC_WEB_ADDRESS=0.0.0.0:4280 \
     ALLOW_REMOTE=true \
     SECRETS__BACKEND=file \
-    STORAGE__LOCAL__DATA_DIR=/data
+    STORAGE__LOCAL__DATA_DIR=/data \
+    LIB_DIR=/data/lib \
+    VAR_DIR=/data/var
 
 USER natscope
 VOLUME ["/data"]

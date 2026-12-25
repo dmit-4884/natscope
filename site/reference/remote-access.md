@@ -30,12 +30,29 @@ Both basic-auth values must be non-empty. Whitespace does not count.
 ## The insecure override
 
 `ALLOW_INSECURE=true` lets the server start on a non-loopback bind with no basic auth. It logs a
-prominent warning and leaves the API open to anyone who can route to it. The published Docker image sets
-it, because the container binds all its interfaces for `-p` mapping to work; that is why the run command
-publishes on `127.0.0.1`.
+prominent warning and leaves the API open to anyone who can route to it.
 
 The optional internal HTTP server (health, metrics, pprof) needs both `ALLOW_REMOTE=true` and
 `ALLOW_INSECURE=true` for a non-loopback bind, and pprof stays off there.
+
+## In Docker
+
+The container binds all its interfaces, because `-p` reaches no other bind, and the image sets `ALLOW_REMOTE=true` for that.
+The rest is up to the run command. For this machine alone, publish on `127.0.0.1` and accept a listener without a login:
+
+```bash
+docker run -d -p 127.0.0.1:4280:4280 -e ALLOW_INSECURE=true \
+  -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
+```
+
+For a network, set a login instead:
+
+```bash
+docker run -d -p 4280:4280 -e WEB_AUTH__USERNAME=admin -e WEB_AUTH__PASSWORD=change-me \
+  -v natscope-data:/data ghcr.io/dmit-4884/natscope:latest
+```
+
+With neither, the container stops at the start, and `docker logs` shows what to add.
 
 ## Host names
 
