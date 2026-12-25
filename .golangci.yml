@@ -1,7 +1,7 @@
 version: "2"
 run:
   concurrency: 4
-  go: "1.26"
+  go: "1.27"
   tests: false
   allow-parallel-runners: false
 linters:
@@ -121,17 +121,6 @@ linters:
       checks:
         - all
         - -ST1003
-    varnamelen:
-      ignore-names:
-        - err
-        - ch
-        - ok
-      ignore-type-assert-ok: true
-      ignore-map-index-ok: true
-      ignore-chan-recv-ok: true
-      ignore-decls:
-        - i int
-        - ch chan
   exclusions:
     generated: lax
     presets:

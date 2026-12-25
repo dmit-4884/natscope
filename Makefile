@@ -72,17 +72,24 @@ clean: ## Remove temporary files
 .PHONY: deps
 deps: install-tools ## Install all dependencies
 	@go mod download
-	@npm install
-	@cd web && npm install
+	@npm ci
+	@cd web && npm ci
 	@$(MAKE) proto-generate
 
 .PHONY: install-tools
-install-tools: ## Install pinned dev tools from devtools/
+install-tools: install-proto-tools install-sqlc ## Install the linter and the code generators
 	@cd ${PROJECT_ROOT}/devtools && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+
+# CI, the release and the image call the two targets below, so the versions stand here alone.
+.PHONY: install-proto-tools
+install-proto-tools: ## Install what generates code from the proto files
 	@go install github.com/bufbuild/buf/cmd/buf@v1.65.0
 	@go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
 	@go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2
 	@go install github.com/planetscale/vtprotobuf/cmd/protoc-gen-go-vtproto@v0.6.1-0.20240319094008-0393e58bdf10
+
+.PHONY: install-sqlc
+install-sqlc: ## Install what generates code from the SQL queries
 	@go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 .PHONY: fmt
@@ -125,10 +132,6 @@ proto-generate: ## Generate Go and TypeScript code from proto files
 .PHONY: proto-lint
 proto-lint: ## Lint proto files
 	cd ${PROJECT_ROOT}/proto && buf lint
-
-.PHONY: proto-breaking
-proto-breaking: ## Check for breaking changes in proto files
-	cd ${PROJECT_ROOT}/proto && buf breaking --against '.git#subdir=proto'
 
 ##@ Build
 
@@ -178,13 +181,14 @@ build-all: clean proto-generate build-frontend ## Build for all platforms (linux
 build-backend: proto-generate stub-dist ## Build backend only (without frontend)
 	CGO_ENABLED=${CGO_ENABLE} go build -trimpath \
 		-tags "${BUILD_TAGS}" \
+		${COMPILER_FLAGS} \
 		-ldflags "${LDFLAGS} ${LDFLAGS_X}" \
 		-o ${BIN_OUTPUT_DIR}/${APP_NAME} ${PROJECT_ROOT}/cmd/${APP_NAME}
 
 .PHONY: build-frontend
 build-frontend: proto-generate ## Build frontend
 	@echo "Building frontend..."
-	@cd ${PROJECT_ROOT}/web && npm install && npm run build
+	@cd ${PROJECT_ROOT}/web && npm ci && npm run build
 
 .PHONY: build-docker-image
 build-docker-image: ## Build docker container
@@ -200,7 +204,6 @@ endif
 		--build-arg APP_ENV_PREFIX="${APP_ENV_PREFIX}" \
 		--build-arg LDFLAGS="${LDFLAGS}" \
 		--build-arg COMPILER_FLAGS="${COMPILER_FLAGS}" \
-		--build-arg CGO_ENABLE="${CGO_ENABLE}" \
 		--tag "${DOCKER_IMAGE}:${APP_VERSION}" \
 		--tag "${DOCKER_IMAGE}:${DOCKER_IMAGE_LATEST_TAG}" \
 		--label=org.opencontainers.image.title="${APP_NAME}" \

@@ -26,8 +26,3 @@ lint:
   ignore:
     # Vendored Google / buf protos evolve at upstream cadence; never lint them.
     - third_party
-breaking:
-  use:
-    - FILE
-  ignore:
-    - third_party

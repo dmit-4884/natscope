@@ -1,5 +1,8 @@
-# Build stage
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+# Go for the build stage
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
+
+# Build stage; the Node version is that of web/.nvmrc
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 ARG LDFLAGS
 ARG COMPILER_FLAGS
@@ -8,11 +11,12 @@ ARG APP_VERSION_COMMIT
 ARG APP_ENV_PREFIX
 ARG TARGETOS
 ARG TARGETARCH
-ARG CGO_ENABLE
+
+COPY --from=go /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:/root/go/bin:$PATH
 
 # Install build dependencies
-RUN apk update && \
-    apk add --no-cache bash git make nodejs npm
+RUN apk add --no-cache bash git make
 
 # Set working directory
 WORKDIR /app
@@ -21,12 +25,9 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 
-# Install the proto codegen toolchain: generated Go/TS code is not tracked in git
-# and must be regenerated before building (versions match Makefile install-tools)
-RUN go install github.com/bufbuild/buf/cmd/buf@v1.65.0 && \
-    go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11 && \
-    go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2 && \
-    go install github.com/planetscale/vtprotobuf/cmd/protoc-gen-go-vtproto@v0.6.1-0.20240319094008-0393e58bdf10
+# Generated Go and TypeScript code is not tracked in git, so the build makes it
+COPY Makefile ./
+RUN make install-proto-tools
 
 # Copy the rest of the source code
 COPY ./ ./
@@ -47,7 +48,6 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH \
     APP_VERSION=${APP_VERSION} \
     APP_VERSION_COMMIT=${APP_VERSION_COMMIT} \
     APP_ENV_PREFIX=${APP_ENV_PREFIX} \
-    CGO_ENABLE=${CGO_ENABLE} \
     BIN_OUTPUT_DIR=./bin \
     make build-backend
 
