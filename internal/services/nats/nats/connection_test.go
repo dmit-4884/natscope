@@ -15,7 +15,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
-	connectionsStorage "github.com/dmit-4884/natscope/internal/storages/connections"
+	connectionsstorage "github.com/dmit-4884/natscope/internal/storages/connections"
 )
 
 type fakeClient struct {
@@ -35,7 +35,7 @@ func (d *fakeDialer) Dial(context.Context, *entities.SavedConnection) (natsclien
 }
 
 type fakeStore struct {
-	connectionsStorage.Storage
+	connectionsstorage.Storage
 	saved entities.SavedConnection
 }
 
@@ -52,7 +52,7 @@ func TestLinkDown_FollowsThePooledConnection(t *testing.T) {
 
 	assert.False(t, svc.LinkDown("conn"), "a connection that is not pooled is not reported")
 
-	_, err := svc.client(t.Context(), "conn")
+	_, err := svc.pool.Client(t.Context(), "conn")
 	require.NoError(t, err)
 	assert.False(t, svc.LinkDown("conn"))
 
@@ -64,6 +64,6 @@ func TestClient_IsNotDialedWithoutItsLostSecrets(t *testing.T) {
 	t.Parallel()
 	svc := New(&fakeDialer{client: &fakeClient{}}, fakeStore{saved: entities.SavedConnection{SecretsMissing: true}})
 
-	_, err := svc.client(t.Context(), "conn")
+	_, err := svc.pool.Client(t.Context(), "conn")
 	require.ErrorIs(t, err, errs.ErrConnectionSecretsMissing)
 }

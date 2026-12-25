@@ -12,7 +12,7 @@ import (
 
 // GetStreamRelations returns which streams source, mirror or republish into which.
 func (s *Service) GetStreamRelations(ctx context.Context, connectionID string) (*entities.StreamRelations, error) {
-	c, err := s.client(ctx, connectionID)
+	c, err := s.pool.Client(ctx, connectionID)
 	if err != nil {
 		return nil, err
 	}

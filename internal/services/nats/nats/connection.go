@@ -14,7 +14,7 @@ import (
 // EnsureWritable returns [errs.ErrConnectionReadOnly] for a read-only connection, so a write is refused before
 // anything is prepared for it.
 func (s *Service) EnsureWritable(ctx context.Context, connectionID string) error {
-	c, err := s.client(ctx, connectionID)
+	c, err := s.pool.Client(ctx, connectionID)
 	if err != nil {
 		return err
 	}
@@ -30,7 +30,7 @@ func (s *Service) GetConnectionHealth(ctx context.Context, connectionID string) 
 		return c.Health(ctx)
 	}
 
-	c, err := s.client(ctx, connectionID)
+	c, err := s.pool.Client(ctx, connectionID)
 	if err != nil {
 		return nil, err
 	}

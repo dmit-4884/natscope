@@ -11,12 +11,10 @@ import (
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
-	connectionsStorage "github.com/dmit-4884/natscope/internal/storages/connections"
+	connectionsstorage "github.com/dmit-4884/natscope/internal/storages/connections"
 )
 
-// Service resolves a connection ID to a live [natsclient.Client] via the pool
-// and delegates every operation to it. All SDK usage and error translation
-// live in the client implementation; this layer is pure orchestration.
+// Service keeps the pool of live connections and what is known of them. The operations of NATS are the client's: see [As].
 type Service struct {
 	pool *natsclient.Pool
 
@@ -27,7 +25,7 @@ type Service struct {
 // New creates a new NATS service backed by the given dialer and connection
 // storage. Connections are established lazily on first use; the storage stays
 // a service-layer dependency and reaches the pool only as a config resolver.
-func New(dialer natsclient.Dialer, connStore connectionsStorage.Storage) *Service {
+func New(dialer natsclient.Dialer, connStore connectionsstorage.Storage) *Service {
 	source := func(ctx context.Context, id string) (*entities.SavedConnection, error) {
 		conn, err := connStore.Get(ctx, id)
 		if err == nil && conn.SecretsMissing {
@@ -41,7 +39,7 @@ func New(dialer natsclient.Dialer, connStore connectionsStorage.Storage) *Servic
 	}
 }
 
-// As gives the clients of s in the role that narrow picks, such as func(c natsclient.Client) natsclient.KVStore { return c }.
+// As gives the clients of s in the role that narrow picks, such as func(c natsclient.Client) natsclient.KVReader { return c }.
 // It is the only way from the pool to a consumer, so what the pool puts around a client holds for every role.
 func As[Role any](s *Service, narrow func(natsclient.Client) Role) natssvc.ClientAs[Role] {
 	return func(ctx context.Context, connectionID string) (Role, error) {
@@ -52,11 +50,6 @@ func As[Role any](s *Service, narrow func(natsclient.Client) Role) natssvc.Clien
 		}
 		return narrow(c), nil
 	}
-}
-
-// client returns a live client for the connection ID.
-func (s *Service) client(ctx context.Context, connectionID string) (natsclient.Client, error) {
-	return s.pool.Client(ctx, connectionID)
 }
 
 // DisconnectFromPool closes and removes a live connection from the in-memory
@@ -70,7 +63,6 @@ func (s *Service) Close() {
 	s.pool.Close()
 }
 
-// Compile-time checks that Service satisfies every segregated NATS role.
 var (
 	_ natssvc.ConnectionManager = (*Service)(nil)
 	_ natssvc.RelationsReader   = (*Service)(nil)

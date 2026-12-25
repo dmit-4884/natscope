@@ -45,7 +45,7 @@ func assertGRPCError(t *testing.T, err error, wantCode codes.Code, wantReason st
 	}
 }
 
-// TestConvert covers the dictionary; raw NATS SDK sentinels are tested in services/nats (already wrapped into domain sentinels by the time they reach here).
+// TestConvert covers the dictionary. How the errors of the SDK become these is tested in natsclient/natsgo.
 func TestConvert(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

@@ -118,8 +118,7 @@ var domainErrors = []struct {
 	}},
 	{errs.ErrSettingsNotFound, errorMapping{codes.NotFound, "settings not found", "SETTINGS_NOT_FOUND"}},
 
-	// NATS — common (not copied into 8+ converters); SDK sentinels translated to
-	// these in services/nats so the transport stays SDK-agnostic.
+	// NATS. natsclient/natsgo translates the errors of the SDK into these.
 	{errs.ErrNATSAuthorizationViolation, errorMapping{codes.Unauthenticated, "nats authorization violation", "NATS_AUTHORIZATION_VIOLATION"}},
 	{errs.ErrNATSConnectionClosed, errorMapping{codes.Unavailable, "nats connection closed", "NATS_CONNECTION_CLOSED"}},
 	{errs.ErrNATSConnectionFailed, errorMapping{codes.Unavailable, "nats server unavailable", "NATS_CONNECTION_FAILED"}},
@@ -257,8 +256,7 @@ func Convert(ctx context.Context, err error) error {
 		return statusFromMapping(out)
 	}
 
-	// Structured JetStream API error: services/nats wraps it into
-	// *errs.NATSAPIError to keep this SDK-agnostic.
+	// A JetStream API error without a sentinel of its own.
 	if apiErr, ok := errors.AsType[*errs.NATSAPIError](err); ok && apiErr != nil {
 		return statusFromAPIError(apiErr)
 	}

@@ -9,8 +9,7 @@ import (
 	"strings"
 )
 
-// Connection-level domain sentinels from the [services/nats] pool; SDK
-// sentinels they shadow never escape that package.
+// Sentinels of a connection. natsclient/natsgo translates the errors of the SDK into them, and none of the SDK leaves it.
 var (
 	// ErrNATSConnectionClosed connection closed when a call asked for it (pool
 	// stopped, or SDK ConnectionClosed/Draining).
@@ -31,8 +30,7 @@ var (
 	ErrNATSAuthorizationViolation = errors.New("nats: authorization violation")
 )
 
-// JetStream domain errors wrapping jetstream.Err* at the [services/nats]
-// boundary so transport never imports the SDK.
+// Sentinels of JetStream, which natsclient/natsgo puts in the place of jetstream.Err*.
 var (
 	ErrStreamNotFound      = errors.New("nats: stream not found")
 	ErrStreamNameInUse     = errors.New("nats: stream name already in use")
@@ -235,8 +233,7 @@ func (e *NATSValidationError) Unwrap() error {
 	return e.Cause
 }
 
-// NATSAPIError is the [services/nats] domain form of a structured JetStream
-// API error, kept so transport never imports the SDK.
+// NATSAPIError is a structured error of the JetStream API, as natsclient/natsgo passes it on without the type of the SDK.
 type NATSAPIError struct {
 	// Code is the NATS-server HTTP-style status code (RFC 9110 subset).
 	Code int
