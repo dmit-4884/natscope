@@ -10,7 +10,7 @@
 #  # Default value: true
 #  enabled: true
 #
-#  # <bool> Register publish_message, the only tool that writes to NATS.
+#  # <bool> Register publish_message and request_message, the tools that send to NATS.
 #  # Env: MCP__ALLOW_WRITES
 #  # Default value: false
 #  allowWrites: false

@@ -90,7 +90,7 @@ function DensityPreview() {
   const headerPad = density === 'comfortable' ? 'py-2' : 'py-1'
 
   return (
-    <PreviewCard context="Affects all lists app-wide (CSS density variables)">
+    <PreviewCard context="Stream → Messages, and Subscribe">
       <div className="flex items-center justify-between mb-3">
         <OptionToggle
           value={density}
@@ -221,7 +221,7 @@ function JsonIndentPreview() {
   const formatted = useMemo(() => JSON.stringify(JSON_SAMPLE, null, indent), [indent])
 
   return (
-    <PreviewCard context="Message detail → Decoded / JSON viewer (collapsed nodes)">
+    <PreviewCard context="Message → Decoded, and the JSON you copy">
       <div className="flex items-center justify-between mb-2">
         <OptionToggle
           value={indent}
@@ -438,11 +438,8 @@ function DefaultViewModePreview() {
         <div className="px-3 py-1.5 bg-surface-secondary border-t border-border flex items-center justify-between text-2xs text-content-secondary">
           {mode === 'history' ? (
             <>
-              <span>Page 1 of 20</span>
-              <span className="flex items-center gap-3">
-                <span className="text-content-muted">← Prev</span>
-                <span className="text-accent">Next →</span>
-              </span>
+              <span>Showing {plural(messages.length, 'message')}.</span>
+              <span className="text-accent">Load more</span>
             </>
           ) : (
             <>

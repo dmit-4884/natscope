@@ -45,7 +45,7 @@ export function MessageFetchPolicySection({ value, onChange, isOpen, onToggle, o
         />
       </Field>
 
-      <Field label="Default direction" description="Initial sort direction for history" helpKey="messages.defaultDirection" onHelp={onHelp}>
+      <Field label="Default direction" description="Order of the messages in History" helpKey="messages.defaultDirection" onHelp={onHelp}>
         <Dropdown
           size="sm"
           value={value.defaultDirection ?? 'backward'}

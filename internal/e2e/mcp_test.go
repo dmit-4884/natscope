@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -439,6 +441,15 @@ func TestMCPProtoPublishAndDecode(t *testing.T) {
 	t.Run("write tool is exposed", func(t *testing.T) {
 		assert.Contains(t, toolNames(t, cs), "publish_message")
 		assert.Contains(t, toolNames(t, cs), "request_message")
+		for _, file := range []string{"../../configs/mcp.yaml", "../../site/reference/configuration.md", "../../site/guide/mcp.md"} {
+			text, err := os.ReadFile(file)
+			require.NoError(t, err)
+			for _, tool := range toolNames(t, cs) {
+				if !slices.Contains(readOnlyTools, tool) {
+					assert.Contains(t, string(text), tool, "%s names every tool that sends to NATS", file)
+				}
+			}
+		}
 		assert.NotContains(t, cs.InitializeResult().Instructions, "read-only")
 	})
 

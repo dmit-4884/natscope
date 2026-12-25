@@ -25,7 +25,7 @@ Stream: ORDERS  (1,000,000 messages)
   ...
   GetMsg(seq=999550)
 
-  → 50 messages loaded in ~20ms (20 parallel fetches)
+  → 50 messages, several requests at a time
 \`\`\`
 
 ---
@@ -58,12 +58,12 @@ Larger portions take more memory in the browser, smaller ones more clicks.`,
   },
   'messages.defaultDirection': {
     title: 'Default Direction',
-    body: `Initial sort order when you open a stream.
+    body: `The order of the messages in History.
 
 **Backward** (default) — newest message first.
 **Forward** — oldest message first.
 
-You can always toggle direction in the toolbar — this setting only controls the default.`,
+A jump to a time reads oldest first whatever you choose here.`,
   },
   'messages.maxPayloadBytesInList': {
     title: 'Preview Payload Cap',
@@ -71,11 +71,10 @@ You can always toggle direction in the toolbar — this setting only controls th
 
 \`\`\`
 0      load every payload whole
-4      the first 4 KB of each
-64     the most you can set
+4      the first 4 KB of each (default)
 \`\`\`
 
-A small cap keeps streams with large messages quick. History does not decode a protobuf message above the cap until you open it.`,
+A small cap keeps streams with large messages quick. History does not decode a protobuf message of more than eight times the cap until you open it.`,
   },
   'messages.detectTypes': {
     title: 'Detect Message Types',
@@ -102,7 +101,7 @@ The limit is for the screen only. In Realtime the skipped messages stay in the s
   },
   'display.density': {
     title: 'Density',
-    body: `Controls row height and padding in message lists.
+    body: `Row height and padding of the messages of a stream and of Subscribe. Other lists keep their size.
 
 **Comfortable** (default) — 52px rows, more whitespace · ~12 messages visible on a 1080p screen.
 
@@ -117,7 +116,7 @@ The limit is for the screen only. In Realtime the skipped messages stay in the s
   },
   'display.timestampFormat': {
     title: 'Timestamp Format',
-    body: `How timestamps appear in the message list.
+    body: `How History shows when a message was received. Live views show the time to the millisecond.
 
 **Relative** (default) — human-friendly, auto-updates ("3s ago", "2m ago").
 **Absolute** — day, month, year and time ("22.12.26 14:05:09"), fixed at the message receive time.

@@ -31,8 +31,8 @@ Five collapsible sections.
   create consumers.
 - **Default page size**: 25, 50, 100, 250 or 500
 - **Default direction**: Backward or Forward
-- **Preview payload cap (KB)**: how much of a large payload the list preview renders before you ask for
-  the whole thing
+- **Preview payload cap (KB)**: how much of a large payload the list loads before you ask for the whole thing, `0` for
+  all of it
 - **Detect message types**: decode binary payloads on unmapped subjects as the Protobuf type that fits
   them best. See [Type detection](/guide/protobuf#type-detection).
 
@@ -43,7 +43,7 @@ Five collapsible sections.
 
 ### Display
 
-- **Density**: Comfortable or Compact
+- **Density**: Comfortable or Compact rows for the messages of a stream and of Subscribe
 - **Default view mode**: History or Realtime
 - **Timestamp format**: Relative, Absolute or ISO 8601
 - **JSON indent size**: 2 or 4 spaces

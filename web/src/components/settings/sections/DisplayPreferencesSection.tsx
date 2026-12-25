@@ -19,7 +19,7 @@ export function DisplayPreferencesSection({ value, onChange, isOpen, onToggle, o
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <Field label="Density" description="Visual density of message lists" helpKey="display.density" onHelp={onHelp}>
+      <Field label="Density" description="Row height of the messages of a stream and of Subscribe" helpKey="display.density" onHelp={onHelp}>
         <Dropdown
           size="sm"
           value={value.density ?? 'comfortable'}
