@@ -68,7 +68,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       getRecentCommands: () => get().recentCommands,
     }),
     {
-      name: 'natscope-preferences',
+      name: 'natscope:preferences',
       storage: createJSONStorage(() => persistStorage),
       onRehydrateStorage: () => (state) => {
         if (!state) return

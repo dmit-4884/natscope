@@ -116,7 +116,7 @@ describe('StreamRelationsTab', () => {
   })
 
   it('keeps a moved details panel in place across links until docked back', async () => {
-    vi.mocked(localStore.get).mockImplementation((key) => (key === 'nats_relations_details_position' ? '{"x":40,"y":60}' : null))
+    vi.mocked(localStore.get).mockImplementation((key) => (key === 'natscope:relations-details-position' ? '{"x":40,"y":60}' : null))
     mockedGet.mockResolvedValue(relations)
     renderTab()
 
@@ -128,7 +128,7 @@ describe('StreamRelationsTab', () => {
 
     fireEvent.doubleClick(screen.getByTestId('relation-details-handle'))
     expect(screen.getByTestId('relation-details').style.left).toBe('')
-    expect(localStore.remove).toHaveBeenCalledWith('nats_relations_details_position')
+    expect(localStore.remove).toHaveBeenCalledWith('natscope:relations-details-position')
   })
 
   it('limits the graph by depth and remembers it', async () => {
@@ -146,7 +146,7 @@ describe('StreamRelationsTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Decrease depth' }))
     fireEvent.click(screen.getByRole('button', { name: 'Decrease depth' }))
     expect(screen.getByText('2 nodes · 1 link')).toBeInTheDocument()
-    expect(localStore.set).toHaveBeenLastCalledWith('nats_relations_depth', '1')
+    expect(localStore.set).toHaveBeenLastCalledWith('natscope:relations-depth', '1')
   })
 
   it('hides a link type from the legend', async () => {

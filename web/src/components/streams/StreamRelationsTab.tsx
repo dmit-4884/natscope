@@ -12,7 +12,7 @@ import type { StreamViewOutletContext } from './StreamView'
 import { layoutGraph, neighborhood } from './relations/graph'
 import { RelationsCanvas } from './relations/RelationsCanvas'
 
-const DEPTH_KEY = 'nats_relations_depth'
+const DEPTH_KEY = 'natscope:relations-depth'
 const DEFAULT_DEPTH = 3
 const MIN_DEPTH = 1
 const MAX_DEPTH = 10

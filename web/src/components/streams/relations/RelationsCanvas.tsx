@@ -16,7 +16,7 @@ const ZOOM_STEP = 1.25
 const PAN_STEP = 60
 const GRID = 20
 const MIN_GRID_PX = 10
-const DETAILS_POSITION_KEY = 'nats_relations_details_position'
+const DETAILS_POSITION_KEY = 'natscope:relations-details-position'
 
 function storedDetailsPosition(): PanelPosition | null {
   try {
