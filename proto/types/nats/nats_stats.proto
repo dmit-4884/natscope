@@ -3,7 +3,6 @@ package natscope.types.nats;
 option go_package = "github.com/dmit-4884/natscope/proto/gen/types/nats;natspb";
 
 import "google/api/field_behavior.proto";
-import "google/protobuf/timestamp.proto";
 
 // Defines the NATS server information and cluster topology.
 message ServerInfo {
