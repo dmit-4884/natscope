@@ -178,9 +178,10 @@ func (c *Client) countRange(ctx context.Context, stream jetstream.Stream, filter
 
 // pendingFrom counts the matches of filter from seq on.
 func (c *Client) pendingFrom(ctx context.Context, stream jetstream.Stream, filter string, seq uint64) (uint64, error) {
-	consumer, release, err := c.readConsumer(ctx, stream, browseConsumer(filter, seq))
+	cfg := browseConsumer(filter, seq)
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return 0, wrapErr(noAnswer(err))
+		return 0, anyConsumer(noAnswer(err), cfg.Name)
 	}
 	release()
 	return consumer.CachedInfo().NumPending, nil
@@ -216,9 +217,10 @@ func (c *Client) readWindowOnce(
 	window browseWindow,
 	wait time.Duration,
 ) ([]*entities.Message, error) {
-	consumer, release, err := c.readConsumer(ctx, stream, browseConsumer(read.filter, window.start))
+	cfg := browseConsumer(read.filter, window.start)
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return nil, wrapErr(err)
+		return nil, anyConsumer(err, cfg.Name)
 	}
 	defer release()
 	if ci := consumer.CachedInfo(); ci != nil && ci.NumPending == 0 {

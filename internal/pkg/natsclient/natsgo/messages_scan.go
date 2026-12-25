@@ -141,9 +141,10 @@ func (c *Client) scanConsumerFrom(
 	wait time.Duration,
 	take func(*entities.Message) bool,
 ) (next uint64, ok bool, err error) {
-	consumer, release, err := c.readConsumer(ctx, stream, browseConsumer(opts.SubjectFilter, from))
+	cfg := browseConsumer(opts.SubjectFilter, from)
+	consumer, release, err := c.readConsumer(ctx, stream, cfg)
 	if err != nil {
-		return 0, false, err
+		return 0, false, anyConsumer(err, cfg.Name)
 	}
 	defer release()
 	if info := consumer.CachedInfo(); info != nil && info.NumPending == 0 {

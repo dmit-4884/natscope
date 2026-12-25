@@ -75,14 +75,13 @@ import { getMessages, searchMessages } from '@/api/messages'
 import { streamFeed } from '@/contexts/live'
 import UnifiedMessageList from './UnifiedMessageList'
 
-function streamNotFoundError(): ConnectError {
-  const err = new ConnectError('stream not found', Code.NotFound)
-  err.details = [{
-    type: ErrorInfoSchema.typeName,
-    value: toBinary(ErrorInfoSchema, create(ErrorInfoSchema, { reason: 'NATS_STREAM_NOT_FOUND' })),
-  }]
+function failure(message: string, code: Code, reason: string, metadata: Record<string, string> = {}): ConnectError {
+  const err = new ConnectError(message, code)
+  err.details = [{ type: ErrorInfoSchema.typeName, value: toBinary(ErrorInfoSchema, create(ErrorInfoSchema, { reason, metadata })) }]
   return err
 }
+
+const streamNotFoundError = () => failure('stream not found', Code.NotFound, 'NATS_STREAM_NOT_FOUND')
 
 const inRouter = (ui: ReactElement) => <MemoryRouter initialEntries={['/c/conn-1/streams/S/messages']}>{ui}</MemoryRouter>
 
@@ -293,6 +292,18 @@ describe('UnifiedMessageList errors', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(screen.getByText('Stream not found')).toBeInTheDocument()
     expect(await screen.findByText(/WorkQueue stream:/)).toBeInTheDocument()
+  })
+
+  it('names the right History lacks, and the way without it', async () => {
+    fixtures.messagesError = failure('no permission', Code.PermissionDenied, 'NATS_PERMISSION_VIOLATION', { operation: 'publish', subject: '$JS.API.CONSUMER.CREATE.S.>' })
+    renderList()
+    expect(await screen.findByText('publish to $JS.API.CONSUMER.CREATE.S.>')).toBeInTheDocument()
+    expect(screen.getByText(/set the fetch method to Direct in Preferences/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fixtures.messagesError = null
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText('No messages found')).toBeInTheDocument()
   })
 })
 

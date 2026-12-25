@@ -93,7 +93,10 @@ func (c *Client) fetchPull(ctx context.Context, consumer jetstream.Consumer, n i
 			}
 		})
 	})
-	return pulled, noAnswer(err)
+	if err != nil {
+		return pulled, anyConsumer(noAnswer(err), info.Name)
+	}
+	return pulled, nil
 }
 
 // drained tells what a pull that brought nothing means: lost reports that the server sent more than the received

@@ -10,7 +10,7 @@ import { historyId, sequenceLabel } from '@/shared/domain/sequence'
 import type { DeletedMessage, FilterValues, SelectedMessage } from '@/types/messages'
 import { useStreamBookmarks } from '@/contexts/bookmarks'
 import { useConnectionPaths } from '@/contexts/connection'
-import { getErrorMessage } from '@/api/errors'
+import { getAccessDenial, getErrorMessage } from '@/api/errors'
 import { formatDateTime } from '@/utils/formatters'
 import { Alert, Button, StaleNotice } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
@@ -33,6 +33,7 @@ import {
   MessagesLoading,
   EmptyFeedState,
   EmptyMessagesState,
+  MessagesDenied,
   UnnumberedNotice,
   WorkQueueWarning,
 } from './unified/MessageListStates'
@@ -297,6 +298,7 @@ export default function UnifiedMessageList({
 
   const isWorkQueue = retention === 'workqueue' && mode === 'history'
   const historyFailed = mode === 'history' && !searchActive && !filterProblem && !!error
+  const historyDenied = historyFailed && !history.isLoaded ? getAccessDenial(error) : null
   const liveDenied = live.rows.length === 0 && live.link.status === 'stopped' && !!live.link.access
   const canLoadMore = mode === 'history' && !searchActive && !filterProblem && hasNextPage
 
@@ -354,7 +356,7 @@ export default function UnifiedMessageList({
           {filterProblem} Change them in Filters.
         </Alert>
       )}
-      {historyFailed && !history.isLoaded && <ErrorAlert className="mx-4 my-2" message={getErrorMessage(error)} onRetry={() => void history.refetch()} />}
+      {historyFailed && !history.isLoaded && !historyDenied && <ErrorAlert className="mx-4 my-2" message={getErrorMessage(error)} onRetry={() => void history.refetch()} />}
       {historyFailed && history.isLoaded && <StaleNotice error={error} className="mx-4 my-2" />}
       {mode === 'realtime' && !liveDenied && <LiveLinkNotice link={live.link} onConnect={live.connect} />}
 
@@ -397,6 +399,8 @@ export default function UnifiedMessageList({
         (listRows.length === 0 ? (
           mode === 'realtime' ? (
             <EmptyFeedState feed={live} filtered={liveFiltered} onConnect={live.connect} />
+          ) : historyDenied ? (
+            <MessagesDenied access={historyDenied} title="No permission to read this stream" onRetry={() => void history.refetch()} retrying={history.isFetching} />
           ) : historyFailed || filterProblem ? null : searchActive ? (
             <div className="flex-1 flex items-center justify-center p-6 text-sm text-content-tertiary" data-testid="search-empty">
               {searchEmptyText(search)}

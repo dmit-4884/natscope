@@ -15,6 +15,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient/natstest"
 
+	"google.golang.org/protobuf/types/known/timestamppb"
+
 	messagespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/messages"
 	statspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/nats/v1/stats"
 	settingspb "github.com/dmit-4884/natscope/proto/gen/services/grpc/settings/v1/settings"
@@ -44,7 +46,7 @@ func TestListMessages_AnAccountThatMayNotReadGetsThePermission(t *testing.T) {
 		Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
 	})
 
-	for method, subject := range map[string]string{"consumer": "$JS.API.CONSUMER.MSG.NEXT.S.", "direct": "$JS.API.STREAM.MSG.GET.S"} {
+	for method, subject := range map[string]string{"consumer": `"$JS.API.CONSUMER.MSG.NEXT.S.>"`, "direct": "$JS.API.STREAM.MSG.GET.S"} {
 		_, err := env.settings.UpdateSettings(t.Context(), connect.NewRequest(&settingspb.UpdateSettingsRequest{
 			Messages: &settingstypes.MessageSettings{FetchMethod: new(method)},
 		}))
@@ -87,4 +89,45 @@ func TestGetServerInfo_TellsNoPermissionFromNoJetStream(t *testing.T) {
 	absent := info(createTestConnection(t, env, "absent", without.ClientURL(), nil))
 	assert.False(t, absent.GetJetstream())
 	assert.Empty(t, absent.GetJetstreamError())
+}
+
+// TestListMessages_NamesTheRightToCreateConsumers lists a stream for a user without that right: the error names every
+// consumer of the stream, as the name natscope makes up for its own one helps nobody to grant it.
+func TestListMessages_NamesTheRightToCreateConsumers(t *testing.T) {
+	env := setupE2E(t)
+	srv := natstest.Start(t, func(o *server.Options) {
+		o.JetStream = true
+		o.StoreDir = t.TempDir()
+		o.Users = []*server.User{
+			{Username: "admin", Password: "pw"},
+			{Username: "u", Password: "pw", Permissions: &server.Permissions{
+				Publish: &server.SubjectPermission{Deny: []string{"$JS.API.CONSUMER.CREATE.>"}},
+			}},
+		}
+	})
+	admin := jetStreamFor(t, srv.ClientURL(), nats.UserInfo("admin", "pw"))
+	addStream(t, admin, "S", "s.>")
+	for range 3 {
+		_, err := admin.Publish(t.Context(), "s.a", []byte("x"))
+		require.NoError(t, err)
+	}
+	connID := createTestConnection(t, env, "no-consumers", srv.ClientURL(), &natspb.AuthConfig{
+		Method: natspb.AuthMethod_AUTH_METHOD_USER_PASSWORD, Username: new("u"), Password: new("pw"),
+	})
+	_, err := env.settings.UpdateSettings(t.Context(), connect.NewRequest(&settingspb.UpdateSettingsRequest{
+		Messages: &settingstypes.MessageSettings{FetchMethod: new("consumer")},
+	}))
+	require.NoError(t, err)
+
+	for name, req := range map[string]*messagespb.ListMessagesRequest{
+		"the newest":     {},
+		"a subject":      {SubjectFilter: new("s.a")},
+		"from a number":  {StartSeq: new(uint64(2)), Direction: messagespb.Direction_DIRECTION_FORWARD},
+		"from this time": {StartTime: timestamppb.New(time.Now().Add(-time.Hour))},
+	} {
+		req.ConnectionId, req.StreamName = connID, "S"
+		_, err := env.messages.ListMessages(t.Context(), connect.NewRequest(req))
+		require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "%s: %v", name, err)
+		assert.ErrorContains(t, err, `"$JS.API.CONSUMER.CREATE.S.>"`, name)
+	}
 }

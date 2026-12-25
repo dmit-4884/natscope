@@ -1,5 +1,6 @@
 import { EmptyState, InfoIcon, Spinner, WarningIcon } from '@/components/ui'
 import type { FeedState } from '@/contexts/live'
+import type { AccessCheck } from '@/shared/domain/access'
 import { formatCount } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { AccessDeniedState } from '../../common/access/AccessDeniedState'
@@ -58,23 +59,29 @@ function emptyFeedText({ link, paused, waiting, counts }: FeedState, filtered: b
   return { title: 'Not live', description: 'New messages do not appear here now. The line above says why.' }
 }
 
+/** What stands in place of the messages when the NATS user may not read them. */
+export function MessagesDenied({ access, title, onRetry, retrying }: { access: AccessCheck; title: string; onRetry: () => void; retrying?: boolean }) {
+  return (
+    <AccessDeniedState
+      check={access}
+      title={title}
+      description="Natscope asks JetStream for the messages, and the server refused that to your NATS user."
+      hint={
+        access.subject.includes('.CONSUMER.')
+          ? 'Without the right to create consumers, set the fetch method to Direct in Preferences: Natscope then reads messages one by one.'
+          : undefined
+      }
+      onRetry={onRetry}
+      retrying={retrying}
+    />
+  )
+}
+
 /** What a live view shows in place of messages. */
 export function EmptyFeedState({ feed, filtered, onConnect }: { feed: FeedState; filtered: boolean; onConnect: () => void }) {
   const { link } = feed
   if (link.status === 'stopped' && link.access) {
-    return (
-      <AccessDeniedState
-        check={link.access}
-        title="No permission to watch this stream"
-        description="Natscope asks JetStream for the messages, and the server refused that to your NATS user."
-        hint={
-          link.access.subject.includes('.CONSUMER.')
-            ? 'Without the right to create consumers, set the fetch method to Direct in Preferences: Natscope then reads messages one by one.'
-            : undefined
-        }
-        onRetry={onConnect}
-      />
-    )
+    return <MessagesDenied access={link.access} title="No permission to watch this stream" onRetry={onConnect} />
   }
   return (
     <div className="flex-1 flex items-center justify-center">
