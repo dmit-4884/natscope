@@ -6,6 +6,7 @@ import { toast } from '@/utils/toast'
 import { formatDate, formatDateTime } from '@/utils/formatters'
 import { holdsText } from '@/utils/holdsText'
 import { plural } from '@/utils/plural'
+import { toggled } from '@/utils/toggled'
 import {
   Button,
   DataTable,
@@ -129,12 +130,7 @@ export default function TemplatesPage() {
     else setSelected(new Set(filtered.map((t) => t.id)))
   }
 
-  const toggleOne = (id: string) => {
-    const next = new Set(selected)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setSelected(next)
-  }
+  const toggleOne = (id: string) => setSelected(toggled(selected, id))
 
   const closeModal = () => setModal({ kind: 'closed' })
 

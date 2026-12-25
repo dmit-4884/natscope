@@ -6,6 +6,7 @@ import { EmptyState, MinusIcon, PlusIcon, QueryErrorState, RefreshIcon, Relation
 import { cn } from '@/utils/cn'
 import { plural } from '@/utils/plural'
 import { localStore } from '@/utils/safeStorage'
+import { toggled } from '@/utils/toggled'
 import Tooltip from '../common/Tooltip'
 import type { StreamViewOutletContext } from './StreamView'
 import { layoutGraph, neighborhood } from './relations/graph'
@@ -34,13 +35,7 @@ export default function StreamRelationsTab() {
 
   const changeDepth = (delta: number) => setDepth((prev) => clampDepth(prev + delta))
 
-  const toggleKind = (kind: StreamRelationKind) => {
-    setHidden((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(kind)) next.add(kind)
-      return next
-    })
-  }
+  const toggleKind = (kind: StreamRelationKind) => setHidden((prev) => toggled(prev, kind))
 
   if (isLoading) {
     return (

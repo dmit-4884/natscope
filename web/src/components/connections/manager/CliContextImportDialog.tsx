@@ -5,6 +5,7 @@ import type { CliContextFile, CliContextSummary } from '@/api/connections'
 import { useCliContexts, useImportCliContexts } from '@/contexts/connection'
 import { toast } from '@/utils/toast'
 import { plural } from '@/utils/plural'
+import { toggled } from '@/utils/toggled'
 import { AUTH_LABELS } from './connectionFormData'
 
 interface Props {
@@ -36,12 +37,7 @@ export function CliContextImportDialog({ isOpen, onClose }: Props) {
     [contexts, unchosen],
   )
 
-  const toggle = (name: string) => {
-    const next = new Set(unchosen)
-    if (next.has(name)) next.delete(name)
-    else next.add(name)
-    setExcluded({ for: contexts, names: next })
-  }
+  const toggle = (name: string) => setExcluded({ for: contexts, names: toggled(unchosen, name) })
 
   const handleFiles = async (list: FileList | null) => {
     if (!list || list.length === 0) return

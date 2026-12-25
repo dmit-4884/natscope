@@ -10,6 +10,7 @@ import ErrorAlert from '@/components/ui/ErrorAlert'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import { forgetMovedConnections, useConnections } from '@/contexts/connection'
 import { sharedDataChanged } from '@/hooks/sharedData'
+import { toggled } from '@/utils/toggled'
 import {
   listSections,
   exportWorkspace,
@@ -45,13 +46,6 @@ type Outcome =
   | { status: 'unknown'; reason: string }
 
 let filesOpened = 0
-
-function toggle(set: Set<string>, key: string): Set<string> {
-  const next = new Set(set)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  return next
-}
 
 export default function WorkspacePage() {
   const queryClient = useQueryClient()
@@ -151,7 +145,7 @@ export default function WorkspacePage() {
   }
 
   const handleSectionToggle = (key: string) => {
-    setSkipped(toggle(skipped, key))
+    setSkipped(toggled(skipped, key))
     closeConfirm()
   }
 
@@ -206,7 +200,7 @@ export default function WorkspacePage() {
                     type="checkbox"
                     className="rounded text-accent focus:ring-border-focus"
                     checked={effectiveExportSel.has(s.key)}
-                    onChange={() => setExportSel(toggle(effectiveExportSel, s.key))}
+                    onChange={() => setExportSel(toggled(effectiveExportSel, s.key))}
                     data-testid={`export-section-${s.key}`}
                   />
                   <span>

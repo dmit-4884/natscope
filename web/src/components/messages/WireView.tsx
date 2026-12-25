@@ -6,6 +6,7 @@ import { Alert, ChevronDownIcon, QueryErrorState, SkeletonRows } from '@/compone
 import { formatBytes } from '@/utils/formatters'
 import { plural } from '@/utils/plural'
 import { cn } from '@/utils/cn'
+import { toggled } from '@/utils/toggled'
 import { WindowedRows } from '../common/WindowedRows'
 
 const PREVIEW_BYTES = 32
@@ -61,13 +62,13 @@ interface WireRow {
 
 const isNested = (field: WireField) => field.message.length > 0
 
-/** The visible lines: every field down to `OPEN_DEPTH`, except the ones in `toggled`, which are the other way round. */
-function wireRows(fields: WireField[], toggled: ReadonlySet<WireField>): WireRow[] {
+/** The visible lines: every field down to `OPEN_DEPTH`, except the ones in `flipped`, which are the other way round. */
+function wireRows(fields: WireField[], flipped: ReadonlySet<WireField>): WireRow[] {
   const rows: WireRow[] = []
   const stack = fields.map((field) => ({ field, depth: 0 })).reverse()
   for (let next = stack.pop(); next; next = stack.pop()) {
     const { field, depth } = next
-    const open = isNested(field) && depth < OPEN_DEPTH !== toggled.has(field)
+    const open = isNested(field) && depth < OPEN_DEPTH !== flipped.has(field)
     rows.push({ field, depth, open })
     if (open) for (let i = field.message.length - 1; i >= 0; i--) stack.push({ field: field.message[i], depth: depth + 1 })
   }
@@ -126,16 +127,11 @@ interface Props {
 
 export function WireView({ dataBase64, totalBytes }: Props) {
   const { data, isLoading, error, refetch } = useWireDump(dataBase64)
-  const [toggled, setToggled] = useState<ReadonlySet<WireField>>(new Set())
+  const [flipped, setFlipped] = useState<ReadonlySet<WireField>>(new Set())
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const rows = useMemo(() => wireRows(data?.fields ?? [], toggled), [data, toggled])
+  const rows = useMemo(() => wireRows(data?.fields ?? [], flipped), [data, flipped])
 
-  const toggle = (field: WireField) =>
-    setToggled((prev) => {
-      const next = new Set(prev)
-      if (!next.delete(field)) next.add(field)
-      return next
-    })
+  const toggle = (field: WireField) => setFlipped((prev) => toggled(prev, field))
 
   if (isLoading) return <SkeletonRows count={4} />
   if (error) return <QueryErrorState error={error} onRetry={() => void refetch()} />

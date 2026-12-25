@@ -7,6 +7,7 @@ import { ExactNumber, stringifyJson } from '@/utils/json'
 import { formatJsonText } from '@/utils/jsonText'
 import { plural } from '@/utils/plural'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { toggled } from '@/utils/toggled'
 import { WindowedRows, type WindowedRowsHandle } from '../common/WindowedRows'
 import { leafText, matchingRows, treeRows, type Expansion, type TreeRow } from './jsonTree'
 
@@ -249,11 +250,7 @@ const JsonTreeViewer = memo(function JsonTreeViewer({
   }, [contentHeight])
 
   const toggleExpand = useCallback((path: string) => {
-    setExpansion(({ depth, toggled }) => {
-      const next = new Set(toggled)
-      if (!next.delete(path)) next.add(path)
-      return { depth, toggled: next }
-    })
+    setExpansion((prev) => ({ depth: prev.depth, toggled: toggled(prev.toggled, path) }))
   }, [])
   const expandAll = useCallback(() => setExpansion({ depth: Infinity, toggled: new Set() }), [])
   const collapseAll = useCallback(() => setExpansion({ depth: 0, toggled: new Set() }), [])

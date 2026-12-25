@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui'
 import { useActiveConnection, useServerCapabilities } from '@/contexts/connection'
 import { plural } from '@/utils/plural'
+import { toggled } from '@/utils/toggled'
 import { ConfigField } from './ConfigField'
 import { fieldKeys, lockReason, type FieldIssue, type FieldKey, type FieldSet } from './fields'
 import { SectionPanel } from './SectionPanel'
@@ -55,12 +56,7 @@ export function ConfigForm<T extends object, Section extends string>({
     if (refusedSection) setOpen((previous) => new Set([...previous, refusedSection]))
   }, [refusedSection, refused])
 
-  const toggle = (section: string) =>
-    setOpen((previous) => {
-      const next = new Set(previous)
-      if (!next.delete(section)) next.add(section)
-      return next
-    })
+  const toggle = (section: string) => setOpen((previous) => toggled(previous, section))
 
   return (
     <div className="space-y-4">
