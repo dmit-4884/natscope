@@ -66,9 +66,11 @@ func TestUpdateAndDelete(t *testing.T) {
 	added, err := storage.Add(t.Context(), bookmark(connectionID, born, 7))
 	require.NoError(t, err)
 
-	changed, err := storage.Update(t.Context(), added.Id, func(b *entities.Bookmark) { b.Note = "checked" })
+	later := added.UpdatedAt.Add(time.Hour)
+	changed, err := storage.Update(t.Context(), added.Id, func(b *entities.Bookmark) { b.Note, b.UpdatedAt = "checked", later })
 	require.NoError(t, err)
 	assert.Equal(t, "checked", changed.Note)
+	assert.Equal(t, later, changed.UpdatedAt)
 	list, err := storage.List(t.Context(), connectionID)
 	require.NoError(t, err)
 	assert.Equal(t, []*entities.Bookmark{changed}, list)
