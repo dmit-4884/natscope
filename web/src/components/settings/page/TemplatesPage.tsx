@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { describeFailure, getErrorMessage } from '@/api/errors'
+import { isCurrentAddress } from '@/hooks/isCurrentAddress'
 import { saveEdit } from '@/hooks/saveEdit'
 import { toast } from '@/utils/toast'
 import { formatAgoOrDate, formatDateTime } from '@/utils/formatters'
@@ -67,6 +68,7 @@ export default function TemplatesPage() {
   const bulkCreateMutation = useBulkCreateTemplates()
   const deleteAllMutation = useDeleteAllTemplates()
 
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [query, setQuery] = useState('')
@@ -82,6 +84,7 @@ export default function TemplatesPage() {
 
   // Deep-link handling: ?edit=<id> opens edit, ?create=1 opens create.
   useEffect(() => {
+    if (!isCurrentAddress(location)) return
     const editId = searchParams.get('edit')
     const create = searchParams.get('create')
     if (editId) {

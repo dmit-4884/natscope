@@ -1,5 +1,5 @@
 import { useCallback, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { NS_PER_MS } from '@/utils/duration'
 import type { ConsumerInfo, Message } from '@/types/nats'
 import type { ConsumerCreateRequest, ConsumerUpdateRequest } from '@/types/management'
@@ -18,6 +18,7 @@ import {
 import { Button, EmptyState, PlusIcon, SkeletonRows, UsersIcon } from '@/components/ui'
 import { useConnectionPaths, useConnectionPolicy, useServerCapabilities } from '@/contexts/connection'
 import { useConfirmation } from '@/contexts/settings'
+import { isCurrentAddress } from '@/hooks/isCurrentAddress'
 import { useRebasedEdit } from '@/hooks/useRebasedEdit'
 import { useConsumerEditDraft } from '@/stores/drafts/editorDrafts'
 import { openMessage } from '@/stores/drafts/messagesView'
@@ -117,6 +118,7 @@ export default function StreamConsumersTab() {
     setEditorState({ isCreating: true, isEditing: false, editorMode: 'form', selectedName: null, formDraft: null, formBase: null })
 
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedConsumer = searchParams.get('consumer')
   const handledLink = useRef<string | null>(null)
@@ -133,7 +135,7 @@ export default function StreamConsumersTab() {
       handledLink.current = null
       return
     }
-    if (handledLink.current === requestedConsumer) return
+    if (handledLink.current === requestedConsumer || !isCurrentAddress(location)) return
     handledLink.current = requestedConsumer
     latestOpenLink.current(requestedConsumer)
     setSearchParams(
@@ -143,7 +145,7 @@ export default function StreamConsumersTab() {
       },
       { replace: true },
     )
-  }, [requestedConsumer, setSearchParams])
+  }, [requestedConsumer, location, setSearchParams])
 
   const showMessage = (message: Message) => {
     openMessage(scope, toSelectedHistoryMessage(message))
