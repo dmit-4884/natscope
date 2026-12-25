@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 )
@@ -119,7 +119,7 @@ message Batch { repeated int64 ids = 1; }
 	mapping := func(pattern string, kind entities.FramingKind) *entities.SubjectMapping {
 		return &entities.SubjectMapping{Pattern: pattern, MessageType: "batch.Batch", SourceID: src.Id, Framing: entities.Framing{Kind: kind}}
 	}
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(entities.SubjectMappings{
 		mapping("framed", entities.FramingGRPC), mapping("bare", entities.FramingNone),
 	})}
 	ids := bytes.Repeat([]byte{0x08, 0x01}, 2<<20) // 4 MiB

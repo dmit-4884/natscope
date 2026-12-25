@@ -17,7 +17,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	natssvc "github.com/dmit-4884/natscope/internal/services/nats"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -34,7 +34,7 @@ func (f fakeSubscription) Delivers(subject string) bool {
 	if f.hides != "" && !strings.HasPrefix(f.pattern, f.hides) && strings.HasPrefix(subject, f.hides) {
 		return false
 	}
-	return natsutil.MatchSubject(f.pattern, subject)
+	return natssubject.MatchSubject(f.pattern, subject)
 }
 
 type fakeSubscriber struct {

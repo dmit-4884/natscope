@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
@@ -33,11 +33,11 @@ message Note { string text = 1; }
 
 type fakeMappings struct {
 	mappingssvc.Service
-	resolver *natsutil.MappingResolver
+	resolver *natssubject.MappingResolver
 	all      entities.SubjectMappings
 }
 
-func (f *fakeMappings) Resolver(context.Context) *natsutil.MappingResolver { return f.resolver }
+func (f *fakeMappings) Resolver(context.Context) *natssubject.MappingResolver { return f.resolver }
 
 func (f *fakeMappings) ListAll(context.Context) (entities.SubjectMappings, error) { return f.all, nil }
 
@@ -59,7 +59,7 @@ func unknownWire() []byte {
 func newDetectEnv(t *testing.T, mappings entities.SubjectMappings) (*testEnv, string) {
 	t.Helper()
 	env := newTestEnv(t)
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(mappings)}
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(mappings)}
 	src, _ := env.createLocal(t, map[string]string{"det.proto": detectProto})
 	_, outcome, err := env.svc.RefreshSource(t.Context(), src.Id)
 	require.NoError(t, err)
@@ -169,7 +169,7 @@ func TestDetect(t *testing.T) {
 func TestDecodeMessages_DetectsTheWholePage(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(nil)}
 	src, _ := env.createLocal(t, map[string]string{"page.proto": `syntax = "proto3";
 package page;
 message User { string name = 1; int64 id = 2; }
@@ -199,7 +199,7 @@ message Note { string text = 1; string author = 2; }
 func TestDetect_TieBehindDuplicateSources(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(nil)}
 	for i, content := range []string{
 		"syntax = \"proto3\";\npackage dup;\nmessage Alpha { string name = 1; }\n",
 		"syntax = \"proto3\";\npackage dup;\nmessage Alpha { string name = 1; }\n",
@@ -248,7 +248,7 @@ func TestDecodeMessages_Detect(t *testing.T) {
 func TestDecoder(t *testing.T) {
 	t.Parallel()
 	env, sourceID := newDetectEnv(t, nil)
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(entities.SubjectMappings{
 		{Id: "m1", Pattern: "$KV.notes.>", MessageType: "det.Note", SourceID: sourceID},
 	})}
 	ctx := t.Context()
@@ -269,7 +269,7 @@ func TestDecoder(t *testing.T) {
 	assert.Nil(t, env.svc.NewDecoder(ctx, false).Decode(ctx, "$KV.users.b", userWire("ann")))
 	assert.Nil(t, env.svc.NewDecoder(ctx, true).Decode(ctx, "$KV.users.c", []byte("plain text")))
 
-	missing := &fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
+	missing := &fakeMappings{resolver: natssubject.NewMappingResolver(entities.SubjectMappings{
 		{Id: "m2", Pattern: "$KV.gone.>", MessageType: "det.Note", SourceID: "missing"},
 	})}
 	env.svc.mappingsService = missing
@@ -306,7 +306,7 @@ func TestGeneralizeSubject(t *testing.T) {
 func TestDetect_APayloadTooLargeForEveryType(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t)
-	env.svc.mappingsService = &fakeMappings{resolver: natsutil.NewMappingResolver(nil)}
+	env.svc.mappingsService = &fakeMappings{resolver: natssubject.NewMappingResolver(nil)}
 	var file strings.Builder
 	file.WriteString("syntax = \"proto3\";\npackage many;\n")
 	for i := range 300 {

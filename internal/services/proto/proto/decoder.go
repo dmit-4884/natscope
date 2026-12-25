@@ -10,7 +10,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -20,7 +20,7 @@ import (
 // the sources for every message.
 type decoder struct {
 	service  *Service
-	mappings *natsutil.MappingResolver
+	mappings *natssubject.MappingResolver
 	detect   bool
 
 	mu    sync.Mutex

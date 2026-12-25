@@ -25,7 +25,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
@@ -59,7 +59,7 @@ func validateStoredKVKey(key string) error {
 	if err := validateNATSSubjectLength("key", key); err != nil {
 		return err
 	}
-	return natsutil.ValidateLiteralSubject(key)
+	return natssubject.ValidateLiteralSubject(key)
 }
 
 // ListKVBuckets returns all KeyValue buckets in the connection. How many requests it takes depends on the number of
@@ -245,7 +245,7 @@ func (c *Client) GetKVBucket(ctx context.Context, bucket string) (*entities.KVBu
 func (c *Client) WatchKV(ctx context.Context, bucket, filter string) (<-chan entities.KVChange, error) {
 	filter = strings.TrimSpace(filter)
 	if filter != "" {
-		if err := natsutil.ValidateSubjectPattern(filter); err != nil {
+		if err := natssubject.ValidateSubjectPattern(filter); err != nil {
 			return nil, err
 		}
 	}

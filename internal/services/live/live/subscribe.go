@@ -12,7 +12,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/messagefilter"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 )
 
 // fetchMethodDirect is the fetch method of users who may not create consumers.
@@ -83,7 +83,7 @@ func validateSource(in *entities.LiveSubscribeRequest) error {
 		return &errs.NATSValidationError{Description: "a live subscription needs a stream or a subject"}
 	}
 	for _, pattern := range patterns {
-		if err := natsutil.ValidateSubjectPattern(pattern); err != nil {
+		if err := natssubject.ValidateSubjectPattern(pattern); err != nil {
 			return err
 		}
 	}

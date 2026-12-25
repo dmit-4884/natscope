@@ -14,7 +14,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
 	workspacesvc "github.com/dmit-4884/natscope/internal/services/workspace"
@@ -146,7 +146,7 @@ func (s *ConnectionsSection) merge(
 // redactConnection projects only the non-secret fields of a saved connection.
 func redactConnection(c *entities.SavedConnection) connectionItem {
 	item := convert.Convert(c, &connectionItem{})
-	item.URLs = natsutil.StripCredentials(c.URLs)
+	item.URLs = natsurl.StripCredentials(c.URLs)
 	if item.TLS != nil {
 		item.TLS.Mutual = ptr.Unwrap(c.TLS.ClientCert) != ""
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
@@ -159,7 +159,7 @@ func (c *Client) GetNextMessage(ctx context.Context, streamName string, startSeq
 		if err := validateNATSSubjectLength("subject", subject); err != nil {
 			return nil, wrapErr(err)
 		}
-		if err := natsutil.ValidateSubjectPattern(subject); err != nil {
+		if err := natssubject.ValidateSubjectPattern(subject); err != nil {
 			return nil, wrapErr(err)
 		}
 	}

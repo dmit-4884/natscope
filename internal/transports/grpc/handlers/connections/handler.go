@@ -16,7 +16,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 	"github.com/dmit-4884/natscope/internal/transports/grpc/pbconv"
 
 	connectionssvc "github.com/dmit-4884/natscope/internal/services/connections"
@@ -281,7 +281,7 @@ func toProtoCliContext(c entities.CliContext) *connectionspb.CliContext {
 		return pb
 	}
 	pb.Description = conn.Description
-	pb.Urls = natsutil.StripCredentials(conn.URLs)
+	pb.Urls = natsurl.StripCredentials(conn.URLs)
 	if conn.Auth != nil {
 		pb.AuthMethod = natspb.AuthMethod(conn.Auth.Method)
 	}

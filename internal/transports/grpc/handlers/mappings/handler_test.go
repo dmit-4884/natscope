@@ -14,7 +14,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -104,8 +104,8 @@ func (m *mockMappingsService) ListAll(_ context.Context) (entities.SubjectMappin
 	return m.getAllResult, m.getAllErr
 }
 
-func (m *mockMappingsService) Resolver(_ context.Context) *natsutil.MappingResolver {
-	return natsutil.NewMappingResolver(nil)
+func (m *mockMappingsService) Resolver(_ context.Context) *natssubject.MappingResolver {
+	return natssubject.NewMappingResolver(nil)
 }
 
 // stubProtoService is a minimal protosvc.Registry stub; only MappingHealth is exercised explicitly.

@@ -12,7 +12,8 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 )
 
 // subscriptionWrapper wraps nats.Subscription to implement
@@ -43,7 +44,7 @@ func (w *subscriptionWrapper) Delivers(subject string) bool {
 	if w.hiddenPrefix != "" && strings.HasPrefix(subject, w.hiddenPrefix) {
 		return false
 	}
-	return natsutil.MatchSubject(w.subject, subject)
+	return natssubject.MatchSubject(w.subject, subject)
 }
 
 // Subscribe creates a Core NATS subscription for the given subject. Replies to this connection's own requests,
@@ -104,7 +105,7 @@ func (c *Client) Health(_ context.Context) (*entities.ConnectionHealth, error) {
 	case c.IsConnected():
 		health.IsConnected = true
 		health.Status = "connected"
-		health.URL = natsutil.MaskURL(c.conn.ConnectedUrl())
+		health.URL = natsurl.MaskURL(c.conn.ConnectedUrl())
 		health.ServerVersion = c.conn.ConnectedServerVersion()
 
 		rtt, err := c.ping()

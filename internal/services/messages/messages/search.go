@@ -12,7 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/messagefilter"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
 )
@@ -48,7 +48,7 @@ func newSearchMatcher(in *entities.MessageSearchRequest) (*searchMatcher, error)
 		return nil, err
 	}
 	if in.SubjectFilter != "" {
-		if err := natsutil.ValidateSubjectPattern(in.SubjectFilter); err != nil {
+		if err := natssubject.ValidateSubjectPattern(in.SubjectFilter); err != nil {
 			return nil, err
 		}
 	}

@@ -1,7 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
-package natsutil
+package publish
 
 import (
 	"testing"
@@ -29,7 +29,7 @@ func TestValidateHeaderName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, ValidateHeaderName(tt.key))
+			assert.Equal(t, tt.want, validateHeaderName(tt.key))
 		})
 	}
 }
@@ -38,8 +38,8 @@ func TestValidateHeaderNames(t *testing.T) {
 	t.Parallel()
 
 	require := assert.New(t)
-	require.NoError(ValidateHeaderNames(map[string][]string{"X-Ok": {"ok"}}))
-	require.NoError(ValidateHeaderNames(nil))
-	require.Error(ValidateHeaderNames(map[string][]string{"a b": {"space"}}))
-	require.Error(ValidateHeaderNames(map[string][]string{"X-Ok": {"ok"}, "": {"empty"}}))
+	require.NoError(validateHeaderNames(map[string][]string{"X-Ok": {"ok"}}))
+	require.NoError(validateHeaderNames(nil))
+	require.Error(validateHeaderNames(map[string][]string{"a b": {"space"}}))
+	require.Error(validateHeaderNames(map[string][]string{"X-Ok": {"ok"}, "": {"empty"}}))
 }

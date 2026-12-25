@@ -15,7 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
@@ -38,7 +38,7 @@ const (
 func (c *Client) ListKVKeys(ctx context.Context, bucket string, query entities.KVKeysQuery) (entities.KVKeyList, error) {
 	filter := strings.TrimSpace(query.Filter)
 	if filter != "" {
-		if err := natsutil.ValidateSubjectPattern(filter); err != nil {
+		if err := natssubject.ValidateSubjectPattern(filter); err != nil {
 			return entities.KVKeyList{}, err
 		}
 	}

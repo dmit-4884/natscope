@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 )
 
 const (
@@ -83,7 +83,7 @@ func (b *builder) addRepublish(s *entities.StreamInfo) {
 	if republish == nil || republish.Dest == "" {
 		return
 	}
-	pattern := natsutil.TransformDestinationPattern(republish.Dest)
+	pattern := natssubject.TransformDestinationPattern(republish.Dest)
 	captured := false
 	for _, target := range b.sorted {
 		if target == s || !capturesAny(target.Config.Subjects, pattern) {
@@ -145,7 +145,7 @@ func kindOf(name string) entities.StreamNodeKind {
 }
 
 func capturesAny(subjects []string, pattern string) bool {
-	return slices.ContainsFunc(subjects, func(subject string) bool { return natsutil.SubjectsCollide(subject, pattern) })
+	return slices.ContainsFunc(subjects, func(subject string) bool { return natssubject.SubjectsCollide(subject, pattern) })
 }
 
 // matchStates pairs each source with the live state the server reports for it. States come in no

@@ -18,7 +18,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	slogx "github.com/altessa-s/go-slogx"
 	connectionsvc "github.com/dmit-4884/natscope/internal/services/connections"
@@ -335,7 +335,7 @@ func validateLabel(label *entities.ConnectionLabel) error {
 // plaintext. An explicit auth config in the same request is a conflict, not a
 // tie to resolve.
 func liftURLCredentials(urls []string, auth *entities.AuthConfig) ([]string, *entities.AuthConfig, error) {
-	cleaned, creds, err := natsutil.SplitCredentials(urls)
+	cleaned, creds, err := natsurl.SplitCredentials(urls)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -355,7 +355,7 @@ func liftURLCredentials(urls []string, auth *entities.AuthConfig) ([]string, *en
 const maxServers = 32
 
 // authFromURLCredentials maps lifted URL credentials onto the auth method.
-func authFromURLCredentials(creds *natsutil.URLCredentials) *entities.AuthConfig {
+func authFromURLCredentials(creds *natsurl.URLCredentials) *entities.AuthConfig {
 	if creds.Token != "" {
 		return &entities.AuthConfig{
 			Method: entities.AuthMethodToken,

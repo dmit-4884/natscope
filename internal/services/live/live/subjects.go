@@ -15,7 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 )
 
 const (
@@ -104,14 +104,14 @@ func (l *listener) dropped() (count int) {
 // ones never reach the counters or the queue.
 func (l *listener) accept(subject string, msg *entities.NatsMessage) {
 	if !takesInternal(subject, msg.Subject) ||
-		slices.ContainsFunc(l.exclude, func(pattern string) bool { return natsutil.MatchSubject(pattern, msg.Subject) }) {
+		slices.ContainsFunc(l.exclude, func(pattern string) bool { return natssubject.MatchSubject(pattern, msg.Subject) }) {
 		return
 	}
 	l.arrivals.add(msg)
 }
 
 func takesInternal(pattern, subject string) bool {
-	return !natsutil.IsInternalSubject(subject) || natsutil.IsInternalSubject(pattern)
+	return !natssubject.IsInternalSubject(subject) || natssubject.IsInternalSubject(pattern)
 }
 
 // markLive records that subject's subscription delivers.

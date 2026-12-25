@@ -17,7 +17,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 	slogx "github.com/altessa-s/go-slogx"
@@ -43,7 +43,7 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 	url := saved.URLsString()
 	// Credentials are lifted into the vault upstream; mask anyway, this is the
 	// last place a stray one would reach logs and Health.
-	logURL := natsutil.MaskURLs(saved.URLs)
+	logURL := natsurl.MaskURLs(saved.URLs)
 
 	natsOpts, err := buildOptions(saved)
 	if err != nil {

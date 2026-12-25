@@ -15,7 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	slogx "github.com/altessa-s/go-slogx"
 	mappingsvc "github.com/dmit-4884/natscope/internal/services/mappings"
@@ -27,7 +27,7 @@ import (
 type Service struct {
 	storage  storage.Storage
 	logger   *slog.Logger
-	resolver atomic.Pointer[natsutil.MappingResolver]
+	resolver atomic.Pointer[natssubject.MappingResolver]
 	// reload keeps a slow read of the mappings from replacing the resolver of a later one.
 	reload   sync.Mutex
 	onChange atomic.Pointer[func()]
@@ -169,12 +169,12 @@ func (s *Service) ListAll(ctx context.Context) (entities.SubjectMappings, error)
 }
 
 // Resolver returns the current resolver, or an empty one while the mappings have never loaded.
-func (s *Service) Resolver(ctx context.Context) *natsutil.MappingResolver {
+func (s *Service) Resolver(ctx context.Context) *natssubject.MappingResolver {
 	if r := s.resolver.Load(); r != nil {
 		return r
 	}
 	s.rebuildResolver(ctx)
-	return cmp.Or(s.resolver.Load(), natsutil.NewMappingResolver(nil))
+	return cmp.Or(s.resolver.Load(), natssubject.NewMappingResolver(nil))
 }
 
 // SetOnChangeCallback registers cb to run after every successful mapping mutation.
@@ -200,7 +200,7 @@ func (s *Service) rebuildResolver(ctx context.Context) {
 			slogx.Error(err))
 		return
 	}
-	s.resolver.Store(natsutil.NewMappingResolver(all))
+	s.resolver.Store(natssubject.NewMappingResolver(all))
 }
 
 // validateMapping rejects an empty pattern or messageType, a pattern that isn't a valid NATS subject pattern
@@ -215,7 +215,7 @@ func validateMapping(pattern, messageType string, framing entities.Framing) erro
 	if !framing.Valid() {
 		return errs.InvalidRequest("unknown framing %q", framing.Kind)
 	}
-	return natsutil.ValidateSubjectPattern(pattern)
+	return natssubject.ValidateSubjectPattern(pattern)
 }
 
 // Compile-time interface check.

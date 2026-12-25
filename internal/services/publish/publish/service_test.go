@@ -15,7 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
@@ -110,8 +110,8 @@ type mockMappingsService struct {
 	mappings entities.SubjectMappings
 }
 
-func (m *mockMappingsService) Resolver(context.Context) *natsutil.MappingResolver {
-	return natsutil.NewMappingResolver(m.mappings)
+func (m *mockMappingsService) Resolver(context.Context) *natssubject.MappingResolver {
+	return natssubject.NewMappingResolver(m.mappings)
 }
 
 // --- Tests ---

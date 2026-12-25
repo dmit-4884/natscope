@@ -10,13 +10,13 @@ import (
 	"github.com/altessa-s/go-atlas-core/types/ptr"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 )
 
 // checkNoStrayAt refuses a URL whose path may hold a part of a password.
 func checkNoStrayAt(repository string) error {
 	u, err := url.Parse(repository)
-	if err != nil || !strings.Contains(repository, "://") || !natsutil.HasStrayAt(u) {
+	if err != nil || !strings.Contains(repository, "://") || !natsurl.HasStrayAt(u) {
 		return nil //nolint:nilerr // whoever reads the URL says that it does not parse
 	}
 	return errs.InvalidRequest("the repository URL has an @ behind its host: " +

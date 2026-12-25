@@ -12,7 +12,7 @@ import (
 	"github.com/altessa-s/go-convert"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 	"github.com/dmit-4884/natscope/internal/transports/errstatus"
 
 	mcptransport "github.com/dmit-4884/natscope/internal/transports/mcp"
@@ -28,9 +28,9 @@ func (t *Toolset) listConnections(ctx context.Context, _ *mcp.CallToolRequest, _
 
 func redact(c *entities.SavedConnection) connectionView {
 	v := convert.Convert(c, &connectionView{}, mcptransport.ViewCodecs, convert.WithEmbeddedStructs(convert.EmbeddedFillAlways))
-	v.URLs = slices.To(natsutil.StripCredentials(c.URLs), natsutil.MaskURL)
+	v.URLs = slices.To(natsurl.StripCredentials(c.URLs), natsurl.MaskURL)
 	if v.Meta != nil && v.Meta.LastError != nil {
-		v.Meta.LastError = new(natsutil.MaskURL(*v.Meta.LastError))
+		v.Meta.LastError = new(natsurl.MaskURL(*v.Meta.LastError))
 	}
 	return *v
 }

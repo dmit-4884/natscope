@@ -16,7 +16,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
@@ -415,5 +415,5 @@ func (f *follower) lostDelivery(ctx context.Context, consumer jetstream.Consumer
 
 // matches reports whether the filter takes subject.
 func (f *follower) matches(subject string) bool {
-	return f.opts.SubjectFilter == "" || natsutil.MatchSubject(f.opts.SubjectFilter, subject)
+	return f.opts.SubjectFilter == "" || natssubject.MatchSubject(f.opts.SubjectFilter, subject)
 }

@@ -12,7 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/appconfig"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	mappingssvc "github.com/dmit-4884/natscope/internal/services/mappings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -21,10 +21,10 @@ import (
 
 type fakeMappings struct {
 	mappingssvc.Service
-	resolver *natsutil.MappingResolver
+	resolver *natssubject.MappingResolver
 }
 
-func (f fakeMappings) Resolver(context.Context) *natsutil.MappingResolver { return f.resolver }
+func (f fakeMappings) Resolver(context.Context) *natssubject.MappingResolver { return f.resolver }
 
 type fakeRegistry struct {
 	protosvc.Registry
@@ -40,7 +40,7 @@ func newToolset() *Toolset {
 	return New(
 		&appconfig.Config{MCP: &appconfig.MCPConfig{AllowWrites: true}},
 		nil, nil,
-		fakeMappings{resolver: natsutil.NewMappingResolver(entities.SubjectMappings{
+		fakeMappings{resolver: natssubject.NewMappingResolver(entities.SubjectMappings{
 			{
 				Id: "m1", Pattern: "orders.*", MessageType: "o.v1.Order", SourceID: "src", PinnedFingerprint: &pinned,
 				Framing: entities.Framing{Kind: entities.FramingGRPC},

@@ -14,7 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/natscontext"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	slogx "github.com/altessa-s/go-slogx"
 )
@@ -128,7 +128,7 @@ func liftContextCredentials(c *entities.CliContext) {
 		return
 	}
 	if err != nil {
-		c.Connection.URLs = natsutil.StripCredentials(c.Connection.URLs)
+		c.Connection.URLs = natsurl.StripCredentials(c.Connection.URLs)
 		c.Warnings = append(c.Warnings, err.Error())
 		return
 	}

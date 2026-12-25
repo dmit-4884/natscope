@@ -12,7 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
 )
@@ -25,10 +25,10 @@ const defaultRequestTimeout = 5 * time.Second
 func (s *Service) Request(ctx context.Context, in *entities.RequestMessage) (*entities.Reply, error) {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	if err := natsutil.ValidateLiteralSubject(in.Subject); err != nil {
+	if err := natssubject.ValidateLiteralSubject(in.Subject); err != nil {
 		return nil, err
 	}
-	if err := natsutil.ValidateHeaderNames(in.Headers); err != nil {
+	if err := validateHeaderNames(in.Headers); err != nil {
 		return nil, err
 	}
 	if err := s.natsService.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {

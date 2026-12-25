@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 )
 
 // Service defines the interface for subject mappings management.
@@ -48,5 +48,5 @@ type Service interface {
 
 	// Resolver returns the current immutable mapping resolver; safe to hold
 	// across goroutines. Swapped atomically on every mutation.
-	Resolver(ctx context.Context) *natsutil.MappingResolver
+	Resolver(ctx context.Context) *natssubject.MappingResolver
 }

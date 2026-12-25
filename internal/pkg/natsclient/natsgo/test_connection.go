@@ -14,7 +14,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 
 	corectx "github.com/altessa-s/go-atlas-core/context"
 )
@@ -71,7 +71,7 @@ func testServer(
 	opts []nats.Option,
 	connectTimeout time.Duration,
 ) serverTest {
-	test := serverTest{url: natsutil.MaskURL(url), result: &entities.TestConnectionResult{}}
+	test := serverTest{url: natsurl.MaskURL(url), result: &entities.TestConnectionResult{}}
 	if spent(ctx) {
 		test.diag = newDiagnosis(connectTimeout)
 		test.diag.outOfTime = true
@@ -139,7 +139,7 @@ func finishConnected(
 ) {
 	defer conn.Close()
 	result.Success = true
-	result.ConnectedURL = natsutil.MaskURL(conn.ConnectedUrl())
+	result.ConnectedURL = natsurl.MaskURL(conn.ConnectedUrl())
 	result.ServerVersion = conn.ConnectedServerVersion()
 	result.ServerName = conn.ConnectedServerName()
 	result.ServerID = conn.ConnectedServerId()
@@ -162,7 +162,7 @@ func sanitizeTestError(err error) string {
 	if strings.HasPrefix(msg, "malformed HTTP") {
 		return "unexpected response from server: not a valid NATS or WebSocket endpoint"
 	}
-	return serverText(natsutil.MaskURL(msg))
+	return serverText(natsurl.MaskURL(msg))
 }
 
 // ctxDialer is a nats.CustomDialer that refuses dials once ctx is done and tracks sockets for closeAll.
