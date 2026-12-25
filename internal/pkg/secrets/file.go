@@ -44,11 +44,11 @@ var ErrVaultKeyMismatch = errors.New("vault key does not match the vault file")
 // vault (missing magic).
 var ErrVaultCorrupt = errors.New("vault file is corrupt or not a natscope vault")
 
-// ErrVaultKeyInvalid is returned when the AES key material (env or key file) is
-// not the expected hex-encoded 32 bytes.
 // ErrVaultKeyMissing is returned when a vault file has lost the key beside it.
 var ErrVaultKeyMissing = errors.New("the key of the secrets vault is missing")
 
+// ErrVaultKeyInvalid is returned when the AES key material (env or key file) is
+// not the expected hex-encoded 32 bytes.
 var ErrVaultKeyInvalid = errors.New("vault key material is malformed")
 
 // File is a Vault persisted as one AES-256-GCM-encrypted JSON file. It backs
