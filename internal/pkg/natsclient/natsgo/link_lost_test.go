@@ -6,6 +6,7 @@ package natsgo
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -168,4 +169,44 @@ func TestClient_AReadOutlivesAShortBreak(t *testing.T) {
 		})
 	}
 	assert.Equal(t, 300, read)
+}
+
+// TestObjectStream_SaysThatTheServerIsGone loses the server in the middle of an upload that goes on sending.
+func TestObjectStream_SaysThatTheServerIsGone(t *testing.T) {
+	t.Parallel()
+	_, url := jetStreamServer(t)
+	js := dialClient(t, url).jetStream
+	_, err := js.CreateObjectStore(t.Context(), jetstream.ObjectStoreConfig{Bucket: "BIG"})
+	require.NoError(t, err)
+	stream, err := js.Stream(t.Context(), "OBJ_BIG")
+	require.NoError(t, err)
+	c, _, cut := fragileClient(t, url, time.Minute)
+	content := &cutReader{left: 200, cutAt: 190, cut: func() {
+		// With the first chunks confirmed, nats.go holds back all the client sends ahead, which is more than it takes.
+		require.Eventually(t, func() bool {
+			info, err := stream.Info(t.Context())
+			return err == nil && info.State.Msgs == 9
+		}, 10*time.Second, 5*time.Millisecond)
+		cut.cutLinks()
+	}}
+
+	_, err = c.PutObjectStream(t.Context(), "BIG", entities.ObjectMeta{Name: "o"}, content, -1)
+
+	require.ErrorIs(t, err, errs.ErrNATSConnectionClosed)
+}
+
+// cutReader gives left chunks and calls cut before the one that leaves cutAt.
+type cutReader struct {
+	left, cutAt int
+	cut         func()
+}
+
+func (r *cutReader) Read(p []byte) (int, error) {
+	if r.left == 0 {
+		return 0, io.EOF
+	}
+	if r.left--; r.left == r.cutAt {
+		r.cut()
+	}
+	return len(p), nil
 }

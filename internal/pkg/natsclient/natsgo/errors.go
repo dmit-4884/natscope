@@ -60,6 +60,8 @@ var natsSentinelMap = []struct {
 	{nats.ErrConnectionDraining, errs.ErrNATSConnectionClosed},
 	{nats.ErrDisconnected, errs.ErrNATSConnectionClosed},
 	{jetstream.ErrServerShutdown, errs.ErrNATSConnectionClosed},
+	// The client holds back no more of what is sent while the link is lost.
+	{nats.ErrReconnectBufExceeded, errs.ErrNATSConnectionClosed},
 	{nats.ErrTimeout, errs.ErrNATSTimeout},
 	{jetstream.ErrAsyncPublishTimeout, errs.ErrNATSTimeout},
 	{nats.ErrAuthorization, errs.ErrNATSAuthorizationViolation},
