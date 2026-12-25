@@ -257,7 +257,7 @@ function DefaultDirectionPreview() {
   )
 
   return (
-    <PreviewCard context="Stream → Messages — initial sort order">
+    <PreviewCard context="Stream → Messages → History">
       <div className="flex items-center justify-between mb-3">
         <OptionToggle
           value={direction}
