@@ -4,7 +4,7 @@ import { Badge, Button, Input, Modal, Spinner } from '@/components/ui'
 import ErrorAlert from '@/components/ui/ErrorAlert'
 import type { TypeCandidate } from '@/api/decode'
 import { getErrorMessage } from '@/api/errors'
-import { getSubjectPattern } from '@/contexts/messages'
+import { subjectPattern } from '@/shared/domain/subjectMatch'
 import { FRAMING_LABELS } from '@/components/mappings/framingLabels'
 import { useSettingsPaths } from '@/contexts/connection'
 import { useProtoSources, useTypeCandidates } from '@/contexts/proto'
@@ -30,7 +30,7 @@ function previewOf(decoded: unknown): string {
 }
 
 export function DetectTypeDialog({ dataBase64, subject, saving, onClose, onUse, onSave }: Props) {
-  const [pattern, setPattern] = useState(() => getSubjectPattern(subject))
+  const [pattern, setPattern] = useState(() => subjectPattern(subject))
   const [picked, setPicked] = useState(0)
   const { data: candidates, isLoading, error } = useTypeCandidates(dataBase64, true)
   const { data: knownSources } = useProtoSources()

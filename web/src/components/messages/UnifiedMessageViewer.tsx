@@ -4,7 +4,8 @@ import { useStreamBookmarks } from '@/contexts/bookmarks'
 import { useDecodedAs } from '@/contexts/proto'
 import { useStreamDetail } from '@/contexts/streams'
 import { useCreateMapping } from '@/contexts/mappings'
-import { getSubjectPattern, matchesPattern, useDeleteMessage } from '@/contexts/messages'
+import { useDeleteMessage } from '@/contexts/messages'
+import { matchSubject, subjectPattern } from '@/shared/domain/subjectMatch'
 import { useBehaviorPolicy, useConfirmation, useDisplayPreferences } from '@/contexts/settings'
 import { toast } from '@/utils/toast'
 import { copyText } from '@/utils/clipboard'
@@ -130,7 +131,7 @@ function UnifiedMessageViewer({
 
   /** The pattern of the stream that takes the subject, or a guess. */
   const patternOf = useCallback(
-    (subject: string) => streamDetail?.subjects?.find((pattern) => matchesPattern(subject, pattern)) ?? getSubjectPattern(subject),
+    (subject: string) => streamDetail?.subjects?.find((pattern) => matchSubject(subject, pattern)) ?? subjectPattern(subject),
     [streamDetail?.subjects],
   )
 
@@ -496,7 +497,7 @@ function UnifiedMessageViewer({
                   size="sm"
                   variant="secondary"
                   loading={savingMapping && !detectOpen}
-                  onClick={() => saveMapping(guess, getSubjectPattern(message.subject))}
+                  onClick={() => saveMapping(guess, subjectPattern(message.subject))}
                   data-testid="save-detected-mapping"
                 >
                   Save as mapping

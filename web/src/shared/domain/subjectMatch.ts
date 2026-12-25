@@ -49,3 +49,16 @@ export function coversSubject(filter: string, pattern: string): boolean {
 
   return filterParts.length === patternParts.length
 }
+
+const UUID_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const NUMERIC_TOKEN = /^\d+$/
+const MIN_ID_TOKEN = 8
+
+/** The pattern a subject belongs to: "*" stands for its numbers, UUIDs and long tokens with a digit. */
+export function subjectPattern(subject: string): string {
+  const isId = (token: string) => NUMERIC_TOKEN.test(token) || UUID_TOKEN.test(token) || (token.length >= MIN_ID_TOKEN && /\d/.test(token))
+  return subject
+    .split('.')
+    .map((token) => (isId(token) ? '*' : token))
+    .join('.')
+}
