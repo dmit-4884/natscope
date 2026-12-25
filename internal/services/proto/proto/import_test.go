@@ -26,7 +26,7 @@ func TestImport(t *testing.T) {
 	})
 	require.NoError(t, err)
 	var reloads atomic.Int32
-	env.svc.SetOnReloadCallback(func(int) { reloads.Add(1) })
+	env.svc.SetOnReloadCallback(func() { reloads.Add(1) })
 
 	kept.WatcherEnabled = false
 	added := entities.ProtoSourceNew(func(s *entities.ProtoSource) { s.Name, s.SourceType = "added", entities.SourceTypeUpload })

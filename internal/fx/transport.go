@@ -133,7 +133,7 @@ func TransportsModule() fx.Option {
 				// proto-reload broadcasts and never restore local-source watchers.
 				return fmt.Errorf("proto reload wiring: Codec is %T, want *proto.Service", protoSvc)
 			}
-			ps.SetOnReloadCallback(func(_ int) {
+			ps.SetOnReloadCallback(func() {
 				liveSvc.BroadcastReload(entities.LiveReloadSchemas)
 			})
 			// Appended after the transport, so it stops first: requests that wait for a build end with it.

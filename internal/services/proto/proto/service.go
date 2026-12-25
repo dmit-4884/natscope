@@ -29,7 +29,7 @@ import (
 
 // ProtoReloadCallback runs synchronously inside notifyReload after a recompile
 // — keep it cheap.
-type ProtoReloadCallback func(messageCount int)
+type ProtoReloadCallback func()
 
 // Service implements proto.Service interface.
 type Service struct {
@@ -95,8 +95,8 @@ func (s *Service) SetOnReloadCallback(cb ProtoReloadCallback) {
 	s.reloadMu.Unlock()
 }
 
-// notifyReload refreshes the conflict report and fires the reload callback with
-// the current message count; called after every recompile/filewatcher reload.
+// notifyReload refreshes the conflict report and fires the reload callback;
+// called after every recompile/filewatcher reload.
 // The schemas have changed by then, so it runs even when the caller has gone.
 func (s *Service) notifyReload(ctx context.Context) {
 	ctx = context.WithoutCancel(ctx)
@@ -110,7 +110,7 @@ func (s *Service) notifyReload(ctx context.Context) {
 	if cb == nil {
 		return
 	}
-	cb(s.messageTypeCount(ctx))
+	cb()
 }
 
 // recomputeConflicts runs FindConflicts and overwrites conflicts storage;
