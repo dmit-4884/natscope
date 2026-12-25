@@ -25,7 +25,9 @@ describe('JsonTreeViewer', () => {
   })
 
   it('puts only the rows around the visible part of a long array in the document', () => {
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(384)
+    // The list reads the height of its scroller from one and the height of a row from the other.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(384)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(24)
     render(<JsonTreeViewer data={Array.from({ length: 20_000 }, (_, i) => ({ id: i, name: `item ${i}` }))} />)
 
     expect(screen.getByText('Array (20000)')).toBeInTheDocument()
