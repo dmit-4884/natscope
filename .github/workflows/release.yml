@@ -6,29 +6,26 @@ on:
       - "v*"
 
 permissions:
-  contents: write
-  packages: write
-  id-token: write      # keyless signing / provenance attestation
-  attestations: write  # actions/attest-build-provenance
+  contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   goreleaser:
+    needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write      # keyless signing / provenance attestation
+      attestations: write  # actions/attest-build-provenance
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v7
-        with:
-          go-version: "1.27"
-          check-latest: true # patch releases fix vulnerabilities in net/http
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/setup
 
       - uses: docker/setup-qemu-action@v4
 
@@ -40,19 +37,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Install codegen tools
-        run: |
-          go install github.com/bufbuild/buf/cmd/buf@v1.65.0
-          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
-          go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.19.2
-          go install github.com/planetscale/vtprotobuf/cmd/protoc-gen-go-vtproto@v0.6.1-0.20240319094008-0393e58bdf10
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      - name: Install frontend dependencies
-        run: |
-          npm ci
-          cd web && npm ci
 
       - name: Install syft (SBOM generator)
         uses: anchore/sbom-action/download-syft@v0
@@ -73,3 +57,9 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/checksums.txt
+
+  smoke:
+    needs: goreleaser
+    uses: ./.github/workflows/smoke.yml
+    with:
+      tag: ${{ github.ref_name }}

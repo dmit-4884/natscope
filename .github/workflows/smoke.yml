@@ -1,14 +1,22 @@
+# Starts the binaries of a release on each system; release.yml calls it once they are published.
 name: smoke
 
 on:
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release to start
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
+  # Every system is a job of its own, and none waits for another.
   unix:
     name: smoke (${{ matrix.os }})
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -19,12 +27,11 @@ jobs:
             pattern: "*_darwin_arm64.tar.gz"
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Download the newest release binary
+      - name: Download the release binary
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "${{ matrix.pattern }}"
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "${{ matrix.pattern }}"
 
       - name: Unpack
         run: tar xzf natscope_*.tar.gz
@@ -41,7 +48,7 @@ jobs:
           STORAGE__LOCAL__DATA_DIR="$RUNNER_TEMP/data" ./natscope &
           server_pid=$!
           for i in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4280/ || true)
+            code=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:4280/ || true)
             if [ "$code" = "200" ]; then
               echo "UI responded 200"
               kill "$server_pid"
@@ -54,14 +61,14 @@ jobs:
 
   windows:
     name: smoke (windows-latest)
+    timeout-minutes: 10
     runs-on: windows-latest
     steps:
-      - name: Download the newest release binary
+      - name: Download the release binary
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName'
-          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern "*_windows_amd64.zip"
+          TAG: ${{ inputs.tag }}
+        run: gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern "*_windows_amd64.zip"
 
       - name: Unpack
         run: Expand-Archive -Path (Get-Item natscope_*.zip).FullName -DestinationPath app

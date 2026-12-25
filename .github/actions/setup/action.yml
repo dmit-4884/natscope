@@ -1,0 +1,34 @@
+name: Set up the build
+description: Go, Node, the packages of the frontend and the code generated from the proto files
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version: "1.27"
+        check-latest: true # patch releases fix vulnerabilities in net/http
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: web/.nvmrc
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          web/package-lock.json
+
+    - name: Install the proto tools
+      shell: bash
+      run: |
+        make install-proto-tools
+        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+    - name: Install node dependencies
+      shell: bash
+      run: |
+        npm ci
+        cd web && npm ci
+
+    - name: Generate code
+      shell: bash
+      run: make proto-generate
