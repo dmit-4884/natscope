@@ -49,6 +49,9 @@ head.
 
 ## Lost secrets
 
+Natscope does not start when `secrets.vault` is there and its key is not: it says which file to bring back. Put `vault.key` back or
+set `SECRETS__FILE_KEY` to its text. When the key is lost for good, move `secrets.vault` away and enter the secrets again.
+
 A connection whose secrets are missing from the vault is marked in **Settings → Connections**, and Natscope refuses
 to connect with it until you enter them again. A proto source whose token is missing is marked in **Settings → Proto
 Files**; it decodes with the schema it has, and Natscope leaves the repository alone until you enter the token again or

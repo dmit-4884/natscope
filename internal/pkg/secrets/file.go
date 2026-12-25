@@ -46,6 +46,9 @@ var ErrVaultCorrupt = errors.New("vault file is corrupt or not a natscope vault"
 
 // ErrVaultKeyInvalid is returned when the AES key material (env or key file) is
 // not the expected hex-encoded 32 bytes.
+// ErrVaultKeyMissing is returned when a vault file has lost the key beside it.
+var ErrVaultKeyMissing = errors.New("the key of the secrets vault is missing")
+
 var ErrVaultKeyInvalid = errors.New("vault key material is malformed")
 
 // File is a Vault persisted as one AES-256-GCM-encrypted JSON file. It backs
@@ -71,12 +74,12 @@ func HasFile(dir string) bool {
 
 // NewFile opens (or initializes) the encrypted vault under dir. hexKey is an
 // out-of-band hex AES-256 key; empty uses the key file beside the vault,
-// generated when missing. A missing vault file yields an empty vault.
+// generated along with a new vault. A missing vault file yields an empty vault.
 func NewFile(dir, hexKey string) (*File, error) {
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, coreerrs.WrapOperation(err, "create vault directory")
 	}
-	key, err := loadOrCreateKey(filepath.Join(dir, fileKeyName), hexKey)
+	key, err := loadOrCreateKey(dir, hexKey)
 	if err != nil {
 		return nil, err
 	}
@@ -232,8 +235,9 @@ func syncDir(dir string) {
 }
 
 // loadOrCreateKey returns the AES key: an out-of-band hexKey wins; otherwise a
-// co-located key file is read or generated.
-func loadOrCreateKey(path, hexKey string) ([]byte, error) {
+// key file in dir is read, or generated when there is no vault yet that needs another.
+func loadOrCreateKey(dir, hexKey string) ([]byte, error) {
+	path := filepath.Join(dir, fileKeyName)
 	if hexKey = strings.TrimSpace(hexKey); hexKey != "" {
 		key, decErr := hex.DecodeString(hexKey)
 		if decErr != nil || len(key) != keyLen {
@@ -253,6 +257,11 @@ func loadOrCreateKey(path, hexKey string) ([]byte, error) {
 		}
 		return key, nil
 	case os.IsNotExist(err):
+		vault := filepath.Join(dir, fileVaultName)
+		if _, statErr := os.Lstat(vault); !os.IsNotExist(statErr) {
+			return nil, fmt.Errorf("%w: %s opens only with its key. Put %s back, or set %s to the text of that file or to the key the vault was "+
+				"made with. Without the key, move %s away and enter the secrets again", ErrVaultKeyMissing, vault, path, fileKeySetting, fileVaultName)
+		}
 		key := make([]byte, keyLen)
 		if _, rErr := rand.Read(key); rErr != nil {
 			return nil, coreerrs.WrapOperation(rErr, "generate vault key")

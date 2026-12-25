@@ -253,3 +253,32 @@ func TestFileKeyIsWrittenWholeOrNotAtAll(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"password": "p"}, kept)
 }
+
+// TestFileWithoutItsKeySaysWhatToBringBack loses the key of a vault: a new one opens nothing, and would only hide that the old
+// one is gone.
+func TestFileWithoutItsKeySaysWhatToBringBack(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key, kept := filepath.Join(dir, "vault.key"), filepath.Join(t.TempDir(), "vault.key")
+	vault, err := secrets.NewFile(dir, "")
+	require.NoError(t, err)
+	require.NoError(t, vault.Put(t.Context(), "connections", "1", map[string]string{"password": "p"}))
+	require.NoError(t, os.Rename(key, kept))
+
+	_, err = secrets.NewFile(dir, "")
+	require.ErrorIs(t, err, secrets.ErrVaultKeyMissing)
+	require.ErrorContains(t, err, key)
+	require.ErrorContains(t, err, "SECRETS__FILE_KEY")
+	assert.NoFileExists(t, key)
+
+	hexKey, err := os.ReadFile(kept)
+	require.NoError(t, err)
+	_, err = secrets.NewFile(dir, string(hexKey))
+	require.NoError(t, err, "the variable takes the text of the file")
+	require.NoError(t, os.Rename(kept, key))
+	reopened, err := secrets.NewFile(dir, "")
+	require.NoError(t, err)
+	got, err := reopened.Get(t.Context(), "connections", "1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"password": "p"}, got)
+}
