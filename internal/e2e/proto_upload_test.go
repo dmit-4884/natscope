@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 
 	registrypb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/registry"
 	sourcespb "github.com/dmit-4884/natscope/proto/gen/services/grpc/proto/v1/sources"

@@ -16,7 +16,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 )
 
@@ -40,7 +40,7 @@ func (s *Service) Decode(ctx context.Context, req entities.CodecRequest) *entiti
 
 // DecodeWire reads a payload without a schema.
 func (s *Service) DecodeWire(data []byte) *entities.WireDump {
-	fields, valid, err := protoutils.DecodeWire(data)
+	fields, valid, err := protoschema.DecodeWire(data)
 	dump := &entities.WireDump{Fields: fields, ValidBytes: valid}
 	if err != nil {
 		dump.Error = err.Error()
@@ -56,8 +56,8 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 		r.Error = typeMissing(snap, messageType).Error()
 		return r
 	}
-	msg, offset, err := protoutils.Unframe(data, framing)
-	if errors.Is(err, protoutils.ErrInflatedTooLarge) {
+	msg, offset, err := protoschema.Unframe(data, framing)
+	if errors.Is(err, protoschema.ErrInflatedTooLarge) {
 		r.Error = tooLargeReason
 		return r
 	}
@@ -72,7 +72,7 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 		return r
 	}
 	if framing.Kind == entities.FramingNone {
-		framed, err := protoutils.FindFramings(data)
+		framed, err := protoschema.FindFramings(data)
 		if err != nil {
 			r.Error = tooLargeReason
 			return r
@@ -104,7 +104,7 @@ func decodeWith(snap *registry.Snapshot, data []byte, messageType string, framin
 }
 
 const (
-	// tooLargeReason is what a person reads for protoutils.ErrInflatedTooLarge.
+	// tooLargeReason is what a person reads for protoschema.ErrInflatedTooLarge.
 	tooLargeReason = "The compressed message is over 4 MiB unpacked, the most Natscope decompresses, so it is shown as it came."
 
 	tooManyTypesReason = "The payload is too large to try every message type on it: open Detect type, or add a mapping for the subject."
@@ -121,7 +121,7 @@ var framingNames = map[entities.FramingKind]string{
 }
 
 // mismatch tells why data is not a message of the type at all, empty when a part of it is.
-func mismatch(d *protoutils.Decoded, data []byte, messageType string) string {
+func mismatch(d *protoschema.Decoded, data []byte, messageType string) string {
 	content := entities.DetectContentType(data)
 	switch {
 	case d.Err != nil && content == entities.ContentTypeText:

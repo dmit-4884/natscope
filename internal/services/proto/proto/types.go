@@ -11,7 +11,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 // ListTypes returns the messages, enums and services of one source, or of every enabled source when sourceID is empty.
@@ -84,7 +84,7 @@ func (s *Service) GenerateExample(ctx context.Context, sourceID, fingerprint, me
 	if !ok {
 		return nil, errs.ErrProtoMessageNotFound
 	}
-	return protoutils.Template(md), nil
+	return protoschema.Template(md), nil
 }
 
 // SchemaStatus counts the loaded message types and lists clashes between enabled sources.

@@ -15,7 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 // ValidateLocalPath looks for .proto files in a directory (skips .git/node_modules) and says what is wrong with it; the
@@ -23,7 +23,7 @@ import (
 func (s *Service) ValidateLocalPath(ctx context.Context, dirPath string) (*entities.LocalPathValidation, error) {
 	ctx, cancel := context.WithTimeout(ctx, pathCheckTimeout)
 	defer cancel()
-	walk, err := walkDirectory(ctx, dirPath, protoutils.WalkOptions{})
+	walk, err := walkDirectory(ctx, dirPath, protosource.WalkOptions{})
 	switch {
 	case errors.Is(err, context.Canceled):
 		return nil, err
@@ -48,7 +48,7 @@ func checkAbsolute(dirPath string) error {
 }
 
 // walkDirectory reads the directory of a source and says in words why it cannot.
-func walkDirectory(ctx context.Context, dirPath string, opts protoutils.WalkOptions) (*protoutils.WalkResult, error) {
+func walkDirectory(ctx context.Context, dirPath string, opts protosource.WalkOptions) (*protosource.WalkResult, error) {
 	if err := checkAbsolute(dirPath); err != nil {
 		return nil, err
 	}
@@ -56,18 +56,18 @@ func walkDirectory(ctx context.Context, dirPath string, opts protoutils.WalkOpti
 	if err == nil && !info.IsDir() {
 		return nil, errs.InvalidRequest("%s is a file: enter the directory that holds it", dirPath)
 	}
-	var walk *protoutils.WalkResult
+	var walk *protosource.WalkResult
 	if err == nil {
-		walk, err = protoutils.WalkProtoTree(ctx, dirPath, opts)
+		walk, err = protosource.WalkProtoTree(ctx, dirPath, opts)
 	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, errs.InvalidRequest("there is no directory %s", dirPath)
 	case errors.Is(err, fs.ErrPermission):
 		return nil, errs.InvalidRequest("natscope may not read %s: give the user it runs as access", dirPath)
-	case errors.Is(err, protoutils.ErrWalkLimitExceeded):
+	case errors.Is(err, protosource.ErrWalkLimitExceeded):
 		return nil, errs.InvalidRequest("%s holds more than natscope reads, %d .proto files or %d MB: pick a smaller directory",
-			dirPath, protoutils.DefaultMaxTotalFiles, protoutils.DefaultMaxTotalBytes/bytesPerMB)
+			dirPath, protosource.DefaultMaxTotalFiles, protosource.DefaultMaxTotalBytes/bytesPerMB)
 	}
 	return walk, err
 }
@@ -93,7 +93,7 @@ func (s *Service) compileLocal(ctx context.Context, sourceID string, onlyChanged
 	if s.Activity(source).WatchProblem != "" {
 		_, _ = s.followDirectory(ctx, sourceID) //nolint:errcheck // the directory may fit by now; the source shows it when not
 	}
-	walk, err := walkDirectory(ctx, *source.LocalPath, protoutils.WalkOptions{
+	walk, err := walkDirectory(ctx, *source.LocalPath, protosource.WalkOptions{
 		ExcludePrefixes: source.ExcludePrefixes,
 		CollectConfigs:  true,
 	})
@@ -122,8 +122,8 @@ func (s *Service) compileLocal(ctx context.Context, sourceID string, onlyChanged
 
 // skippedToDiagnostics surfaces walk skips as INFO diagnostics so a missing
 // file is never a mystery.
-func skippedToDiagnostics(skipped []protoutils.SkippedFile) []entities.CompileDiagnostic {
-	return slices.To(skipped, func(sk protoutils.SkippedFile) entities.CompileDiagnostic {
+func skippedToDiagnostics(skipped []protosource.SkippedFile) []entities.CompileDiagnostic {
+	return slices.To(skipped, func(sk protosource.SkippedFile) entities.CompileDiagnostic {
 		return entities.CompileDiagnostic{
 			Severity: entities.DiagnosticInfo,
 			File:     sk.Path,

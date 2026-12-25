@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	slogx "github.com/altessa-s/go-slogx"
 	messagessvc "github.com/dmit-4884/natscope/internal/services/messages"
@@ -204,7 +204,7 @@ func previewDecoded(m *entities.Message, maxBytes int) {
 		return
 	}
 	m.Truncated = true
-	m.Decoding.Decoded = protoutils.PreviewJSON(m.Decoding.Decoded)
+	m.Decoding.Decoded = protoschema.PreviewJSON(m.Decoding.Decoded)
 }
 
 // base64 emits 4 chars per 3 raw bytes; group sizes for length math.

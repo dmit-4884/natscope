@@ -17,7 +17,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"

@@ -18,7 +18,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 const (
@@ -120,7 +120,7 @@ func (s *Service) UploadRevision(upload entities.SchemaUpload) (string, error) {
 		files, configs, _ := sortUpload(upload.Files)
 		return uploadRevision(files, configs), nil
 	}
-	set, _, err := protoutils.NormalizeDescriptorSet(upload.DescriptorSet)
+	set, _, err := protoschema.NormalizeDescriptorSet(upload.DescriptorSet)
 	if err != nil {
 		return "", errs.InvalidRequest("not a valid descriptor set: %v", err)
 	}
@@ -194,7 +194,7 @@ func withMessages(b *build) *build {
 }
 
 func buildUploadedSet(sourceID string, data []byte) *build {
-	set, parsed, err := protoutils.NormalizeDescriptorSet(data)
+	set, parsed, err := protoschema.NormalizeDescriptorSet(data)
 	if err != nil {
 		return failedBuild([]entities.CompileDiagnostic{{
 			Severity: entities.DiagnosticError,
@@ -202,7 +202,7 @@ func buildUploadedSet(sourceID string, data []byte) *build {
 			Hint:     "upload the output of `buf build -o schema.binpb` or `protoc --include_imports --descriptor_set_out`",
 		}}, 0)
 	}
-	return buildSet(sourceID, hash.SHA256HexBytes(set)[:uploadRevisionChars], set, parsed, protoutils.OwnFiles(parsed))
+	return buildSet(sourceID, hash.SHA256HexBytes(set)[:uploadRevisionChars], set, parsed, protoschema.OwnFiles(parsed))
 }
 
 // compileUpload builds the active schema of an upload source again from its files.

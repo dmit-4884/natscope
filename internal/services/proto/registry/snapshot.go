@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 // Snapshot is an immutable parsed view of one stored schema.
@@ -20,7 +20,7 @@ type Snapshot struct {
 	SourceName  string
 	Revision    string
 	Descriptor  *entities.ProtoDescriptor
-	Schema      *protoutils.Schema
+	Schema      *protoschema.Schema
 	ParsedAt    time.Time
 	Fingerprint string
 }

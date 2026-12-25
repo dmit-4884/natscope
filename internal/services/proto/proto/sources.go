@@ -14,7 +14,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 // CreateSource creates a proto source.
@@ -54,7 +54,7 @@ func (s *Service) forgetSource(ctx context.Context, id string) {
 func (s *Service) ValidateCreateSource(in *entities.ProtoSourceCreate) error {
 	_ = normalize.Normalize(in) //nolint:errcheck // canonical: normalize tags can't fail on a well-formed DTO
 
-	in.ImportRoots, in.ExcludePrefixes = protoutils.NormalizeRoots(in.ImportRoots), protoutils.NormalizeRoots(in.ExcludePrefixes)
+	in.ImportRoots, in.ExcludePrefixes = protosource.NormalizeRoots(in.ImportRoots), protosource.NormalizeRoots(in.ExcludePrefixes)
 
 	if in.Name == "" {
 		return errs.InvalidRequest("a proto source needs a name")
@@ -169,7 +169,7 @@ func replacementPaths(paths []string) []string {
 	if paths == nil {
 		return nil
 	}
-	return append([]string{}, protoutils.NormalizeRoots(paths)...)
+	return append([]string{}, protosource.NormalizeRoots(paths)...)
 }
 
 // DeleteSource deletes a proto source with its token, schemas and files; payloads mapped to it stop decoding.

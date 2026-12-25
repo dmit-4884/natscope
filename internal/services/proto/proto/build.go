@@ -14,7 +14,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -97,7 +97,7 @@ func (s *Service) buildFiles(
 }
 
 // buildSet makes a schema of a compiled descriptor set, whose own files are those that are not imports.
-func buildSet(sourceID, revision string, set []byte, parsed *protoutils.Schema, ownFiles []string) *build {
+func buildSet(sourceID, revision string, set []byte, parsed *protoschema.Schema, ownFiles []string) *build {
 	return &build{
 		schema: newSchema(sourceID, revision, set, parsed.MessagesIn(ownFiles), ownFiles),
 		files:  parsed.Files.NumFiles(),

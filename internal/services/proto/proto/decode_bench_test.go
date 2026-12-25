@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-func loadBenchSchema(tb testing.TB) (*protoutils.Schema, protoreflect.MessageDescriptor) {
+func loadBenchSchema(tb testing.TB) (*protoschema.Schema, protoreflect.MessageDescriptor) {
 	tb.Helper()
 	schema := prototest.Schema(tb, map[string]string{"bench.proto": `
 syntax = "proto3";

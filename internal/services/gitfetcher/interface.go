@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 // FetchResult is the .proto tree of a repository at one commit.
@@ -19,7 +19,7 @@ type FetchResult struct {
 	// Configs are buf.yaml / buf.work.yaml / buf.lock files, same path rules.
 	Configs []entities.ProtoFileEntry
 	// Skipped reports oversize/unreadable entries (fetch does not abort).
-	Skipped []protoutils.SkippedFile
+	Skipped []protosource.SkippedFile
 }
 
 // Service defines operations for fetching proto files from Git repositories.

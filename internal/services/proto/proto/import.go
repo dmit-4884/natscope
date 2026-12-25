@@ -13,7 +13,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 // Import saves sources with their schemas and deletes others, in the transaction on ctx.
@@ -130,12 +130,12 @@ func (s *Service) CheckVersion(version *entities.ProtoDescriptor) error {
 	if version.Revision == "" || hash.SHA256HexBytes(version.DescriptorSet) != version.Fingerprint {
 		return errs.InvalidRequest("the schema version %.12s is damaged", version.Fingerprint)
 	}
-	parsed, err := protoutils.ParseSchema(version.DescriptorSet)
+	parsed, err := protoschema.ParseSchema(version.DescriptorSet)
 	if err != nil {
 		return errs.InvalidRequest("the schema version %.12s cannot be read: %v", version.Fingerprint, err)
 	}
 	if len(version.TargetFiles) == 0 {
-		version.TargetFiles = protoutils.OwnFiles(parsed)
+		version.TargetFiles = protoschema.OwnFiles(parsed)
 	}
 	version.MessageTypes = parsed.MessagesIn(version.TargetFiles)
 	return nil

@@ -19,7 +19,7 @@ import (
 	"github.com/altessa-s/go-atlas-core/runtime/panics"
 
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 
 	slogx "github.com/altessa-s/go-slogx"
 	fwsvc "github.com/dmit-4884/natscope/internal/services/filewatcher"
@@ -361,7 +361,7 @@ func (s *Service) loop(w *fsnotify.Watcher) {
 
 func (s *Service) handleEvent(event fsnotify.Event) {
 	switch {
-	case strings.HasSuffix(event.Name, ".proto"), protoutils.IsBufConfig(filepath.Base(event.Name)):
+	case strings.HasSuffix(event.Name, ".proto"), protosource.IsBufConfig(filepath.Base(event.Name)):
 		if event.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
 			return
 		}

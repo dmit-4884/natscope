@@ -13,7 +13,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
 	"github.com/dmit-4884/natscope/internal/pkg/messagefilter"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	corestrings "github.com/altessa-s/go-atlas-core/text/strings"
 	protosvc "github.com/dmit-4884/natscope/internal/services/proto"
@@ -284,7 +284,7 @@ func truncateLiveMessage(lm *entities.LiveMessage, maxBytes int) {
 		lm.Truncated = true
 	}
 	if lm.Decoding != nil && len(lm.Decoding.Decoded) > maxBytes {
-		lm.Decoding.Decoded = protoutils.PreviewJSON(lm.Decoding.Decoded)
+		lm.Decoding.Decoded = protoschema.PreviewJSON(lm.Decoding.Decoded)
 		lm.Truncated = true
 	}
 }

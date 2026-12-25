@@ -20,7 +20,8 @@ import (
 	"github.com/bufbuild/protocompile/reporter"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -37,7 +38,7 @@ type compileOutput struct {
 	FDS    []protoreflect.FileDescriptor
 	Diags  []entities.CompileDiagnostic
 	Roots  []string
-	Origin protoutils.RootsOrigin
+	Origin protosource.RootsOrigin
 }
 
 // HasErrors reports whether any diagnostic is error-severity.
@@ -58,10 +59,10 @@ func (s *Service) compile(
 	fileSet *entities.ProtoFileSet,
 	diskRoot string,
 ) (*compileOutput, error) {
-	excludes := protoutils.NormalizeRoots(src.ExcludePrefixes)
+	excludes := protosource.NormalizeRoots(src.ExcludePrefixes)
 	files, excludedCount := filterExcluded(fileSet.Files, excludes)
 
-	layout := protoutils.ResolveLayout(files, src.ImportRoots, fileSet.Configs)
+	layout := protosource.ResolveLayout(files, src.ImportRoots, fileSet.Configs)
 	out := &compileOutput{Diags: layout.Diags, Roots: layout.Roots, Origin: layout.Origin}
 	if excludedCount > 0 {
 		out.Diags = append(out.Diags, entities.CompileDiagnostic{
@@ -69,8 +70,8 @@ func (s *Service) compile(
 			Message:  fmt.Sprintf("%d file(s) excluded by Exclude Prefixes %v", excludedCount, src.ExcludePrefixes),
 		})
 	}
-	for _, p := range protoutils.UnmatchedPaths(excludes, fileSet.Files) {
-		if slices.ContainsFunc(fileSet.Excluded, func(dir string) bool { return protoutils.UnderDir(p, dir) }) {
+	for _, p := range protosource.UnmatchedPaths(excludes, fileSet.Files) {
+		if slices.ContainsFunc(fileSet.Excluded, func(dir string) bool { return protosource.UnderDir(p, dir) }) {
 			continue
 		}
 		out.Diags = append(out.Diags, entities.CompileDiagnostic{
@@ -91,10 +92,10 @@ func (s *Service) compile(
 
 	var bufDeps []string
 	for _, lock := range layout.Locks {
-		bufDeps = append(bufDeps, protoutils.ResolveBufDepsFromLock(lock)...)
+		bufDeps = append(bufDeps, protosource.ResolveBufDepsFromLock(lock)...)
 	}
 	if len(bufDeps) == 0 && diskRoot != "" {
-		bufDeps = protoutils.ResolveBufDeps(diskRoot)
+		bufDeps = protosource.ResolveBufDeps(diskRoot)
 	}
 
 	resolvers := protocompile.CompositeResolver{
@@ -176,7 +177,7 @@ func confinedAccessor(roots []string) func(string) (io.ReadCloser, error) {
 // enrichHint swaps in the auto-walk-aware hint for missing-import diagnostics.
 func (s *Service) enrichHint(
 	d entities.CompileDiagnostic,
-	layout *protoutils.ResolvedLayout,
+	layout *protosource.ResolvedLayout,
 ) entities.CompileDiagnostic {
 	if d.MissingImport != "" {
 		d.Hint = autoWalkHint(d.MissingImport, layout)
@@ -194,7 +195,7 @@ func filterExcluded(files []entities.ProtoFileEntry, prefixes []string) ([]entit
 	excluded := 0
 	for _, f := range files {
 		drop := slices.ContainsFunc(prefixes, func(p string) bool {
-			return protoutils.UnderDir(f.Path, p)
+			return protosource.UnderDir(f.Path, p)
 		})
 		if drop {
 			excluded++
@@ -227,7 +228,7 @@ func (s *Service) serialize(fds []protoreflect.FileDescriptor) ([]byte, error) {
 
 		// Convert to FileDescriptorProto.
 		fdp := protodesc.ToFileDescriptorProto(fd)
-		fdp.SourceCodeInfo = protoutils.KeepComments(fdp.SourceCodeInfo)
+		fdp.SourceCodeInfo = protoschema.KeepComments(fdp.SourceCodeInfo)
 
 		descSet.File = append(descSet.File, fdp)
 	}

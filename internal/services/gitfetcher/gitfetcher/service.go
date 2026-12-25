@@ -25,7 +25,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
 	"golang.org/x/mod/semver"
@@ -158,7 +158,7 @@ func (s *Service) Fetch(ctx context.Context, repositoryURL string, ref entities.
 		return nil, err
 	}
 
-	walk, err := protoutils.WalkProtoTree(ctx, tempDir, protoutils.WalkOptions{CollectConfigs: true, MaxFileSize: MaxFileSize})
+	walk, err := protosource.WalkProtoTree(ctx, tempDir, protosource.WalkOptions{CollectConfigs: true, MaxFileSize: MaxFileSize})
 	if err != nil {
 		return nil, coreerrs.WrapOperation(err, "walk repository")
 	}

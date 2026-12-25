@@ -10,7 +10,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 func (s *Service) bsrRefs(ctx context.Context, src *entities.ProtoSource) ([]entities.ProtoRef, error) {
@@ -64,7 +64,7 @@ func (s *Service) buildBSRRevision(ctx context.Context, src *entities.ProtoSourc
 	if err != nil {
 		return &build{}, err
 	}
-	set, parsed, err := protoutils.NormalizeDescriptorSet(schema.DescriptorSet)
+	set, parsed, err := protoschema.NormalizeDescriptorSet(schema.DescriptorSet)
 	if err != nil {
 		return failedBuild([]entities.CompileDiagnostic{{
 			Severity: entities.DiagnosticError,

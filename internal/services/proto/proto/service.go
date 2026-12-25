@@ -13,7 +13,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/pkg/bsr"
 	"github.com/dmit-4884/natscope/internal/pkg/keylock"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
 	slogx "github.com/altessa-s/go-slogx"
@@ -124,19 +124,19 @@ func (s *Service) recomputeConflicts(ctx context.Context) {
 		return
 	}
 
-	inputs := make([]protoutils.SchemaInput, 0, len(snaps))
+	inputs := make([]protoschema.SchemaInput, 0, len(snaps))
 	for _, snap := range snaps {
 		if snap.Descriptor == nil || len(snap.Descriptor.DescriptorSet) == 0 {
 			continue
 		}
-		inputs = append(inputs, protoutils.SchemaInput{
+		inputs = append(inputs, protoschema.SchemaInput{
 			SourceID: snap.SourceID,
 			Revision: snap.Revision,
 			Bytes:    snap.Descriptor.DescriptorSet,
 			OwnFiles: snap.Descriptor.TargetFiles,
 		})
 	}
-	if err := s.conflictsStorage.ReplaceAll(ctx, protoutils.FindConflicts(inputs)); err != nil {
+	if err := s.conflictsStorage.ReplaceAll(ctx, protoschema.FindConflicts(inputs)); err != nil {
 		s.logger.WarnContext(ctx, "recompute conflicts: persist failed", slogx.Error(err))
 	}
 }

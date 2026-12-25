@@ -16,8 +16,8 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/pkg/natsutil"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils/prototest"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema/prototest"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -337,7 +337,7 @@ func TestConfident(t *testing.T) {
 		md, ok := schema.Message(name)
 		require.True(t, ok)
 		return candidate{
-			Candidate: protoutils.Candidate{Message: md, Score: score, UnknownBytes: unknownBytes},
+			Candidate: protoschema.Candidate{Message: md, Score: score, UnknownBytes: unknownBytes},
 			snap:      &registry.Snapshot{SourceID: source}, framing: entities.Framing{Kind: framing},
 		}
 	}

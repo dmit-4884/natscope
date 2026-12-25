@@ -8,12 +8,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 func TestAutoWalkHint(t *testing.T) {
-	layout := &protoutils.ResolvedLayout{
-		Origin: protoutils.RootsOriginInferred,
+	layout := &protosource.ResolvedLayout{
+		Origin: protosource.RootsOriginInferred,
 		Roots:  []string{"proto"},
 		Srcs: map[string]string{
 			"common/types.proto": "x",

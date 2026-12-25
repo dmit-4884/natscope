@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 )
 
 func TestCompile_Edition2024(t *testing.T) {
@@ -57,7 +57,7 @@ local enum Kind { KIND_UNKNOWN = 0; KIND_BIG = 1; }
 
 	set, err := s.serialize(out.FDS)
 	require.NoError(t, err)
-	schema, err := protoutils.ParseSchema(set)
+	schema, err := protoschema.ParseSchema(set)
 	require.NoError(t, err)
 	md, ok := schema.Message("ed.v1.Order")
 	require.True(t, ok)

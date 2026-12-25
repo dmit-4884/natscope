@@ -12,7 +12,7 @@ import (
 	"github.com/bufbuild/protocompile/reporter"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 // collectingReporter captures every protocompile error/warning instead of
@@ -89,7 +89,7 @@ func extractMissingImport(msg string) string {
 
 // autoWalkHint builds a missing-import hint for the auto-walk flow, covering
 // mixed import styles, shadowed well-known types, or a genuinely absent file.
-func autoWalkHint(missing string, layout *protoutils.ResolvedLayout) string {
+func autoWalkHint(missing string, layout *protosource.ResolvedLayout) string {
 	base := path.Base(missing)
 	var sameBase []string
 	for key := range layout.Srcs {

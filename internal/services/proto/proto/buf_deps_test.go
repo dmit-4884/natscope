@@ -16,7 +16,7 @@ import (
 	"github.com/dmit-4884/natscope/internal/entities"
 )
 
-// Cache fixtures (mirrored from pkg/protoutils tests) to exercise the buf cache
+// Cache fixtures (mirrored from pkg/protosource tests) to exercise the buf cache
 // layout end-to-end through compile().
 
 const (

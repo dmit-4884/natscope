@@ -16,7 +16,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	coreerrs "github.com/altessa-s/go-atlas-core/errors"
 )
@@ -76,7 +76,7 @@ func (c *Cache) GetOrBuild(ctx context.Context, sourceID, revision string) (*Sna
 			return nil, errs.ErrMappingDescriptorMissing
 		}
 
-		schema, err := protoutils.ParseSchema(d.DescriptorSet)
+		schema, err := protoschema.ParseSchema(d.DescriptorSet)
 		if err != nil {
 			return nil, coreerrs.Wrap(err, "registry: parse descriptor")
 		}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 	"github.com/dmit-4884/natscope/internal/services/proto/registry"
 )
 
@@ -30,9 +30,9 @@ var (
 
 // candidate is a type of a snapshot that a payload decodes as, inside framing.
 type candidate struct {
-	protoutils.Candidate
+	protoschema.Candidate
 
-	detection *protoutils.Detection
+	detection *protoschema.Detection
 	snap      *registry.Snapshot
 	framing   entities.Framing
 	message   []byte
@@ -68,12 +68,12 @@ func (s *Service) DetectTypes(ctx context.Context, data []byte, sourceID string,
 // rankTypes ranks the types of snaps by how well data decodes as each, bare or inside a framing whose header it has;
 // cutShort reports that data was too large to try them all.
 func rankTypes(snaps []*registry.Snapshot, data []byte, perSource int, declaredOnly bool) (out []candidate, cutShort bool, err error) {
-	framed, err := protoutils.FindFramings(data)
+	framed, err := protoschema.FindFramings(data)
 	if err != nil {
 		return nil, false, err
 	}
-	for _, w := range append([]protoutils.Wrapped{{Message: data}}, framed...) {
-		detection := protoutils.NewDetection(w.Message)
+	for _, w := range append([]protoschema.Wrapped{{Message: data}}, framed...) {
+		detection := protoschema.NewDetection(w.Message)
 		for _, snap := range snaps {
 			for _, c := range detection.Types(snap.Schema, snap.Descriptor.MessageTypes, perSource, declaredOnly) {
 				out = append(out, candidate{Candidate: c, detection: detection, snap: snap, framing: w.Framing, message: w.Message})

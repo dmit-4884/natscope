@@ -8,18 +8,18 @@ import (
 	"fmt"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protoschema"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-func jsonToBinary(schema *protoutils.Schema, md protoreflect.MessageDescriptor, messageType string, data []byte) ([]byte, error) {
+func jsonToBinary(schema *protoschema.Schema, md protoreflect.MessageDescriptor, messageType string, data []byte) ([]byte, error) {
 	msg := dynamicpb.NewMessage(md)
 	if err := schema.ParseJSON(data, msg); err != nil {
 		return nil, jsonConvertError(messageType, err)
 	}
-	out, err := protoutils.EncodeBinary(msg)
+	out, err := protoschema.EncodeBinary(msg)
 	if err != nil {
 		return nil, &codecError{msg: fmt.Sprintf("Failed to encode '%s': %v", messageType, err), cause: err}
 	}
@@ -43,7 +43,7 @@ func jsonConvertError(messageType string, err error) error {
 }
 
 type encoded struct {
-	schema  *protoutils.Schema
+	schema  *protoschema.Schema
 	md      protoreflect.MessageDescriptor
 	message []byte
 	framed  []byte
@@ -62,7 +62,7 @@ func (s *Service) encode(ctx context.Context, req entities.CodecRequest) (*encod
 	if err != nil {
 		return nil, err
 	}
-	framed, err := protoutils.Frame(message, req.Framing, md)
+	framed, err := protoschema.Frame(message, req.Framing, md)
 	if err != nil {
 		return nil, &codecError{msg: fmt.Sprintf("Cannot apply the %s framing: %v", req.Framing.Kind, err), cause: err}
 	}

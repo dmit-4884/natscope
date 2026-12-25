@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/dmit-4884/natscope/internal/entities"
-	"github.com/dmit-4884/natscope/internal/pkg/protoutils"
+	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 )
 
 func TestCompileResolved(t *testing.T) {
@@ -32,7 +32,7 @@ func TestCompileResolved(t *testing.T) {
 		assert.False(t, out.HasErrors())
 		assert.Len(t, out.FDS, 2)
 		assert.Equal(t, []string{"proto"}, out.Roots)
-		assert.Equal(t, protoutils.RootsOriginInferred, out.Origin)
+		assert.Equal(t, protosource.RootsOriginInferred, out.Origin)
 	})
 
 	t.Run("vendored third_party resolves without hardcode", func(t *testing.T) {
@@ -141,7 +141,7 @@ func TestCompileResolved(t *testing.T) {
 		}
 		out, err := s.compile(t.Context(), src, &entities.ProtoFileSet{Files: files, Configs: configs}, "")
 		require.NoError(t, err)
-		assert.Equal(t, protoutils.RootsOriginBuf, out.Origin)
+		assert.Equal(t, protosource.RootsOriginBuf, out.Origin)
 		assert.Equal(t, []string{"protos"}, out.Roots)
 	})
 
@@ -153,7 +153,7 @@ func TestCompileResolved(t *testing.T) {
 		}
 		out, err := s.compile(t.Context(), srcMan, &entities.ProtoFileSet{Files: files}, "")
 		require.NoError(t, err)
-		assert.Equal(t, protoutils.RootsOriginManual, out.Origin)
+		assert.Equal(t, protosource.RootsOriginManual, out.Origin)
 	})
 }
 
