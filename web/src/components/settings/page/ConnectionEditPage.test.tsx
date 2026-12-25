@@ -370,6 +370,15 @@ describe('ConnectionEditPage: another server for a connection with stored secret
     expect(save()).toBeEnabled()
   })
 
+  it('saves a connection whose WebSocket address has a path', async () => {
+    await open({ ...saved, urls: ['nats://saved:4222', 'wss://proxy/nats'] })
+    type('Name', 'renamed')
+    fireEvent.click(save())
+
+    await screen.findByText('list')
+    expect(api.updateConnection.mock.lastCall![1]).toEqual({ name: 'renamed' })
+  })
+
   it('takes a login typed into the address', async () => {
     await open({ ...saved, tls: undefined })
     type('Server URL 1', 'nats://ann:typed@other:4222')

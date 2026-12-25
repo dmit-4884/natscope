@@ -233,6 +233,7 @@ func TestSavedConnection_SecretsStayWithTheirServers(t *testing.T) {
 		"no encryption any more":        {[]string{"tls://a:4222"}, []string{"nats://a:4222"}, false},
 		"WebSocket instead of TCP":      {[]string{"nats://a:80"}, []string{"ws://a"}, false},
 		"another path of the WebSocket": {[]string{"wss://a/nats"}, []string{"wss://a/other"}, false},
+		"another query":                 {[]string{"wss://a/nats?to=a"}, []string{"wss://a/nats?to=b"}, false},
 		"another unreadable address":    {[]string{"nats://%zz"}, []string{"nats://%zy"}, false},
 	}
 	for name, tt := range tests {

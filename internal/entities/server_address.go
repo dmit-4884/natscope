@@ -25,9 +25,10 @@ var natsSchemes = map[string]natsScheme{
 
 // serverAddress is what a server URL leads to, whichever way it is written.
 type serverAddress struct {
-	host, port, path string
-	isWebSocket      bool
-	isEncrypted      bool
+	host, port  string
+	path, query string // a proxy in front of a WebSocket can send each of them to another server
+	isWebSocket bool
+	isEncrypted bool
 }
 
 // parseServerAddress reads a server URL the way nats.go does: one without a scheme is nats://. The web form follows the
@@ -45,6 +46,7 @@ func parseServerAddress(raw string) (address serverAddress, ok bool) {
 		host:        strings.ToLower(u.Hostname()),
 		port:        cmp.Or(u.Port(), scheme.port),
 		path:        strings.TrimSuffix(u.EscapedPath(), "/"),
+		query:       u.RawQuery,
 		isWebSocket: scheme.isWebSocket,
 		isEncrypted: scheme.isEncrypted,
 	}, true

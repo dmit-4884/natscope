@@ -1,8 +1,8 @@
 import { create } from '@bufbuild/protobuf'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { settingsClient } from '@/api/grpc/clients'
 import { GetSettingsResponseSchema, UpdateSettingsResponseSchema } from '@/gen/services/grpc/settings/v1/settings/settings_service_pb'
+import { settingsClient } from '@/api/grpc/clients'
 import { fireEvent, render, screen, waitFor } from '@/test/utils'
 import SettingsTab from './SettingsTab'
 

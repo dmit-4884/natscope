@@ -80,10 +80,16 @@ describe('NatsUrl', () => {
       ['nats.local', 'nats', 'nats.local', 4222],
       ['nats://[::1]:4223', 'nats', '[::1]', 4223],
       ['tls://user:pass@[fe80::1]:4443', 'tls', '[fe80::1]', 4443],
+      ['wss://host/nats', 'wss', 'host', 443],
+      ['ws://user:pass@host:8080/nats?to=a', 'ws', 'host', 8080],
     ])('accepts %s as the server does', (url, protocol, host, port) => {
       const result = NatsUrl.create(url)
       expect(result.isOk()).toBe(true)
       expect(result.value).toMatchObject({ protocol, host, port, value: url })
+    })
+
+    it.each(['host/nats', 'nats://user:pa/ss@host', 'nats://user:pa', 'wss:///nats'])('rejects %s', (url) => {
+      expect(NatsUrl.create(url).isErr()).toBe(true)
     })
 
     it.each(['nats://host:0', 'nats://host:99999'])('rejects the port of %s', (url) => {

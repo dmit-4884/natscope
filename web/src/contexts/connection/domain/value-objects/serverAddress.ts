@@ -4,7 +4,9 @@ import { NatsUrl } from './NatsUrl'
 export function serverOf(address: string): string {
   const url = NatsUrl.create(address)
   if (url.isErr()) return address
-  return `${url.value.isWebSocket() ? 'websocket' : 'tcp'} ${url.value.host.toLowerCase()}:${url.value.port}`
+  const { host, port, path } = url.value
+  const place = path.replace(/#.*/, '').replace(/\/(?=\?|$)/, '')
+  return `${url.value.isWebSocket() ? 'websocket' : 'tcp'} ${host.toLowerCase()}:${port}${place}`
 }
 
 /**
