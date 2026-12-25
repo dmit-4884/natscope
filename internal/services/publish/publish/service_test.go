@@ -15,6 +15,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	historysvc "github.com/dmit-4884/natscope/internal/services/history"
@@ -38,12 +39,10 @@ func (m *mockProtoService) EncodeRaw(ctx context.Context, req entities.CodecRequ
 
 type mockNATSService struct {
 	natssvc.ConnectionManager
-	natssvc.Publisher
-	natssvc.Requester
 	publishFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error)
 	corePublishFn func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) error
 	requestFn     func(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error)
-	urlFn         func(connID string) (string, error)
+	clientErr     error
 	writableErr   error
 }
 
@@ -51,23 +50,35 @@ func (m *mockNATSService) EnsureWritable(context.Context, string) error {
 	return m.writableErr
 }
 
-func (m *mockNATSService) Publish(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) error {
-	return m.corePublishFn(ctx, connID, subject, data, headers)
-}
-
-func (m *mockNATSService) PublishToStream(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error) {
-	return m.publishFn(ctx, connID, subject, data, headers)
-}
-
-func (m *mockNATSService) Request(ctx context.Context, connID, subject string, data []byte, headers map[string][]string) (*entities.Reply, error) {
-	return m.requestFn(ctx, connID, subject, data, headers)
-}
-
-func (m *mockNATSService) GetConnectionURL(_ context.Context, connID string) (string, error) {
-	if m.urlFn == nil {
-		return "", nil
+func (m *mockNATSService) publisher(_ context.Context, connID string) (natsclient.Publisher, error) {
+	if m.clientErr != nil {
+		return nil, m.clientErr
 	}
-	return m.urlFn(connID)
+	return &mockClient{m, connID}, nil
+}
+
+func (m *mockNATSService) requester(_ context.Context, connID string) (natsclient.Requester, error) {
+	return &mockClient{m, connID}, nil
+}
+
+// mockClient hands the calls to the functions of the mock along with the connection it is for.
+type mockClient struct {
+	*mockNATSService
+	connID string
+}
+
+func (c *mockClient) URL() string { return "" }
+
+func (c *mockClient) Publish(ctx context.Context, subject string, data []byte, headers map[string][]string) error {
+	return c.corePublishFn(ctx, c.connID, subject, data, headers)
+}
+
+func (c *mockClient) PublishToStream(ctx context.Context, subject string, data []byte, headers map[string][]string) (*entities.PubAck, error) {
+	return c.publishFn(ctx, c.connID, subject, data, headers)
+}
+
+func (c *mockClient) Request(ctx context.Context, subject string, data []byte, headers map[string][]string) (*entities.Reply, error) {
+	return c.requestFn(ctx, c.connID, subject, data, headers)
 }
 
 type recordedHistory struct {
@@ -127,7 +138,7 @@ func TestPublish_RawJSON(t *testing.T) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 42}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
@@ -160,7 +171,7 @@ func TestPublish_ClientHasGoneButHistoryKeepsTheMessage(t *testing.T) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 42}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	_, err := s.Publish(ctx, &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.created", Data: `{"id":1}`})
 
@@ -181,7 +192,7 @@ func TestPublish_CoreGoesOverCoreNATSWithoutHistory(t *testing.T) {
 			return nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
@@ -209,7 +220,7 @@ func TestPublish_CoreDeniedIsASoftFailure(t *testing.T) {
 			return &errs.NATSPermissionError{Operation: errs.PermissionOperationPublish, Subject: "secret.op"}
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "conn-1", Subject: "secret.op", Data: "x", Core: true})
 
@@ -251,7 +262,7 @@ func TestPublish_FailureTexts(t *testing.T) {
 					return nil, tt.err
 				},
 			}
-			s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
+			s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
 
 			resp, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.new", Data: "x"})
 
@@ -272,7 +283,7 @@ func TestPublish_CounterIncrement(t *testing.T) {
 			return &entities.PubAck{Stream: "HITS", Sequence: 3, Value: "12"}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
@@ -294,7 +305,7 @@ func TestPublish_NoCounterValueForPlainMessages(t *testing.T) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 1}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.x", Data: `{}`})
 
@@ -322,7 +333,7 @@ func TestPublish_ProtoEncoded(t *testing.T) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 7}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	msgType := "api.v1.Order"
 	sourceID := "src-1"
@@ -358,7 +369,7 @@ func TestPublish_EncodeError(t *testing.T) {
 			return nil, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	msgType := "api.v1.Bad"
 	sourceID := "src-1"
@@ -386,7 +397,7 @@ func TestPublish_CoreEncodeErrorKeepsNoHistory(t *testing.T) {
 	proto := &mockProtoService{
 		encodeRawFn: func(_ context.Context, _ entities.CodecRequest) ([]byte, error) { return nil, errors.New("bad json") },
 	}
-	s := New(&mockNATSService{}, &mockNATSService{}, &mockNATSService{}, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(&mockNATSService{}, (&mockNATSService{}).publisher, nil, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	msgType := "api.v1.Bad"
 	sourceID := "src-1"
@@ -410,7 +421,7 @@ func TestPublish_PublishError_RecordedAsFailure(t *testing.T) {
 			return nil, errors.New("stream not found")
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "x", Data: "{}",
@@ -438,7 +449,7 @@ func TestPublish_HistoryRecordFailureDoesNotPropagate(t *testing.T) {
 			return &entities.PubAck{Stream: "S", Sequence: 1}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "x", Data: "{}",
@@ -466,7 +477,7 @@ func TestPublish_RespectsCustomTimeoutFromSettings(t *testing.T) {
 	timeoutSec := int32(7)
 	settings := entities.UserSettings{Publish: &entities.PublishSettings{PublishTimeoutSec: &timeoutSec}}
 
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{settings: settings}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{settings: settings}, &mockMappingsService{})
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "x", Data: "{}",
@@ -485,7 +496,7 @@ func TestPublish_MissingSourceIDForMessageType(t *testing.T) {
 			return nil, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	msgType := "api.v1.Order"
 	resp, err := s.Publish(t.Context(), &entities.PublishRequest{
@@ -510,7 +521,7 @@ func TestPublish_RejectsWildcardSubject(t *testing.T) {
 			return nil, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "orders.*", Data: "{}",
@@ -528,7 +539,7 @@ func TestPublish_RejectsInvalidHeaderName(t *testing.T) {
 			return nil, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: &recordedHistory{}}, &mockSettingsService{}, &mockMappingsService{})
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "c1", Subject: "orders.created", Data: "{}",
@@ -542,16 +553,14 @@ func TestPublish_SkipsHistoryForUnknownConnection(t *testing.T) {
 	t.Parallel()
 
 	hist := &recordedHistory{}
-	natsm := &mockNATSService{
-		publishFn: func(_ context.Context, _, _ string, _ []byte, _ map[string][]string) (*entities.PubAck, error) {
-			return &entities.PubAck{Stream: "S", Sequence: 1}, nil
-		},
-		urlFn: func(string) (string, error) { return "", errs.ErrSavedConnectionNotFound },
+	proto := &mockProtoService{
+		encodeRawFn: func(context.Context, entities.CodecRequest) ([]byte, error) { return nil, errors.New("bad json") },
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	natsm := &mockNATSService{clientErr: errs.ErrSavedConnectionNotFound}
+	s := New(natsm, natsm.publisher, natsm.requester, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
-		ConnectionID: "not-a-connection", Subject: "orders.created", Data: "{}",
+		ConnectionID: "not-a-connection", Subject: "orders.created", Data: "{}", MessageType: new("api.v1.Order"), SourceID: new("src-1"),
 	})
 	require.NoError(t, err)
 
@@ -569,7 +578,7 @@ func TestPublish_HistoryKeepsTextEncodingHeadersAndDuplicate(t *testing.T) {
 			return &entities.PubAck{Stream: "ORDERS", Sequence: 7, Duplicate: true}, nil
 		},
 	}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	_, err := s.Publish(t.Context(), &entities.PublishRequest{
 		ConnectionID: "conn-1",
@@ -598,7 +607,7 @@ func TestPublish_ReadOnlyIsRefusedBeforeEncoding(t *testing.T) {
 		},
 	}
 	natsm := &mockNATSService{writableErr: errs.ErrConnectionReadOnly}
-	s := New(natsm, natsm, natsm, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 	msgType, sourceID := "api.v1.Order", "src-1"
 	req := entities.PublishRequest{ConnectionID: "c1", Subject: "orders.new", Data: "{}", MessageType: &msgType, SourceID: &sourceID}
 
@@ -624,7 +633,7 @@ func TestPublish_NamesTheStreamItIsMeantFor(t *testing.T) {
 				return nil, errors.New("maximum message size exceeded")
 			},
 		}
-		s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+		s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 		result, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "c", Subject: "orders.a", Stream: "ORDERS", Headers: headers})
 		require.NoError(t, err)
 		require.NotNil(t, result.Error)
@@ -647,7 +656,7 @@ func TestPublish_ToAStreamWithoutAcksIsRecordedAsSent(t *testing.T) {
 	t.Parallel()
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{corePublishFn: func(context.Context, string, string, []byte, map[string][]string) error { return nil }}
-	s := New(natsm, natsm, natsm, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+	s := New(natsm, natsm.publisher, natsm.requester, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
 
 	result, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "c", Subject: "hello.a", Stream: "HELLO", Core: true})
 
@@ -694,3 +703,30 @@ func TestPublish_RefusesAMessageForAnOlderMapping(t *testing.T) {
 		}
 	}
 }
+
+// TestPublish_HistoryNamesTheServerThatTookTheMessage edits the connection while the message is on its way.
+func TestPublish_HistoryNamesTheServerThatTookTheMessage(t *testing.T) {
+	t.Parallel()
+	hist := &recordedHistory{}
+	natsm := &mockNATSService{publishFn: func(context.Context, string, string, []byte, map[string][]string) (*entities.PubAck, error) {
+		return &entities.PubAck{Stream: "S", Sequence: 1}, nil
+	}}
+	servers := []string{"nats://old", "nats://new"}
+	publisher := func(context.Context, string) (natsclient.Publisher, error) {
+		client := &serverClient{mockClient{natsm, "conn-1"}, servers[0]}
+		servers = servers[1:]
+		return client, nil
+	}
+	s := New(natsm, publisher, nil, &mockProtoService{}, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{})
+
+	_, err := s.Publish(t.Context(), &entities.PublishRequest{ConnectionID: "conn-1", Subject: "orders.created", Data: "{}"})
+	require.NoError(t, err)
+	assert.Equal(t, "nats://old", hist.last.ConnectionURL)
+}
+
+type serverClient struct {
+	mockClient
+	url string
+}
+
+func (c *serverClient) URL() string { return c.url }

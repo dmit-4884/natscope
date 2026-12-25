@@ -22,9 +22,6 @@ type ConnectionManager interface {
 	// saved-connection update/delete).
 	DisconnectFromPool(connectionID string)
 
-	// GetConnectionURL returns the NATS server URL for the connection.
-	GetConnectionURL(ctx context.Context, connectionID string) (string, error)
-
 	// EnsureWritable returns errs.ErrConnectionReadOnly for a read-only connection.
 	EnsureWritable(ctx context.Context, connectionID string) error
 
@@ -40,40 +37,6 @@ type ConnectionManager interface {
 type RelationsReader interface {
 	// GetStreamRelations returns which streams source, mirror or republish into which.
 	GetStreamRelations(ctx context.Context, connectionID string) (*entities.StreamRelations, error)
-}
-
-// Publisher publishes messages over core NATS and to JetStream streams.
-type Publisher interface {
-	// Publish sends a core NATS message and flushes it.
-	Publish(
-		ctx context.Context,
-		connectionID string,
-		subject string,
-		data []byte,
-		headers map[string][]string,
-	) error
-
-	// PublishToStream publishes to a JetStream stream, returning the ack.
-	PublishToStream(
-		ctx context.Context,
-		connectionID string,
-		subject string,
-		data []byte,
-		headers map[string][]string,
-	) (*entities.PubAck, error)
-}
-
-// Requester sends core NATS requests.
-type Requester interface {
-	// Request sends a core NATS request and returns the first reply before ctx
-	// ends; errs.ErrNATSNoResponders when nothing listens on subject.
-	Request(
-		ctx context.Context,
-		connectionID string,
-		subject string,
-		data []byte,
-		headers map[string][]string,
-	) (*entities.Reply, error)
 }
 
 // Subscriber creates live subscriptions over core NATS and tells how their connection is.

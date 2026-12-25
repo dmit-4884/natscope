@@ -24,7 +24,7 @@ func newRequestService(
 	t.Helper()
 	hist := &recordedHistory{}
 	natsm := &mockNATSService{requestFn: requestFn}
-	return New(natsm, natsm, natsm, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{}), hist
+	return New(natsm, natsm.publisher, natsm.requester, proto, &mockHistoryService{rec: hist}, &mockSettingsService{}, &mockMappingsService{}), hist
 }
 
 func TestRequest_RawPayload(t *testing.T) {

@@ -158,6 +158,9 @@ type ConsumerManager interface {
 
 // Publisher publishes messages over core NATS and to JetStream streams.
 type Publisher interface {
+	// URL returns the server the messages go to.
+	URL() string
+
 	// Publish sends a core NATS message and flushes it.
 	Publish(ctx context.Context, subject string, data []byte, headers map[string][]string) error
 

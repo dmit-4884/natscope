@@ -17,6 +17,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsclient"
 	"github.com/dmit-4884/natscope/internal/pkg/natssubject"
 
 	corecontext "github.com/altessa-s/go-atlas-core/context"
@@ -38,18 +39,11 @@ const (
 	counterIncrementHeader = "Nats-Incr"
 )
 
-// natsDeps bundles the narrow NATS roles the publish service needs: connection
-// URL lookup, stream publishing and core requests. The roles are injected
-// separately so fx can resolve each, then embedded here for internal use.
-type natsDeps struct {
-	natssvc.ConnectionManager
-	natssvc.Publisher
-	natssvc.Requester
-}
-
 // Service implements publishsvc.Service.
 type Service struct {
-	natsService     natsDeps
+	connections     natssvc.ConnectionManager
+	publisher       natssvc.ClientAs[natsclient.Publisher]
+	requester       natssvc.ClientAs[natsclient.Requester]
 	protoService    protosvc.Codec
 	historyService  historysvc.Service
 	settingsService settingssvc.Service
@@ -59,16 +53,18 @@ type Service struct {
 
 // New creates a new publish coordinator service.
 func New(
-	connManager natssvc.ConnectionManager,
-	publisher natssvc.Publisher,
-	requester natssvc.Requester,
+	connections natssvc.ConnectionManager,
+	publisher natssvc.ClientAs[natsclient.Publisher],
+	requester natssvc.ClientAs[natsclient.Requester],
 	protoService protosvc.Codec,
 	historyService historysvc.Service,
 	settingsService settingssvc.Service,
 	mappingsService mappingssvc.Service,
 ) *Service {
 	return &Service{
-		natsService:     natsDeps{connManager, publisher, requester},
+		connections:     connections,
+		publisher:       publisher,
+		requester:       requester,
 		protoService:    protoService,
 		historyService:  historyService,
 		settingsService: settingsService,
@@ -88,7 +84,7 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 	if err := validateHeaderNames(in.Headers); err != nil {
 		return nil, err
 	}
-	if err := s.natsService.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {
+	if err := s.connections.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {
 		return nil, err
 	}
 	if err := s.checkMapping(ctx, in); err != nil {
@@ -98,8 +94,11 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 	data, encErr := s.resolvePayload(ctx, in)
 	if encErr != nil {
 		failure := softFailure(*encErr)
-		if !in.Core || in.Stream != "" {
-			failure.HistoryErr = s.recordHistory(ctx, in, nil, len(data), encErr)
+		if inHistory(in) {
+			client, err := s.publisher(context.WithoutCancel(ctx), in.ConnectionID)
+			if !errors.Is(err, errs.ErrSavedConnectionNotFound) {
+				failure.HistoryErr = s.recordHistory(ctx, in, client, nil, len(data), encErr)
+			}
 		}
 		return failure, nil
 	}
@@ -107,44 +106,40 @@ func (s *Service) Publish(ctx context.Context, in *entities.PublishRequest) (*en
 	pubCtx, cancel := corecontext.ApplyTimeout(ctx, s.publishTimeout(ctx))
 	defer cancel()
 
-	if in.Core {
-		return s.publishCore(pubCtx, in, data)
+	// The history names the server of this very client, even when the connection is edited or lost meanwhile.
+	client, err := s.publisher(pubCtx, in.ConnectionID)
+	var ack *entities.PubAck
+	switch {
+	case err != nil:
+	case in.Core:
+		err = client.Publish(pubCtx, in.Subject, data, in.Headers)
+	default:
+		ack, err = client.PublishToStream(pubCtx, in.Subject, data, expectingStream(in))
 	}
-
-	ack, err := s.natsService.PublishToStream(pubCtx, in.ConnectionID, in.Subject, data, expectingStream(in))
-	if err != nil {
-		if refused(err) {
-			return nil, err
-		}
-		failure := publishFailure(err)
-		failure.HistoryErr = s.recordHistory(ctx, in, nil, len(data), failure.Error)
-		return failure, nil
-	}
-
-	result := &entities.PublishResult{
-		HistoryErr:   s.recordHistory(ctx, in, ack, len(data), nil),
-		Stream:       ack.Stream,
-		Sequence:     ack.Sequence,
-		Duplicate:    ack.Duplicate,
-		CounterValue: ptr.WrapNonZero(ack.Value),
-	}
-	return result, nil
-}
-
-func (s *Service) publishCore(ctx context.Context, in *entities.PublishRequest, data []byte) (*entities.PublishResult, error) {
-	err := s.natsService.Publish(ctx, in.ConnectionID, in.Subject, data, in.Headers)
 	if err != nil && refused(err) {
 		return nil, err
 	}
+
 	result := &entities.PublishResult{Stream: in.Stream}
-	if err != nil {
+	switch {
+	case err != nil:
 		result = publishFailure(err)
+	case ack != nil:
+		result = &entities.PublishResult{
+			Stream:       ack.Stream,
+			Sequence:     ack.Sequence,
+			Duplicate:    ack.Duplicate,
+			CounterValue: ptr.WrapNonZero(ack.Value),
+		}
 	}
-	if in.Stream != "" {
-		result.HistoryErr = s.recordHistory(ctx, in, nil, len(data), result.Error)
+	if inHistory(in) {
+		result.HistoryErr = s.recordHistory(ctx, in, client, ack, len(data), result.Error)
 	}
 	return result, nil
 }
+
+// inHistory reports whether the history keeps a message: it has those of streams.
+func inHistory(in *entities.PublishRequest) bool { return !in.Core || in.Stream != "" }
 
 // expectingStream returns the headers with the one that makes NATS refuse the message when another stream takes its
 // subject. A header the user set stays, and a counter increment takes none.
@@ -238,12 +233,13 @@ func (s *Service) publishTimeout(ctx context.Context) time.Duration {
 	return time.Duration(*cfg.Publish.PublishTimeoutSec) * time.Second
 }
 
-// recordHistory persists one publish attempt: ack is nil and errMsg set when it
-// failed. The publish has settled by then: a client that has gone does not keep
+// recordHistory persists one publish attempt: ack is nil and errMsg set when it failed, client is nil when there was none.
+// The publish has settled by then: a client that has gone does not keep
 // it out of history, and a history error does not turn it into a failure.
 func (s *Service) recordHistory(
 	ctx context.Context,
 	in *entities.PublishRequest,
+	client natsclient.Publisher,
 	ack *entities.PubAck,
 	payloadSize int,
 	errMsg *string,
@@ -259,10 +255,9 @@ func (s *Service) recordHistory(
 		encoding = entities.EncodingTypeText
 	}
 
-	connURL, urlErr := s.natsService.GetConnectionURL(ctx, in.ConnectionID)
-	if urlErr != nil && errors.Is(urlErr, errs.ErrSavedConnectionNotFound) {
-		// Skip history for a connection id that doesn't exist.
-		return nil
+	var connURL string
+	if client != nil {
+		connURL = client.URL()
 	}
 
 	create := &entities.PublishHistoryCreate{

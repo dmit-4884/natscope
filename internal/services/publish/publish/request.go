@@ -31,7 +31,7 @@ func (s *Service) Request(ctx context.Context, in *entities.RequestMessage) (*en
 	if err := validateHeaderNames(in.Headers); err != nil {
 		return nil, err
 	}
-	if err := s.natsService.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {
+	if err := s.connections.EnsureWritable(ctx, in.ConnectionID); err != nil && refused(err) {
 		return nil, err
 	}
 
@@ -47,5 +47,9 @@ func (s *Service) Request(ctx context.Context, in *entities.RequestMessage) (*en
 	reqCtx, cancel := corecontext.WithMaxTimeout(ctx, cmp.Or(in.Timeout, defaultRequestTimeout))
 	defer cancel()
 
-	return s.natsService.Request(reqCtx, in.ConnectionID, in.Subject, data, in.Headers)
+	client, err := s.requester(reqCtx, in.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	return client.Request(reqCtx, in.Subject, data, in.Headers)
 }
