@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { AutoRefresh } from '@/components/common/AutoRefresh'
 import type { MicroEndpoint } from '@/api/discovery'
 import Tooltip from '@/components/common/Tooltip'
 import { useMicroServices } from '@/contexts/discovery'
@@ -14,11 +15,9 @@ import {
   EmptyState,
   LockClosedIcon,
   QueryErrorState,
-  RefreshIcon,
   SearchInput,
   ServicesIcon,
   SkeletonRows,
-  Toggle,
   StaleNotice,
   WarningIcon,
 } from '@/components/ui'
@@ -269,22 +268,7 @@ export default function ServicesPage() {
           </div>
           {!infoDenied && (
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-content-secondary">
-                <Toggle checked={autoRefresh} onChange={setAutoRefresh} size="xs" label="Auto-refresh every 5 seconds" />
-                Auto-refresh
-              </label>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<RefreshIcon className={`w-3.5 h-3.5 ${manualRefresh ? 'animate-spin' : ''}`} />}
-                onClick={() => {
-                  if (!manualRefresh) refresh()
-                }}
-                aria-disabled={manualRefresh}
-                className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-              >
-                Refresh
-              </Button>
+              <AutoRefresh enabled={autoRefresh} onEnabledChange={setAutoRefresh} isRefreshing={manualRefresh} onRefresh={refresh} />
             </div>
           )}
         </div>

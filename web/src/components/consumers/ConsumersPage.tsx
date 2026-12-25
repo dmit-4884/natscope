@@ -1,19 +1,18 @@
 import { useCallback, useMemo, useState, type MouseEvent } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
+import { AutoRefresh } from '@/components/common/AutoRefresh'
 import { getAccessDenial } from '@/api/errors'
 import type { UnreadableStream } from '@/api/stats'
 import Tooltip from '@/components/common/Tooltip'
 import { useConsumersOverview } from '@/contexts/streams'
 import { describePermission } from '@/shared/domain/access'
 import {
-  Button,
   DataTable,
   DownloadIcon,
   EmptyState,
   LockClosedIcon,
   OverflowMenu,
   QueryErrorState,
-  RefreshIcon,
   SearchInput,
   SkeletonRows,
   Toggle,
@@ -312,22 +311,7 @@ export default function ConsumersPage() {
           </div>
           {!denial && (
             <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 text-xs text-content-secondary">
-                <Toggle checked={autoRefresh} onChange={setAutoRefresh} size="xs" label="Auto-refresh every 5 seconds" />
-                Auto-refresh
-              </label>
-              <Button
-                size="sm"
-                variant="secondary"
-                icon={<RefreshIcon className={`w-3.5 h-3.5 ${manualRefresh ? 'animate-spin' : ''}`} />}
-                onClick={() => {
-                  if (!manualRefresh) refresh()
-                }}
-                aria-disabled={manualRefresh}
-                className="aria-disabled:opacity-50 aria-disabled:cursor-not-allowed"
-              >
-                Refresh
-              </Button>
+              <AutoRefresh enabled={autoRefresh} onEnabledChange={setAutoRefresh} isRefreshing={manualRefresh} onRefresh={refresh} />
               <OverflowMenu
                 label="Export consumers"
                 icon={<DownloadIcon className="w-4 h-4" />}
