@@ -25,6 +25,7 @@ import (
 
 	"github.com/dmit-4884/natscope/internal/entities"
 	"github.com/dmit-4884/natscope/internal/errs"
+	"github.com/dmit-4884/natscope/internal/pkg/natsurl"
 	"github.com/dmit-4884/natscope/internal/pkg/protosource"
 	"github.com/dmit-4884/natscope/internal/pkg/weborigin"
 
@@ -337,22 +338,11 @@ func maskedError(err error) slog.Attr {
 // maskURL redacts credentials embedded anywhere in s, the text of a log line: the ones of scheme://userinfo@host and known
 // token query parameters.
 func maskURL(s string) string {
-	out := maskUserinfo(s)
+	out := natsurl.MaskText(s)
 	for _, key := range sensitiveQueryKeys {
 		out = maskQueryValue(out, key)
 	}
 	return out
-}
-
-// maskUserinfo hides everything between the first scheme and the last "@" in s: a password can hold any character, "/",
-// "?" and "#" included, which end the authority of a URL. A path with an "@" costs the host that way.
-func maskUserinfo(s string) string {
-	const sep = "://"
-	scheme, at := strings.Index(s, sep), strings.LastIndexByte(s, '@')
-	if scheme == -1 || at < scheme {
-		return s
-	}
-	return s[:scheme+len(sep)] + "***" + s[at:]
 }
 
 // maskQueryValue replaces the value of a "key=" pair wherever it appears in s.

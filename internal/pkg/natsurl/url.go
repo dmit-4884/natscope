@@ -1,6 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
+// Package natsurl takes the credentials out of server URLs, or hides them in what goes to a log.
 package natsurl
 
 import (
@@ -92,7 +93,11 @@ func MaskURL(raw string) string {
 	}
 	servers := strings.Split(raw, ",")
 	for i, server := range servers {
-		servers[i] = maskAuthority(server)
+		start := 0
+		if scheme := natsScheme.FindStringIndex(server[:max(strings.LastIndexByte(server, '@'), 0)]); scheme != nil {
+			start = scheme[1]
+		}
+		servers[i] = maskUserinfo(server, start)
 	}
 	return strings.Join(servers, ",")
 }
@@ -168,16 +173,22 @@ func HasStrayAt(u *url.URL) bool {
 
 var natsScheme = regexp.MustCompile(`(?i)(?:nats|tls|wss?)://`)
 
-// maskAuthority hides everything between the scheme and the last "@": a password can hold any character, "/", "?" and "#"
-// included, which end the authority of a URL. A path with an "@" costs the host that way.
-func maskAuthority(raw string) string {
-	at := strings.LastIndexByte(raw, '@')
-	if at == -1 {
-		return raw
+// MaskText hides the credentials of the URLs in a text, such as the one of an error, from the first scheme on.
+func MaskText(s string) string {
+	const sep = "://"
+	scheme := strings.Index(s, sep)
+	if scheme == -1 {
+		return s
 	}
-	start := 0
-	if scheme := natsScheme.FindStringIndex(raw[:at]); scheme != nil {
-		start = scheme[1]
+	return maskUserinfo(s, scheme+len(sep))
+}
+
+// maskUserinfo hides everything from start, where the userinfo of a URL begins, to the last "@": a password can hold any
+// character, "/", "?" and "#" included, which end the authority of a URL. A path with an "@" costs the host that way.
+func maskUserinfo(s string, start int) string {
+	at := strings.LastIndexByte(s, '@')
+	if at < start {
+		return s
 	}
-	return raw[:start] + maskedUserinfo + raw[at:]
+	return s[:start] + maskedUserinfo + s[at:]
 }

@@ -1,6 +1,7 @@
 // Copyright 2026 The Natscope Authors
 // SPDX-License-Identifier: MIT
 
+// Package natssubject checks and compares NATS subjects, and finds the message type a subject is mapped to.
 package natssubject
 
 import (

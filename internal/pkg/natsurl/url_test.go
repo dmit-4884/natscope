@@ -250,6 +250,7 @@ func TestMaskURL(t *testing.T) {
 		{name: "SlashInPassword", raw: "nats://bob:s3/cr3t@h1:4222", want: "nats://***@h1:4222"},
 		{name: "InsideAnErrorText", raw: `dial "tls://bob:s3?cr3t@h1:4222": refused`, want: `dial "tls://***@h1:4222": refused`},
 		{name: "AtInTokenKeepsHostIntact", raw: "nats://to@ken@h1:4222", want: "nats://***@h1:4222"},
+		{name: "SchemeBehindTheUserinfo", raw: "bob:s3cr3t@h1?next=nats://h2", want: "***@h1?next=nats://h2"},
 		{name: "Empty", raw: "", want: ""},
 	}
 
