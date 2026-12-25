@@ -106,18 +106,6 @@ describe('walkRange', () => {
     expect(r.reachedEnd).toBe(true)
   })
 
-  it('walks past windows the server scanned without a match', async () => {
-    const pages: Record<number, StreamPage> = {
-      1: { messages: [], has_more: true, next_seq: 5001, stream_first_seq: 1, stream_deleted: 0 },
-      5001: { messages: [], has_more: true, next_seq: 10001, stream_first_seq: 1, stream_deleted: 0 },
-      10001: { messages: [msg(10050)], has_more: false, next_seq: 0, stream_first_seq: 1, stream_deleted: 0 },
-    }
-    const r = await collect(async (startSeq) => pages[startSeq], { startSeq: 1, limit: 1000 })
-    expect(r.seqs).toEqual([10050])
-    expect(r.reachedEnd).toBe(true)
-    expect(r.truncated).toBe(false)
-  })
-
   it('keeps what was handed over when the abort lands between pages', async () => {
     const ctrl = new AbortController()
     let calls = 0

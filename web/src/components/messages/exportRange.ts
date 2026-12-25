@@ -98,8 +98,7 @@ export async function walkRange(
     count += taken.length
     onProgress?.(count)
 
-    // An empty page with has_more is normal: the server scans a bounded window per call. Only a cursor that does not
-    // move forward ends the walk.
+    // A cursor that does not move forward would read the same page for ever.
     reachedEnd = !page.has_more || page.next_seq <= seq
     if (reachedEnd || count >= limit) return result({ truncated: !reachedEnd || taken.length < page.messages.length })
     seq = page.next_seq

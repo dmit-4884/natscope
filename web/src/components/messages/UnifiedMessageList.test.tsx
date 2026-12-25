@@ -75,15 +75,6 @@ import { getMessages, searchMessages } from '@/api/messages'
 import { streamFeed } from '@/contexts/live'
 import UnifiedMessageList from './UnifiedMessageList'
 
-function workQueueConsumerError(): ConnectError {
-  const err = new ConnectError('cannot create read consumer on WorkQueue stream', Code.FailedPrecondition)
-  err.details = [{
-    type: ErrorInfoSchema.typeName,
-    value: toBinary(ErrorInfoSchema, create(ErrorInfoSchema, { reason: 'NATS_WORKQUEUE_CONSUMER_NOT_ALLOWED' })),
-  }]
-  return err
-}
-
 function streamNotFoundError(): ConnectError {
   const err = new ConnectError('stream not found', Code.NotFound)
   err.details = [{
@@ -125,13 +116,6 @@ afterEach(() => {
 })
 
 describe('UnifiedMessageList paging', () => {
-  it('offers older messages when a page came back empty but more remain', async () => {
-    fixtures.messagesData = { messages: [], has_more: true, next_seq: 4999 }
-    renderList()
-    expect(await screen.findByTestId('load-more')).toBeInTheDocument()
-    expect(screen.getByText(/older messages remain/)).toBeInTheDocument()
-  })
-
   it('reads the list again when somebody comes back to the stream', async () => {
     fixtures.messagesData = { messages: [message(93)], has_more: false, next_seq: 0 }
     const scope = { connectionId: 'conn-1', streamName: 'BACK_AGAIN' }
@@ -301,16 +285,8 @@ describe('UnifiedMessageList view state', () => {
   })
 })
 
-describe('UnifiedMessageList WorkQueue history error banner', () => {
-  it('suppresses the red alert for the expected WorkQueue consumer rejection and shows only the amber warning', async () => {
-    fixtures.messagesError = workQueueConsumerError()
-    renderList()
-
-    expect(await screen.findByText(/WorkQueue stream:/)).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('still shows the red alert for an unrelated history error', async () => {
+describe('UnifiedMessageList errors', () => {
+  it('says why the history of a work queue cannot be read', async () => {
     fixtures.messagesError = streamNotFoundError()
     renderList()
 

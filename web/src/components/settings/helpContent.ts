@@ -15,7 +15,7 @@ export const HELP = {
 ---
 
 **Direct**
-Fetches by sequence number via GetMsg API. No consumer created on the server. Fast random access — ideal for browsing.
+Asks for each message by its sequence number, several at a time. Creates no consumer on the server.
 
 \`\`\`
 Stream: ORDERS  (1,000,000 messages)
@@ -40,16 +40,15 @@ Stream: ORDERS
   Consumer filter: "orders.eu.>"
 
   → Server sends only EU orders
-  → Sparse streams handled correctly
 \`\`\`
 
 ---
 
 **When to use what?**
-• **Direct** — general browsing, jumping to specific sequences
-• **Consumer** — filtered views, sparse streams with many deleted messages
+• **Direct** when your NATS user may not create consumers
+• **Consumer** in every other case: it takes fewer requests
 
-Realtime follows this setting too. Choose **Direct** when your NATS user may not create consumers.`,
+Both show the same messages, and Realtime follows this setting too. Whatever you choose, Natscope reads a work queue, an interest stream and a stream with a limited number of consumers without one.`,
   },
   'messages.defaultPageSize': {
     title: 'Default Page Size',
