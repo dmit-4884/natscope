@@ -67,7 +67,7 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			client.link.Store(linkDown)
-			d.logger.Warn("NATS disconnected",
+			client.logEnd("NATS disconnected",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL),
 				slogx.Error(err))
@@ -81,7 +81,7 @@ func (d *Dialer) Dial(_ context.Context, saved *entities.SavedConnection) (natsc
 		}),
 		nats.ClosedHandler(func(_ *nats.Conn) {
 			client.link.Store(linkClosed)
-			d.logger.Warn("NATS connection closed",
+			client.logEnd("NATS connection closed",
 				slogx.String("connection_id", saved.Id),
 				slogx.String("url", logURL))
 		}),

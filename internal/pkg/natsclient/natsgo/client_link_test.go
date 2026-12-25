@@ -5,6 +5,7 @@ package natsgo
 
 import (
 	"io"
+	"log/slog"
 	"net"
 	"strings"
 	"sync"
@@ -120,4 +121,51 @@ func TestClient_StatusDoesNotWaitOnAReconnectStuckInItsHandshake(t *testing.T) {
 	assert.True(t, reconnecting)
 	assert.Equal(t, "RECONNECTING", status)
 	assert.Equal(t, "reconnecting", health.Status)
+}
+
+// TestClose_IsNoWarning closes a client, and lets the server end the connection of another one.
+func TestClose_IsNoWarning(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		end  func(c *Client, stopServer func())
+		want bool
+	}{
+		"natscope closes it":  {end: func(c *Client, _ func()) { c.Close() }},
+		"the server goes off": {end: func(_ *Client, stopServer func()) { stopServer() }, want: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv, url := jetStreamServer(t)
+			var log syncedLog
+			dialer := NewDialer()
+			dialer.logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			dialed, err := dialer.Dial(t.Context(), &entities.SavedConnection{URLs: []string{url}})
+			require.NoError(t, err)
+			c, ok := dialed.(*Client)
+			require.True(t, ok)
+			t.Cleanup(c.Close)
+
+			tt.end(c, srv.Shutdown)
+
+			require.Eventually(t, func() bool { return strings.Contains(log.String(), "NATS disconnected") }, 5*time.Second, 5*time.Millisecond)
+			assert.Equal(t, tt.want, strings.Contains(log.String(), "level=WARN"), log.String())
+		})
+	}
+}
+
+type syncedLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *syncedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *syncedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
 }

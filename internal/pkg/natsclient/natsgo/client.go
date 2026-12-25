@@ -102,6 +102,8 @@ type Client struct {
 
 	// link is the connection state the connection's handlers report.
 	link atomic.Int32
+	// closing tells an end natscope wanted from a broken connection.
+	closing atomic.Bool
 }
 
 // Connection states a Client keeps in link; linkUnknown until the first handler or the dial reports one.
@@ -148,7 +150,19 @@ func (c *Client) Status() string {
 }
 
 // Close closes the underlying connection; idempotent.
-func (c *Client) Close() { c.conn.Close() }
+func (c *Client) Close() {
+	c.closing.Store(true)
+	c.conn.Close()
+}
+
+// logEnd logs that the connection went away, as a warning unless natscope closed it.
+func (c *Client) logEnd(msg string, args ...any) {
+	log := c.logger.Warn
+	if c.closing.Load() {
+		log = c.logger.Debug
+	}
+	log(msg, args...)
+}
 
 // ping waits for the server to answer, no longer than pingTimeout.
 func (c *Client) ping() (time.Duration, error) {
