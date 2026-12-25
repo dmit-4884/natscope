@@ -6,6 +6,7 @@
 package mcptransport
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -30,6 +31,8 @@ type Toolset interface {
 // Endpoint is the MCP HTTP handler mounted at Path.
 type Endpoint struct {
 	http.Handler
+	// Stop calls off the tools that run. It comes before the end of the HTTP server, which waits for their answers.
+	Stop func()
 }
 
 // New builds the MCP endpoint from the grouped toolsets; nil when MCP is disabled.
@@ -43,11 +46,13 @@ func New(cfg *appconfig.Config, toolsets []Toolset) *Endpoint {
 		&mcp.Implementation{Name: "natscope", Title: "Natscope", Version: appinfo.Version},
 		&mcp.ServerOptions{Instructions: instructions(cfg.MCPAllowWrites()), Capabilities: &mcp.ServerCapabilities{}},
 	)
+	stopping, stop := context.WithCancel(context.Background())
+	srv.AddReceivingMiddleware(endingWith(stopping))
 	for _, ts := range toolsets {
 		ts.Register(srv)
 	}
 
-	return &Endpoint{Handler: mcp.NewStreamableHTTPHandler(
+	return &Endpoint{Stop: stop, Handler: mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return srv },
 		&mcp.StreamableHTTPOptions{
 			Stateless:                    true,
@@ -56,6 +61,19 @@ func New(cfg *appconfig.Config, toolsets []Toolset) *Endpoint {
 			PropagateRequestCancellation: true,
 		},
 	)}
+}
+
+// endingWith ends the context of every call with stopping. The library passes the end of an HTTP request on only to callers of
+// the protocol from 2026-07-28 on: before it, a lost connection does not cancel a call.
+func endingWith(stopping context.Context) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			defer context.AfterFunc(stopping, cancel)()
+			return next(ctx, method, req)
+		}
+	}
 }
 
 func instructions(writes bool) string {

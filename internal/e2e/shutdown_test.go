@@ -5,12 +5,16 @@ package e2e
 
 import (
 	"context"
+	"io"
 	"net"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/nats-io/nats.go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -120,4 +124,52 @@ func TestGracefulShutdown_CallsOffAGitLoad(t *testing.T) {
 		names = append(names, file.Name())
 	}
 	assert.ElementsMatch(t, []string{"natscope.db", "vault.key"}, names)
+}
+
+// TestGracefulShutdown_CallsOffMCPTools stops natscope while an agent waits for messages and for a reply. It speaks the
+// protocol of the agents of today, whose version has no way to tell a tool that its caller has gone.
+func TestGracefulShutdown_CallsOffMCPTools(t *testing.T) {
+	env := setupE2EWith(t, func(cfg *appconfig.Config) { cfg.MCP = &appconfig.MCPConfig{AllowWrites: true} })
+	nc, err := nats.Connect(env.natsURL)
+	require.NoError(t, err)
+	t.Cleanup(nc.Close)
+	asked := make(chan struct{})
+	_, err = nc.Subscribe("svc.mute", func(*nats.Msg) { close(asked) })
+	require.NoError(t, err)
+	require.NoError(t, nc.Flush())
+	createTestConnection(t, env, "local", env.natsURL, nil)
+
+	call := func(tool, arguments string) (ended chan struct{}) {
+		ended = make(chan struct{})
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + arguments + `}}`
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, env.baseURL+"/mcp", strings.NewReader(body))
+		require.NoError(t, err)
+		for name, value := range map[string]string{
+			"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18",
+		} {
+			req.Header.Set(name, value)
+		}
+		go func() {
+			defer close(ended)
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				_, _ = io.Copy(io.Discard, resp.Body)
+				_ = resp.Body.Close()
+			}
+		}()
+		return ended
+	}
+	tail := call("tail_subject", `{"subject":"quiet.>","seconds":30}`)
+	request := call("request_message", `{"subject":"svc.mute","text":"x","timeoutMs":30000}`)
+	<-asked
+	time.Sleep(200 * time.Millisecond) // nothing outside tells that the tail listens
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	started := time.Now()
+	require.NoError(t, env.app.Stop(ctx))
+
+	assert.Less(t, time.Since(started), 5*time.Second, "the transport waits 10 seconds for what does not end")
+	<-tail
+	<-request
 }

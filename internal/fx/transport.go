@@ -110,9 +110,10 @@ func TransportsModule() fx.Option {
 		fx.Provide(AsMCPToolset(kvTools.New)),
 		fx.Provide(AsMCPToolset(publishTools.New)),
 		fx.Provide(fx.Annotate(mcptransport.New, fx.ParamTags(``, `group:"mcp-toolsets"`))),
-		fx.Invoke(func(t *grpctransport.Transport, e *mcptransport.Endpoint) {
+		fx.Invoke(func(lc fx.Lifecycle, t *grpctransport.Transport, e *mcptransport.Endpoint) {
 			if e != nil {
 				t.Mount(mcptransport.Path, e)
+				lc.Append(fx.StopHook(e.Stop)) // after the hook of the transport, so it runs before that
 			}
 		}),
 
