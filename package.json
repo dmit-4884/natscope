@@ -3,6 +3,6 @@
   "private": true,
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "^2.17.0",
-    "baseline-browser-mapping": "^2.11.45"
+    "baseline-browser-mapping": "^2.11.46"
   }
 }
